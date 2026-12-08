@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <name>#arenas:06_ensk/name</name>
+  <description>#arenas:06_ensk/description</description>
+  <geometry>spaces/06_ensk</geometry>
+  <boundingBox>
+    <bottomLeft>-300.0 -300.0</bottomLeft>
+    <upperRight>300.0 300.0</upperRight>
+  </boundingBox>
+  <roundLength>900</roundLength>
+  <minimap>spaces/06_ensk/mmap.dds</minimap>
+  <vehicleCamouflageKind>summer</vehicleCamouflageKind>
+  <defaultGroundEffect>None</defaultGroundEffect>
+  <umbraEnabled>1</umbraEnabled>
+  <batchingEnabled>0</batchingEnabled>
+  <wwmusicSetup>
+    <wwmusicLoading>music_rus_city</wwmusicLoading>
+    <wwmusicIntensive>music_combat</wwmusicIntensive>
+    <wwmusicRelaxed>music_combat</wwmusicRelaxed>
+    <wwmusicStop>music_dron_stop_temporary</wwmusicStop>
+    <wwmusicEndbattleStop>music_dron_endbattle_stop_temporary</wwmusicEndbattleStop>
+    <wwmusicResultWin>music_victory</wwmusicResultWin>
+    <wwmusicResultDrawn>music_drawn_game</wwmusicResultDrawn>
+    <wwmusicResultDefeat>music_defeat</wwmusicResultDefeat>
+  </wwmusicSetup>
+  <wwambientSound>ambient_wind_autumn_01</wwambientSound>
+  <gameplayTypes>
+    <ctf>
+      <teamBasePositions>
+        <team1>
+          <position1>20.2999992 249.699997</position1>
+        </team1>
+        <team2>
+          <position1>19.0999985 -248.700012</position1>
+        </team2>
+      </teamBasePositions>
+    </ctf>
+    <domination>
+      <teamSpawnPoints>
+        <team1>
+          <position>210.894 253.723</position>
+        </team1>
+        <team2>
+          <position>203.359 -248.108</position>
+        </team2>
+      </teamSpawnPoints>
+      <teamBasePositions>
+        <team1 />
+        <team2 />
+      </teamBasePositions>
+      <controlPoint>-82.7688293 2.87625504</controlPoint>
+    </domination>
+  </gameplayTypes>
+</root>

@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <vb_size>16000000</vb_size>
+  <texture_width>512</texture_width>
+  <texture_height>512</texture_height>
+  <AlphaTestRef>100</AlphaTestRef>
+  <ShadowAlphaTestRef>255</ShadowAlphaTestRef>
+  <AlphaTestDistance>100</AlphaTestDistance>
+  <AlphaBlendDistance>0</AlphaBlendDistance>
+  <AlphaTestFadePercent>50</AlphaTestFadePercent>
+  <AlphaBlendFadePercent>50</AlphaBlendFadePercent>
+  <TintBegin>0</TintBegin>
+  <TintEnd>0.35</TintEnd>
+  <ecotypes>
+    <empty>
+      <sound_tag>wood</sound_tag>
+    </empty>
+    <grass>
+      <texture>maps/landscape/00_AllTiles/SoilBeach_A_2.dds</texture>
+      <sound_tag>grass</sound_tag>
+      <generator>chooseMax<noise>
+          <frequency>0.400000006</frequency>
+          <generator>visual<visual>flora/Wheat_2_monastery/Wheat_2_monastery.visual<scaleVariation>0.2</scaleVariation>
+            </visual>
+            <visual>flora/Wheat_2_monastery/Wheat_2_monastery1.visual<scaleVariation>0.1</scaleVariation>
+            </visual>
+          </generator>
+        </noise>
+      </generator>
+    </grass>
+    <grass>
+      <texture>maps/landscape/00_AllTiles/ground_stepp_2.dds</texture>
+      <sound_tag>grass</sound_tag>
+      <generator>chooseMax<noise>
+          <frequency>0.400000006</frequency>
+          <generator>visual<visual>flora/Grass_frost/Grass_frost.visual<scaleVariation>0.01</scaleVariation>
+            </visual>
+            <visual>flora/Grass_frost/Grass_frost1.visual<scaleVariation>0.1</scaleVariation>
+            </visual>
+          </generator>
+        </noise>
+      </generator>
+    </grass>
+  </ecotypes>
+</root>

@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <forward>
+    <name>default</name>
+    <preload>
+      <shader>\data\shaders\ps.fx</shader>
+      <texture>particles/content_forward/PFX_textures/eff_tex_23feb_v3.dds</texture>
+    </preload>
+    <preload>
+      <shader>\data\shaders\ps_long.fx</shader>
+      <texture>particles/content_forward/PFX_textures/eff_tex_23feb_v3.dds</texture>
+    </preload>
+    <preloadVisual>particles/content_forward/PFX_models/wood/w_broken_plank_small.visual</preloadVisual>
+  </forward>
+  <deferred>
+    <name>default</name>
+    <preload>
+      <shader>\data\shaders\ps.fx</shader>
+      <texture>particles/content_deferred/PFX_textures/eff_tex_23feb_v3.dds</texture>
+    </preload>
+    <preload>
+      <shader>\data\shaders\ps_long.fx</shader>
+      <texture>particles/content_deferred/PFX_textures/eff_tex_23feb_v3.dds</texture>
+    </preload>
+    <preloadVisual>particles/content_deferred/PFX_models/wood/w_broken_plank_small.visual</preloadVisual>
+  </deferred>
+</root>

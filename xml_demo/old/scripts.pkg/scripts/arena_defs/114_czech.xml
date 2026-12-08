@@ -1,0 +1,46 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <name>#arenas:114_czech/name</name>
+  <description>#arenas:114_czech/description</description>
+  <geometry>spaces/114_czech</geometry>
+  <boundingBox>
+    <bottomLeft>-400 -400</bottomLeft>
+    <upperRight>400 400</upperRight>
+  </boundingBox>
+  <roundLength>900</roundLength>
+  <minimap>spaces/114_czech/mmap.dds</minimap>
+  <vehicleCamouflageKind>summer</vehicleCamouflageKind>
+  <maxPlayersInTeam>15</maxPlayersInTeam>
+  <wwmusicSetup>
+    <wwmusicLoading>music_euro_city</wwmusicLoading>
+    <wwmusicIntensive>music_combat</wwmusicIntensive>
+    <wwmusicRelaxed>music_combat</wwmusicRelaxed>
+    <wwmusicStop>music_dron_stop_temporary</wwmusicStop>
+    <wwmusicEndbattleStop>music_dron_endbattle_stop_temporary</wwmusicEndbattleStop>
+    <wwmusicResultWin>music_victory</wwmusicResultWin>
+    <wwmusicResultDrawn>music_drawn_game</wwmusicResultDrawn>
+    <wwmusicResultDefeat>music_defeat</wwmusicResultDefeat>
+  </wwmusicSetup>
+  <wwambientSound>ambient_wind_summer_01</wwambientSound>
+  <umbraEnabled>1</umbraEnabled>
+  <batchingEnabled>0</batchingEnabled>
+  <water>
+    <texScale>0</texScale>
+    <freqX>0</freqX>
+    <freqZ>0</freqZ>
+  </water>
+  <gameplayTypes>
+    <ctf>
+      <teamBasePositions>
+        <team1>
+          <position1>-1.63146996 339.893005</position1>
+        </team1>
+        <team2>
+          <position1>-10.2109222 -345.489014</position1>
+        </team2>
+      </teamBasePositions>
+    </ctf>
+  </gameplayTypes>
+  <roadMap />
+  <mapActivities />
+</root>

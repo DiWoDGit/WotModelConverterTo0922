@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <wwmusic>bc_hangar_music</wwmusic>
+  <wwambientSound>bc_hangar_ambient</wwambientSound>
+  <soundRemapping>
+    <loadBanks>
+      <bank>bootcamp_hangar.bnk</bank>
+      <bank>bootcamp_hangar_voiceover.bnk</bank>
+    </loadBanks>
+    <unloadBanks>
+      <bank>hangar_v2.bnk</bank>
+    </unloadBanks>
+  </soundRemapping>
+</root>

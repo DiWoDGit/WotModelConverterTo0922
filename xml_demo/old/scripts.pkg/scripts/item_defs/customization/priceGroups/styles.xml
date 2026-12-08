@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <priceGroup>
+    <id>64</id>
+    <name>rented style</name>
+    <price>75000</price>
+    <notInShop>False</notInShop>
+    <tags>styles</tags>
+  </priceGroup>
+  <priceGroup>
+    <id>65</id>
+    <name>style gold</name>
+    <price>750<gold />
+    </price>
+    <notInShop>False</notInShop>
+    <tags>styles</tags>
+  </priceGroup>
+  <priceGroup>
+    <id>66</id>
+    <name>NY style notInShop</name>
+    <price>750<gold />
+    </price>
+    <notInShop>True</notInShop>
+    <tags>styles</tags>
+  </priceGroup>
+  <priceGroup>
+    <id>67</id>
+    <name>WG Fest style notInShop</name>
+    <price>750<gold />
+    </price>
+    <notInShop>True</notInShop>
+    <tags>styles</tags>
+  </priceGroup>
+  <priceGroup>
+    <id>68</id>
+    <name>Rostelecom style notInShop</name>
+    <price>750<gold />
+    </price>
+    <notInShop>True</notInShop>
+    <tags>styles</tags>
+  </priceGroup>
+  <priceGroup>
+    <id>71</id>
+    <name>special style notInShop</name>
+    <price>750<gold />
+    </price>
+    <notInShop>True</notInShop>
+  </priceGroup>
+  <priceGroup>
+    <id>75</id>
+    <name>23feb style</name>
+    <price>1000<gold />
+    </price>
+    <notInShop>True</notInShop>
+  </priceGroup>
+</root>

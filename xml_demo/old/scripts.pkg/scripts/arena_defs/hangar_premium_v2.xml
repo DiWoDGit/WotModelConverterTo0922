@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <wwmusic>hangar_prem_v2_music_random</wwmusic>
+  <wwambientSound>hangar_prem_v2_background</wwambientSound>
+  <soundRemapping>
+    <loadBanks>
+      <bank>hangar_prem_v3.bnk</bank>
+    </loadBanks>
+    <unloadBanks />
+  </soundRemapping>
+</root>

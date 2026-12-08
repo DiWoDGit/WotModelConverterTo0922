@@ -1,0 +1,318 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <drawSunAndMoon>true</drawSunAndMoon>
+  <mieAmount>0</mieAmount>
+  <turbidityOffset>0</turbidityOffset>
+  <turbidityFactor>0.100000001</turbidityFactor>
+  <vertexHeightEffect>0</vertexHeightEffect>
+  <sunHeightEffect>0</sunHeightEffect>
+  <power>1</power>
+  <nearFog>0.119999997</nearFog>
+  <Fog>
+    <version>1</version>
+    <innerBB>-500 -500 500 500</innerBB>
+    <outerBB>-580 -580 580 580</outerBB>
+    <deferred>
+      <heightFog>true</heightFog>
+      <nearLow>25</nearLow>
+      <farLow>500</farLow>
+      <nearHigh>100</nearHigh>
+      <farHigh>900</farHigh>
+      <altitudeLow>-2</altitudeLow>
+      <altitudeMid>5</altitudeMid>
+      <altitudeHigh>120</altitudeHigh>
+      <skyAltitudeLow>-100</skyAltitudeLow>
+      <skyAltitudeMid>0</skyAltitudeMid>
+      <skyAltitudeHigh>200</skyAltitudeHigh>
+      <exponent>0.899999976</exponent>
+      <sunAngle>25</sunAngle>
+      <sunExponent>0.5</sunExponent>
+      <colorLow>0.5 0.75 1 0.600000024</colorLow>
+      <colorHigh>0.5 0.75 1 0.600000024</colorHigh>
+      <colorSunLow>1 0.93000102 0.850000024 0.800000012</colorSunLow>
+      <colorSunHigh>1 0.93000102 0.850000024 0.800000012</colorSunHigh>
+      <useEdgeFog>true</useEdgeFog>
+    </deferred>
+    <forward>
+      <heightFog>true</heightFog>
+      <nearLow>25</nearLow>
+      <farLow>500</farLow>
+      <nearHigh>100</nearHigh>
+      <farHigh>900</farHigh>
+      <altitudeLow>-2</altitudeLow>
+      <altitudeMid>5</altitudeMid>
+      <altitudeHigh>1000</altitudeHigh>
+      <skyAltitudeLow>-100</skyAltitudeLow>
+      <skyAltitudeMid>0</skyAltitudeMid>
+      <skyAltitudeHigh>200</skyAltitudeHigh>
+      <colorLow>0.379999995 0.447692007 0.5 0</colorLow>
+      <colorHigh>0.381395012 0.450096011 0.503184974 0</colorHigh>
+      <useEdgeFog>true</useEdgeFog>
+    </forward>
+    <enable>true</enable>
+  </Fog>
+  <day_night_cycle>
+    <forward>
+      <angle>37</angle>
+      <angleZ>13</angleZ>
+      <lightkey>
+        <time>0</time>
+        <colour>43 112.000023 168</colour>
+      </lightkey>
+      <lightkey>
+        <time>8.89887619</time>
+        <colour>255 211.779221 153</colour>
+      </lightkey>
+      <lightkey>
+        <time>15</time>
+        <colour>253.000046 247.000046 242.000046</colour>
+      </lightkey>
+      <lightkey>
+        <time>17.8064518</time>
+        <colour>244.000046 124.000023 4</colour>
+      </lightkey>
+    </forward>
+    <deferred>
+      <angle>37</angle>
+      <angleZ>13</angleZ>
+      <lightkey>
+        <time>0</time>
+        <colour>43 112.000015 168</colour>
+      </lightkey>
+      <lightkey>
+        <time>8.89887619</time>
+        <colour>255 190.168839 102.000015</colour>
+      </lightkey>
+      <lightkey>
+        <time>15</time>
+        <colour>253.000031 247.000031 242.000031</colour>
+      </lightkey>
+      <lightkey>
+        <time>17.8064518</time>
+        <colour>244.000031 124.000015 4</colour>
+      </lightkey>
+    </deferred>
+    <sunScale>3</sunScale>
+    <sunColor>255 217 145</sunColor>
+    <sunTexture />
+    <isMoon>false</isMoon>
+    <sunScaleForward>4.5</sunScaleForward>
+    <sunColorForward>255 217 145</sunColorForward>
+    <sunTextureForward />
+    <hourlength>0</hourlength>
+    <starttime>9</starttime>
+    <ambientkey>
+      <time>0</time>
+      <colour>21 81 130</colour>
+    </ambientkey>
+    <ambientkey>
+      <time>8.89887619</time>
+      <colour>143 156.401001 184</colour>
+    </ambientkey>
+    <ambientkey>
+      <time>15</time>
+      <colour>71 76 67</colour>
+    </ambientkey>
+    <ambientkey>
+      <time>18.1935482</time>
+      <colour>69 77 82</colour>
+    </ambientkey>
+  </day_night_cycle>
+  <cloudsShadow>
+    <enabled>true</enabled>
+    <tiling>600</tiling>
+    <speed>1 6</speed>
+    <shadowFactor>0.540000021</shadowFactor>
+    <texture>maps/fx/cloud_2.dds</texture>
+    <angle>0</angle>
+    <projectionAltitude1>0</projectionAltitude1>
+    <projectionAltitude2>0</projectionAltitude2>
+  </cloudsShadow>
+  <HDR>
+    <version>2</version>
+    <enable>true</enable>
+    <adaptationSpeed>70</adaptationSpeed>
+    <bloom>
+      <enable>true</enable>
+      <brightThreshold>1.39999998</brightThreshold>
+      <factor>0.400000006</factor>
+      <tint>1 0.83011502 0.724511027 0</tint>
+      <mipWeight0>1</mipWeight0>
+      <mipWeight1>0.600000024</mipWeight1>
+      <mipWeight2>0.300000012</mipWeight2>
+      <mipWeight3>0.300000012</mipWeight3>
+      <mipWeight4>0.349999994</mipWeight4>
+    </bloom>
+    <tonemapping>
+      <eyeDarkLimit>0.699999988</eyeDarkLimit>
+      <eyeLightLimit>1</eyeLightLimit>
+      <middleGray>0.219999999</middleGray>
+      <whitePoint>5</whitePoint>
+      <blackPoint>0.150000006</blackPoint>
+    </tonemapping>
+    <environment>
+      <skyLumMultiplier>6</skyLumMultiplier>
+      <sunlightLumMultiplier>21</sunlightLumMultiplier>
+      <ambientLumMultiplier>1.20000005</ambientLumMultiplier>
+      <sunLumMultiplier>15</sunLumMultiplier>
+      <CIESkyType>0</CIESkyType>
+      <enableLDR2HDRSky>false</enableLDR2HDRSky>
+      <skyTonemapLDRmultiplier>0.949999988</skyTonemapLDRmultiplier>
+      <skyTonemapHDRmultiplier>10</skyTonemapHDRmultiplier>
+      <skyTonemapHDRbias>0</skyTonemapHDRbias>
+    </environment>
+    <gammaCorrection>
+      <enabled>true</enabled>
+    </gammaCorrection>
+    <colorCorrection>
+      <map>system/maps/post_processing/cube/wgr_term_6e.dds</map>
+    </colorCorrection>
+  </HDR>
+  <GodRays>
+    <enable>true</enable>
+    <attenuationPower>47</attenuationPower>
+    <decay>0.639999986</decay>
+    <color>1 0.668789983 0.337579995 5</color>
+  </GodRays>
+  <LensFlare>
+    <enable>true</enable>
+    <haloWidth>0.360000014</haloWidth>
+    <ghostDispersion>0.280000001</ghostDispersion>
+    <starIntensity>2.69000006</starIntensity>
+    <colorUVScale>1</colorUVScale>
+    <chromDistortion>1</chromDistortion>
+    <sunTintColor>1 0.858824015 0.541176021 1</sunTintColor>
+    <sunSize>0.5</sunSize>
+    <sunBrightness>0.300000012</sunBrightness>
+    <glareEnable>false</glareEnable>
+    <glareIntensity>0.100000001</glareIntensity>
+    <glareSize>0.0199999996</glareSize>
+    <flareIntensity>0.120999999</flareIntensity>
+    <objectThreshold>5</objectThreshold>
+    <objectFlareIntensity>0.00100000005</objectFlareIntensity>
+    <haloEnable>true</haloEnable>
+    <sunTexture1>system/maps/PSF_ldr.dds</sunTexture1>
+    <colorTexture>system/maps/lenscolorF.dds</colorTexture>
+    <starTexture>system/maps/lensDiffract.dds</starTexture>
+    <dirtTexture>system/maps/LensDirtCaptured.dds</dirtTexture>
+  </LensFlare>
+  <SSAO>
+    <enable>true</enable>
+    <radius>0.0500000007</radius>
+    <amplify>0.5</amplify>
+    <fadeNear>3</fadeNear>
+    <terrainAOGammaCorrection>1</terrainAOGammaCorrection>
+    <roDistanceNear>1</roDistanceNear>
+    <roDistanceFar>100</roDistanceFar>
+    <roOccluderThickness>0.200000003</roOccluderThickness>
+    <roGlossScale>0</roGlossScale>
+    <influences>
+      <speedtree>1 0.400000006</speedtree>
+      <terrain>1 0.400000006</terrain>
+      <objects>1 0.400000006</objects>
+      <localLights>1</localLights>
+    </influences>
+  </SSAO>
+  <Shadow>
+    <maxShadowsSplitCount>5</maxShadowsSplitCount>
+    <maxDynamicViewDistance>100</maxDynamicViewDistance>
+  </Shadow>
+  <overlayMaterial>
+    <enable>false</enable>
+    <applyOnVehicles>false</applyOnVehicles>
+    <layer>
+      <texture>maps/overlay/moss.dds</texture>
+      <normalMap>maps/overlay/moss_NM.dds</normalMap>
+      <slope1>41.9000015</slope1>
+      <slope2>90</slope2>
+      <twoSided>false</twoSided>
+      <amount>1</amount>
+      <tiling>2</tiling>
+      <minAltitude>-100</minAltitude>
+      <maxAltitude>202.330002</maxAltitude>
+      <altitudeFalloff>31</altitudeFalloff>
+      <tileRotation>126.79998</tileRotation>
+      <azimuth>273</azimuth>
+      <inclination>90</inclination>
+    </layer>
+    <layer>
+      <texture>maps/overlay/moss_green.dds</texture>
+      <normalMap>maps/overlay/moss_NM.dds</normalMap>
+      <slope1>57.5999985</slope1>
+      <slope2>90</slope2>
+      <twoSided>false</twoSided>
+      <amount>0.74000001</amount>
+      <tiling>1.39999998</tiling>
+      <minAltitude>-11.6300001</minAltitude>
+      <maxAltitude>130.229996</maxAltitude>
+      <altitudeFalloff>20</altitudeFalloff>
+      <tileRotation>118.285797</tileRotation>
+      <azimuth>257.495422</azimuth>
+      <inclination>55.1212006</inclination>
+    </layer>
+    <layer>
+      <texture>maps/overlay/moss_red.dds</texture>
+      <normalMap>maps/overlay/moss_red_NM.dds</normalMap>
+      <slope1>62.2999992</slope1>
+      <slope2>90</slope2>
+      <twoSided>false</twoSided>
+      <amount>0.680000007</amount>
+      <tiling>1</tiling>
+      <minAltitude>-30.2299995</minAltitude>
+      <maxAltitude>169.770004</maxAltitude>
+      <altitudeFalloff>20</altitudeFalloff>
+      <tileRotation>270</tileRotation>
+      <azimuth>90</azimuth>
+      <inclination>47.1000023</inclination>
+    </layer>
+    <layer>
+      <texture>maps/overlay/moss.dds</texture>
+      <normalMap>maps/overlay/moss_NM.dds</normalMap>
+      <slope1>61.2000008</slope1>
+      <slope2>90</slope2>
+      <twoSided>false</twoSided>
+      <amount>0.720000029</amount>
+      <tiling>2</tiling>
+      <minAltitude>-20.9300003</minAltitude>
+      <maxAltitude>132.559998</maxAltitude>
+      <altitudeFalloff>20</altitudeFalloff>
+      <tileRotation>54.1543655</tileRotation>
+      <azimuth>297.372009</azimuth>
+      <inclination>57.9036102</inclination>
+    </layer>
+    <models>spaces/34_redshire/overlay.bin</models>
+  </overlayMaterial>
+  <PBS>
+    <DEFERRED>
+      <PMREM>maps/skyboxes/34_Redshire_sky/lightcube/PMREM.dds</PMREM>
+      <REM_SH>maps/skyboxes/34_Redshire_sky/lightcube/REM_SH.xml</REM_SH>
+    </DEFERRED>
+    <FORWARD>
+      <SH_multiplier>1.70000005</SH_multiplier>
+      <REM_SH>maps/skyboxes/34_Redshire_sky/lightcube/REM_SH_forward.xml</REM_SH>
+    </FORWARD>
+  </PBS>
+  <SSShadows>
+    <enable>true</enable>
+    <amplify>1.5</amplify>
+    <distanceNear>0.5</distanceNear>
+    <distanceFar>50</distanceFar>
+    <noise>1</noise>
+  </SSShadows>
+  <VFX>
+    <particlesColMult>1</particlesColMult>
+    <meshParticlesColMult>0.649999976</meshParticlesColMult>
+    <volumetricEffectsColMult>1</volumetricEffectsColMult>
+    <tracersColorMultiplier>1.20000005</tracersColorMultiplier>
+    <trailColorMultiplier>1</trailColorMultiplier>
+    <particlesConfigXml>system/data/particles.xml</particlesConfigXml>
+    <particlesSpaceConfigXml />
+  </VFX>
+  <Weather>
+    <wind>
+      <windSpeed>-1.20000005 0</windSpeed>
+      <windGustiness>0.600000024</windGustiness>
+      <floraWindFactor>0.300000012</floraWindFactor>
+    </wind>
+  </Weather>
+</root>

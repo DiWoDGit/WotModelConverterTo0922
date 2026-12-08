@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <name>default</name>
+  <preload>
+    <shader>\data\shaders\ps_water.fx</shader>
+    <texture>/particles/specialeffects/textures/eff_tex_h05_thanks_2015.dds</texture>
+  </preload>
+  <preload>
+    <shader>\data\shaders\ps_long.fx</shader>
+    <texture>/particles/specialeffects/textures/eff_tex_h05_thanks_2015.dds</texture>
+  </preload>
+  <preload>
+    <shader>\data\shaders\ps.fx</shader>
+    <texture>/particles/specialeffects/textures/eff_tex_h05_thanks_2015.dds</texture>
+  </preload>
+  <preloadVisual>particles/mesh_particles/wood/w_chip.visual</preloadVisual>
+</root>

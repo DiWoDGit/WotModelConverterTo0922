@@ -1,0 +1,185 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <common />
+  <cinematic>
+    <effect>
+      <file>wg_cinematic_mode</file>
+      <qualityMask>1 1 1</qualityMask>
+    </effect>
+  </cinematic>
+  <hangar>
+    <effect>
+      <file>wg_motion_blur_half_res</file>
+      <qualityMask>1 0 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_mid</file>
+      <qualityMask>0 1 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+  </hangar>
+  <arcade>
+    <effect>
+      <file>wg_common_environment_high</file>
+      <qualityMask>1 1 0</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_common_environment_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res</file>
+      <qualityMask>1 0 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_mid</file>
+      <qualityMask>0 1 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+  </arcade>
+  <sniper>
+    <effect>
+      <file>wg_common_environment_high</file>
+      <qualityMask>1 1 0</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_common_environment_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res</file>
+      <qualityMask>1 0 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_mid</file>
+      <qualityMask>0 1 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+  </sniper>
+  <strategic>
+    <effect>
+      <file>wg_common_environment_high</file>
+      <qualityMask>1 1 0</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_common_environment_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res</file>
+      <qualityMask>1 0 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_mid</file>
+      <qualityMask>0 1 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+  </strategic>
+  <postmortem>
+    <effect>
+      <file>wg_common_environment_high</file>
+      <qualityMask>1 1 0</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_common_environment_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_postmortem</file>
+      <qualityMask>1 1 1</qualityMask>
+      <optional>mortem_post_effect</optional>
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res</file>
+      <qualityMask>1 0 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_mid</file>
+      <qualityMask>0 1 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+  </postmortem>
+  <debug>
+    <effect>
+      <file>wg_common_environment_high</file>
+      <qualityMask>1 1 0</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_common_environment_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res</file>
+      <qualityMask>1 0 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_mid</file>
+      <qualityMask>0 1 0</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+    <effect>
+      <file>wg_motion_blur_half_res_low</file>
+      <qualityMask>0 0 1</qualityMask>
+      <key>MOTION_BLUR</key>
+      <advanced />
+    </effect>
+  </debug>
+</root>

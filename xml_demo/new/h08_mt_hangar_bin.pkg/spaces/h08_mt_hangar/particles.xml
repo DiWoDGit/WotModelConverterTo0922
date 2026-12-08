@@ -1,0 +1,39 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <forward>
+    <name>default</name>
+    <fn_effect_bin>particles/tank/customization/r253_object_277_s_3dst_01/r253_snow_turret.eff</fn_effect_bin>
+    <fn_effect_bin>particles/tank/customization/r253_object_277_s_3dst_01/r253_snow_hull.eff</fn_effect_bin>
+    <preloadTextures>
+      <path>particles/content_forward/pfx_textures/eff_tex_snow_250_br_battle.dds<type>primary</type>
+      </path>
+    </preloadTextures>
+    <fn_effect_bin>particles/content_forward/pfx/null.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/content_forward/pfx/tank/customization/r253_object_277_s_3dst_01/r253_snow_hull.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/content_forward/pfx/tank/customization/r253_object_277_s_3dst_01/r253_snow_turret.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/environment/hangar/h08_mt_sweep_dust.eff</fn_effect_bin>
+  </forward>
+  <deferred>
+    <name>default</name>
+    <fn_effect_bin>particles/tank/customization/r253_object_277_s_3dst_01/r253_snow_turret.eff</fn_effect_bin>
+    <fn_effect_bin>particles/tank/customization/r253_object_277_s_3dst_01/r253_snow_hull.eff</fn_effect_bin>
+    <fn_effect_bin>particles/tank/customization/j20_type_2605_3dst_02/j20_glow.eff</fn_effect_bin>
+    <fn_effect_bin>particles/tank/customization/j20_type_2605_3dst_02/j20_sparks.eff</fn_effect_bin>
+    <preloadTextures>
+      <path>particles/content_deferred/pfx_textures/blizzard.dds<type>primary</type>
+      </path>
+      <path>particles/content_deferred/pfx_textures/flare_round_2.dds<type>primary</type>
+      </path>
+      <path>particles/content_deferred/pfx_textures/eff_tex_snow_250_br_battle.dds<type>primary</type>
+      </path>
+      <path>particles/content_deferred/pfx_textures/sparks_3.dds<type>primary</type>
+      </path>
+    </preloadTextures>
+    <fn_effect_bin>particles/content_deferred/pfx/environment/hangar/h08_mt_sweep_dust.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/content_deferred/pfx/tank/customization/j20_type_2605_3dst_02/j20_glow.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/content_deferred/pfx/tank/customization/j20_type_2605_3dst_02/j20_sparks.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/content_deferred/pfx/tank/customization/r253_object_277_s_3dst_01/r253_snow_hull.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/content_deferred/pfx/tank/customization/r253_object_277_s_3dst_01/r253_snow_turret.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/environment/hangar/h08_mt_sweep_dust.eff</fn_effect_bin>
+  </deferred>
+</root>

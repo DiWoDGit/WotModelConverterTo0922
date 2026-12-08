@@ -1,0 +1,198 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <bonusTags>
+    <vehicle />
+    <uniqueCustomization />
+    <customLootBox />
+    <customLootBoxKey />
+    <rarityOptionalDevice />
+    <rarityCurrency />
+    <premium />
+    <uniqueTankmen />
+    <tankmen />
+    <style />
+    <lbStyleProgress />
+    <personalBooster />
+    <crewBook />
+    <ordinaryCurrency />
+    <customCurrency />
+    <optionalDevice />
+    <equipment />
+    <battleBooster />
+    <customization />
+    <slot />
+    <berth />
+    <blueprint />
+    <narrativeCollectionItem />
+    <collectionItemCompensation />
+  </bonusTags>
+  <orders>
+    <default>
+      <vehicle />
+      <uniqueCustomization />
+      <customLootBox />
+      <customLootBoxKey />
+      <rarityOptionalDevice />
+      <rarityCurrency />
+      <premium />
+      <uniqueTankmen />
+      <tankmen />
+      <style />
+      <lbStyleProgress />
+      <personalBooster />
+      <crewBook />
+      <ordinaryCurrency />
+      <optionalDevice />
+      <equipment />
+      <battleBooster />
+      <customization />
+      <slot />
+      <berth />
+      <blueprint />
+      <narrativeCollectionItem />
+      <collectionItemCompensation />
+    </default>
+    <TanksBirthdayOrder>
+      <categories>tanks_birthday_2023</categories>
+      <vehicle />
+      <narrativeCollectionItem />
+      <collectionItemCompensation />
+      <uniqueCustomization />
+      <rarityOptionalDevice />
+      <rarityCurrency />
+      <premium />
+      <uniqueTankmen />
+      <tankmen />
+      <style />
+      <personalBooster />
+      <crewBook />
+      <ordinaryCurrency />
+      <optionalDevice />
+      <equipment />
+      <battleBooster />
+      <customization />
+      <slot />
+      <berth />
+      <blueprint />
+    </TanksBirthdayOrder>
+    <Cosmic_24_Order>
+      <categories>cosmic_2024</categories>
+      <vehicle />
+      <customLootBox />
+      <uniqueCustomization />
+      <rarityOptionalDevice />
+      <rarityCurrency />
+      <premium />
+      <uniqueTankmen />
+      <tankmen />
+      <style />
+      <personalBooster />
+      <crewBook />
+      <ordinaryCurrency />
+      <optionalDevice />
+      <equipment />
+      <battleBooster />
+      <customization />
+      <slot />
+      <berth />
+      <blueprint />
+      <narrativeCollectionItem />
+      <collectionItemCompensation />
+    </Cosmic_24_Order>
+    <TanksBirthday_24_Order>
+      <categories>tanks_birthday_2024</categories>
+      <vehicle />
+      <uniqueCustomization />
+      <customLootBoxKey />
+      <rarityOptionalDevice />
+      <rarityCurrency />
+      <premium />
+      <uniqueTankmen />
+      <tankmen />
+      <style />
+      <personalBooster />
+      <crewBook />
+      <ordinaryCurrency />
+      <optionalDevice />
+      <equipment />
+      <battleBooster />
+      <customization />
+      <slot />
+      <berth />
+      <blueprint />
+    </TanksBirthday_24_Order>
+    <TanksBirthday_26_Order>
+      <categories>tanks_birthday_2026</categories>
+      <vehicle />
+      <uniqueCustomization />
+      <customLootBox />
+      <customLootBoxKey />
+      <rarityOptionalDevice />
+      <rarityCurrency />
+      <premium />
+      <uniqueTankmen />
+      <tankmen />
+      <style />
+      <lbStyleProgress />
+      <personalBooster />
+      <crewBook />
+      <ordinaryCurrency />
+      <customCurrency />
+      <optionalDevice />
+      <equipment />
+      <battleBooster />
+      <customization />
+      <slot />
+      <berth />
+      <blueprint />
+    </TanksBirthday_26_Order>
+    <Cosmic_26_Order>
+      <categories>cosmic_2026</categories>
+      <vehicle />
+      <customLootBox />
+      <uniqueCustomization />
+      <rarityCurrency />
+      <rarityOptionalDevice />
+      <optionalDevice />
+      <ordinaryCurrency />
+      <crewBook />
+      <personalBooster />
+      <battleBooster />
+      <premium />
+      <uniqueTankmen />
+      <tankmen />
+      <style />
+      <equipment />
+      <customization />
+      <slot />
+      <berth />
+      <blueprint />
+      <narrativeCollectionItem />
+      <collectionItemCompensation />
+    </Cosmic_26_Order>
+    <Cosmic_26_2_Order>
+      <categories>cosmic_2026_2</categories>
+      <vehicle />
+      <customLootBox />
+      <uniqueCustomization />
+      <rarityCurrency />
+      <rarityOptionalDevice />
+      <optionalDevice />
+      <crewBook />
+      <ordinaryCurrency />
+      <personalBooster />
+      <battleBooster />
+      <premium />
+      <uniqueTankmen />
+      <tankmen />
+      <style />
+      <equipment />
+      <customization />
+      <slot />
+      <berth />
+      <blueprint />
+      <narrativeCollectionItem />
+      <collectionItemCompensation />
+    </Cosmic_26_2_Order>
+  </orders>
+</root>

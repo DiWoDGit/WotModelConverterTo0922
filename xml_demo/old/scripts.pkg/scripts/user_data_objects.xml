@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <PatrolNode />
+  <SpawnPoint />
+  <AutoBotSpawnPoint />
+  <TankBotSpawnPoint />
+  <PillboxBotSpawnPoint />
+  <Artillery />
+  <ArtilleryAimingPoint />
+  <ArtilleryEquipment />
+  <CameraNode />
+  <BenchmarkLocation />
+  <AimTrigger />
+  <AreaTrigger />
+  <SimplePatrolNode />
+  <CircularFlyer />
+  <TankHangarShadowProxy />
+  <BotPoint />
+  <GasAttack />
+  <Viewpoint />
+  <SoundZoneTrigger />
+  <VehicleTriggerArea />
+  <MarkerPoint />
+</root>

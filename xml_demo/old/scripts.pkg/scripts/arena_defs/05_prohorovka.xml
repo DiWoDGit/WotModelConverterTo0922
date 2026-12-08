@@ -1,0 +1,109 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <name>#arenas:05_prohorovka/name</name>
+  <description>#arenas:05_prohorovka/description</description>
+  <geometry>spaces/05_prohorovka</geometry>
+  <boundingBox>
+    <bottomLeft>-500.0 -500.0</bottomLeft>
+    <upperRight>500.0 500.0</upperRight>
+  </boundingBox>
+  <roundLength>900</roundLength>
+  <minimap>spaces/05_prohorovka/mmap.dds</minimap>
+  <vehicleCamouflageKind>summer</vehicleCamouflageKind>
+  <umbraEnabled>1</umbraEnabled>
+  <batchingEnabled>0</batchingEnabled>
+  <defaultGroundEffect>ground</defaultGroundEffect>
+  <wwmusicSetup>
+    <wwmusicLoading>music_rus_vilage</wwmusicLoading>
+    <wwmusicIntensive>music_combat</wwmusicIntensive>
+    <wwmusicRelaxed>music_combat</wwmusicRelaxed>
+    <wwmusicStop>music_dron_stop_temporary</wwmusicStop>
+    <wwmusicEndbattleStop>music_dron_endbattle_stop_temporary</wwmusicEndbattleStop>
+    <wwmusicResultWin>music_victory</wwmusicResultWin>
+    <wwmusicResultDrawn>music_drawn_game</wwmusicResultDrawn>
+    <wwmusicResultDefeat>music_defeat</wwmusicResultDefeat>
+  </wwmusicSetup>
+  <wwambientSound>ambient_wind_autumn_01</wwambientSound>
+  <water>
+    <texScale>0</texScale>
+    <freqX>0</freqX>
+    <freqZ>0</freqZ>
+  </water>
+  <gameplayTypes>
+    <ctf>
+      <teamBasePositions>
+        <team1>
+          <position1>-125.100021 448.30011</position1>
+        </team1>
+        <team2>
+          <position1>51.5999908 -447</position1>
+        </team2>
+      </teamBasePositions>
+    </ctf>
+    <domination>
+      <teamSpawnPoints>
+        <team1>
+          <position>-37.348 393.967</position>
+          <position>-229.021 417.866</position>
+        </team1>
+        <team2>
+          <position>10.414 -410.010</position>
+          <position>-331.576 -428.692</position>
+        </team2>
+      </teamSpawnPoints>
+      <teamBasePositions>
+        <team1 />
+        <team2 />
+      </teamBasePositions>
+      <controlPoint>171.05838 16.3514519</controlPoint>
+    </domination>
+    <assault2>
+      <winnerIfTimeout>1</winnerIfTimeout>
+      <winnerIfExtermination>1</winnerIfExtermination>
+      <teamSpawnPoints>
+        <team1>
+          <position>-122.312 425.031</position>
+        </team1>
+        <team2>
+          <position>48.913 -435.870</position>
+        </team2>
+      </teamSpawnPoints>
+      <teamBasePositions>
+        <team1>
+          <position1>-163.430 256.265</position1>
+          <position2>154.715 150.255</position2>
+        </team1>
+        <team2 />
+      </teamBasePositions>
+    </assault2>
+    <bootcamp>
+      <wwmusicSetup>
+        <wwmusicLoading>music_rus_vilage</wwmusicLoading>
+        <wwmusicIntensive>bc_music_mission_03</wwmusicIntensive>
+        <wwmusicRelaxed>bc_music_mission_03</wwmusicRelaxed>
+        <wwmusicStop>music_dron_stop_temporary</wwmusicStop>
+        <wwmusicEndbattleStop>music_dron_endbattle_stop_temporary</wwmusicEndbattleStop>
+        <wwmusicResultWin>music_victory</wwmusicResultWin>
+        <wwmusicResultDrawn>music_drawn_game</wwmusicResultDrawn>
+        <wwmusicResultDefeat>music_defeat</wwmusicResultDefeat>
+      </wwmusicSetup>
+      <boundingBox>
+        <bottomLeft>-350 -500</bottomLeft>
+        <upperRight>100 500</upperRight>
+      </boundingBox>
+      <teamBasePositions>
+        <team1>
+          <position1>-127.46 -332.09</position1>
+        </team1>
+        <team2>
+          <position1>-150.20 345.33</position1>
+        </team2>
+      </teamBasePositions>
+      <maxPlayersInTeam>1</maxPlayersInTeam>
+      <runDelay>7</runDelay>
+      <minimap>spaces/05_prohorovka/mmap_bootcamp.dds</minimap>
+    </bootcamp>
+  </gameplayTypes>
+  <roadMap />
+  <mapActivities />
+</root>

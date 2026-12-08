@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <FeatureName>FrontLine</FeatureName>
+  <Components>
+    <StaticComponents>
+      <ArenaFrontLineComponent />
+    </StaticComponents>
+    <DynamicComponents>
+      <ArenaFLMinefieldComponent />
+      <VehicleFLRegenerationKitComponent />
+      <StealthRadarComponent />
+      <ArenaFLBattleModifiersComponent />
+      <VehicleFrontlineComponent />
+      <AvatarFrontlineComponent />
+      <FrontlineSectorsProgression />
+      <SupplyResurrectComponent />
+    </DynamicComponents>
+  </Components>
+  <IsEnabled>True</IsEnabled>
+  <Personality>frontline_personality</Personality>
+  <Entities>
+    <ClientServerEntities>
+      <FLBasicMine />
+    </ClientServerEntities>
+  </Entities>
+  <cgf>
+    <script>
+      <module>client.fl_cgf.cgf_mechanics</module>
+    </script>
+  </cgf>
+</root>

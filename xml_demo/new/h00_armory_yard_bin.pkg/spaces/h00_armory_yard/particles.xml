@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <forward>
+    <preloadTextures>
+      <path>particles/content_forward/pfx_textures/eff_leaves.dds<type>primary</type>
+      </path>
+      <path>particles/content_forward/pfx_textures/eff_tex_split_misc_2.dds<type>primary</type>
+      </path>
+      <path>particles/content_forward/pfx_textures/eff_tex_split_smoke_8.dds<type>primary</type>
+      </path>
+    </preloadTextures>
+    <fn_effect_bin>particles/content_forward/pfx/environment/trees/broadleaves/inf_tree_bush_dry_fall_big.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/content_forward/pfx/environment/trees/broadleaves/inf_tree_bush_dry_touchdown_big.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/environment/trees/broadleaves/inf_tree_bush_dry_fall_big.eff</fn_effect_bin>
+    <fn_effect_bin>particles/environment/trees/broadleaves/inf_tree_bush_dry_touchdown_big.eff</fn_effect_bin>
+  </forward>
+  <deferred>
+    <name>default</name>
+    <preloadTextures>
+      <path>particles/content_deferred/pfx_textures/eff_leaves.dds<type>primary</type>
+      </path>
+      <path>particles/content_deferred/pfx_textures/eff_tex_split_smoke_8.dds<type>primary</type>
+      </path>
+      <path>particles/content_deferred/pfx_textures/eff_tex_split_misc_2.dds<type>primary</type>
+      </path>
+      <path>particles/content_deferred/pfx_textures/area_indiansummer_u.dds<type>primary</type>
+      </path>
+    </preloadTextures>
+    <fn_effect_bin>particles/content_deferred/pfx/environment/trees/broadleaves/inf_tree_bush_dry_fall_big.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/content_deferred/pfx/environment/trees/broadleaves/inf_tree_bush_dry_touchdown_big.vfx</fn_effect_bin>
+    <fn_effect_bin>particles/environment/trees/broadleaves/inf_tree_bush_dry_fall_big.eff</fn_effect_bin>
+    <fn_effect_bin>particles/environment/trees/broadleaves/inf_tree_bush_dry_touchdown_big.eff</fn_effect_bin>
+  </deferred>
+</root>

@@ -1,0 +1,62 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <name>#arenas:02_malinovka/name</name>
+  <description>#arenas:02_malinovka/description</description>
+  <geometry>spaces/02_malinovka</geometry>
+  <roundLength>900</roundLength>
+  <boundingBox>
+    <bottomLeft>-500.0 -500.0</bottomLeft>
+    <upperRight>500.0 500.0</upperRight>
+  </boundingBox>
+  <minimap>spaces/02_malinovka/mmap.dds</minimap>
+  <vehicleCamouflageKind>summer</vehicleCamouflageKind>
+  <umbraEnabled>1</umbraEnabled>
+  <batchingEnabled>0</batchingEnabled>
+  <wwmusicSetup>
+    <wwmusicLoading>music_malinovka</wwmusicLoading>
+    <wwmusicIntensive>music_combat</wwmusicIntensive>
+    <wwmusicRelaxed>music_combat</wwmusicRelaxed>
+    <wwmusicStop>music_dron_stop_temporary</wwmusicStop>
+    <wwmusicEndbattleStop>music_dron_endbattle_stop_temporary</wwmusicEndbattleStop>
+    <wwmusicResultWin>music_victory</wwmusicResultWin>
+    <wwmusicResultDrawn>music_drawn_game</wwmusicResultDrawn>
+    <wwmusicResultDefeat>music_defeat</wwmusicResultDefeat>
+  </wwmusicSetup>
+  <wwambientSound>ambient_wind_autumn_01</wwambientSound>
+  <water>
+    <texScale>0</texScale>
+    <freqX>0</freqX>
+    <freqZ>0</freqZ>
+  </water>
+  <gameplayTypes>
+    <ctf>
+      <teamBasePositions>
+        <team1>
+          <position1>75.5998993 -391.945526</position1>
+        </team1>
+        <team2>
+          <position2>-372.69986 108.119644</position2>
+        </team2>
+      </teamBasePositions>
+      <artilleryPreparationChance>0.6</artilleryPreparationChance>
+    </ctf>
+    <domination>
+      <teamSpawnPoints>
+        <team1>
+          <position>430.100 1.500</position>
+        </team1>
+        <team2>
+          <position>46.100 449.000</position>
+        </team2>
+      </teamSpawnPoints>
+      <teamBasePositions>
+        <team1 />
+        <team2 />
+      </teamBasePositions>
+      <controlPoint>-43.8848495 -85.5587082</controlPoint>
+    </domination>
+  </gameplayTypes>
+  <useAdvancedPhysics>true</useAdvancedPhysics>
+  <roadMap />
+  <mapActivities />
+</root>

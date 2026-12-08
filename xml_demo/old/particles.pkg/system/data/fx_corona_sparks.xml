@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <Flare>
+    <type>system/materials/fx_corona_sparks.mfm</type>
+    <size>0.015</size>
+    <depth>1</depth>
+    <rgba>255 255 255 192</rgba>
+  </Flare>
+</root>

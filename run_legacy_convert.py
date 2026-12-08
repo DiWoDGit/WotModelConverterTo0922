@@ -1,0 +1,300 @@
+# -*- coding: utf-8 -*-
+"""Entry point for the three-module new -> legacy vehicle converter."""
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import model_converter as models
+import xml_converter as xml
+
+# Client roots requested for this setup. Packages are always res/packages.
+NEW_CLIENT_DIR = Path(r"C:\Games\Tanki")
+OLD_CLIENT_DIR = Path(r"D:\Tanki0922\Client")
+NEW_PACKAGES_DIR = NEW_CLIENT_DIR / "res" / "packages"
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+INPUT_CSV = SCRIPT_DIR / "input.csv"
+OUTPUT_DIR = SCRIPT_DIR / "output"
+
+
+def _list_packages(packages_dir: Path) -> list[Path]:
+    return sorted(
+        (path for path in packages_dir.rglob("*")
+         if path.is_file() and path.suffix.casefold() == ".pkg"),
+        key=lambda path: path.as_posix().casefold(),
+    )
+
+
+def main() -> int:
+    if not NEW_PACKAGES_DIR.is_dir():
+        raise SystemExit(
+            "Не найдена папка пакетов нового клиента:\n"
+            f"{NEW_PACKAGES_DIR}"
+        )
+    if not INPUT_CSV.is_file():
+        raise SystemExit(
+            f"Не найден обязательный файл input.csv рядом с run_legacy_convert.py:\n{INPUT_CSV}"
+        )
+
+    model_ids = models.read_model_ids(INPUT_CSV)
+    if not model_ids:
+        raise SystemExit("input.csv пуст: добавь model_id в первый столбец.")
+
+    packages = _list_packages(NEW_PACKAGES_DIR)
+    if not packages:
+        raise SystemExit(f"В новом клиенте не найдены *.pkg: {NEW_PACKAGES_DIR}")
+
+    print(f"Новый клиент: {NEW_CLIENT_DIR}")
+    print(f"Целевой старый клиент (для merge_legacy_components.py): {OLD_CLIENT_DIR}")
+    print(f"Пакеты нового клиента: {NEW_PACKAGES_DIR} ({len(packages)} архивов)")
+    print(f"Моделей в input.csv: {len(model_ids)}")
+
+    # Static generic 0.9.22 schema is bundled in xml_converter.py.
+    # No same-ID vehicle/module lookups are performed.
+    legacy_schema = xml.load_embedded_legacy_schema()
+    print("Legacy XML schema: embedded 0.9.22 rules (no old vehicle/module lookup)")
+
+    selected = {vehicle_id.casefold() for vehicle_id in model_ids}
+    groups = models.load_groups_from_packages(NEW_PACKAGES_DIR, selected)
+    xml.attach_vehicle_config_xml(groups, packages, model_ids)
+    xml.attach_vehicle_list_entries(groups, packages, model_ids)
+
+    # Module weights are read from the current client's component XML catalogs;
+    # no per-vehicle capacities or machine-ID tables are embedded in the code.
+    component_weight_index = xml.build_component_weight_index(packages)
+    component_definition_index = xml.build_component_definition_index(packages)
+    for group in groups.values():
+        group["component_weight_index"] = component_weight_index
+    by_nation_weights = component_weight_index.get("__by_nation__", {})
+    if by_nation_weights:
+        indexed_component_count = sum(
+            len(items)
+            for nation_data in by_nation_weights.values()
+            for items in nation_data.values()
+        )
+        indexed_nation_count = len(by_nation_weights)
+    else:
+        indexed_component_count = sum(len(items) for items in component_weight_index.values())
+        indexed_nation_count = 0
+    print(
+        f"Весовые характеристики компонентов: {indexed_component_count} записей "
+        f"({indexed_nation_count} наций)"
+    )
+    print(
+        "Каталоги определений компонентов: "
+        f"{component_definition_index.get('__catalog_count__', 0)}; "
+        f"индексировано записей: {component_definition_index.get('__definition_count__', 0)}"
+    )
+    if not groups:
+        raise SystemExit(
+            "В pkg нового клиента не найдены деревья ресурсов или XML-описания "
+            "машин из input.csv."
+        )
+
+    havok_parser = models.load_havok_parser()
+    print("Havok parser: встроен в model_converter.py")
+
+    # Clean output for the current input.csv. Lists are always written by
+    # xml_converter to output/_lists/<VehicleID>.xml.
+    if OUTPUT_DIR.exists():
+        shutil.rmtree(OUTPUT_DIR)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    reports = []
+    external_resource_index = models.build_external_resource_index(packages)
+    localization_catalog_index = xml.build_localization_catalog_index(
+        packages, groups, extracted_res_root=NEW_CLIENT_DIR / "res"
+    )
+    print(f"Каталогов локализации найдено: {len(localization_catalog_index)}")
+    localization_cache: dict[str, dict[str, str]] = {}
+    written_localization_domains: set[str] = set()
+    vehicle_icon_index = models.build_vehicle_icon_index(packages, model_ids)
+    written_external_dependencies: set[str] = set()
+
+    found_ids = {
+        group["model_id"].casefold()
+        for group in groups.values()
+        if group.get("resources")
+    }
+    config_only_ids = sorted(
+        group["model_id"] for group in groups.values() if group.get("config_only")
+    )
+    missing = [vehicle_id for vehicle_id in model_ids if vehicle_id.casefold() not in found_ids]
+
+    for index, group in enumerate(
+        sorted(groups.values(), key=lambda item: item["model_id"].casefold()), 1
+    ):
+        print(
+            f"[{index}/{len(groups)}] {group['model_id']}: "
+            f"{len(group.get('resources', {}))} new-source resources"
+        )
+        try:
+            try:
+                component_fragments = xml.write_vehicle_component_fragments(
+                    group, component_definition_index, OUTPUT_DIR, legacy_schema
+                )
+            except Exception as component_exc:
+                component_fragments = []
+                print(
+                    f"  [COMPONENT ERROR] {group['model_id']}: "
+                    f"{type(component_exc).__name__}: {component_exc}",
+                    file=sys.stderr,
+                )
+            report = models.write_vehicle(
+                group,
+                OUTPUT_DIR,
+                havok_parser,
+                legacy_schema,
+                resource_index=external_resource_index,
+                written_external_dependencies=written_external_dependencies,
+                localization_index=localization_catalog_index,
+                localization_cache=localization_cache,
+                written_localization_domains=written_localization_domains,
+                vehicle_icon_index=vehicle_icon_index,
+            )
+            report["component_xml_fragments"] = component_fragments
+            reports.append(report)
+            print(
+                f"  [{report['status'].upper()}] {report['output_files']} files "
+                f"-> {report['output_directory']}"
+            )
+            # Keep the detailed failure cause visible in the console. Previously
+            # write_vehicle() recorded resource-level errors in the JSON report,
+            # but this entry point printed only the final FAILED status.
+            for error in report.get("errors", []):
+                resource = error.get("resource") or error.get("source") or "vehicle"
+                detail = error.get("error") or error.get("reason") or json.dumps(
+                    error, ensure_ascii=False
+                )
+                print(f"  [RESOURCE ERROR] {resource}: {detail}", file=sys.stderr)
+            for warning in report.get("warnings", []):
+                detail = warning.get("warning") or json.dumps(warning, ensure_ascii=False)
+                print(f"  [WARNING] {detail}")
+            # Show Havok-related omissions too: these do not always make the
+            # vehicle status FAILED, but explain missing collision resources.
+            for omitted in report.get("omitted", []):
+                resource = omitted.get("resource", "resource")
+                reason = omitted.get("reason", "omitted")
+                if "havok" in resource.casefold() or "collision" in resource.casefold():
+                    print(f"  [OMITTED] {resource}: {reason}")
+            for config in report.get("config_xml_files", []):
+                print(f"  [CONFIG XML] {config['resource']} ({config['representation']})")
+            if report.get("list_xml_entry"):
+                print(f"  [LIST XML] {report['list_xml_entry']['resource']}")
+                recovered = report["list_xml_entry"].get("recovered_unbound_prefixes", [])
+                if recovered:
+                    print(
+                        "  [LIST XML] восстановлены незадекларированные namespace: "
+                        + ", ".join(recovered)
+                    )
+            if report.get("vehicle_mo_catalog"):
+                mo = report["vehicle_mo_catalog"]
+                print(
+                    f"  [MO] {mo['resource']} "
+                    f"({mo['translated_messages']}/{mo['messages_written']} translations)"
+                )
+            if report.get("vehicle_icons"):
+                kinds = sorted({item["kind"] for item in report["vehicle_icons"]})
+                print(f"  [ICONS] {len(report['vehicle_icons'])} files ({', '.join(kinds)})")
+            for item in report.get("havok_conversions", []):
+                print(
+                    f"  [HAVOK] {item['havok_source']}: "
+                    f"{item['compressed_mesh_triangles']} triangles -> BSP2 v2"
+                )
+        except Exception as exc:
+            reports.append({
+                "model_id": group["model_id"],
+                "status": "failed",
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+            print(f"  [ERROR] {group['model_id']}: {exc}", file=sys.stderr)
+
+    summary = {
+        "new_client": str(NEW_CLIENT_DIR),
+        "old_client": str(OLD_CLIENT_DIR),
+        "packages_path": str(NEW_PACKAGES_DIR),
+        "input_csv": str(INPUT_CSV),
+        "output_dir": str(OUTPUT_DIR),
+        "requested_models": len(model_ids),
+        "found_models": len(found_ids),
+        "config_only_models": config_only_ids,
+        "missing_models": missing,
+        "complete": sum(item.get("status") == "complete" for item in reports),
+        "partial": sum(item.get("status") == "partial" for item in reports),
+        "failed": sum(item.get("status") == "failed" for item in reports),
+        "havok_files_converted": sum(len(item.get("havok_conversions", [])) for item in reports),
+        "track_files_found": sum(len(item.get("source_track_files", [])) for item in reports),
+        "track_files_converted": sum(len(item.get("converted_track_files", [])) for item in reports),
+        "dds_files_recompressed": sum(len(item.get("dds_conversions", [])) for item in reports),
+        "vehicle_config_xml_files_written": sum(len(item.get("config_xml_files", [])) for item in reports),
+        "vehicle_list_xml_entries_written": sum(1 for item in reports if item.get("list_xml_entry")),
+        "component_xml_fragment_files_written": sum(
+            len(item.get("component_xml_fragments", [])) for item in reports
+        ),
+        "component_definitions_exported": sum(
+            fragment.get("component_count", 0)
+            for item in reports for fragment in item.get("component_xml_fragments", [])
+        ),
+        "legacy_xml_removed_elements": sum(
+            sum(record.get("legacy_transform_stats", {}).get("removed_tags", {}).values())
+            for report in reports for record in report.get("config_xml_files", [])
+        ) + sum(
+            sum(report.get("list_xml_entry", {}).get("legacy_transform_stats", {}).get("removed_tags", {}).values())
+            for report in reports if report.get("list_xml_entry")
+        ),
+        "legacy_xml_tag_value_aliases": sum(
+            sum(record.get("legacy_transform_stats", {}).get("tag_value_aliases", {}).values())
+            for report in reports for record in report.get("config_xml_files", [])
+        ) + sum(
+            sum(report.get("list_xml_entry", {}).get("legacy_transform_stats", {}).get("tag_value_aliases", {}).values())
+            for report in reports if report.get("list_xml_entry")
+        ),
+        "legacy_xml_removed_tag_values": sum(
+            sum(record.get("legacy_transform_stats", {}).get("removed_tag_values", {}).values())
+            for report in reports for record in report.get("config_xml_files", [])
+        ) + sum(
+            sum(report.get("list_xml_entry", {}).get("legacy_transform_stats", {}).get("removed_tag_values", {}).values())
+            for report in reports if report.get("list_xml_entry")
+        ),
+        "per_vehicle_mo_catalogs_written": sum(1 for item in reports if item.get("vehicle_mo_catalog")),
+        "vehicle_icons_extracted": sum(len(item.get("vehicle_icons", [])) for item in reports),
+        "vehicle_icons_missing": [item.get("model_id") for item in reports if not item.get("vehicle_icons")],
+        "vehicles_without_track_files": [item.get("model_id") for item in reports if not item.get("source_track_files")],
+        "external_dependencies_copied": sum(
+            1 for report in reports for item in report.get("external_dependencies", [])
+            if item.get("status") in {"copied", "converted-to-legacy-dds"}
+        ),
+        "external_dependencies_missing": sum(
+            1 for report in reports for item in report.get("external_dependencies", [])
+            if item.get("status") == "not-found-in-new-packages"
+        ),
+        "static_mesh_triangles_written": sum(
+            int(item.get("compressed_mesh_triangles", 0))
+            for report in reports for item in report.get("havok_conversions", [])
+        ),
+        "no_fallback": True,
+        "legacy_binary_formats": {
+            "bigworld_datasection_magic": f"0x{models.BIGWORLD_PACKED_MAGIC:08X}",
+            "primitives_magic": f"0x{models.LEGACY_PRIMITIVES_MAGIC:08X}",
+            "bsp2_signature": "BSP\\x02",
+            "bsp2_version_header": [16, 40, 40],
+            "collision_vertex_layout": "BPVTxyznuvtb / set3/xyznuvtbpc / stride 32",
+            "collision_index_layout": "list / uint16",
+        },
+    }
+
+    (OUTPUT_DIR / "conversion_report.json").write_text(
+        json.dumps({"summary": summary, "vehicles": reports}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    print("\nИтог:")
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    print(f"Отчёт: {OUTPUT_DIR / 'conversion_report.json'}")
+    return 1 if summary["failed"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

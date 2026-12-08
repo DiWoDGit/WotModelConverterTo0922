@@ -1,0 +1,541 @@
+<root>
+	<SubTexture>
+		<name> damageLog_art_16x16 </name>
+		<x> 83 </x>
+		<y> 17 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_assist_16x16 </name>
+		<x> 49 </x>
+		<y> 17 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_coordinate_16x16 </name>
+		<x> 49 </x>
+		<y> 34 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_critical_16x16 </name>
+		<x> 49 </x>
+		<y> 51 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_critical_enemy_16x16 </name>
+		<x> 49 </x>
+		<y> 68 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_critical_enemy_16x16Blind </name>
+		<x> 107 </x>
+		<y> 88 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_damage_16x16 </name>
+		<x> 107 </x>
+		<y> 105 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_damage_detail </name>
+		<x> 770 </x>
+		<y> 156 </y>
+		<width> 242 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_damage_detailTop </name>
+		<x> 770 </x>
+		<y> 195 </y>
+		<width> 242 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_damage_enemy_16x16 </name>
+		<x> 107 </x>
+		<y> 122 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_damage_enemy_16x16Blind </name>
+		<x> 107 </x>
+		<y> 139 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_damage_total </name>
+		<x> 111 </x>
+		<y> 0 </y>
+		<width> 110 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_destroyer_16x16 </name>
+		<x> 107 </x>
+		<y> 156 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_detailNoBorder </name>
+		<x> 764 </x>
+		<y> 117 </y>
+		<width> 248 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_discover_16x16 </name>
+		<x> 107 </x>
+		<y> 173 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_fire_16x16 </name>
+		<x> 205 </x>
+		<y> 186 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_fire_enemy_16x16 </name>
+		<x> 188 </x>
+		<y> 186 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_fire_enemy_16x16Blind </name>
+		<x> 171 </x>
+		<y> 186 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_heavy_16x16 </name>
+		<x> 66 </x>
+		<y> 17 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_immobilized_16x16 </name>
+		<x> 137 </x>
+		<y> 186 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_kill_16x16 </name>
+		<x> 137 </x>
+		<y> 203 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_light_16x16 </name>
+		<x> 154 </x>
+		<y> 203 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_middle_16x16 </name>
+		<x> 171 </x>
+		<y> 203 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_ram_16x16 </name>
+		<x> 188 </x>
+		<y> 203 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_ram_enemy_16x16 </name>
+		<x> 205 </x>
+		<y> 203 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_ram_enemy_16x16Blind </name>
+		<x> 107 </x>
+		<y> 190 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_reflect_16x16 </name>
+		<x> 49 </x>
+		<y> 196 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> damageLog_stun_16x16 </name>
+		<x> 66 </x>
+		<y> 196 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> emptyShellBg </name>
+		<x> 66 </x>
+		<y> 34 </y>
+		<width> 14 </width>
+		<height> 1 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> goldCenter </name>
+		<x> 66 </x>
+		<y> 36 </y>
+		<width> 1 </width>
+		<height> 12 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> goldEdge </name>
+		<x> 68 </x>
+		<y> 36 </y>
+		<width> 3 </width>
+		<height> 12 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsArmor </name>
+		<x> 124 </x>
+		<y> 137 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsAssistSpot </name>
+		<x> 173 </x>
+		<y> 88 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsAssistTrack </name>
+		<x> 49 </x>
+		<y> 98 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgGreenLarge </name>
+		<x> 222 </x>
+		<y> 78 </y>
+		<width> 400 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgGreenMedium </name>
+		<x> 493 </x>
+		<y> 156 </y>
+		<width> 270 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgGreenSmall </name>
+		<x> 320 </x>
+		<y> 273 </y>
+		<width> 230 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgGreyLarge </name>
+		<x> 623 </x>
+		<y> 39 </y>
+		<width> 400 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgGreyMedium </name>
+		<x> 222 </x>
+		<y> 195 </y>
+		<width> 270 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgGreySmall </name>
+		<x> 89 </x>
+		<y> 234 </y>
+		<width> 230 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgOrangeLarge </name>
+		<x> 222 </x>
+		<y> 0 </y>
+		<width> 400 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgOrangeMedium </name>
+		<x> 493 </x>
+		<y> 195 </y>
+		<width> 270 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgOrangeSmall </name>
+		<x> 89 </x>
+		<y> 273 </y>
+		<width> 230 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgPurpleLarge </name>
+		<x> 623 </x>
+		<y> 0 </y>
+		<width> 400 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgPurpleMedium </name>
+		<x> 222 </x>
+		<y> 156 </y>
+		<width> 270 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgPurpleSmall </name>
+		<x> 551 </x>
+		<y> 234 </y>
+		<width> 230 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgRedLarge </name>
+		<x> 623 </x>
+		<y> 78 </y>
+		<width> 400 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgRedMedium </name>
+		<x> 493 </x>
+		<y> 117 </y>
+		<width> 270 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgRedSmall </name>
+		<x> 320 </x>
+		<y> 234 </y>
+		<width> 230 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgYellowLarge </name>
+		<x> 222 </x>
+		<y> 39 </y>
+		<width> 400 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgYellowMedium </name>
+		<x> 222 </x>
+		<y> 117 </y>
+		<width> 270 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBgYellowSmall </name>
+		<x> 782 </x>
+		<y> 234 </y>
+		<width> 230 </width>
+		<height> 38 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBurn </name>
+		<x> 0 </x>
+		<y> 294 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBurnEnemy </name>
+		<x> 0 </x>
+		<y> 343 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsBurnEnemyBlind </name>
+		<x> 49 </x>
+		<y> 343 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsCapture </name>
+		<x> 196 </x>
+		<y> 343 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsCrits </name>
+		<x> 173 </x>
+		<y> 39 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsCritsEnemy </name>
+		<x> 124 </x>
+		<y> 88 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsCritsEnemyBlind </name>
+		<x> 98 </x>
+		<y> 343 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsDamage </name>
+		<x> 0 </x>
+		<y> 245 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsDamageEnemy </name>
+		<x> 0 </x>
+		<y> 196 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsDamageEnemyBlind </name>
+		<x> 0 </x>
+		<y> 147 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsDefence </name>
+		<x> 49 </x>
+		<y> 147 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsExclamation </name>
+		<x> 173 </x>
+		<y> 137 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsKill </name>
+		<x> 147 </x>
+		<y> 343 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsRam </name>
+		<x> 0 </x>
+		<y> 98 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsRamEnemy </name>
+		<x> 0 </x>
+		<y> 49 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsRamEnemyBlind </name>
+		<x> 0 </x>
+		<y> 0 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsSpotted </name>
+		<x> 75 </x>
+		<y> 39 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> ribbonsStun </name>
+		<x> 124 </x>
+		<y> 39 </y>
+		<width> 48 </width>
+		<height> 48 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> whiteCenter </name>
+		<x> 72 </x>
+		<y> 36 </y>
+		<width> 1 </width>
+		<height> 12 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> whiteEdge </name>
+		<x> 66 </x>
+		<y> 49 </y>
+		<width> 3 </width>
+		<height> 12 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> whiteIconAt-SPG16x16 </name>
+		<x> 49 </x>
+		<y> 0 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> whiteIconHeavyTank16x16 </name>
+		<x> 66 </x>
+		<y> 0 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> whiteIconLightTank16x16 </name>
+		<x> 83 </x>
+		<y> 0 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> whiteIconMediumTank16x16 </name>
+		<x> 83 </x>
+		<y> 196 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+	<SubTexture>
+		<name> whiteIconSPG16x16 </name>
+		<x> 154 </x>
+		<y> 186 </y>
+		<width> 16 </width>
+		<height> 16 </height>
+	</SubTexture>
+</root>

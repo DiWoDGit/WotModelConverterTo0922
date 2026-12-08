@@ -1,0 +1,266 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <water_round_splash_1>
+    <serialiseVersionData>2</serialiseVersionData>
+    <windFactor_>0</windFactor_>
+    <explicitPosition_>0 0 0</explicitPosition_>
+    <explicitDirection_>0 0 1</explicitDirection_>
+    <explicitTransform_>false</explicitTransform_>
+    <localOffset_>0 0 0</localOffset_>
+    <maxLod_>360</maxLod_>
+    <fixedFrameRate_>-1</fixedFrameRate_>
+    <Actions>
+      <Sink>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>Sink 1</name_>
+        <maximumAge_>1</maximumAge_>
+        <minimumSpeed_>-1</minimumSpeed_>
+        <outsideOnly_>false</outsideOnly_>
+      </Sink>
+      <Stream>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>Stream 1</name_>
+        <vector_>0 -14 0</vector_>
+        <halfLife_>0.400000006</halfLife_>
+      </Stream>
+      <Source>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>Source 2</name_>
+        <pPositionSrc>
+          <CylinderVectorGenerator>
+            <nameID_>CylinderVectorGenerator</nameID_>
+            <origin_>2 0.0120000001 0</origin_>
+            <direction_>-4 0.00999999978 0</direction_>
+            <maxRadius_>0.260766</maxRadius_>
+            <minRadius_>0</minRadius_>
+            <basisU_>0 -0 1</basisU_>
+            <basisV_>0.00249999994 0.99999702 0</basisV_>
+          </CylinderVectorGenerator>
+        </pPositionSrc>
+        <pVelocitySrc>
+          <CylinderVectorGenerator>
+            <nameID_>CylinderVectorGenerator</nameID_>
+            <origin_>0 7.76247501 2.69303012</origin_>
+            <direction_>0 -5.88090515 -1.26921403</direction_>
+            <maxRadius_>2.64901209</maxRadius_>
+            <minRadius_>0</minRadius_>
+            <basisU_>0 0.210961998 -0.977494001</basisU_>
+            <basisV_>1 0 0</basisV_>
+          </CylinderVectorGenerator>
+        </pVelocitySrc>
+        <motionTriggered_>false</motionTriggered_>
+        <timeTriggered_>true</timeTriggered_>
+        <grounded_>false</grounded_>
+        <dropDistance_>15</dropDistance_>
+        <rate_>8</rate_>
+        <sensitivity_>100000</sensitivity_>
+        <maxSpeed_>0</maxSpeed_>
+        <activePeriod_>1</activePeriod_>
+        <sleepPeriod_>-1</sleepPeriod_>
+        <sleepPeriodMax_>0</sleepPeriodMax_>
+        <minimumSize_>0.800000012</minimumSize_>
+        <maximumSize_>2.20000005</maximumSize_>
+        <forcedUnitSize_>0</forcedUnitSize_>
+        <allowedTimeInSeconds_>1</allowedTimeInSeconds_>
+        <initialRotation_>6.18318605 0</initialRotation_>
+        <randomInitialRotation_>0.100000001 3.14159298</randomInitialRotation_>
+        <initialColour_>0.5 0.5 0.5 1</initialColour_>
+        <randomSpin_>false</randomSpin_>
+        <minSpin_>0</minSpin_>
+        <maxSpin_>0</maxSpin_>
+        <ignoreRotation_>false</ignoreRotation_>
+        <inheritVelocity_>0</inheritVelocity_>
+      </Source>
+      <Scaler>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>Scaler 1</name_>
+        <size_>10</size_>
+        <rate_>2.20000005</rate_>
+      </Scaler>
+      <TintShader>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>TintShader 1</name_>
+        <repeat_>false</repeat_>
+        <period_>1</period_>
+        <fogAmount_>0.100000001</fogAmount_>
+        <tints_>
+          <Tint>
+            <time>0</time>
+            <color>0.815685987 0.819607973 0.823529005 0.264957011</color>
+          </Tint>
+          <Tint>
+            <time>0.342741996</time>
+            <color>0.709803998 0.721569002 0.737254977 0.392156988</color>
+          </Tint>
+          <Tint>
+            <time>0.725807011</time>
+            <color>0.811765015 0.823529005 0.839215994 0.235293999</color>
+          </Tint>
+          <Tint>
+            <time>1</time>
+            <color>1 1 1 0</color>
+          </Tint>
+        </tints_>
+      </TintShader>
+    </Actions>
+    <Renderer>
+      <SpriteParticleRenderer>
+        <viewDependent_>false</viewDependent_>
+        <local_>false</local_>
+        <materialFX_>0</materialFX_>
+        <frameCount_>0</frameCount_>
+        <frameRate_>0</frameRate_>
+        <explicitOrientation_>0 0 0</explicitOrientation_>
+        <useFog_>true</useFog_>
+        <textureName_>particles/maps/water_splash.dds</textureName_>
+        <softDepthRange_>0</softDepthRange_>
+        <softFalloffPower_>1</softFalloffPower_>
+        <softDepthOffset_>0</softDepthOffset_>
+        <nearFadeCutoff_>1</nearFadeCutoff_>
+        <nearFadeStart_>1</nearFadeStart_>
+        <nearFadeFalloffPower_>1</nearFadeFalloffPower_>
+      </SpriteParticleRenderer>
+    </Renderer>
+    <capacity>10</capacity>
+    <boundingBox>
+      <min>-7.44945002 -10.9990301 -4.74521399</min>
+      <max>7.17664099 5.44613314 6.69907093</max>
+    </boundingBox>
+  </water_round_splash_1>
+  <water_round_splash_2>
+    <serialiseVersionData>2</serialiseVersionData>
+    <windFactor_>0</windFactor_>
+    <explicitPosition_>0 0 0</explicitPosition_>
+    <explicitDirection_>0 0 1</explicitDirection_>
+    <explicitTransform_>false</explicitTransform_>
+    <localOffset_>0 0 0</localOffset_>
+    <maxLod_>420</maxLod_>
+    <fixedFrameRate_>-1</fixedFrameRate_>
+    <Actions>
+      <Sink>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>Sink 1</name_>
+        <maximumAge_>2.5999999</maximumAge_>
+        <minimumSpeed_>-1</minimumSpeed_>
+        <outsideOnly_>false</outsideOnly_>
+      </Sink>
+      <Stream>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>Stream 1</name_>
+        <vector_>0 -12 0</vector_>
+        <halfLife_>0.400000006</halfLife_>
+      </Stream>
+      <Source>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>Source 2</name_>
+        <pPositionSrc>
+          <CylinderVectorGenerator>
+            <nameID_>CylinderVectorGenerator</nameID_>
+            <origin_>-0.200000003 0 0.465000004</origin_>
+            <direction_>0.400000006 0 0</direction_>
+            <maxRadius_>0.100000001</maxRadius_>
+            <minRadius_>0</minRadius_>
+            <basisU_>0 0 -1</basisU_>
+            <basisV_>-0 1 0</basisV_>
+          </CylinderVectorGenerator>
+        </pPositionSrc>
+        <pVelocitySrc>
+          <CylinderVectorGenerator>
+            <nameID_>CylinderVectorGenerator</nameID_>
+            <origin_>0 1.99800003 8.16699982</origin_>
+            <direction_>0 -0.657999992 -2.01900005</direction_>
+            <maxRadius_>0.96786797</maxRadius_>
+            <minRadius_>0</minRadius_>
+            <basisU_>0 0.950780988 -0.309863001</basisU_>
+            <basisV_>1 0 0</basisV_>
+          </CylinderVectorGenerator>
+        </pVelocitySrc>
+        <motionTriggered_>false</motionTriggered_>
+        <timeTriggered_>true</timeTriggered_>
+        <grounded_>false</grounded_>
+        <dropDistance_>15</dropDistance_>
+        <rate_>10</rate_>
+        <sensitivity_>100000</sensitivity_>
+        <maxSpeed_>0</maxSpeed_>
+        <activePeriod_>1</activePeriod_>
+        <sleepPeriod_>0</sleepPeriod_>
+        <sleepPeriodMax_>0</sleepPeriodMax_>
+        <minimumSize_>1</minimumSize_>
+        <maximumSize_>2.20000005</maximumSize_>
+        <forcedUnitSize_>0</forcedUnitSize_>
+        <allowedTimeInSeconds_>1</allowedTimeInSeconds_>
+        <initialRotation_>6.18318605 0</initialRotation_>
+        <randomInitialRotation_>0.100000001 3.14159298</randomInitialRotation_>
+        <initialColour_>0.5 0.5 0.5 1</initialColour_>
+        <randomSpin_>false</randomSpin_>
+        <minSpin_>0</minSpin_>
+        <maxSpin_>0</maxSpin_>
+        <ignoreRotation_>false</ignoreRotation_>
+        <inheritVelocity_>0</inheritVelocity_>
+      </Source>
+      <Scaler>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>Scaler 1</name_>
+        <size_>4</size_>
+        <rate_>1.20000005</rate_>
+      </Scaler>
+      <TintShader>
+        <delay_>0</delay_>
+        <minimumAge_>0</minimumAge_>
+        <name_>TintShader 1</name_>
+        <repeat_>false</repeat_>
+        <period_>2.5999999</period_>
+        <fogAmount_>0.200000003</fogAmount_>
+        <tints_>
+          <Tint>
+            <time>0</time>
+            <color>0.815685987 0.870588005 0.87450999 0.352941006</color>
+          </Tint>
+          <Tint>
+            <time>1.66693604</time>
+            <color>1 1 1 0.352941006</color>
+          </Tint>
+          <Tint>
+            <time>2.5999999</time>
+            <color>1 1 1 0</color>
+          </Tint>
+        </tints_>
+      </TintShader>
+    </Actions>
+    <Renderer>
+      <SpriteParticleRenderer>
+        <viewDependent_>false</viewDependent_>
+        <local_>false</local_>
+        <materialFX_>0</materialFX_>
+        <frameCount_>0</frameCount_>
+        <frameRate_>0</frameRate_>
+        <explicitOrientation_>0 0 0</explicitOrientation_>
+        <useFog_>true</useFog_>
+        <textureName_>particles/maps/water_splash.dds</textureName_>
+        <softDepthRange_>0</softDepthRange_>
+        <softFalloffPower_>1</softFalloffPower_>
+        <softDepthOffset_>0</softDepthOffset_>
+        <nearFadeCutoff_>1</nearFadeCutoff_>
+        <nearFadeStart_>1</nearFadeStart_>
+        <nearFadeFalloffPower_>1</nearFadeFalloffPower_>
+      </SpriteParticleRenderer>
+    </Renderer>
+    <capacity>26</capacity>
+    <boundingBox>
+      <min>-4.68661594 -27.8494816 -4.00938988</min>
+      <max>4.6247859 4.24917221 9.36152935</max>
+    </boundingBox>
+  </water_round_splash_2>
+  <addition>
+    <inv_render_groups>0</inv_render_groups>
+  </addition>
+</root>

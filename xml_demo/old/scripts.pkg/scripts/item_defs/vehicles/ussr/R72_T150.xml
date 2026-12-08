@@ -1,0 +1,1300 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <crew>
+    <commander />
+    <gunner />
+    <radioman />
+    <driver />
+    <loader />
+  </crew>
+  <speedLimits>
+    <forward>35</forward>
+    <backward>11</backward>
+  </speedLimits>
+  <invisibility>
+    <moving>0.063</moving>
+    <still>0.125</still>
+    <camouflageBonus>0.02</camouflageBonus>
+    <camouflageNetBonus>0.05</camouflageNetBonus>
+    <firePenalty>0.188</firePenalty>
+  </invisibility>
+  <repairCost>4.9</repairCost>
+  <crewXpFactor>1.0</crewXpFactor>
+  <camouflage>
+    <priceFactor>1.2</priceFactor>
+    <tiling>5.9 5.8 0.000000 0.000000</tiling>
+    <exclusionMask />
+  </camouflage>
+  <hull>
+    <armor>
+      <armor_1>90</armor_1>
+      <armor_2>75</armor_2>
+      <armor_3>90</armor_3>
+      <armor_4>75</armor_4>
+      <armor_5>120</armor_5>
+      <armor_6>40</armor_6>
+      <armor_7>30</armor_7>
+      <armor_8>40</armor_8>
+      <armor_9>30</armor_9>
+      <armor_10>0</armor_10>
+      <armor_11>100</armor_11>
+      <armor_12>60</armor_12>
+      <armor_13>30</armor_13>
+    </armor>
+    <primaryArmor>armor_1 armor_3 armor_4</primaryArmor>
+    <weight>30200</weight>
+    <maxHealth>664</maxHealth>
+    <ammoBayHealth>
+      <maxHealth>160</maxHealth>
+      <maxRegenHealth>100</maxRegenHealth>
+      <repairCost>1.0</repairCost>
+    </ammoBayHealth>
+    <models>
+      <undamaged>vehicles/russian/R72_T150/normal/lod0/Hull.model</undamaged>
+      <destroyed>vehicles/russian/R72_T150/crash/lod0/Hull.model</destroyed>
+      <exploded>vehicles/russian/R72_T150/crash/lod0/Hull.model</exploded>
+    </models>
+    <swinging>
+      <lodDist>FAR</lodDist>
+      <pitchParams>0.26 36.00 0.48 1.00 0.05 0.32</pitchParams>
+      <rollParams>1.00 0.26 36.00 0.48 1.00 0.05 0.32</rollParams>
+      <sensitivityToImpulse>0.28</sensitivityToImpulse>
+    </swinging>
+    <exhaust>
+      <pixie>diesel_large</pixie>
+      <nodes>HP_Track_Exhaus_1 HP_Track_Exhaus_2</nodes>
+    </exhaust>
+    <turretPositions>
+      <turret>-0 0.557075977 0.427875996</turret>
+    </turretPositions>
+    <hitTester>
+      <collisionModelServer>vehicles/russian/R72_T150/collision/Hull.model</collisionModelServer>
+      <collisionModelClient>vehicles/russian/R72_T150/collision_client/Hull.model</collisionModelClient>
+    </hitTester>
+    <emblemSlots>
+      <clan>
+        <rayStart>0.455475 0.166712 2.72388</rayStart>
+        <rayEnd>0.455475 -0.0145503 2.63936</rayEnd>
+        <rayUp>0.000000 0.000000 -1</rayUp>
+        <size>0.32</size>
+        <hideIfDamaged>false</hideIfDamaged>
+      </clan>
+    </emblemSlots>
+    <hangarShadowTexture>vehicles/russian/R72_T150/T150_HangarShadowMap.dds</hangarShadowTexture>
+    <camouflage>
+      <tiling>2 2 0.000000 0.000000</tiling>
+    </camouflage>
+  </hull>
+  <chassis>
+    <Chassis_T150>
+      <userString>#ussr_vehicles:Chassis_T150</userString>
+      <tags />
+      <level>5</level>
+      <price>10720</price>
+      <unlocks>
+        <chassis>Chassis_T150_2<cost>5110</cost>
+        </chassis>
+      </unlocks>
+      <armor>
+        <leftTrack>20</leftTrack>
+        <rightTrack>20</rightTrack>
+      </armor>
+      <weight>10600</weight>
+      <maxLoad>51000</maxLoad>
+      <terrainResistance>1.4 1.8 3</terrainResistance>
+      <brakeForce>45500</brakeForce>
+      <rotationIsAroundCenter>false</rotationIsAroundCenter>
+      <rotationSpeed>16</rotationSpeed>
+      <shotDispersionFactors>
+        <vehicleMovement>0.27</vehicleMovement>
+        <vehicleRotation>0.27</vehicleRotation>
+      </shotDispersionFactors>
+      <bulkHealthFactor>3.0</bulkHealthFactor>
+      <maxHealth>130</maxHealth>
+      <maxRegenHealth>100</maxRegenHealth>
+      <repairCost>5.0</repairCost>
+      <models>
+        <undamaged>vehicles/russian/R72_T150/normal/lod0/Chassis.model</undamaged>
+        <destroyed>vehicles/russian/R72_T150/crash/lod0/Chassis.model</destroyed>
+        <exploded>vehicles/russian/R72_T150/crash/lod0/Chassis.model</exploded>
+      </models>
+      <traces>
+        <lodDist>FAR</lodDist>
+        <bufferPrefs>mediumTank</bufferPrefs>
+        <textureSet>ussr_01</textureSet>
+        <size>0.73 0.73</size>
+      </traces>
+      <tracks>
+        <lodDist>MEDIUM_TRACK</lodDist>
+        <leftMaterial>track_mat_L_skinned</leftMaterial>
+        <rightMaterial>track_mat_R_skinned</rightMaterial>
+        <textureScale>-1.5</textureScale>
+      </tracks>
+      <wheels>
+        <lodDist>MEDIUM</lodDist>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R0</name>
+          <radius>0.341589004</radius>
+          <syncAngle>22.5</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>false</isLeft>
+          <template>WD_R</template>
+          <radius>0.20648</radius>
+          <startIndex>1</startIndex>
+          <count>3</count>
+        </group>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R4</name>
+          <radius>0.456921011</radius>
+          <syncAngle>22.5</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>false</isLeft>
+          <template>W_R</template>
+          <radius>0.302502006</radius>
+          <startIndex>0</startIndex>
+          <count>6</count>
+        </group>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L0</name>
+          <radius>0.341589004</radius>
+          <syncAngle>22.5</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>true</isLeft>
+          <template>WD_L</template>
+          <radius>0.20648</radius>
+          <startIndex>1</startIndex>
+          <count>3</count>
+        </group>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L4</name>
+          <radius>0.456921011</radius>
+          <syncAngle>22.5</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>true</isLeft>
+          <template>W_L</template>
+          <radius>0.302502006</radius>
+          <startIndex>0</startIndex>
+          <count>6</count>
+        </group>
+      </wheels>
+      <drivingWheels>WD_L0 WD_L4</drivingWheels>
+      <effects>
+        <lodDist>MEDIUM</lodDist>
+        <mud>largeTankMud</mud>
+      </effects>
+      <wwsoundPC>treads_type_pc</wwsoundPC>
+      <wwsoundNPC>trds_med_npc</wwsoundNPC>
+      <hullPosition>0.000000 1.06693 0.000000</hullPosition>
+      <hitTester>
+        <collisionModelServer>vehicles/russian/R72_T150/collision/Chassis.model</collisionModelServer>
+        <collisionModelClient>vehicles/russian/R72_T150/collision_client/Chassis.model</collisionModelClient>
+      </hitTester>
+      <topRightCarryingPoint>1.30926 2.16387</topRightCarryingPoint>
+      <maxClimbAngle>25</maxClimbAngle>
+      <navmeshGirth>6.0</navmeshGirth>
+      <AODecals>
+        <decal>
+          <transform>
+            <row0>4.68804979 -0 0</row0>
+            <row1>0 1.41845 0</row1>
+            <row2>-0 0 8.61569977</row2>
+            <row3>-0 -0 0</row3>
+          </transform>
+        </decal>
+      </AODecals>
+      <groundNodes>
+        <group>
+          <template>Track_L</template>
+          <startIndex>0</startIndex>
+          <count>6</count>
+          <isLeft>true</isLeft>
+          <minOffset>-0.06</minOffset>
+          <maxOffset>0.06</maxOffset>
+        </group>
+        <group>
+          <template>Track_R</template>
+          <startIndex>0</startIndex>
+          <count>6</count>
+          <isLeft>false</isLeft>
+          <minOffset>-0.06</minOffset>
+          <maxOffset>0.06</maxOffset>
+        </group>
+      </groundNodes>
+      <splineDesc>
+        <segmentModelLeft>vehicles/russian/R72_T150/track/segment.model</segmentModelLeft>
+        <segmentModelRight>vehicles/russian/R72_T150/track/segment.model</segmentModelRight>
+        <left>vehicles/russian/R72_T150/track/left.track</left>
+        <right>vehicles/russian/R72_T150/track/right.track</right>
+        <segmentLength>0.152</segmentLength>
+        <segmentOffset>0.184</segmentOffset>
+        <lodDist>MEDIUM</lodDist>
+        <atlas>
+          <UTiles>1</UTiles>
+          <VTiles>1</VTiles>
+        </atlas>
+      </splineDesc>
+      <trackThickness>-0.0089</trackThickness>
+      <trackNodes>
+        <enable>true</enable>
+        <linkBones>false</linkBones>
+        <maxAmplitude>0.1</maxAmplitude>
+        <maxOffset>0.1</maxOffset>
+        <gravity>-9.8</gravity>
+        <elasticity>1200</elasticity>
+        <damping>2</damping>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L0</name>
+          <forwardElastK>1.5</forwardElastK>
+          <backwardElastK>1.5</backwardElastK>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R0</name>
+          <forwardElastK>1.5</forwardElastK>
+          <backwardElastK>1.5</backwardElastK>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L1</name>
+          <forwardElastK>2</forwardElastK>
+          <backwardElastK>1</backwardElastK>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R1</name>
+          <forwardElastK>2</forwardElastK>
+          <backwardElastK>1</backwardElastK>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L0</name>
+          <forwardElastK>0.7</forwardElastK>
+          <backwardElastK>1.3</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L1</name>
+          <forwardElastK>0.6</forwardElastK>
+          <backwardElastK>1.5</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L2</name>
+          <forwardElastK>0.6</forwardElastK>
+          <backwardElastK>2</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L3</name>
+          <forwardElastK>0.7</forwardElastK>
+          <backwardElastK>2.5</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R0</name>
+          <forwardElastK>0.7</forwardElastK>
+          <backwardElastK>1.3</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R1</name>
+          <forwardElastK>0.6</forwardElastK>
+          <backwardElastK>1.5</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R2</name>
+          <forwardElastK>0.6</forwardElastK>
+          <backwardElastK>2</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R3</name>
+          <forwardElastK>0.7</forwardElastK>
+          <backwardElastK>2.5</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+      </trackNodes>
+    </Chassis_T150>
+    <Chassis_T150_2>
+      <userString>#ussr_vehicles:Chassis_T150_2</userString>
+      <tags />
+      <level>6</level>
+      <price>16400</price>
+      <armor>
+        <leftTrack>20</leftTrack>
+        <rightTrack>20</rightTrack>
+      </armor>
+      <weight>10600</weight>
+      <maxLoad>58800</maxLoad>
+      <terrainResistance>1.3 1.5 2.4</terrainResistance>
+      <brakeForce>45500</brakeForce>
+      <rotationIsAroundCenter>false</rotationIsAroundCenter>
+      <rotationSpeed>18</rotationSpeed>
+      <shotDispersionFactors>
+        <vehicleMovement>0.25</vehicleMovement>
+        <vehicleRotation>0.25</vehicleRotation>
+      </shotDispersionFactors>
+      <bulkHealthFactor>3.0</bulkHealthFactor>
+      <maxHealth>140</maxHealth>
+      <maxRegenHealth>105</maxRegenHealth>
+      <repairCost>5.0</repairCost>
+      <models>
+        <undamaged>vehicles/russian/R72_T150/normal/lod0/Chassis.model</undamaged>
+        <destroyed>vehicles/russian/R72_T150/crash/lod0/Chassis.model</destroyed>
+        <exploded>vehicles/russian/R72_T150/crash/lod0/Chassis.model</exploded>
+      </models>
+      <traces>
+        <lodDist>FAR</lodDist>
+        <bufferPrefs>mediumTank</bufferPrefs>
+        <textureSet>germany_01</textureSet>
+        <size>0.73 0.73</size>
+      </traces>
+      <tracks>
+        <lodDist>MEDIUM_TRACK</lodDist>
+        <leftMaterial>track_mat_L_skinned</leftMaterial>
+        <rightMaterial>track_mat_R_skinned</rightMaterial>
+        <textureScale>-1.5</textureScale>
+      </tracks>
+      <wheels>
+        <lodDist>MEDIUM</lodDist>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R0</name>
+          <radius>0.341589004</radius>
+          <syncAngle>22.5</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>false</isLeft>
+          <template>WD_R</template>
+          <radius>0.20648</radius>
+          <startIndex>1</startIndex>
+          <count>3</count>
+        </group>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R4</name>
+          <radius>0.456921011</radius>
+          <syncAngle>22.5</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>false</isLeft>
+          <template>W_R</template>
+          <radius>0.302502006</radius>
+          <startIndex>0</startIndex>
+          <count>6</count>
+        </group>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L0</name>
+          <radius>0.341589004</radius>
+          <syncAngle>22.5</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>true</isLeft>
+          <template>WD_L</template>
+          <radius>0.20648</radius>
+          <startIndex>1</startIndex>
+          <count>3</count>
+        </group>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L4</name>
+          <radius>0.456921011</radius>
+          <syncAngle>22.5</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>true</isLeft>
+          <template>W_L</template>
+          <radius>0.302502006</radius>
+          <startIndex>0</startIndex>
+          <count>6</count>
+        </group>
+      </wheels>
+      <drivingWheels>WD_L0 WD_L4</drivingWheels>
+      <effects>
+        <lodDist>MEDIUM</lodDist>
+        <mud>largeTankMud</mud>
+      </effects>
+      <wwsoundPC>treads_type_pc</wwsoundPC>
+      <wwsoundNPC>trds_med_npc</wwsoundNPC>
+      <hullPosition>0.000000 1.06693 0.000000</hullPosition>
+      <hitTester>
+        <collisionModelServer>vehicles/russian/R72_T150/collision/Chassis.model</collisionModelServer>
+        <collisionModelClient>vehicles/russian/R72_T150/collision_client/Chassis.model</collisionModelClient>
+      </hitTester>
+      <topRightCarryingPoint>1.30926 2.16387</topRightCarryingPoint>
+      <maxClimbAngle>25</maxClimbAngle>
+      <navmeshGirth>6.0</navmeshGirth>
+      <AODecals>
+        <decal>
+          <transform>
+            <row0>4.69793987 -0 -0</row0>
+            <row1>-0 1.41845 0</row1>
+            <row2>-0 0 8.61569977</row2>
+            <row3>0 0 0</row3>
+          </transform>
+        </decal>
+      </AODecals>
+      <groundNodes>
+        <group>
+          <template>Track_L</template>
+          <startIndex>0</startIndex>
+          <count>6</count>
+          <isLeft>true</isLeft>
+          <minOffset>-0.06</minOffset>
+          <maxOffset>0.06</maxOffset>
+        </group>
+        <group>
+          <template>Track_R</template>
+          <startIndex>0</startIndex>
+          <count>6</count>
+          <isLeft>false</isLeft>
+          <minOffset>-0.06</minOffset>
+          <maxOffset>0.06</maxOffset>
+        </group>
+      </groundNodes>
+      <splineDesc>
+        <segmentModelLeft>vehicles/russian/R72_T150/track/segment.model</segmentModelLeft>
+        <segmentModelRight>vehicles/russian/R72_T150/track/segment.model</segmentModelRight>
+        <left>vehicles/russian/R72_T150/track/left.track</left>
+        <right>vehicles/russian/R72_T150/track/right.track</right>
+        <segmentLength>0.152</segmentLength>
+        <segmentOffset>0.184</segmentOffset>
+        <lodDist>MEDIUM</lodDist>
+        <atlas>
+          <UTiles>1</UTiles>
+          <VTiles>1</VTiles>
+        </atlas>
+      </splineDesc>
+      <trackThickness>-0.0089</trackThickness>
+      <trackNodes>
+        <enable>true</enable>
+        <linkBones>false</linkBones>
+        <maxAmplitude>0.1</maxAmplitude>
+        <maxOffset>0.1</maxOffset>
+        <gravity>-9.8</gravity>
+        <elasticity>1200</elasticity>
+        <damping>2</damping>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L0</name>
+          <forwardElastK>1.5</forwardElastK>
+          <backwardElastK>1.5</backwardElastK>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R0</name>
+          <forwardElastK>1.5</forwardElastK>
+          <backwardElastK>1.5</backwardElastK>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L1</name>
+          <forwardElastK>2</forwardElastK>
+          <backwardElastK>1</backwardElastK>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R1</name>
+          <forwardElastK>2</forwardElastK>
+          <backwardElastK>1</backwardElastK>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L0</name>
+          <forwardElastK>0.7</forwardElastK>
+          <backwardElastK>1.3</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L1</name>
+          <forwardElastK>0.6</forwardElastK>
+          <backwardElastK>1.5</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L2</name>
+          <forwardElastK>0.6</forwardElastK>
+          <backwardElastK>2</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L3</name>
+          <forwardElastK>0.7</forwardElastK>
+          <backwardElastK>2.5</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R0</name>
+          <forwardElastK>0.7</forwardElastK>
+          <backwardElastK>1.3</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R1</name>
+          <forwardElastK>0.6</forwardElastK>
+          <backwardElastK>1.5</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R2</name>
+          <forwardElastK>0.6</forwardElastK>
+          <backwardElastK>2</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R3</name>
+          <forwardElastK>0.7</forwardElastK>
+          <backwardElastK>2.5</backwardElastK>
+          <offset>-0.102</offset>
+        </node>
+      </trackNodes>
+    </Chassis_T150_2>
+  </chassis>
+  <turrets0>
+    <Turret_1_T150>
+      <userString>#ussr_vehicles:Turret_1_T150</userString>
+      <tags />
+      <level>5</level>
+      <price>9900</price>
+      <armor>
+        <armor_1>90</armor_1>
+        <armor_2>90</armor_2>
+        <armor_3>90</armor_3>
+        <armor_4>90</armor_4>
+        <armor_5>30</armor_5>
+        <armor_6>80</armor_6>
+        <armor_7>30</armor_7>
+        <armor_8>0</armor_8>
+        <armor_9>10</armor_9>
+        <armor_10>30</armor_10>
+        <armor_11>100</armor_11>
+      </armor>
+      <primaryArmor>armor_1 armor_3 armor_4</primaryArmor>
+      <weight>7150</weight>
+      <maxHealth>166</maxHealth>
+      <rotationSpeed>24</rotationSpeed>
+      <turretRotatorHealth>
+        <maxHealth>130</maxHealth>
+        <maxRegenHealth>65</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </turretRotatorHealth>
+      <circularVisionRadius>320</circularVisionRadius>
+      <surveyingDeviceHealth>
+        <maxHealth>80</maxHealth>
+        <maxRegenHealth>40</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </surveyingDeviceHealth>
+      <guns>
+        <_76mm_ZiS-5>shared<maxAmmo>111</maxAmmo>
+          <pitchLimits>
+            <minPitch>0 -25 1 -25</minPitch>
+            <maxPitch>0 7 1 7</maxPitch>
+          </pitchLimits>
+          <unlocks>
+            <gun>_57mm_413<cost>2300</cost>
+            </gun>
+            <gun>_122mm_cannon_U-11<cost>3750.0</cost>
+            </gun>
+            <gun>_85mm_S-31<cost>4350</cost>
+            </gun>
+          </unlocks>
+          <armor>
+            <armor_1>90<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_3>70<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_3>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <gun>20</gun>
+          </armor>
+          <shotDispersionRadius>0.46</shotDispersionRadius>
+          <reloadTime>4</reloadTime>
+          <shotDispersionFactors>
+            <turretRotation>0.14</turretRotation>
+            <afterShot>4.0</afterShot>
+            <whileGunDamaged>2.0</whileGunDamaged>
+          </shotDispersionFactors>
+          <aimingTime>2.3</aimingTime>
+          <invisibilityFactorAtShot>0.26</invisibilityFactorAtShot>
+          <turretYawLimits>-180 180</turretYawLimits>
+          <models>
+            <undamaged>vehicles/russian/R72_T150/normal/lod0/Gun_01.model</undamaged>
+            <destroyed>vehicles/russian/R72_T150/crash/lod0/Gun_01.model</destroyed>
+            <exploded>vehicles/russian/R72_T150/crash/lod0/Gun_01.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R72_T150/collision/Gun_01.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R72_T150/collision_client/Gun_01.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>0.000169711 0.111992 1.03994</rayStart>
+              <rayEnd>0.0404715 0.0937626 1.03808</rayEnd>
+              <rayUp>0.064 0.06 5</rayUp>
+              <size>0.487</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.775 0.775 0.000000 0.000000</tiling>
+          </camouflage>
+        </_76mm_ZiS-5>
+        <_57mm_413>shared<maxAmmo>166</maxAmmo>
+          <armor>
+            <armor_1>90<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_3>70<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_3>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <gun>10</gun>
+          </armor>
+          <shotDispersionRadius>0.34</shotDispersionRadius>
+          <reloadTime>2.3</reloadTime>
+          <shotDispersionFactors>
+            <turretRotation>0.14</turretRotation>
+            <afterShot>4.0</afterShot>
+            <whileGunDamaged>2.0</whileGunDamaged>
+          </shotDispersionFactors>
+          <aimingTime>2.3</aimingTime>
+          <pitchLimits>
+            <minPitch>0 -25 1 -25</minPitch>
+            <maxPitch>0 7 1 7</maxPitch>
+          </pitchLimits>
+          <invisibilityFactorAtShot>0.266</invisibilityFactorAtShot>
+          <turretYawLimits>-180 180</turretYawLimits>
+          <models>
+            <undamaged>vehicles/russian/R72_T150/normal/lod0/Gun_02.model</undamaged>
+            <destroyed>vehicles/russian/R72_T150/crash/lod0/Gun_02.model</destroyed>
+            <exploded>vehicles/russian/R72_T150/crash/lod0/Gun_02.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R72_T150/collision/Gun_02.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R72_T150/collision_client/Gun_02.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>0.000010 0.109503 1.15</rayStart>
+              <rayEnd>0.0426593 0.159271 1.05765</rayEnd>
+              <rayUp>0.061 0.054 5</rayUp>
+              <size>0.487</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.6 0.6 0.000000 0.000000</tiling>
+          </camouflage>
+        </_57mm_413>
+        <_122mm_cannon_U-11>shared<maxAmmo>48</maxAmmo>
+          <armor>
+            <armor_1>90<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_3>70<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_3>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <gun>40</gun>
+          </armor>
+          <shotDispersionRadius>0.57</shotDispersionRadius>
+          <reloadTime>11.4</reloadTime>
+          <aimingTime>2.9</aimingTime>
+          <pitchLimits>
+            <minPitch>0 -25 1 -25</minPitch>
+            <maxPitch>0 7 1 7</maxPitch>
+          </pitchLimits>
+          <invisibilityFactorAtShot>0.2</invisibilityFactorAtShot>
+          <turretYawLimits>-180 180</turretYawLimits>
+          <models>
+            <undamaged>vehicles/russian/R72_T150/normal/lod0/Gun_03.model</undamaged>
+            <destroyed>vehicles/russian/R72_T150/crash/lod0/Gun_03.model</destroyed>
+            <exploded>vehicles/russian/R72_T150/crash/lod0/Gun_03.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R72_T150/collision/Gun_03.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R72_T150/collision_client/Gun_03.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>0.000010 -0.0084975 1.04707</rayStart>
+              <rayEnd>0.00806134 -0.0753254 1.04707</rayEnd>
+              <rayUp>0.078 0.076 5</rayUp>
+              <size>0.487</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.8 0.8 0.000000 0.000000</tiling>
+          </camouflage>
+        </_122mm_cannon_U-11>
+        <_85mm_S-31>shared<maxAmmo>70</maxAmmo>
+          <unlocks>
+            <turret>Turret_2_T150<cost>3940</cost>
+            </turret>
+          </unlocks>
+          <armor>
+            <armor_1>90<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_3>70<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_3>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <gun>30</gun>
+          </armor>
+          <shotDispersionRadius>0.42</shotDispersionRadius>
+          <reloadTime>5</reloadTime>
+          <aimingTime>2.9</aimingTime>
+          <pitchLimits>
+            <minPitch>0 -25 1 -25</minPitch>
+            <maxPitch>0 7 1 7</maxPitch>
+          </pitchLimits>
+          <invisibilityFactorAtShot>0.25</invisibilityFactorAtShot>
+          <turretYawLimits>-180 180</turretYawLimits>
+          <models>
+            <undamaged>vehicles/russian/R72_T150/normal/lod0/Gun_04.model</undamaged>
+            <destroyed>vehicles/russian/R72_T150/crash/lod0/Gun_04.model</destroyed>
+            <exploded>vehicles/russian/R72_T150/crash/lod0/Gun_04.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R72_T150/collision/Gun_04.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R72_T150/collision_client/Gun_04.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>0.000005 0.109998 1.05986</rayStart>
+              <rayEnd>-0.0248544 0.134573 1.05855</rayEnd>
+              <rayUp>0.08 0.072 5</rayUp>
+              <size>0.487</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.7 0.7 0.000000 0.000000</tiling>
+          </camouflage>
+        </_85mm_S-31>
+      </guns>
+      <models>
+        <undamaged>vehicles/russian/R72_T150/normal/lod0/Turret_01.model</undamaged>
+        <destroyed>vehicles/russian/R72_T150/crash/lod0/Turret_01.model</destroyed>
+        <exploded>vehicles/russian/R72_T150/crash/lod0/Turret_01.model</exploded>
+      </models>
+      <hitTester>
+        <collisionModelServer>vehicles/russian/R72_T150/collision/Turret_01.model</collisionModelServer>
+        <collisionModelClient>vehicles/russian/R72_T150/collision_client/Turret_01.model</collisionModelClient>
+      </hitTester>
+      <gunPosition>0.000000 0.48491 0.789837</gunPosition>
+      <emblemSlots>
+        <player>
+          <rayStart>-0.904518008 0.498300999 0.437478989</rayStart>
+          <rayEnd>-0.715171993 0.448107988 0.397118002</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>false</hideIfDamaged>
+        </player>
+        <player>
+          <rayStart>0.922601998 0.504534006 0.427046001</rayStart>
+          <rayEnd>0.731329024 0.453281999 0.398972988</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>true</hideIfDamaged>
+          <isMirrored>true</isMirrored>
+        </player>
+        <inscription>
+          <rayStart>0.903092027 0.531237006 -0.808345973</rayStart>
+          <rayEnd>0.710251 0.480351 -0.79342</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.78</size>
+          <hideIfDamaged>true</hideIfDamaged>
+        </inscription>
+        <inscription>
+          <rayStart>-0.903304994 0.531405985 -0.806245983</rayStart>
+          <rayEnd>-0.710464 0.48052 -0.79132</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.78</size>
+          <hideIfDamaged>true</hideIfDamaged>
+        </inscription>
+      </emblemSlots>
+      <showEmblemsOnGun>false</showEmblemsOnGun>
+      <physicsShape>1.000 -0.031 1.037 -0.000 0.546 -0.101 0.953 0.626 0.141 0.500 0.255 0.500 0.135 0.692 0.000</physicsShape>
+      <wwturretRotatorSoundManual>tur_mech_trav</wwturretRotatorSoundManual>
+    </Turret_1_T150>
+    <Turret_2_T150>
+      <userString>#ussr_vehicles:Turret_2_T150</userString>
+      <tags />
+      <level>6</level>
+      <price>19400</price>
+      <unlocks>
+        <gun>_107mm_ZiS-6<cost>14400</cost>
+        </gun>
+      </unlocks>
+      <armor>
+        <armor_1>100</armor_1>
+        <armor_2>100</armor_2>
+        <armor_3>100</armor_3>
+        <armor_4>75</armor_4>
+        <armor_5>30</armor_5>
+        <armor_6>75</armor_6>
+        <armor_7>75</armor_7>
+        <armor_8>30</armor_8>
+        <armor_9>0</armor_9>
+        <armor_10>30</armor_10>
+        <armor_11>100</armor_11>
+      </armor>
+      <primaryArmor>armor_1 armor_3 armor_4</primaryArmor>
+      <weight>10000</weight>
+      <maxHealth>216</maxHealth>
+      <rotationSpeed>24</rotationSpeed>
+      <turretRotatorHealth>
+        <maxHealth>130</maxHealth>
+        <maxRegenHealth>65</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </turretRotatorHealth>
+      <circularVisionRadius>330</circularVisionRadius>
+      <surveyingDeviceHealth>
+        <maxHealth>80</maxHealth>
+        <maxRegenHealth>40</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </surveyingDeviceHealth>
+      <invisibilityFactor>0.914</invisibilityFactor>
+      <guns>
+        <_76mm_ZiS-5>shared<maxAmmo>121</maxAmmo>
+          <armor>
+            <armor_1>100<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_3>80<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_3>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <gun>20</gun>
+          </armor>
+          <shotDispersionRadius>0.46</shotDispersionRadius>
+          <reloadTime>4</reloadTime>
+          <shotDispersionFactors>
+            <turretRotation>0.14</turretRotation>
+            <afterShot>4.0</afterShot>
+            <whileGunDamaged>2.0</whileGunDamaged>
+          </shotDispersionFactors>
+          <aimingTime>2.3</aimingTime>
+          <pitchLimits>
+            <minPitch>0 -20 1 -20</minPitch>
+            <maxPitch>0 7 1 7</maxPitch>
+          </pitchLimits>
+          <invisibilityFactorAtShot>0.26</invisibilityFactorAtShot>
+          <turretYawLimits>-180 180</turretYawLimits>
+          <models>
+            <undamaged>vehicles/russian/R72_T150/normal/lod0/Gun_05.model</undamaged>
+            <destroyed>vehicles/russian/R72_T150/crash/lod0/Gun_05.model</destroyed>
+            <exploded>vehicles/russian/R72_T150/crash/lod0/Gun_05.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R72_T150/collision/Gun_05.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R72_T150/collision_client/Gun_05.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>-0.000995399 0.0612563 1.19</rayStart>
+              <rayEnd>0.0487064 0.0102935 1.28091</rayEnd>
+              <rayUp>0.063 0.057 5</rayUp>
+              <size>0.487</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.865 0.865 0.000000 0.000000</tiling>
+          </camouflage>
+        </_76mm_ZiS-5>
+        <_57mm_413>shared<maxAmmo>184</maxAmmo>
+          <armor>
+            <armor_1>100<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_3>80<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_3>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <gun>10</gun>
+          </armor>
+          <shotDispersionRadius>0.34</shotDispersionRadius>
+          <reloadTime>2.3</reloadTime>
+          <shotDispersionFactors>
+            <turretRotation>0.14</turretRotation>
+            <afterShot>4.0</afterShot>
+            <whileGunDamaged>2.0</whileGunDamaged>
+          </shotDispersionFactors>
+          <aimingTime>2.3</aimingTime>
+          <pitchLimits>
+            <minPitch>0 -20 1 -20</minPitch>
+            <maxPitch>0 7 1 7</maxPitch>
+          </pitchLimits>
+          <invisibilityFactorAtShot>0.266</invisibilityFactorAtShot>
+          <turretYawLimits>-180 180</turretYawLimits>
+          <models>
+            <undamaged>vehicles/russian/R72_T150/normal/lod0/Gun_06.model</undamaged>
+            <destroyed>vehicles/russian/R72_T150/crash/lod0/Gun_06.model</destroyed>
+            <exploded>vehicles/russian/R72_T150/crash/lod0/Gun_06.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R72_T150/collision/Gun_06.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R72_T150/collision_client/Gun_06.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>-0.000728405 0.0631097 1.1526</rayStart>
+              <rayEnd>-0.038266 -0.0767757 1.1526</rayEnd>
+              <rayUp>0.063 0.055 5</rayUp>
+              <size>0.487</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>1.18 1.18 0.000000 0.000000</tiling>
+          </camouflage>
+        </_57mm_413>
+        <_122mm_cannon_U-11>shared<maxAmmo>70</maxAmmo>
+          <armor>
+            <armor_1>100<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_3>80<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_3>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <gun>40</gun>
+          </armor>
+          <shotDispersionRadius>0.57</shotDispersionRadius>
+          <reloadTime>11</reloadTime>
+          <aimingTime>2.9</aimingTime>
+          <pitchLimits>
+            <minPitch>0 -20 1 -20</minPitch>
+            <maxPitch>0 7 1 7</maxPitch>
+          </pitchLimits>
+          <invisibilityFactorAtShot>0.2</invisibilityFactorAtShot>
+          <turretYawLimits>-180 180</turretYawLimits>
+          <models>
+            <undamaged>vehicles/russian/R72_T150/normal/lod0/Gun_07.model</undamaged>
+            <destroyed>vehicles/russian/R72_T150/crash/lod0/Gun_07.model</destroyed>
+            <exploded>vehicles/russian/R72_T150/crash/lod0/Gun_07.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R72_T150/collision/Gun_07.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R72_T150/collision_client/Gun_07.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>-0.000976566 -0.0360775 1.13</rayStart>
+              <rayEnd>0.0136411 -0.074429 1.1545</rayEnd>
+              <rayUp>0.077 0.077 5</rayUp>
+              <size>0.65</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.8 0.8 0.000000 0.000000</tiling>
+          </camouflage>
+        </_122mm_cannon_U-11>
+        <_85mm_S-31>shared<maxAmmo>91</maxAmmo>
+          <armor>
+            <armor_1>100<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_3>80<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_3>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <gun>30</gun>
+          </armor>
+          <shotDispersionRadius>0.42</shotDispersionRadius>
+          <reloadTime>4.8</reloadTime>
+          <aimingTime>2.9</aimingTime>
+          <pitchLimits>
+            <minPitch>0 -20 1 -20</minPitch>
+            <maxPitch>0 7 1 7</maxPitch>
+          </pitchLimits>
+          <invisibilityFactorAtShot>0.25</invisibilityFactorAtShot>
+          <turretYawLimits>-180 180</turretYawLimits>
+          <models>
+            <undamaged>vehicles/russian/R72_T150/normal/lod0/Gun_08.model</undamaged>
+            <destroyed>vehicles/russian/R72_T150/crash/lod0/Gun_08.model</destroyed>
+            <exploded>vehicles/russian/R72_T150/crash/lod0/Gun_08.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R72_T150/collision/Gun_08.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R72_T150/collision_client/Gun_08.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>0.000013 0.0631883 1.05778</rayStart>
+              <rayEnd>-0.0573218 0.104681 1.05759</rayEnd>
+              <rayUp>0.083 0.072 5</rayUp>
+              <size>0.487</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.985 0.985 0.000000 0.000000</tiling>
+          </camouflage>
+        </_85mm_S-31>
+        <_107mm_ZiS-6>shared<maxAmmo>54</maxAmmo>
+          <armor>
+            <armor_1>100<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_3>80<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_3>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <gun>30</gun>
+          </armor>
+          <shotDispersionRadius>0.45</shotDispersionRadius>
+          <reloadTime>10.2</reloadTime>
+          <aimingTime>3.4</aimingTime>
+          <pitchLimits>
+            <minPitch>0 -20 1 -20</minPitch>
+            <maxPitch>0 7 1 7</maxPitch>
+          </pitchLimits>
+          <shotDispersionFactors>
+            <turretRotation>0.2</turretRotation>
+            <afterShot>4.0</afterShot>
+            <whileGunDamaged>2.0</whileGunDamaged>
+          </shotDispersionFactors>
+          <invisibilityFactorAtShot>0.22</invisibilityFactorAtShot>
+          <turretYawLimits>-180 180</turretYawLimits>
+          <models>
+            <undamaged>vehicles/russian/R72_T150/normal/lod0/Gun_09.model</undamaged>
+            <destroyed>vehicles/russian/R72_T150/crash/lod0/Gun_09.model</destroyed>
+            <exploded>vehicles/russian/R72_T150/crash/lod0/Gun_09.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R72_T150/collision/Gun_09.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R72_T150/collision_client/Gun_09.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>0.000005 -0.0317437 1.01861</rayStart>
+              <rayEnd>0.00439303 0.0609808 1.01753</rayEnd>
+              <rayUp>0.09 0.085 5</rayUp>
+              <size>0.5</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.7 0.7 0.000000 0.000000</tiling>
+          </camouflage>
+        </_107mm_ZiS-6>
+      </guns>
+      <models>
+        <undamaged>vehicles/russian/R72_T150/normal/lod0/Turret_02.model</undamaged>
+        <destroyed>vehicles/russian/R72_T150/crash/lod0/Turret_02.model</destroyed>
+        <exploded>vehicles/russian/R72_T150/crash/lod0/Turret_02.model</exploded>
+      </models>
+      <hitTester>
+        <collisionModelServer>vehicles/russian/R72_T150/collision/Turret_02.model</collisionModelServer>
+        <collisionModelClient>vehicles/russian/R72_T150/collision_client/Turret_02.model</collisionModelClient>
+      </hitTester>
+      <gunPosition>0.000000 0.583112 1.1046</gunPosition>
+      <emblemSlots>
+        <player>
+          <rayStart>-1.03816 0.530989 -0.308887</rayStart>
+          <rayEnd>-0.84068799 0.530988991 -0.277191013</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>true</hideIfDamaged>
+        </player>
+        <inscription>
+          <rayStart>0.915841 0.565341 -1.07051</rayStart>
+          <rayEnd>0.718375 0.565298 -1.03877</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.78</size>
+          <hideIfDamaged>true</hideIfDamaged>
+        </inscription>
+        <player>
+          <rayStart>1.03816 0.530989 -0.308887</rayStart>
+          <rayEnd>0.84068799 0.530988991 -0.277191013</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>true</hideIfDamaged>
+        </player>
+        <inscription>
+          <rayStart>-0.915841 0.565341 -1.07051</rayStart>
+          <rayEnd>-0.718375 0.565298 -1.03877</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.78</size>
+          <hideIfDamaged>true</hideIfDamaged>
+        </inscription>
+      </emblemSlots>
+      <showEmblemsOnGun>false</showEmblemsOnGun>
+      <physicsShape>0.954 -0.035 0.993 0.000 0.638 -0.088 0.892 0.557 0.256 0.500 0.000 0.000 0.000 0.100 0.000</physicsShape>
+      <wwturretRotatorSoundManual>tur_mech_trav</wwturretRotatorSoundManual>
+      <camouflage>
+        <tiling>1.06 1.06 0.000000 0.000000</tiling>
+      </camouflage>
+    </Turret_2_T150>
+  </turrets0>
+  <engines>
+    <V-2K>shared<unlocks>
+        <engine>V-5<cost>5500</cost>
+        </engine>
+      </unlocks>
+    </V-2K>
+    <V-5>shared<unlocks>
+        <engine>V-5F<cost>8500</cost>
+        </engine>
+      </unlocks>
+    </V-5>
+    <V-5F>shared<unlocks>
+        <vehicle>R39_KV-3<cost>34000</cost>
+        </vehicle>
+      </unlocks>
+    </V-5F>
+  </engines>
+  <fuelTanks>
+    <Average>shared</Average>
+  </fuelTanks>
+  <radios>
+    <_10R>shared<unlocks>
+        <radio>_10RK<cost>3100.0</cost>
+        </radio>
+      </unlocks>
+    </_10R>
+    <_10RK>shared</_10RK>
+  </radios>
+  <physics>
+    <detailed>
+      <engines>
+        <V-2K>
+          <smplEnginePower>528.6406</smplEnginePower>
+        </V-2K>
+        <V-5>
+          <smplEnginePower>634.3687</smplEnginePower>
+        </V-5>
+        <V-5F>
+          <smplEnginePower>740.0968</smplEnginePower>
+        </V-5F>
+      </engines>
+      <chassis>
+        <Chassis_T150>
+          <grounds>
+            <ground>
+              <medium>
+                <rollingFriction>0.1449</rollingFriction>
+              </medium>
+            </ground>
+            <sand>
+              <medium>
+                <rollingFriction>0.1449</rollingFriction>
+              </medium>
+            </sand>
+            <wood>
+              <medium>
+                <rollingFriction>0.1449</rollingFriction>
+              </medium>
+            </wood>
+            <snow>
+              <medium>
+                <rollingFriction>0.1449</rollingFriction>
+              </medium>
+            </snow>
+            <stone>
+              <medium>
+                <rollingFriction>0.1449</rollingFriction>
+              </medium>
+            </stone>
+            <metal>
+              <medium>
+                <rollingFriction>0.1449</rollingFriction>
+              </medium>
+            </metal>
+          </grounds>
+        </Chassis_T150>
+        <Chassis_T150_2>
+          <grounds>
+            <ground>
+              <medium>
+                <rollingFriction>0.12075</rollingFriction>
+              </medium>
+            </ground>
+            <sand>
+              <medium>
+                <rollingFriction>0.12075</rollingFriction>
+              </medium>
+            </sand>
+            <wood>
+              <medium>
+                <rollingFriction>0.12075</rollingFriction>
+              </medium>
+            </wood>
+            <snow>
+              <medium>
+                <rollingFriction>0.12075</rollingFriction>
+              </medium>
+            </snow>
+            <stone>
+              <medium>
+                <rollingFriction>0.12075</rollingFriction>
+              </medium>
+            </stone>
+            <metal>
+              <medium>
+                <rollingFriction>0.12075</rollingFriction>
+              </medium>
+            </metal>
+          </grounds>
+        </Chassis_T150_2>
+      </chassis>
+    </detailed>
+  </physics>
+  <clientAdjustmentFactors>
+    <guns>
+      <_107mm_ZiS-6>
+        <delta>1.13546598</delta>
+      </_107mm_ZiS-6>
+    </guns>
+    <armour>1.041732662</armour>
+  </clientAdjustmentFactors>
+  <effects>
+    <collision />
+    <damagedStateGroup>large</damagedStateGroup>
+  </effects>
+  <emblems>
+    <default>ussr_star</default>
+    <lodDist>MEDIUM</lodDist>
+    <alpha>0.84</alpha>
+  </emblems>
+</root>

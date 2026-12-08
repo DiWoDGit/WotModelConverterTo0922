@@ -1,0 +1,517 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <crew>
+    <commander />
+    <gunner />
+    <driver />
+    <radioman />
+    <loader />
+  </crew>
+  <speedLimits>
+    <forward>48</forward>
+    <backward>18</backward>
+  </speedLimits>
+  <invisibility>
+    <moving>0.171</moving>
+    <still>0.227</still>
+    <camouflageBonus>0.03</camouflageBonus>
+    <camouflageNetBonus>0.1</camouflageNetBonus>
+    <firePenalty>0.341</firePenalty>
+  </invisibility>
+  <repairCost>3</repairCost>
+  <premiumVehicleXPFactor>0.3</premiumVehicleXPFactor>
+  <crewXpFactor>1.5</crewXpFactor>
+  <camouflage>
+    <priceFactor>1.2</priceFactor>
+    <tiling>1 1 0 0</tiling>
+    <exclusionMask />
+  </camouflage>
+  <hull>
+    <armor>
+      <armor_1>80</armor_1>
+      <armor_2>80</armor_2>
+      <armor_3>30</armor_3>
+      <armor_4>20</armor_4>
+      <armor_5>30</armor_5>
+      <armor_6>30</armor_6>
+      <armor_7>50</armor_7>
+      <armor_8>0</armor_8>
+      <armor_9>12</armor_9>
+      <armor_10>10</armor_10>
+      <armor_14>5<vehicleDamageFactor>0.0</vehicleDamageFactor>
+      </armor_14>
+      <armor_15>40</armor_15>
+      <armor_16>90</armor_16>
+    </armor>
+    <primaryArmor>armor_1 armor_3 armor_4</primaryArmor>
+    <weight>11160</weight>
+    <maxHealth>584</maxHealth>
+    <ammoBayHealth>
+      <maxHealth>200</maxHealth>
+      <maxRegenHealth>135</maxRegenHealth>
+      <repairCost>1.0</repairCost>
+    </ammoBayHealth>
+    <models>
+      <undamaged>vehicles/german/G77_PzIV_Schmalturm/normal/lod0/Hull.model</undamaged>
+      <destroyed>vehicles/german/G77_PzIV_Schmalturm/crash/lod0/Hull.model</destroyed>
+      <exploded>vehicles/german/G77_PzIV_Schmalturm/crash/lod0/Hull.model</exploded>
+    </models>
+    <swinging>
+      <lodDist>FAR</lodDist>
+      <pitchParams>0.26 34.00 0.42 1.00 0.05 0.30</pitchParams>
+      <rollParams>1.00 0.26 34.00 0.42 1.00 0.05 0.30</rollParams>
+      <sensitivityToImpulse>0.48</sensitivityToImpulse>
+    </swinging>
+    <exhaust>
+      <pixie>gas_large</pixie>
+      <nodes>HP_Track_Exhaus_1 HP_Track_Exhaus_2</nodes>
+    </exhaust>
+    <turretPositions>
+      <turret>-0.0673940033 0.639056981 -0.294979006</turret>
+    </turretPositions>
+    <hitTester>
+      <collisionModelServer>vehicles/german/G77_PzIV_Schmalturm/collision/Hull.model</collisionModelServer>
+      <collisionModelClient>vehicles/german/G77_PzIV_Schmalturm/collision_client/Hull.model</collisionModelClient>
+    </hitTester>
+    <emblemSlots>
+      <clan>
+        <rayStart>0.234731 0.48402 1.93918</rayStart>
+        <rayEnd>0.235178 0.424299 1.54366</rayEnd>
+        <rayUp>0.000000 1 0.000000</rayUp>
+        <size>0.28</size>
+        <hideIfDamaged>false</hideIfDamaged>
+      </clan>
+    </emblemSlots>
+    <hangarShadowTexture>vehicles/german/G77_PzIV_Schmalturm/PzIV_Schmalturm_HangarShadowMap.dds</hangarShadowTexture>
+    <camouflage>
+      <tiling>1.2 1.2 0.000000 0.000000</tiling>
+    </camouflage>
+  </hull>
+  <chassis>
+    <PzIV_ausf43>
+      <userString>#germany_vehicles:PzIV_ausf43</userString>
+      <tags />
+      <level>5</level>
+      <price>7910.0</price>
+      <notInShop>true</notInShop>
+      <armor>
+        <leftTrack>15</leftTrack>
+        <rightTrack>15</rightTrack>
+      </armor>
+      <weight>8000</weight>
+      <maxLoad>32000</maxLoad>
+      <terrainResistance>0.9 1 2.3</terrainResistance>
+      <brakeForce>32000</brakeForce>
+      <rotationIsAroundCenter>false</rotationIsAroundCenter>
+      <rotationSpeed>36</rotationSpeed>
+      <shotDispersionFactors>
+        <vehicleMovement>0.15</vehicleMovement>
+        <vehicleRotation>0.15</vehicleRotation>
+      </shotDispersionFactors>
+      <bulkHealthFactor>3.0</bulkHealthFactor>
+      <maxHealth>130</maxHealth>
+      <maxRegenHealth>100</maxRegenHealth>
+      <repairCost>5.0</repairCost>
+      <models>
+        <undamaged>vehicles/german/G77_PzIV_Schmalturm/normal/lod0/Chassis.model</undamaged>
+        <destroyed>vehicles/german/G77_PzIV_Schmalturm/crash/lod0/Chassis.model</destroyed>
+        <exploded>vehicles/german/G77_PzIV_Schmalturm/crash/lod0/Chassis.model</exploded>
+      </models>
+      <traces>
+        <lodDist>FAR</lodDist>
+        <bufferPrefs>mediumTank</bufferPrefs>
+        <textureSet>germany_01</textureSet>
+        <size>0.44 0.4</size>
+      </traces>
+      <tracks>
+        <lodDist>MEDIUM_TRACK</lodDist>
+        <leftMaterial>track_mat_L_skinned</leftMaterial>
+        <rightMaterial>track_mat_R_skinned</rightMaterial>
+        <textureScale>-2.4</textureScale>
+      </tracks>
+      <wheels>
+        <lodDist>MEDIUM</lodDist>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L0</name>
+          <radius>0.4</radius>
+          <syncAngle>18</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>true</isLeft>
+          <template>WD_L</template>
+          <radius>0.125</radius>
+          <startIndex>1</startIndex>
+          <count>3</count>
+        </group>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L4</name>
+          <radius>0.35</radius>
+          <syncAngle>18</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>true</isLeft>
+          <template>W_L</template>
+          <radius>0.235</radius>
+          <startIndex>0</startIndex>
+          <count>8</count>
+        </group>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R0</name>
+          <radius>0.4</radius>
+          <syncAngle>18</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>false</isLeft>
+          <template>WD_R</template>
+          <radius>0.125</radius>
+          <startIndex>1</startIndex>
+          <count>3</count>
+        </group>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R4</name>
+          <radius>0.35</radius>
+          <syncAngle>18</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>false</isLeft>
+          <template>W_R</template>
+          <radius>0.235</radius>
+          <startIndex>0</startIndex>
+          <count>8</count>
+        </group>
+      </wheels>
+      <drivingWheels>WD_L0 WD_L4</drivingWheels>
+      <effects>
+        <lodDist>MEDIUM</lodDist>
+        <mud>largeTankMud</mud>
+      </effects>
+      <wwsoundPC>treads_type_pc</wwsoundPC>
+      <wwsoundNPC>trds_chf_npc</wwsoundNPC>
+      <hullPosition>0.000000 1.00642 0.000000</hullPosition>
+      <hitTester>
+        <collisionModelServer>vehicles/german/G77_PzIV_Schmalturm/collision/Chassis.model</collisionModelServer>
+        <collisionModelClient>vehicles/german/G77_PzIV_Schmalturm/collision_client/Chassis.model</collisionModelClient>
+      </hitTester>
+      <topRightCarryingPoint>1.25282 1.83442</topRightCarryingPoint>
+      <maxClimbAngle>25</maxClimbAngle>
+      <navmeshGirth>6.0</navmeshGirth>
+      <AODecals>
+        <decal>
+          <transform>
+            <row0>4.00607014 -0 0</row0>
+            <row1>-0 1.35000002 0</row1>
+            <row2>-0 0 6.89932013</row2>
+            <row3>0 0 0</row3>
+          </transform>
+        </decal>
+      </AODecals>
+      <groundNodes>
+        <group>
+          <template>Track_L</template>
+          <startIndex>0</startIndex>
+          <count>8</count>
+          <isLeft>true</isLeft>
+          <minOffset>-0.1</minOffset>
+          <maxOffset>0.05</maxOffset>
+        </group>
+        <group>
+          <template>Track_R</template>
+          <startIndex>0</startIndex>
+          <count>8</count>
+          <isLeft>false</isLeft>
+          <minOffset>-0.1</minOffset>
+          <maxOffset>0.05</maxOffset>
+        </group>
+      </groundNodes>
+      <splineDesc>
+        <segmentModelLeft>vehicles/german/G77_PzIV_Schmalturm/track/PzIVGH_track_hangar.model</segmentModelLeft>
+        <segmentModelRight>vehicles/german/G77_PzIV_Schmalturm/track/PzIVGH_track_hangar.model</segmentModelRight>
+        <left>vehicles/german/G77_PzIV_Schmalturm/track/left.track</left>
+        <right>vehicles/german/G77_PzIV_Schmalturm/track/right.track</right>
+        <segmentLength>0.113</segmentLength>
+        <segmentOffset>0.148</segmentOffset>
+        <lodDist>MEDIUM</lodDist>
+        <atlas>
+          <UTiles>1</UTiles>
+          <VTiles>1</VTiles>
+        </atlas>
+      </splineDesc>
+      <trackThickness>-0.0106</trackThickness>
+      <trackNodes>
+        <enable>true</enable>
+        <linkBones>false</linkBones>
+        <maxAmplitude>0.05</maxAmplitude>
+        <maxOffset>0.05</maxOffset>
+        <gravity>-9.8</gravity>
+        <elasticity>1200</elasticity>
+        <damping>2</damping>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L0</name>
+          <forwardElastK>1</forwardElastK>
+          <backwardElastK>2</backwardElastK>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R0</name>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L1</name>
+          <forwardElastK>2</forwardElastK>
+          <backwardElastK>1.5</backwardElastK>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L0</name>
+          <offset>-0.272</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L1</name>
+          <offset>-0.272</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L2</name>
+          <offset>-0.272</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L3</name>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R1</name>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R0</name>
+          <offset>-0.272</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R1</name>
+          <offset>-0.272</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R2</name>
+          <offset>-0.272</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R3</name>
+        </node>
+      </trackNodes>
+    </PzIV_ausf43>
+  </chassis>
+  <turrets0>
+    <PzIV_Schmalturm_A>
+      <userString>#germany_vehicles:PzIV_Schmalturm_A</userString>
+      <tags />
+      <level>6</level>
+      <price>13240.0</price>
+      <notInShop>true</notInShop>
+      <armor>
+        <armor_1>120</armor_1>
+        <armor_3>60</armor_3>
+        <armor_4>60</armor_4>
+        <armor_5>40</armor_5>
+        <armor_6>40</armor_6>
+        <armor_7>120</armor_7>
+        <armor_8>0</armor_8>
+        <armor_9>75</armor_9>
+        <armor_16>40<vehicleDamageFactor>0.0</vehicleDamageFactor>
+        </armor_16>
+      </armor>
+      <primaryArmor>armor_1 armor_3 armor_4</primaryArmor>
+      <weight>8530</weight>
+      <maxHealth>146</maxHealth>
+      <rotationSpeed>24</rotationSpeed>
+      <turretRotatorHealth>
+        <maxHealth>130</maxHealth>
+        <maxRegenHealth>65</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </turretRotatorHealth>
+      <circularVisionRadius>370</circularVisionRadius>
+      <surveyingDeviceHealth>
+        <maxHealth>90</maxHealth>
+        <maxRegenHealth>45</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </surveyingDeviceHealth>
+      <guns>
+        <_75mm_KwK_441_A>shared<invisibilityFactorAtShot>0.247</invisibilityFactorAtShot>
+          <pitchLimits>
+            <minPitch>0 -20 1 -20</minPitch>
+            <maxPitch>0 8 1 8</maxPitch>
+          </pitchLimits>
+          <maxAmmo>60</maxAmmo>
+          <armor>
+            <armor_1>150<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_2>120<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_2>
+            <armor_4>0<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_4>
+            <armor_5>120<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_5>
+            <gun>20</gun>
+          </armor>
+          <reloadTime>4.2</reloadTime>
+          <aimingTime>2.3</aimingTime>
+          <shotDispersionRadius>0.32</shotDispersionRadius>
+          <shotDispersionFactors>
+            <turretRotation>0.11</turretRotation>
+            <afterShot>2.0</afterShot>
+            <whileGunDamaged>2.0</whileGunDamaged>
+          </shotDispersionFactors>
+          <effects>shot_main</effects>
+          <models>
+            <undamaged>vehicles/german/G77_PzIV_Schmalturm/normal/lod0/Gun_01.model</undamaged>
+            <destroyed>vehicles/german/G77_PzIV_Schmalturm/crash/lod0/Gun_01.model</destroyed>
+            <exploded>vehicles/german/G77_PzIV_Schmalturm/crash/lod0/Gun_01.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/german/G77_PzIV_Schmalturm/collision/Gun_01.model</collisionModelServer>
+            <collisionModelClient>vehicles/german/G77_PzIV_Schmalturm/collision_client/Gun_01.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>-0.0702201 0.0623382 3.95691</rayStart>
+              <rayEnd>0.184251 -0.133572 3.94851</rayEnd>
+              <rayUp>0.076 0.073 5</rayUp>
+              <size>0.356</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.6 0.3 0.000000 0.000000</tiling>
+          </camouflage>
+        </_75mm_KwK_441_A>
+      </guns>
+      <models>
+        <undamaged>vehicles/german/G77_PzIV_Schmalturm/normal/lod0/Turret_01.model</undamaged>
+        <destroyed>vehicles/german/G77_PzIV_Schmalturm/crash/lod0/Turret_01.model</destroyed>
+        <exploded>vehicles/german/G77_PzIV_Schmalturm/crash/lod0/Turret_01.model</exploded>
+      </models>
+      <hitTester>
+        <collisionModelServer>vehicles/german/G77_PzIV_Schmalturm/collision/Turret_01.model</collisionModelServer>
+        <collisionModelClient>vehicles/german/G77_PzIV_Schmalturm/collision_client/Turret_01.model</collisionModelClient>
+      </hitTester>
+      <gunPosition>0.067394 0.464888 1.05083</gunPosition>
+      <emblemSlots>
+        <player>
+          <rayStart>0.973043978 0.501278996 0.791980982</rayStart>
+          <rayEnd>0.628183007 0.341650993 0.667135</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>false</hideIfDamaged>
+          <isMirrored>true</isMirrored>
+        </player>
+        <inscription>
+          <rayStart>1.17099 0.50205 0.244336</rayStart>
+          <rayEnd>0.826080978 0.342729002 0.119213998</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.74</size>
+          <hideIfDamaged>false</hideIfDamaged>
+        </inscription>
+        <player>
+          <rayStart>-0.973043978 0.501278996 0.791980982</rayStart>
+          <rayEnd>-0.628183007 0.341650993 0.667135</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>true</hideIfDamaged>
+        </player>
+        <inscription>
+          <rayStart>-1.17099 0.50205 0.244336</rayStart>
+          <rayEnd>-0.826080978 0.342729002 0.119213998</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.74</size>
+          <hideIfDamaged>true</hideIfDamaged>
+        </inscription>
+      </emblemSlots>
+      <showEmblemsOnGun>false</showEmblemsOnGun>
+      <physicsShape>1.008 0.000 0.992 0.000 0.759 0.161 0.915 0.278 0.353 0.500 0.287 0.500 0.294 0.521 0.000</physicsShape>
+      <wwturretRotatorSoundManual>tur_mech_trav</wwturretRotatorSoundManual>
+      <camouflage>
+        <tiling>0.5 0.5 0.000000 0.6</tiling>
+      </camouflage>
+    </PzIV_Schmalturm_A>
+  </turrets0>
+  <engines>
+    <Maybach_HL_120_TRM_C>shared</Maybach_HL_120_TRM_C>
+  </engines>
+  <fuelTanks>
+    <Heavy>shared</Heavy>
+  </fuelTanks>
+  <radios>
+    <FuG5A>shared</FuG5A>
+  </radios>
+  <physics>
+    <detailed>
+      <engines>
+        <Maybach_HL_120_TRM_C>
+          <smplEnginePower>317.1843</smplEnginePower>
+        </Maybach_HL_120_TRM_C>
+      </engines>
+      <chassis>
+        <PzIV_ausf43>
+          <grounds>
+            <ground>
+              <medium>
+                <rollingFriction>0.0805</rollingFriction>
+              </medium>
+            </ground>
+            <sand>
+              <medium>
+                <rollingFriction>0.0805</rollingFriction>
+              </medium>
+            </sand>
+            <wood>
+              <medium>
+                <rollingFriction>0.0805</rollingFriction>
+              </medium>
+            </wood>
+            <snow>
+              <medium>
+                <rollingFriction>0.0805</rollingFriction>
+              </medium>
+            </snow>
+            <stone>
+              <medium>
+                <rollingFriction>0.0805</rollingFriction>
+              </medium>
+            </stone>
+            <metal>
+              <medium>
+                <rollingFriction>0.0805</rollingFriction>
+              </medium>
+            </metal>
+          </grounds>
+        </PzIV_ausf43>
+      </chassis>
+    </detailed>
+  </physics>
+  <clientAdjustmentFactors>
+    <armour>0.880048072</armour>
+  </clientAdjustmentFactors>
+  <effects>
+    <collision />
+    <damagedStateGroup>large</damagedStateGroup>
+  </effects>
+  <emblems>
+    <default>germany_cross</default>
+    <lodDist>MEDIUM</lodDist>
+    <alpha>0.88</alpha>
+  </emblems>
+</root>

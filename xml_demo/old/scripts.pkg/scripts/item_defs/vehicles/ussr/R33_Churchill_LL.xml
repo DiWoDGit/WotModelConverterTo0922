@@ -1,0 +1,465 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <crew>
+    <commander />
+    <gunner />
+    <radioman />
+    <driver />
+    <loader />
+  </crew>
+  <speedLimits>
+    <forward>28</forward>
+    <backward>14</backward>
+  </speedLimits>
+  <invisibility>
+    <moving>0.071</moving>
+    <still>0.141</still>
+    <camouflageBonus>0.02</camouflageBonus>
+    <camouflageNetBonus>0.05</camouflageNetBonus>
+    <firePenalty>0.212</firePenalty>
+  </invisibility>
+  <repairCost>3.5</repairCost>
+  <premiumVehicleXPFactor>0.4</premiumVehicleXPFactor>
+  <crewXpFactor>1.5</crewXpFactor>
+  <camouflage>
+    <priceFactor>1.0</priceFactor>
+    <tiling>1 1 0 0</tiling>
+    <exclusionMask />
+  </camouflage>
+  <hull>
+    <armor>
+      <armor_1>176</armor_1>
+      <armor_2>88</armor_2>
+      <armor_3>76.2</armor_3>
+      <armor_4>50.8</armor_4>
+      <armor_5>114.3</armor_5>
+      <armor_6>38.1</armor_6>
+      <armor_7>63</armor_7>
+      <armor_8>50.6</armor_8>
+      <armor_9>25.4</armor_9>
+      <armor_10>19.05</armor_10>
+      <armor_11>15.87</armor_11>
+      <armor_12>15.87</armor_12>
+      <armor_13>0</armor_13>
+      <armor_14>38.1<vehicleDamageFactor>0.0</vehicleDamageFactor>
+      </armor_14>
+      <armor_15>25.4<vehicleDamageFactor>0.0</vehicleDamageFactor>
+      </armor_15>
+      <armor_16>15.87<vehicleDamageFactor>0.0</vehicleDamageFactor>
+      </armor_16>
+    </armor>
+    <primaryArmor>armor_1 armor_3 armor_4</primaryArmor>
+    <weight>20869</weight>
+    <maxHealth>560</maxHealth>
+    <ammoBayHealth>
+      <maxHealth>160</maxHealth>
+      <maxRegenHealth>100</maxRegenHealth>
+      <repairCost>1.0</repairCost>
+    </ammoBayHealth>
+    <models>
+      <undamaged>vehicles/russian/R33_Churchill_LL/normal/lod0/Hull.model</undamaged>
+      <destroyed>vehicles/russian/R33_Churchill_LL/crash/lod0/Hull.model</destroyed>
+      <exploded>vehicles/russian/R33_Churchill_LL/crash/lod0/Hull.model</exploded>
+    </models>
+    <swinging>
+      <lodDist>FAR</lodDist>
+      <pitchParams>0.24 34.00 0.40 1.00 0.05 0.30</pitchParams>
+      <rollParams>1.00 0.26 34.00 0.40 1.00 0.05 0.30</rollParams>
+      <sensitivityToImpulse>0.4</sensitivityToImpulse>
+    </swinging>
+    <exhaust>
+      <pixie>diesel_large</pixie>
+      <nodes>HP_Track_Exhaus_1 HP_Track_Exhaus_2</nodes>
+    </exhaust>
+    <turretPositions>
+      <turret>0.00091 0.235043 0.260581</turret>
+    </turretPositions>
+    <hitTester>
+      <collisionModelServer>vehicles/russian/R33_Churchill_LL/collision/Hull.model</collisionModelServer>
+      <collisionModelClient>vehicles/russian/R33_Churchill_LL/collision_client/Hull.model</collisionModelClient>
+    </hitTester>
+    <emblemSlots>
+      <clan>
+        <rayStart>1.05819 0.436837 2.75327</rayStart>
+        <rayEnd>1.05591 0.236982 2.76053</rayEnd>
+        <rayUp>0.000000 0.000000 -1</rayUp>
+        <size>0.32</size>
+        <hideIfDamaged>true</hideIfDamaged>
+      </clan>
+    </emblemSlots>
+    <hangarShadowTexture>vehicles/russian/R33_Churchill_LL/Churchill_LL_HangarShadowMap.dds</hangarShadowTexture>
+    <camouflage>
+      <tiling>2.6 2.6 0.000000 0.000000</tiling>
+    </camouflage>
+  </hull>
+  <chassis>
+    <Churchll>
+      <userString>#ussr_vehicles:Churchll</userString>
+      <tags />
+      <level>5</level>
+      <price>4150.0</price>
+      <notInShop>true</notInShop>
+      <armor>
+        <leftTrack>10</leftTrack>
+        <rightTrack>10</rightTrack>
+      </armor>
+      <weight>9000</weight>
+      <maxLoad>41950</maxLoad>
+      <terrainResistance>1.14 1.26 2.29</terrainResistance>
+      <brakeForce>42500</brakeForce>
+      <rotationIsAroundCenter>false</rotationIsAroundCenter>
+      <rotationSpeed>20</rotationSpeed>
+      <shotDispersionFactors>
+        <vehicleMovement>0.19</vehicleMovement>
+        <vehicleRotation>0.19</vehicleRotation>
+      </shotDispersionFactors>
+      <bulkHealthFactor>3.0</bulkHealthFactor>
+      <maxHealth>140</maxHealth>
+      <maxRegenHealth>105</maxRegenHealth>
+      <repairCost>5.0</repairCost>
+      <models>
+        <undamaged>vehicles/russian/R33_Churchill_LL/normal/lod0/Chassis.model</undamaged>
+        <destroyed>vehicles/russian/R33_Churchill_LL/crash/lod0/Chassis.model</destroyed>
+        <exploded>vehicles/russian/R33_Churchill_LL/crash/lod0/Chassis.model</exploded>
+      </models>
+      <traces>
+        <lodDist>FAR</lodDist>
+        <bufferPrefs>mediumTank</bufferPrefs>
+        <textureSet>germany_01</textureSet>
+        <size>0.42 0.56</size>
+      </traces>
+      <tracks>
+        <lodDist>MEDIUM_TRACK</lodDist>
+        <leftMaterial>track_mat_L_skinned</leftMaterial>
+        <rightMaterial>track_mat_R_skinned</rightMaterial>
+        <textureScale>-2.3</textureScale>
+      </tracks>
+      <wheels>
+        <lodDist>MEDIUM</lodDist>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L0</name>
+          <radius>0.409586996</radius>
+          <syncAngle>31.3043</syncAngle>
+        </wheel>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L1</name>
+          <radius>0.40941599</radius>
+          <syncAngle>31.3043</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>true</isLeft>
+          <template>W_L</template>
+          <radius>0.178834006</radius>
+          <startIndex>0</startIndex>
+          <count>11</count>
+        </group>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R0</name>
+          <radius>0.409586996</radius>
+          <syncAngle>31.3043</syncAngle>
+        </wheel>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R1</name>
+          <radius>0.409251988</radius>
+          <syncAngle>31.3043</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>false</isLeft>
+          <template>W_R</template>
+          <radius>0.178834006</radius>
+          <startIndex>0</startIndex>
+          <count>11</count>
+        </group>
+      </wheels>
+      <drivingWheels>WD_L0 WD_L1</drivingWheels>
+      <effects>
+        <lodDist>MEDIUM</lodDist>
+        <mud>mediumTankMud</mud>
+      </effects>
+      <wwsoundPC>treads_type_pc</wwsoundPC>
+      <wwsoundNPC>trds_med_npc</wwsoundNPC>
+      <hullPosition>0.000000 1.35658 0.000000</hullPosition>
+      <hitTester>
+        <collisionModelServer>vehicles/russian/R33_Churchill_LL/collision/Chassis.model</collisionModelServer>
+        <collisionModelClient>vehicles/russian/R33_Churchill_LL/collision_client/Chassis.model</collisionModelClient>
+      </hitTester>
+      <topRightCarryingPoint>1.09095 2.00137</topRightCarryingPoint>
+      <maxClimbAngle>25</maxClimbAngle>
+      <navmeshGirth>6.0</navmeshGirth>
+      <AODecals>
+        <decal>
+          <transform>
+            <row0>3.62496996 -0 -0</row0>
+            <row1>0 1.73949003 0</row1>
+            <row2>0 -0 5.98682022</row2>
+            <row3>0 0 -0</row3>
+          </transform>
+        </decal>
+      </AODecals>
+      <splineDesc>
+        <segmentModelLeft>vehicles/russian/R33_Churchill_LL/track/segment.model</segmentModelLeft>
+        <segmentModelRight>vehicles/russian/R33_Churchill_LL/track/segment.model</segmentModelRight>
+        <left>vehicles/russian/R33_Churchill_LL/track/left.track</left>
+        <right>vehicles/russian/R33_Churchill_LL/track/right.track</right>
+        <segmentLength>0.195</segmentLength>
+        <segmentOffset>0.152</segmentOffset>
+        <lodDist>MEDIUM</lodDist>
+        <atlas>
+          <UTiles>1</UTiles>
+          <VTiles>1</VTiles>
+        </atlas>
+      </splineDesc>
+      <groundNodes>
+        <group>
+          <template>Track_L</template>
+          <startIndex>0</startIndex>
+          <count>11</count>
+          <isLeft>true</isLeft>
+          <minOffset>-0.06</minOffset>
+          <maxOffset>0.06</maxOffset>
+        </group>
+        <group>
+          <template>Track_R</template>
+          <startIndex>0</startIndex>
+          <count>11</count>
+          <isLeft>false</isLeft>
+          <minOffset>-0.06</minOffset>
+          <maxOffset>0.06</maxOffset>
+        </group>
+      </groundNodes>
+      <trackThickness>-0.0019</trackThickness>
+      <trackNodes>
+        <enable>true</enable>
+        <linkBones>false</linkBones>
+        <maxAmplitude>0.1</maxAmplitude>
+        <maxOffset>0.1</maxOffset>
+        <gravity>-9.8</gravity>
+        <elasticity>1100</elasticity>
+        <damping>2</damping>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L0</name>
+          <forwardElastK>1</forwardElastK>
+          <backwardElastK>2</backwardElastK>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R0</name>
+          <forwardElastK>1</forwardElastK>
+          <backwardElastK>2</backwardElastK>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L1</name>
+          <forwardElastK>2</forwardElastK>
+          <backwardElastK>1</backwardElastK>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R1</name>
+          <forwardElastK>2</forwardElastK>
+          <backwardElastK>1</backwardElastK>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L0</name>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R0</name>
+        </node>
+      </trackNodes>
+    </Churchll>
+  </chassis>
+  <turrets0>
+    <Churchll_mk_III>
+      <userString>#ussr_vehicles:Churchll_mk_III</userString>
+      <tags />
+      <level>5</level>
+      <price>9450.0</price>
+      <notInShop>true</notInShop>
+      <armor>
+        <armor_1>88</armor_1>
+        <armor_2>88</armor_2>
+        <armor_3>88</armor_3>
+        <armor_4>76.2</armor_4>
+        <armor_5>76.2</armor_5>
+        <armor_6>25.4</armor_6>
+        <armor_7>25.4</armor_7>
+        <armor_8>19.05</armor_8>
+        <armor_9>0</armor_9>
+        <armor_10>19.05</armor_10>
+      </armor>
+      <primaryArmor>armor_1 armor_3 armor_4</primaryArmor>
+      <weight>7500</weight>
+      <maxHealth>140</maxHealth>
+      <rotationSpeed>34.13</rotationSpeed>
+      <turretRotatorHealth>
+        <maxHealth>130</maxHealth>
+        <maxRegenHealth>65</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </turretRotatorHealth>
+      <circularVisionRadius>350</circularVisionRadius>
+      <surveyingDeviceHealth>
+        <maxHealth>80</maxHealth>
+        <maxRegenHealth>40</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </surveyingDeviceHealth>
+      <guns>
+        <QF_6_pounder_Mk_III>shared<armor>
+            <armor_1>76.2<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_2>108.9<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_2>
+            <gun>15</gun>
+          </armor>
+          <invisibilityFactorAtShot>0.28</invisibilityFactorAtShot>
+          <pitchLimits>
+            <minPitch>0 -12 1 -12</minPitch>
+            <maxPitch>0 6 1 6</maxPitch>
+          </pitchLimits>
+          <models>
+            <undamaged>vehicles/russian/R33_Churchill_LL/normal/lod0/Gun_01.model</undamaged>
+            <destroyed>vehicles/russian/R33_Churchill_LL/crash/lod0/Gun_01.model</destroyed>
+            <exploded>vehicles/russian/R33_Churchill_LL/crash/lod0/Gun_01.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R33_Churchill_LL/collision/Gun_01.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R33_Churchill_LL/collision_client/Gun_01.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>-0.000001 -0.00209032 0.914147</rayStart>
+              <rayEnd>-0.00257903 -0.0244873 0.914161</rayEnd>
+              <rayUp>0.042 0.041 5</rayUp>
+              <size>0.372</size>
+              <hideIfDamaged>true</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.4 0.2 0.000000 0.000000</tiling>
+          </camouflage>
+        </QF_6_pounder_Mk_III>
+      </guns>
+      <models>
+        <undamaged>vehicles/russian/R33_Churchill_LL/normal/lod0/Turret_01.model</undamaged>
+        <destroyed>vehicles/russian/R33_Churchill_LL/crash/lod0/Turret_01.model</destroyed>
+        <exploded>vehicles/russian/R33_Churchill_LL/crash/lod0/Turret_01.model</exploded>
+      </models>
+      <hitTester>
+        <collisionModelServer>vehicles/russian/R33_Churchill_LL/collision/Turret_01.model</collisionModelServer>
+        <collisionModelClient>vehicles/russian/R33_Churchill_LL/collision_client/Turret_01.model</collisionModelClient>
+      </hitTester>
+      <gunPosition>0.0235409997 0.36076501 0.640064001</gunPosition>
+      <emblemSlots>
+        <inscription>
+          <rayStart>0.831496 0.606669009 -0.653995991</rayStart>
+          <rayEnd>0.647993028 0.606669009 -0.574455023</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.54</size>
+          <hideIfDamaged>false</hideIfDamaged>
+        </inscription>
+        <player>
+          <rayStart>0.893621027 0.378529012 0.583063006</rayStart>
+          <rayEnd>0.694751024 0.378513008 0.561834991</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>false</hideIfDamaged>
+          <isMirrored>true</isMirrored>
+        </player>
+        <player>
+          <rayStart>-0.893621027 0.378529012 0.583063006</rayStart>
+          <rayEnd>-0.694751024 0.378513008 0.561834991</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>false</hideIfDamaged>
+        </player>
+        <inscription>
+          <rayStart>-0.999341 0.376844 -0.00330674</rayStart>
+          <rayEnd>-0.801981 0.376241 -0.0356947</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.64</size>
+          <hideIfDamaged>true</hideIfDamaged>
+        </inscription>
+      </emblemSlots>
+      <showEmblemsOnGun>false</showEmblemsOnGun>
+      <physicsShape>1.003 0.006 0.991 0.005 0.550 0.236 0.967 0.408 0.305 0.574 0.000 0.500 0.000 0.000 0.190</physicsShape>
+      <wwturretRotatorSoundManual>tur_mech_trav</wwturretRotatorSoundManual>
+    </Churchll_mk_III>
+  </turrets0>
+  <engines>
+    <Bedford_Twin-Six>shared</Bedford_Twin-Six>
+  </engines>
+  <fuelTanks>
+    <Average>shared</Average>
+  </fuelTanks>
+  <radios>
+    <Mk19R>shared</Mk19R>
+  </radios>
+  <physics>
+    <detailed>
+      <engines>
+        <Bedford_Twin-Six>
+          <smplEnginePower>395.4232</smplEnginePower>
+        </Bedford_Twin-Six>
+      </engines>
+      <chassis>
+        <Churchll>
+          <grounds>
+            <ground>
+              <medium>
+                <rollingFriction>0.10143</rollingFriction>
+              </medium>
+            </ground>
+            <sand>
+              <medium>
+                <rollingFriction>0.10143</rollingFriction>
+              </medium>
+            </sand>
+            <wood>
+              <medium>
+                <rollingFriction>0.10143</rollingFriction>
+              </medium>
+            </wood>
+            <snow>
+              <medium>
+                <rollingFriction>0.10143</rollingFriction>
+              </medium>
+            </snow>
+            <stone>
+              <medium>
+                <rollingFriction>0.10143</rollingFriction>
+              </medium>
+            </stone>
+            <metal>
+              <medium>
+                <rollingFriction>0.10143</rollingFriction>
+              </medium>
+            </metal>
+          </grounds>
+        </Churchll>
+      </chassis>
+    </detailed>
+  </physics>
+  <clientAdjustmentFactors>
+    <armour>0.743615214</armour>
+  </clientAdjustmentFactors>
+  <effects>
+    <collision />
+    <damagedStateGroup>large</damagedStateGroup>
+  </effects>
+  <emblems>
+    <default>ussr_star</default>
+    <lodDist>MEDIUM</lodDist>
+    <alpha>0.86</alpha>
+  </emblems>
+</root>

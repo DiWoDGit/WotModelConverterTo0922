@@ -1,0 +1,2756 @@
+# -*- coding: utf-8 -*-
+"""New-client vehicle resource extraction and legacy model conversion.
+
+The conversion algorithms are kept from the original model converter. XML
+parsing/transformation is delegated to xml_converter.py.
+"""
+from __future__ import annotations
+
+import base64
+import csv
+import json
+import math
+import os
+import re
+import struct
+import sys
+import zipfile
+import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
+from copy import deepcopy
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
+from typing import Any, BinaryIO, Dict, Iterable, Optional, Set, Tuple
+
+from xml_converter import write_vehicle_config_xml, write_vehicle_list_and_localization
+
+
+BIGWORLD_PACKED_MAGIC = 0x62A14E45
+
+LEGACY_PRIMITIVES_MAGIC = 0x42A14E65
+
+BSP2_MAGIC = 0x02505342
+
+VEHICLE_BRANCHES = {"normal", "crash", "track", "collision", "collision_client"}
+
+VEHICLE_ID_RE = re.compile(r"^[A-Za-z]{1,4}\d{1,5}(?:[_-][A-Za-z0-9][A-Za-z0-9_-]*)?$")
+
+GLOBAL_NON_VEHICLE_DIRS = {"maps", "map", "shared", "shared_textures", "3dst_shared_textures", "tracks", "inscriptions", "insignia", "environment", "gui", "interface", "scripts", "components", "list", "observer", "common"}
+
+SOURCE_EXTENSIONS = {
+    ".model", ".visual_processed", ".primitives_processed", ".track",
+    ".havok", ".dds",
+}
+
+EXTERNAL_ASSET_EXTENSIONS = {".dds", ".track"}
+
+RESOURCE_PATH_RE = re.compile(
+    r"(?i)(vehicles/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:dds|track))"
+)
+
+LEGACY_MODEL_ROOT_TAGS = {
+    "tank", "nodefullVisual", "nodelessVisual", "parent", "extent",
+    "materialNames", "visibilityBox", "projAreaCoeff",
+}
+
+LEGACY_VISUAL_ROOT_TAGS = {
+    "node", "renderSet", "boundingBox", "geometrySize", "minUVDensity",
+    "constraints", "customBsp", "missingBspMaterial",
+}
+
+LEGACY_EFFECTS = {
+    "shaders/std_effects/lightonly.fx",
+    "shaders/std_effects/PBS_tank.fx",
+    "shaders/std_effects/PBS_tank_crash.fx",
+    "shaders/std_effects/PBS_tank_skinned.fx",
+    "shaders/std_effects/PBS_tank_skinned_ao.fx",
+    "shaders/std_effects/PBS_tank_uvtransform_skinned_ao.fx",
+    "shaders/std_effects/PBS_tank_tracks.fx",
+}
+
+LEGACY_PROPERTIES = {
+    "normalMap", "metallicGlossMap", "metallicDetailMap", "g_useNormalPackDXT1",
+    "g_useDetailMetallic", "g_maskBias", "g_detailUVTiling", "g_detailPowerGloss",
+    "g_detailPowerAlbedo", "g_detailPower", "excludeMaskAndAOMap", "diffuseMap",
+    "colorIdMap", "alphaTestEnable", "alphaReference", "doubleSided",
+    "crashTileMap", "g_crashUVTiling", "crash_coefficient", "selfIllumination",
+}
+
+LEGACY_PROPERTY_VALUE_TAGS = {"Bool", "Int", "Float", "Vector4", "Texture"}
+
+LEGACY_BPVT_FORMATS = {
+    ("BPVTxyznuvtb", "set3/xyznuvtbpc"),
+    ("BPVTxyznuviiiwwtb", "set3/xyznuviiiwwtbpc"),
+}
+
+LEGACY_PLAIN_VERTEX_FORMATS = {"xyznuv", "xyznuvi", "xyznuvtb"}
+
+
+# Embedded Havok 2020.2 TAG0 parser
+
+@dataclass
+class Section:
+    tag: bytes
+    start: int
+    end: int
+@dataclass
+class Item:
+    type_index: int
+    offset: int
+    count: int
+@dataclass
+class ConvexPiece:
+    vertices: list[tuple[float, float, float]]
+    triangles: list[tuple[int, int, int]]
+    kind: str = "convex_hull"
+    source_item: int = -1
+    label: str = ""
+def be_u32(buf: bytes, off: int) -> Optional[int]:
+    if off < 0 or off + 4 > len(buf):
+        return None
+    return struct.unpack_from(">I", buf, off)[0]
+def le_f32(buf: bytes, off: int) -> Optional[float]:
+    if off < 0 or off + 4 > len(buf):
+        return None
+    return struct.unpack_from("<f", buf, off)[0]
+def walk_sections(buf: bytes, offset: int = 0, end: Optional[int] = None,
+                  depth: int = 0) -> list[Section]:
+    """Walk nested Havok Tagfile chunks; container chunks are TAG0/TYPE/INDX."""
+    if end is None:
+        end = len(buf)
+    if depth > 12:
+        return []
+    sections: list[Section] = []
+    off = offset
+    containers = {b"TAG0", b"TYPE", b"INDX"}
+    while off + 8 <= end:
+        raw_size = be_u32(buf, off)
+        if raw_size is None:
+            break
+        size = raw_size & 0x3FFFFFFF
+        if size < 8 or off + size > end:
+            break
+        tag = buf[off + 4:off + 8]
+        payload_start = off + 8
+        payload_end = off + size
+        sections.append(Section(tag, payload_start, payload_end))
+        if tag in containers:
+            sections.extend(walk_sections(buf, payload_start, payload_end, depth + 1))
+        off = payload_end
+    return sections
+def path_has_target(path_text: str, target: str) -> bool:
+    """Match a vehicle ID as a whole path component, never as a substring."""
+    normalized = path_text.replace("\\", "/")
+    return any(part.casefold() == target.casefold()
+               for part in normalized.split("/") if part)
+def path_is_skin(path_text: str) -> bool:
+    """Skins are deliberately excluded from the conversion inventory."""
+    return any(part.casefold() == "_skins" for part in path_text.replace("\\", "/").split("/"))
+def read_packed_int(buf: bytes, pos: int) -> tuple[Optional[int], int]:
+    """Havok packed integer: 1/2/3/5 byte big-endian prefix encoding."""
+    if pos >= len(buf):
+        return None, pos
+    b0 = buf[pos]
+    if b0 & 0x80 == 0:
+        return b0, pos + 1
+    if b0 & 0xC0 == 0x80:
+        if pos + 2 > len(buf):
+            return None, pos
+        return ((b0 & 0x3F) << 8) | buf[pos + 1], pos + 2
+    if b0 & 0xE0 == 0xC0:
+        if pos + 3 > len(buf):
+            return None, pos
+        return ((b0 & 0x1F) << 16) | (buf[pos + 1] << 8) | buf[pos + 2], pos + 3
+    # WoT's Tagfiles also use a 5-byte extended form: a prefix carrying
+    # the upper bits followed by a big-endian uint32 payload.
+    if pos + 5 > len(buf):
+        return None, pos
+    value = ((b0 & 0x07) << 24) | struct.unpack_from(">I", buf, pos + 1)[0]
+    return value, pos + 5
+def read_string_table(buf: bytes, start: int, end: int) -> list[str]:
+    result: list[str] = []
+    cursor = start
+    current = bytearray()
+    while cursor < end:
+        byte = buf[cursor]
+        cursor += 1
+        if byte == 0:
+            result.append(current.decode("utf-8", errors="replace"))
+            current.clear()
+        else:
+            current.append(byte)
+    return result
+def parse_type_names(buf: bytes, tna: Section, tst: Section) -> list[str]:
+    strings = read_string_table(buf, tst.start, tst.end)
+    count, pos = read_packed_int(buf, tna.start)
+    if count is None or count > 1_000_000:
+        raise ValueError("Invalid TNA1 type count")
+    names = [""]
+    for _ in range(max(0, count - 1)):
+        name_idx, pos = read_packed_int(buf, pos)
+        num_members, pos = read_packed_int(buf, pos)
+        if name_idx is None or num_members is None or num_members > 100_000:
+            raise ValueError("Invalid TNA1 type entry")
+        # Skip member-name/type-index pairs.
+        valid = True
+        for _ in range(num_members):
+            _, pos = read_packed_int(buf, pos)
+            _, pos = read_packed_int(buf, pos)
+            if pos > tna.end:
+                valid = False
+                break
+        if not valid:
+            raise ValueError("Truncated TNA1 member table")
+        names.append(strings[name_idx] if name_idx < len(strings) else "")
+    return names
+def parse_items(buf: bytes, item_section: Section) -> list[Item]:
+    size = item_section.end - item_section.start
+    if size % 12:
+        raise ValueError(f"ITEM size {size} is not a multiple of 12")
+    items: list[Item] = []
+    for off in range(item_section.start, item_section.end, 12):
+        type_flags, data_off, count = struct.unpack_from("<III", buf, off)
+        items.append(Item(type_flags & 0x00FFFFFF, data_off, count))
+    return items
+def extract_convex_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]:
+    if len(buf) < 16 or b"TAG0" not in buf[:16] or b"SDKV20200200" not in buf[:64]:
+        raise ValueError("Not a supported Havok 2020.2 TAG0 file")
+
+    sections = walk_sections(buf)
+    # First matching sections are the top-level DATA and nested type/index data.
+    by_tag: dict[bytes, list[Section]] = {}
+    for sec in sections:
+        by_tag.setdefault(sec.tag, []).append(sec)
+
+    required = (b"DATA", b"TST1", b"TNA1", b"ITEM")
+    missing = [tag.decode("ascii") for tag in required if tag not in by_tag]
+    if missing:
+        raise ValueError("Missing Tagfile section(s): " + ", ".join(missing))
+
+    data = by_tag[b"DATA"][0]
+    tst = by_tag[b"TST1"][0]
+    tna = by_tag[b"TNA1"][0]
+    item_sec = by_tag[b"ITEM"][0]
+
+    type_names = parse_type_names(buf, tna, tst)
+    items = parse_items(buf, item_sec)
+
+    def item_name(item: Item) -> str:
+        return type_names[item.type_index] if item.type_index < len(type_names) else ""
+
+    pieces: list[ConvexPiece] = []
+    signatures = 0
+    invalid = 0
+    i = 0
+    while i < len(items):
+        # Known Havok 2020.2 convex shape item run:
+        # hkFloat3(V), hkVector4(F planes), Face(F), hkUint8(loop bytes).
+        if (item_name(items[i]) == "hkFloat3" and i + 3 < len(items)
+                and item_name(items[i + 1]) == "hkVector4"
+                and item_name(items[i + 2]) == "hknpConvexHull::Face"
+                and item_name(items[i + 3]) == "hkUint8"):
+            signatures += 1
+            vit, fit, uit = items[i], items[i + 2], items[i + 3]
+            v_count = vit.count
+            f_count = fit.count
+            # A 3-vertex/1-face hull is a valid triangle primitive. The old
+            # prototype incorrectly discarded all such small convex shapes.
+            if v_count < 3 or v_count > 100_000 or f_count < 1 or f_count > 200_000:
+                invalid += 1
+                i += 4
+                continue
+
+            vertices: list[tuple[float, float, float]] = []
+            valid = True
+            for j in range(v_count):
+                base = data.start + vit.offset + j * 12
+                xyz = (le_f32(buf, base), le_f32(buf, base + 4), le_f32(buf, base + 8))
+                if any(v is None or not math.isfinite(v) for v in xyz):
+                    valid = False
+                    break
+                vertices.append((float(xyz[0]), float(xyz[1]), float(xyz[2])))
+
+            triangles: list[tuple[int, int, int]] = []
+            idx_lo = data.start + uit.offset
+            idx_hi = idx_lo + uit.count
+            if idx_lo < data.start or idx_hi > data.end:
+                valid = False
+            if valid:
+                for face_index in range(f_count):
+                    face_off = data.start + fit.offset + face_index * 4
+                    if face_off < data.start or face_off + 4 > data.end:
+                        valid = False
+                        break
+                    first_index, nverts, _flags = struct.unpack_from("<HBB", buf, face_off)
+                    if nverts < 3 or idx_lo + first_index + nverts > idx_hi:
+                        continue
+                    loop = buf[idx_lo + first_index:idx_lo + first_index + nverts]
+                    a = int(loop[0])
+                    for k in range(1, nverts - 1):
+                        b = int(loop[k])
+                        c = int(loop[k + 1])
+                        if max(a, b, c) >= len(vertices):
+                            valid = False
+                            break
+                        triangles.append((a, b, c))
+                    if not valid:
+                        break
+
+            if valid and vertices and triangles:
+                pieces.append(ConvexPiece(vertices, triangles))
+            else:
+                invalid += 1
+            i += 4
+        else:
+            i += 1
+
+    # Record static-mesh shape markers here; the WoT 2020.2 compressed mesh
+    # arrays are decoded by extract_compressed_mesh_pieces() below.
+    static_mesh_markers = sum(1 for name in type_names if "hkcdStaticMeshTree" in name)
+    static_mesh_items: dict[str, int] = {}
+    for item in items:
+        name = item_name(item)
+        if "hkcdStaticMeshTree" in name or "CompressedMeshShape" in name:
+            static_mesh_items[name] = static_mesh_items.get(name, 0) + item.count
+    material_names = extract_material_names(buf, data, items, type_names)
+    metadata = {
+        "file_bytes": len(buf),
+        "havok_version": "2020.2.0",
+        "tag_sections": {k.decode("ascii", errors="replace"): len(v) for k, v in by_tag.items()},
+        "type_table_entries": len(type_names),
+        "item_records": len(items),
+        "convex_signature_runs": signatures,
+        "convex_pieces_decoded": len(pieces),
+        "invalid_convex_runs": invalid,
+        "static_mesh_tree_type_markers": static_mesh_markers,
+        "static_mesh_tree_items": static_mesh_items,
+        "legacy_material_names": material_names,
+        "decoded_vertices": sum(len(p.vertices) for p in pieces),
+        "decoded_triangles": sum(len(p.triangles) for p in pieces),
+    }
+    return pieces, metadata
+def extract_compressed_mesh_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]:
+    """Decode WoT Havok 2020.2 hkcd compressed static-mesh shape data.
+
+    This is based on the 2020.2 item-reference layout observed in WoT samples:
+    hknpCompressedMeshShapeData -> Section/Primitive/shared-index/packed-vertex/
+    shared-vertex/PrimitiveDataRun ITEM arrays. Local vertices use 11/11/10-bit
+    quantization and shared vertices use 21/21/22-bit quantization.
+
+    PrimitiveDataRun is retained losslessly as raw metadata for material mapping;
+    it is not guessed into per-triangle material IDs here. Special custom/dead
+    records are counted and retained in metadata rather than misread as triangles.
+    """
+    if len(buf) < 16 or b"TAG0" not in buf[:16] or b"SDKV20200200" not in buf[:64]:
+        raise ValueError("Not a supported Havok 2020.2 TAG0 file")
+    by_tag: dict[bytes, list[Section]] = {}
+    for sec in walk_sections(buf):
+        by_tag.setdefault(sec.tag, []).append(sec)
+    required = (b"DATA", b"TST1", b"TNA1", b"ITEM")
+    missing = [tag.decode("ascii") for tag in required if tag not in by_tag]
+    if missing:
+        raise ValueError("Missing Tagfile section(s): " + ", ".join(missing))
+    data = by_tag[b"DATA"][0]
+    type_names = parse_type_names(buf, by_tag[b"TNA1"][0], by_tag[b"TST1"][0])
+    items = parse_items(buf, by_tag[b"ITEM"][0])
+
+    def type_name(item_index: int) -> str:
+        if item_index < 0 or item_index >= len(items):
+            return "<out-of-range>"
+        ti = items[item_index].type_index
+        return type_names[ti] if ti < len(type_names) else "<invalid-type>"
+
+    def unpack_array(item_index: int, code: str, expected_type: Optional[str] = None):
+        if item_index < 0 or item_index >= len(items):
+            raise ValueError(f"array ITEM reference {item_index} is out of range")
+        item = items[item_index]
+        if expected_type and item.count and type_name(item_index) != expected_type:
+            raise ValueError(
+                f"ITEM {item_index} expected {expected_type}, got {type_name(item_index)}"
+            )
+        size = struct.calcsize("<" + code)
+        start = data.start + item.offset
+        end = start + item.count * size
+        if item.count < 0 or start < data.start or end > data.end:
+            raise ValueError(f"ITEM {item_index} array lies outside DATA")
+        return list(struct.unpack_from("<" + code, buf, start + i * size)[0]
+                    for i in range(item.count))
+
+    pieces: list[ConvexPiece] = []
+    data_objects = 0
+    sections_total = 0
+    primitive_total = 0
+    triangles_total = 0
+    custom_total = 0
+    dead_total = 0
+    errors: list[dict] = []
+    runs_summary: list[dict] = []
+
+    for data_item_index, shape_item in enumerate(items):
+        if type_name(data_item_index) != "hknpCompressedMeshShapeData":
+            continue
+        data_objects += 1
+        try:
+            shape_off = data.start + shape_item.offset
+            if shape_item.count != 1 or shape_off < data.start or shape_off + 0xD0 > data.end:
+                raise ValueError("compressed shape data record has an invalid size/count")
+            refs = {
+                0x40: struct.unpack_from("<I", buf, shape_off + 0x40)[0],
+                0x44: struct.unpack_from("<I", buf, shape_off + 0x44)[0],
+                0x48: struct.unpack_from("<I", buf, shape_off + 0x48)[0],
+                0x4C: struct.unpack_from("<I", buf, shape_off + 0x4C)[0],
+                0x50: struct.unpack_from("<I", buf, shape_off + 0x50)[0],
+                0x54: struct.unpack_from("<I", buf, shape_off + 0x54)[0],
+            }
+            section_item_index = refs[0x40]
+            primitive_item_index = refs[0x44]
+            shared_index_item_index = refs[0x48]
+            packed_vertex_item_index = refs[0x4C]
+            shared_vertex_item_index = refs[0x50]
+            run_item_index = refs[0x54]
+            if type_name(section_item_index) != "hkcdStaticMeshTree::Section":
+                raise ValueError("Section reference does not point to hkcdStaticMeshTree::Section")
+            if type_name(primitive_item_index) != "hkcdStaticMeshTree::Primitive":
+                raise ValueError("Primitive reference does not point to hkcdStaticMeshTree::Primitive")
+            if type_name(run_item_index) != "hkcdDefaultStaticMeshTree::PrimitiveDataRun":
+                raise ValueError("PrimitiveDataRun reference has an unexpected type")
+
+            section_item = items[section_item_index]
+            primitive_item = items[primitive_item_index]
+            shared_index_item = items[shared_index_item_index]
+            packed_vertex_item = items[packed_vertex_item_index]
+            shared_vertex_item = items[shared_vertex_item_index]
+            run_item = items[run_item_index]
+            if section_item.count * 0x60 > data.end - (data.start + section_item.offset):
+                raise ValueError("section array exceeds DATA")
+            if primitive_item.count * 4 > data.end - (data.start + primitive_item.offset):
+                raise ValueError("primitive array exceeds DATA")
+            if run_item.count * 16 > data.end - (data.start + run_item.offset):
+                raise ValueError("PrimitiveDataRun array exceeds DATA")
+
+            shared_indices = unpack_array(shared_index_item_index, "H", "hkUint16")
+            packed_vertices = unpack_array(packed_vertex_item_index, "I", "unsigned int")
+            shared_vertices = unpack_array(shared_vertex_item_index, "Q", "unsigned long long")
+            primitive_start = data.start + primitive_item.offset
+            primitive_records = [
+                struct.unpack_from("<4B", buf, primitive_start + i * 4)
+                for i in range(primitive_item.count)
+            ]
+            run_start = data.start + run_item.offset
+            for run_index in range(run_item.count):
+                raw_run = buf[run_start + run_index * 16:run_start + (run_index + 1) * 16]
+                runs_summary.append({
+                    "shape_data_item": data_item_index,
+                    "run_index": run_index,
+                    "raw_hex": raw_run.hex(),
+                })
+
+            domain_min = struct.unpack_from("<3f", buf, shape_off + 0x10)
+            domain_max = struct.unpack_from("<3f", buf, shape_off + 0x20)
+            if not all(math.isfinite(x) for x in (*domain_min, *domain_max)):
+                raise ValueError("compressed mesh domain contains non-finite bounds")
+            section_start = data.start + section_item.offset
+            mesh_vertices: list[tuple[float, float, float]] = []
+            vertex_lookup: dict[tuple[float, float, float], int] = {}
+            mesh_triangles: list[tuple[int, int, int]] = []
+            mesh_custom = 0
+            mesh_dead = 0
+            mesh_primitive_count = 0
+
+            def add_vertex(point: tuple[float, float, float]) -> int:
+                # Exact coordinates are deterministic; de-duplicate shared vertices
+                # across sections inside the same shapeData object.
+                key = tuple(0.0 if value == 0.0 else float(value) for value in point)
+                found = vertex_lookup.get(key)
+                if found is not None:
+                    return found
+                idx = len(mesh_vertices)
+                mesh_vertices.append(key)
+                vertex_lookup[key] = idx
+                return idx
+
+            for section_index in range(section_item.count):
+                so = section_start + section_index * 0x60
+                codec = struct.unpack_from("<6f", buf, so + 0x30)
+                first_packed, first_shared, first_primitive, first_run = struct.unpack_from(
+                    "<4I", buf, so + 0x48
+                )
+                num_packed, num_primitives = struct.unpack_from("<BB", buf, so + 0x58)
+                page = struct.unpack_from("<H", buf, so + 0x5E)[0]
+                next_shared = (
+                    struct.unpack_from("<I", buf, section_start + (section_index + 1) * 0x60 + 0x4C)[0]
+                    if section_index + 1 < section_item.count else shared_index_item.count
+                )
+                shared_count = next_shared - first_shared
+                if shared_count < 0:
+                    raise ValueError(f"section {section_index} has decreasing shared-vertex offsets")
+                if first_packed + num_packed > len(packed_vertices):
+                    raise ValueError(f"section {section_index} packed vertex range exceeds array")
+                if first_shared + shared_count > len(shared_indices):
+                    raise ValueError(f"section {section_index} shared-index range exceeds array")
+                if first_primitive + num_primitives > len(primitive_records):
+                    raise ValueError(f"section {section_index} primitive range exceeds array")
+                if first_run > run_item.count:
+                    raise ValueError(f"section {section_index} primitive-data-run index exceeds array")
+
+                def decode_vertex(local_index: int) -> tuple[float, float, float]:
+                    if local_index < 0 or local_index >= num_packed + shared_count:
+                        raise ValueError(
+                            f"section {section_index} local vertex {local_index} exceeds "
+                            f"{num_packed}+{shared_count}"
+                        )
+                    if local_index < num_packed:
+                        code = packed_vertices[first_packed + local_index]
+                        xyz = (
+                            codec[0] + (code & 0x7FF) * codec[3],
+                            codec[1] + ((code >> 11) & 0x7FF) * codec[4],
+                            codec[2] + ((code >> 22) & 0x3FF) * codec[5],
+                        )
+                    else:
+                        shared_local = local_index - num_packed
+                        entry = shared_indices[first_shared + shared_local]
+                        global_index = page * 65536 + entry
+                        if global_index >= len(shared_vertices):
+                            raise ValueError(
+                                f"shared vertex index {global_index} exceeds {len(shared_vertices)}"
+                            )
+                        code = shared_vertices[global_index]
+                        span = tuple(domain_max[i] - domain_min[i] for i in range(3))
+                        xyz = (
+                            domain_min[0] + (code & 0x1FFFFF) / 2097151.0 * span[0],
+                            domain_min[1] + ((code >> 21) & 0x1FFFFF) / 2097151.0 * span[1],
+                            domain_min[2] + ((code >> 42) & 0x3FFFFF) / 4194303.0 * span[2],
+                        )
+                    if not all(math.isfinite(value) for value in xyz):
+                        raise ValueError("decoded a non-finite vertex")
+                    return tuple(float(value) for value in xyz)
+
+                for primitive_index in range(first_primitive, first_primitive + num_primitives):
+                    q = primitive_records[primitive_index]
+                    mesh_primitive_count += 1
+                    if q == (0xDE, 0xAD, 0xDE, 0xAD):
+                        mesh_dead += 1
+                        continue
+                    # WoT stores non-triangle/custom records in the same 4-byte
+                    # array; q1==q3 denotes these and must not be interpreted as
+                    # vertex indices.
+                    if q[1] == q[3]:
+                        mesh_custom += 1
+                        continue
+                    a, b, c = (add_vertex(decode_vertex(v)) for v in q[:3])
+                    mesh_triangles.append((a, b, c))
+                    if q[2] != q[3]:
+                        d = add_vertex(decode_vertex(q[3]))
+                        mesh_triangles.append((a, c, d))
+
+            sections_total += section_item.count
+            primitive_total += mesh_primitive_count
+            custom_total += mesh_custom
+            dead_total += mesh_dead
+            triangles_total += len(mesh_triangles)
+            if mesh_triangles:
+                pieces.append(ConvexPiece(
+                    mesh_vertices, mesh_triangles,
+                    kind="compressed_static_mesh",
+                    source_item=data_item_index,
+                    label=f"compressed_mesh_data_{data_item_index}",
+                ))
+        except Exception as exc:
+            errors.append({
+                "shape_data_item": data_item_index,
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+
+    metadata = {
+        "compressed_mesh_data_objects": data_objects,
+        "compressed_mesh_sections": sections_total,
+        "compressed_mesh_primitive_records": primitive_total,
+        "compressed_mesh_triangles": triangles_total,
+        "compressed_mesh_custom_primitives": custom_total,
+        "compressed_mesh_dead_primitives": dead_total,
+        "compressed_mesh_decoded_objects": len(pieces),
+        "compressed_mesh_errors": errors,
+        "compressed_mesh_primitive_data_runs": runs_summary,
+        "compressed_mesh_status": "decoded" if not errors else "partial",
+    }
+    return pieces, metadata
+def extract_material_names(buf: bytes, data: Section, items: list[Item],
+                           type_names: list[str]) -> list[str]:
+    """Recover the material ID order used by legacy bsp2_materials XML.
+
+    WoT Havok Tagfiles store these IDs as paired char items: ``s_<name>``
+    entries followed by their plain ``<name>`` counterparts. Only pairs are
+    accepted, which excludes similarly named body/shape labels such as
+    ``s_rightTrack_dash``.
+    """
+    prefixed: list[str] = []
+    plain: set[str] = set()
+    for item in items:
+        if item.type_index >= len(type_names) or type_names[item.type_index] != "char":
+            continue
+        if item.count < 2 or item.count > 256:
+            continue
+        start = data.start + item.offset
+        end = start + item.count
+        if start < data.start or end > data.end:
+            continue
+        raw = buf[start:end].split(b"\0", 1)[0]
+        if not raw:
+            continue
+        try:
+            value = raw.decode("utf-8", errors="strict").strip()
+        except UnicodeDecodeError:
+            continue
+        if not value or any(ord(ch) < 32 or ord(ch) > 126 for ch in value):
+            continue
+        if value.startswith("s_"):
+            prefixed.append(value[2:])
+        else:
+            plain.add(value)
+
+    result: list[str] = []
+    seen: set[str] = set()
+    for name in prefixed:
+        if name in plain and name not in seen:
+            result.append(name)
+            seen.add(name)
+    return result
+
+
+def load_havok_parser():
+    """Return the bundled Havok parser API (no external sidecar required)."""
+    return SimpleNamespace(
+        extract_convex_pieces=extract_convex_pieces,
+        extract_compressed_mesh_pieces=extract_compressed_mesh_pieces,
+        extract_material_names=extract_material_names,
+    )
+
+
+
+def clean_parts(name: str) -> tuple[str, ...]:
+    return tuple(p for p in name.replace("\\", "/").split("/") if p not in ("", "."))
+
+
+def is_excluded_path(name: str) -> bool:
+    return any(p.casefold() in {"_skins", "camouflage"} for p in clean_parts(name))
+
+
+def canonical_vehicle_id(value: str) -> Optional[str]:
+    candidate = value.strip().strip("\ufeff")
+    if not VEHICLE_ID_RE.fullmatch(candidate):
+        return None
+    if candidate.casefold() in GLOBAL_NON_VEHICLE_DIRS:
+        return None
+    return candidate
+
+
+def find_vehicle_root(parts: tuple[str, ...]) -> Optional[tuple[str, tuple[str, ...]]]:
+    if not parts or any(p in {".."} for p in parts) or is_excluded_path("/".join(parts)):
+        return None
+    low = tuple(p.casefold() for p in parts)
+    for i, part in enumerate(low[:-1]):
+        if part not in VEHICLE_BRANCHES or i < 1:
+            continue
+        model_id = canonical_vehicle_id(parts[i - 1])
+        if model_id is None:
+            continue
+        # For a canonical vehicles/<nation>/<ID>/<branch> tree, require both
+        # the vehicles root and the nation component. Extracted test trees that
+        # start directly at <ID>/<branch> are also accepted.
+        vehicles_indexes = [n for n, token in enumerate(low[:i]) if token == "vehicles"]
+        if vehicles_indexes:
+            vehicles_index = vehicles_indexes[-1]
+            if i - 1 < vehicles_index + 2:
+                continue
+            if low[i - 2] in GLOBAL_NON_VEHICLE_DIRS:
+                continue
+        root_parts = parts[:i]
+        return model_id, root_parts
+    return None
+
+
+def read_model_ids(path: Path) -> list[str]:
+    if not path.is_file():
+        raise FileNotFoundError(f"Не найден {path}. Сначала создайте input.csv рядом с convert_vehicles_to_legacy.py.")
+    result, seen = [], set()
+    with path.open("r", encoding="utf-8-sig", newline="") as stream:
+        for row in csv.reader(stream):
+            if not row:
+                continue
+            value = row[0].strip().strip("\ufeff")
+            if not value or value.casefold() in {"model_id", "model", "id"}:
+                continue
+            if value.casefold().endswith(".xml"):
+                value = value[:-4]
+            normalized = canonical_vehicle_id(value)
+            if normalized is None:
+                print(f"[WARN] Пропущен некорректный vehicle ID в input.csv: {value!r}", file=sys.stderr)
+                continue
+            key = normalized.casefold()
+            if key not in seen:
+                result.append(normalized)
+                seen.add(key)
+    return result
+
+
+def load_groups_from_packages(packages_dir: Path, selected_ids: set[str]) -> dict[str, dict]:
+    packages = sorted(
+        (p for p in packages_dir.rglob("*") if p.is_file() and p.suffix.casefold() == ".pkg"),
+        key=lambda p: p.as_posix().casefold(),
+    )
+    if not packages:
+        raise FileNotFoundError(f"В папке не найдены *.pkg: {packages_dir}")
+    selected_low = {x.casefold() for x in selected_ids}
+    roots: dict[str, tuple[str, tuple[str, ...]]] = {}
+
+    # Pass 1: identify each vehicle root from branch resources.
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    parts = clean_parts(info.filename)
+                    found = find_vehicle_root(parts)
+                    if not found:
+                        continue
+                    model_id, root_parts = found
+                    if model_id.casefold() in selected_low:
+                        roots["/".join(root_parts).casefold()] = (model_id, root_parts)
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"[WARN] Не удалось просканировать {package}: {exc}", file=sys.stderr)
+
+    groups: dict[str, dict] = {
+        k: {"model_id": model_id, "raw_root": PurePosixPath(*parts), "resources": {}, "sources": []}
+        for k, (model_id, parts) in roots.items()
+    }
+
+    # Pass 2: collect only files under the selected vehicle roots. Root-level
+    # vehicle DDS files are included; _skins and Camouflage are not.
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    member = info.filename.replace("\\", "/").lstrip("/")
+                    parts = clean_parts(member)
+                    if is_excluded_path(member):
+                        continue
+                    suffix = PurePosixPath(member).suffix.casefold()
+                    if suffix not in SOURCE_EXTENSIONS:
+                        continue
+                    low = member.casefold()
+                    for root_key, group in groups.items():
+                        prefix = root_key.rstrip("/") + "/"
+                        if not low.startswith(prefix):
+                            continue
+                        rel_text = member[len(prefix):]
+                        if not rel_text or ".." in clean_parts(rel_text):
+                            continue
+                        rel = PurePosixPath(rel_text)
+                        key = rel.as_posix().casefold()
+                        if key in group["resources"]:
+                            continue
+                        try:
+                            payload = archive.read(info)
+                        except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+                            print(f"[WARN] Не удалось прочитать {package.name}::{member}: {exc}", file=sys.stderr)
+                            continue
+                        group["resources"][key] = (rel, payload, f"{package.name}::{member}")
+                        group["sources"].append(package.name)
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"[WARN] Не удалось прочитать {package}: {exc}", file=sys.stderr)
+    return {k: g for k, g in groups.items() if g["resources"]}
+
+
+class BigWorldDataSectionReader:
+    def __init__(self, data: bytes):
+        self.data = data
+        self.pos = 0
+        self.strings: list[str] = []
+
+    def _read(self, n: int) -> bytes:
+        if n < 0 or self.pos + n > len(self.data):
+            raise ValueError(f"Truncated BigWorld DataSection at 0x{self.pos:X}")
+        b = self.data[self.pos:self.pos + n]
+        self.pos += n
+        return b
+
+    def _u8(self) -> int:
+        return self._read(1)[0]
+
+    def _u16(self) -> int:
+        return struct.unpack("<H", self._read(2))[0]
+
+    def _u32(self) -> int:
+        return struct.unpack("<I", self._read(4))[0]
+
+    def _cstring(self) -> str:
+        end = self.data.find(b"\0", self.pos)
+        if end < 0:
+            raise ValueError("Unterminated DataSection string table")
+        value = self.data[self.pos:end].decode("utf-8", errors="replace")
+        self.pos = end + 1
+        return value
+
+    @staticmethod
+    def _decode_int(raw: bytes) -> int:
+        if len(raw) not in (0, 1, 2, 4, 8):
+            raise ValueError(f"Invalid BigWorld integer width {len(raw)}")
+        return int.from_bytes(raw, "little", signed=True) if raw else 0
+
+    def _value(self, descriptor: int, previous: int, node: ET.Element, depth: int) -> None:
+        kind = (descriptor >> 28) & 0xF
+        end = descriptor & 0x0FFFFFFF
+        length = end - previous
+        if length < 0:
+            raise ValueError("Non-monotonic DataSection offsets")
+        if kind == 0:
+            self._section(node, depth + 1)
+            return
+        raw = self._read(length)
+        if kind == 1:
+            node.text = raw.decode("utf-8", errors="replace")
+        elif kind == 2:
+            node.text = str(self._decode_int(raw))
+        elif kind == 3:
+            if length % 4:
+                raise ValueError("Invalid DataSection float-array size")
+            vals = struct.unpack("<" + "f" * (length // 4), raw) if raw else ()
+            node.text = " ".join(format(x, ".9g") for x in vals)
+        elif kind == 4:
+            node.text = "1" if any(raw) else "0"
+        elif kind in (5, 6):
+            node.set("encoding", "base64" if kind == 5 else "encrypted-base64")
+            node.text = base64.b64encode(raw).decode("ascii")
+        else:
+            raise ValueError(f"Unsupported DataSection value type {kind}")
+
+    def _section(self, parent: ET.Element, depth: int = 0) -> None:
+        if depth > 64:
+            raise ValueError("DataSection nesting exceeds 64 levels")
+        n = self._u16()
+        own = self._u32()
+        child_desc = [(self._u16(), self._u32()) for _ in range(n)]
+        self._value(own, 0, parent, depth)
+        previous = own & 0x0FFFFFFF
+        for name_index, desc in child_desc:
+            if name_index >= len(self.strings):
+                raise ValueError("Invalid DataSection name index")
+            child = ET.SubElement(parent, self.strings[name_index])
+            self._value(desc, previous, child, depth)
+            previous = desc & 0x0FFFFFFF
+
+    def decode(self) -> ET.Element:
+        if len(self.data) < 6 or struct.unpack_from("<I", self.data)[0] != BIGWORLD_PACKED_MAGIC:
+            return ET.fromstring(self.data)
+        self._read(4)
+        version = self._u8()
+        if version != 0:
+            raise ValueError(f"Unsupported DataSection version {version}")
+        while True:
+            name = self._cstring()
+            if not name:
+                break
+            self.strings.append(name)
+        root = ET.Element("root")
+        self._section(root)
+        if self.pos != len(self.data):
+            raise ValueError(f"DataSection has {len(self.data) - self.pos} trailing bytes")
+        return root
+
+
+def decode_datasection(payload: bytes) -> ET.Element:
+    return BigWorldDataSectionReader(payload).decode()
+
+
+def _leaf_type(node: ET.Element) -> int:
+    try:
+        return int(node.get("_bw_type", "1"))
+    except ValueError:
+        return 1
+
+
+def _leaf_bytes(node: ET.Element) -> tuple[int, bytes]:
+    kind = _leaf_type(node)
+    text = node.text or ""
+    if kind == 0:
+        return 0, b""
+    if kind == 1:
+        return kind, text.encode("utf-8")
+    if kind == 2:
+        value = int(text.strip() or "0")
+        if value == 0:
+            return kind, b""
+        for width in (1, 2, 4, 8):
+            if -(1 << (width * 8 - 1)) <= value < (1 << (width * 8 - 1)):
+                return kind, value.to_bytes(width, "little", signed=True)
+        raise ValueError(f"DataSection int out of range: {value}")
+    if kind == 3:
+        vals = [float(x) for x in text.replace(",", " ").split()]
+        return kind, struct.pack("<" + "f" * len(vals), *vals) if vals else b""
+    if kind == 4:
+        return kind, bytes([1 if text.strip().casefold() in {"1", "true", "yes"} else 0])
+    if kind in (5, 6):
+        return kind, base64.b64decode(text, validate=True) if text else b""
+    raise ValueError(f"Unsupported DataSection writer type {kind}")
+
+
+def _collect_ds_names(root: ET.Element) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+    for node in root.iter():
+        if node is root:
+            continue
+        if node.tag not in seen:
+            names.append(node.tag)
+            seen.add(node.tag)
+    return names
+
+
+def _encode_ds_section(parent: ET.Element, name_ids: dict[str, int]) -> bytes:
+    children = list(parent)
+    # Every DataSection has an own-value descriptor. Empty containers and empty
+    # leaf sections use an empty string (type 1, length 0), not type 0. Type 0
+    # is used only by the *parent's child descriptor* to signal a nested section.
+    own_kind, own_raw = _leaf_bytes(parent)
+    offset = len(own_raw)
+    descriptors: list[tuple[int, int, bytes]] = []
+    body = bytearray(own_raw)
+    for child in children:
+        if list(child):
+            child_kind = 0
+            child_raw = b""
+            payload = _encode_ds_section(child, name_ids)
+        else:
+            child_kind, child_raw = _leaf_bytes(child)
+            payload = child_raw
+            offset += len(child_raw)
+        desc = ((child_kind & 0xF) << 28) | offset
+        descriptors.append((name_ids[child.tag], desc, payload))
+        body.extend(payload)
+
+    own_desc = ((own_kind & 0xF) << 28) | len(own_raw)
+    header = bytearray(struct.pack("<HI", len(children), own_desc))
+    for name_id, desc, _payload in descriptors:
+        header.extend(struct.pack("<HI", name_id, desc))
+    return bytes(header + body)
+
+
+def encode_datasection(root: ET.Element) -> bytes:
+    names = _collect_ds_names(root)
+    if len(names) > 65535:
+        raise ValueError("Too many DataSection names")
+    ids = {name: index for index, name in enumerate(names)}
+    string_table = b"".join(x.encode("utf-8") + b"\0" for x in names) + b"\0"
+    body = _encode_ds_section(root, ids)
+    payload = struct.pack("<IB", BIGWORLD_PACKED_MAGIC, 0) + string_table + body
+    # Verify the generated binary using the same read path as the source files.
+    parsed = decode_datasection(payload)
+    if [x.tag for x in parsed] != [x.tag for x in root]:
+        raise ValueError("DataSection writer round-trip failed")
+    return payload
+
+
+def set_ds_type(node: ET.Element, kind: int) -> ET.Element:
+    node.set("_bw_type", str(kind))
+    return node
+
+
+def make_node(parent: ET.Element, tag: str, text: Optional[str] = None,
+              kind: Optional[int] = None) -> ET.Element:
+    node = ET.SubElement(parent, tag)
+    if text is not None:
+        node.text = text
+    if kind is not None:
+        set_ds_type(node, kind)
+    return node
+
+
+def validate_model_payload(payload: bytes) -> ET.Element:
+    root = decode_datasection(payload)
+    unknown = sorted({n.tag for n in list(root)} - LEGACY_MODEL_ROOT_TAGS)
+    if unknown:
+        raise ValueError("model root fields not present in legacy client: " + ", ".join(unknown))
+    return root
+
+
+def validate_visual_payload(payload: bytes) -> tuple[ET.Element, list[str], list[str]]:
+    root = decode_datasection(payload)
+    unknown_tags = sorted({n.tag for n in list(root)} - LEGACY_VISUAL_ROOT_TAGS)
+    if unknown_tags:
+        raise ValueError("visual root fields not present in legacy client: " + ", ".join(unknown_tags))
+    effects = sorted({(x.text or "").strip() for x in root.findall(".//fx") if (x.text or "").strip()})
+    unknown_fx = sorted(set(effects) - LEGACY_EFFECTS)
+    if unknown_fx:
+        raise ValueError("visual effects not verified in legacy client: " + ", ".join(unknown_fx))
+    props: set[str] = set()
+    bad_value_types: set[str] = set()
+    for prop in root.findall(".//property"):
+        prop_name = (prop.text or "").strip()
+        if prop_name:
+            props.add(prop_name)
+        for child in list(prop):
+            if child.tag not in LEGACY_PROPERTY_VALUE_TAGS:
+                bad_value_types.add(child.tag)
+    unknown_props = sorted(props - LEGACY_PROPERTIES)
+    if unknown_props:
+        raise ValueError("visual material properties not verified in legacy client: " + ", ".join(unknown_props))
+    if bad_value_types:
+        raise ValueError("visual property value types not verified in legacy client: " + ", ".join(sorted(bad_value_types)))
+    return root, effects, sorted(props)
+
+
+def visual_geometry_refs(root: ET.Element) -> set[str]:
+    result: set[str] = set()
+    for geometry in root.findall(".//geometry"):
+        for tag in ("vertices", "primitive"):
+            value = (geometry.findtext(tag) or "").strip()
+            if value:
+                result.add(value)
+    return result
+
+
+def visual_material_ids(root: ET.Element) -> list[str]:
+    result = []
+    for group in root.findall(".//primitiveGroup"):
+        value = (group.findtext("material/identifier") or "").strip()
+        if value:
+            result.append(value)
+    return result
+
+
+@dataclass
+class PrimitiveSection:
+    name: str
+    data: bytes
+    table_unknown: bytes = b"\0" * 16
+
+
+def parse_primitive_file(data: bytes) -> list[PrimitiveSection]:
+    if len(data) < 8 or struct.unpack_from("<I", data, 0)[0] != LEGACY_PRIMITIVES_MAGIC:
+        raise ValueError("Not a BigWorld .primitives_processed section table")
+    table_length = struct.unpack_from("<I", data, len(data) - 4)[0]
+    table_start = len(data) - 4 - table_length
+    table_end = len(data) - 4
+    if table_start < 4 or table_length <= 0:
+        raise ValueError("Invalid primitive section table length")
+    cursor, data_cursor = table_start, 4
+    sections = []
+    while cursor < table_end:
+        if cursor + 24 > table_end:
+            raise ValueError("Truncated primitive section table")
+        size = struct.unpack_from("<I", data, cursor)[0]
+        unknown = data[cursor + 4:cursor + 20]
+        name_len = struct.unpack_from("<I", data, cursor + 20)[0]
+        if name_len < 1 or name_len > 256:
+            raise ValueError(f"Invalid primitive section name length {name_len}")
+        padded = (name_len + 3) & ~3
+        name_start = cursor + 24
+        if name_start + padded > table_end:
+            raise ValueError("Primitive section name extends beyond table")
+        name = data[name_start:name_start + name_len].decode("ascii", errors="strict")
+        end = data_cursor + size
+        if end > table_start:
+            raise ValueError(f"Primitive section {name} extends beyond payload")
+        sections.append(PrimitiveSection(name, data[data_cursor:end], unknown))
+        data_cursor += (size + 3) & ~3
+        cursor = name_start + padded
+    if cursor != table_end or data_cursor != table_start:
+        raise ValueError("Primitive section directory/payload mismatch")
+    return sections
+
+
+def write_primitive_file(sections: list[PrimitiveSection]) -> bytes:
+    body = bytearray(struct.pack("<I", LEGACY_PRIMITIVES_MAGIC))
+    table = bytearray()
+    names = set()
+    for sec in sections:
+        if sec.name in names:
+            raise ValueError(f"Duplicate primitive section {sec.name}")
+        names.add(sec.name)
+        name = sec.name.encode("ascii", errors="strict")
+        if not name or len(name) > 256:
+            raise ValueError("Invalid primitive section name")
+        body.extend(sec.data)
+        body.extend(b"\0" * ((-len(sec.data)) & 3))
+        unknown = sec.table_unknown if len(sec.table_unknown) == 16 else b"\0" * 16
+        table.extend(struct.pack("<I", len(sec.data)))
+        table.extend(unknown)
+        table.extend(struct.pack("<I", len(name)))
+        table.extend(name)
+        table.extend(b"\0" * ((-len(name)) & 3))
+    body.extend(table)
+    body.extend(struct.pack("<I", len(table)))
+    result = bytes(body)
+    parsed = parse_primitive_file(result)
+    if [(s.name, s.data) for s in parsed] != [(s.name, s.data) for s in sections]:
+        raise ValueError("Primitive section writer round-trip failed")
+    return result
+
+
+def validate_vertex_section(data: bytes) -> tuple[str, str, int]:
+    if len(data) < 68:
+        raise ValueError("Vertex section too short")
+    fmt = data[:64].split(b"\0", 1)[0].decode("ascii", errors="strict")
+    subtype = ""
+    if fmt.startswith("BPVT"):
+        if len(data) < 136:
+            raise ValueError("BPVT header truncated")
+        subtype = data[68:132].split(b"\0", 1)[0].decode("ascii", errors="strict")
+        if (fmt, subtype) not in LEGACY_BPVT_FORMATS:
+            raise ValueError(f"BPVT layout not verified in old client: {fmt}/{subtype}")
+        stride = 32 if fmt == "BPVTxyznuvtb" else 40
+        count_offset = 132
+    else:
+        if fmt not in LEGACY_PLAIN_VERTEX_FORMATS:
+            raise ValueError(f"Vertex layout not verified in old client: {fmt}")
+        stride = {"xyznuv": 32, "xyznuvi": 36, "xyznuvtb": 48}[fmt]
+        count_offset = 64
+    count = struct.unpack_from("<I", data, count_offset)[0]
+    body_offset = count_offset + 4
+    if count > 20_000_000 or body_offset + count * stride > len(data):
+        raise ValueError(f"Vertex payload truncated: {fmt}, count={count}, stride={stride}")
+    return fmt, subtype, count
+
+
+def validate_index_section(data: bytes) -> tuple[str, int, int, list[int]]:
+    if len(data) < 72:
+        raise ValueError("Index section too short")
+    fmt = data[:64].split(b"\0", 1)[0].decode("ascii", errors="strict")
+    if fmt not in {"list", "list32"}:
+        raise ValueError(f"Index layout not verified in old client: {fmt}")
+    count = struct.unpack_from("<I", data, 64)[0]
+    group_count = struct.unpack_from("<H", data, 68)[0]
+    width = 4 if fmt == "list32" else 2
+    end = 72 + count * width + group_count * 16
+    if count > 20_000_000 or group_count > 100_000 or end > len(data):
+        raise ValueError("Index payload truncated or unreasonable")
+    values = list(struct.unpack_from("<" + ("I" if width == 4 else "H") * count, data, 72)) if count else []
+    return fmt, count, group_count, values
+
+
+def validate_vertex_indices(vertex_data: bytes, index_data: bytes) -> None:
+    _fmt, _subtype, vertices = validate_vertex_section(vertex_data)
+    _ifmt, _count, _groups, indices = validate_index_section(index_data)
+    if indices and max(indices) >= vertices:
+        raise ValueError(f"Index {max(indices)} outside {vertices} vertices")
+
+
+def section_suffix(name: str) -> Optional[tuple[str, str]]:
+    low = name.casefold()
+    for suffix in (".vertices", ".indices", ".uv2", ".colour", ".color"):
+        if low.endswith(suffix):
+            return name[:-len(suffix)], suffix[1:]
+    if low in {"vertices", "indices", "uv2", "colour", "color"}:
+        return "", low
+    return None
+
+
+def select_referenced_sections(source_sections: list[PrimitiveSection], required_refs: set[str]) -> tuple[list[PrimitiveSection], list[str]]:
+    by_name = {s.name: s for s in source_sections}
+    selected: list[PrimitiveSection] = []
+    errors: list[str] = []
+    vertex_counts: dict[str, int] = {}
+
+    by_fold = {k.casefold(): v for k, v in by_name.items()}
+    for ref in sorted(required_refs):
+        sec = by_name.get(ref) or by_fold.get(ref.casefold())
+        if sec is None:
+            errors.append(f"missing visual section {ref}")
+            continue
+        suffix = section_suffix(sec.name)
+        if suffix is None or suffix[1] not in {"vertices", "indices"}:
+            errors.append(f"unknown geometry section {ref}")
+            continue
+        try:
+            if suffix[1] == "vertices":
+                _fmt, _subtype, count = validate_vertex_section(sec.data)
+                vertex_counts[sec.name.casefold()] = count
+            else:
+                validate_index_section(sec.data)
+        except Exception as exc:
+            errors.append(f"{ref}: {type(exc).__name__}: {exc}")
+        else:
+            selected.append(sec)
+
+    ref_kinds: dict[str, set[str]] = defaultdict(set)
+    for ref in required_refs:
+        info = section_suffix(ref)
+        if info:
+            ref_kinds[info[0].casefold()].add(info[1])
+    for base, kinds in ref_kinds.items():
+        if not {"vertices", "indices"}.issubset(kinds):
+            errors.append(f"geometry {base or '<default>'} lacks vertices/indices pair")
+
+    # Retain only old-client UV2/colour streams matching the chosen vertex buffer.
+    selected_names = {s.name.casefold() for s in selected}
+    for sec in source_sections:
+        info = section_suffix(sec.name)
+        if not info or info[1] not in {"uv2", "colour", "color"}:
+            continue
+        base, kind = info
+        vertex_key = ((base + ".vertices") if base else "vertices").casefold()
+        vcount = vertex_counts.get(vertex_key)
+        if vcount is None:
+            continue
+        raw = sec.data
+        if kind == "uv2":
+            valid = any(off <= len(raw) and len(raw) - off == vcount * 8 for off in (136, 68))
+        else:
+            valid = any(off <= len(raw) and len(raw) - off == vcount * 4 for off in (136, 132, 68))
+        if valid and sec.name.casefold() not in selected_names:
+            selected.append(sec)
+            selected_names.add(sec.name.casefold())
+
+    # Validate every index array against its matching vertex array, not just its format.
+    lookup = {s.name.casefold(): s for s in selected}
+    for ref in required_refs:
+        info = section_suffix(ref)
+        if not info:
+            continue
+        base, kind = info
+        if kind != "indices":
+            continue
+        vname = ((base + ".vertices") if base else "vertices").casefold()
+        iname = ref.casefold()
+        if vname not in lookup or iname not in lookup:
+            continue
+        try:
+            validate_vertex_indices(lookup[vname].data, lookup[iname].data)
+        except Exception as exc:
+            errors.append(f"{ref}: {exc}")
+
+    # Preserve source section order.
+    order = {s.name.casefold(): i for i, s in enumerate(source_sections)}
+    selected.sort(key=lambda s: order.get(s.name.casefold(), 1_000_000))
+    return selected, errors
+
+
+class DDSConversionError(ValueError):
+    """Raised when a source DDS cannot be safely converted to legacy DXT1/5."""
+
+
+def dds_is_legacy_supported(data: bytes) -> bool:
+    """The old vehicle resource set uses classic DDS headers with DXT1/DXT5."""
+    return len(data) >= 128 and data[:4] == b"DDS " and data[84:88] in {b"DXT1", b"DXT5"}
+
+
+def _dds_rgb565(value: int) -> tuple[int, int, int]:
+    r = (value >> 11) & 31
+    g = (value >> 5) & 63
+    b = value & 31
+    return ((r * 255 + 15) // 31, (g * 255 + 31) // 63, (b * 255 + 15) // 31)
+
+
+def _dds_color_palette(block: bytes, force_four: bool = False) -> list[tuple[int, int, int, int]]:
+    c0, c1 = struct.unpack_from("<HH", block, 0)
+    rgb0, rgb1 = _dds_rgb565(c0), _dds_rgb565(c1)
+    palette = [(*rgb0, 255), (*rgb1, 255)]
+    if c0 > c1 or force_four:
+        palette.extend((
+            tuple((2 * rgb0[i] + rgb1[i] + 1) // 3 for i in range(3)) + (255,),
+            tuple((rgb0[i] + 2 * rgb1[i] + 1) // 3 for i in range(3)) + (255,),
+        ))
+    else:
+        palette.extend((
+            tuple((rgb0[i] + rgb1[i]) // 2 for i in range(3)) + (255,),
+            (0, 0, 0, 0),
+        ))
+    return palette
+
+
+def _decode_dxt_color_block(block: bytes, force_four: bool = False) -> list[tuple[int, int, int, int]]:
+    if len(block) != 8:
+        raise DDSConversionError("truncated DXT colour block")
+    palette = _dds_color_palette(block, force_four)
+    indices = struct.unpack_from("<I", block, 4)[0]
+    return [palette[(indices >> (2 * i)) & 3] for i in range(16)]
+
+
+def _bc4_palette(block: bytes, signed: bool = False) -> list[int]:
+    if signed:
+        a0, a1 = struct.unpack_from("<bb", block, 0)
+        # BC4_SNORM uses -127 as the normalized minimum; -128 is clamped.
+        a0, a1 = max(-127, a0), max(-127, a1)
+        values = [a0, a1]
+        if a0 > a1:
+            values.extend((( (7 - i) * a0 + i * a1) // 7) for i in range(1, 7))
+        else:
+            values.extend((( (5 - i) * a0 + i * a1) // 5) for i in range(1, 5))
+            values.extend((-127, 127))
+        return [max(0, min(255, ((v + 127) * 255 + 127) // 254)) for v in values]
+    a0, a1 = block[0], block[1]
+    values = [a0, a1]
+    if a0 > a1:
+        values.extend((( (7 - i) * a0 + i * a1 + 3) // 7) for i in range(1, 7))
+    else:
+        values.extend((( (5 - i) * a0 + i * a1 + 2) // 5) for i in range(1, 5))
+        values.extend((0, 255))
+    return values
+
+
+def _decode_bc4_block(block: bytes, signed: bool = False) -> list[int]:
+    if len(block) != 8:
+        raise DDSConversionError("truncated BC4 block")
+    palette = _bc4_palette(block, signed)
+    bits = int.from_bytes(block[2:8], "little")
+    return [palette[(bits >> (3 * i)) & 7] for i in range(16)]
+
+
+def _decode_bc7_mode6(block: bytes) -> list[tuple[int, int, int, int]]:
+    """Decode BC7 mode 6 (the common one-subset, 7-bit endpoint mode)."""
+    if len(block) != 16:
+        raise DDSConversionError("truncated BC7 block")
+    bitpos = 0
+
+    def read_bits(count: int) -> int:
+        nonlocal bitpos
+        value = 0
+        for i in range(count):
+            byte_index = bitpos >> 3
+            if byte_index >= len(block):
+                raise DDSConversionError("truncated BC7 bitstream")
+            value |= ((block[byte_index] >> (bitpos & 7)) & 1) << i
+            bitpos += 1
+        return value
+
+    mode = 0
+    while mode < 8 and read_bits(1) == 0:
+        mode += 1
+    if mode != 6:
+        raise DDSConversionError(f"BC7 mode {mode} requires DirectXTex/texconv for decoding")
+
+    # Mode 6 stores endpoint pairs per channel, then one p-bit per endpoint.
+    endpoints = [[read_bits(7), read_bits(7)] for _ in range(4)]
+    p0, p1 = read_bits(1), read_bits(1)
+    endpoints8 = [
+        [((endpoints[channel][endpoint] << 1) | (p0 if endpoint == 0 else p1))
+         for endpoint in range(2)]
+        for channel in range(4)
+    ]
+    # The anchor texel omits its high index bit.
+    indices = [read_bits(3)] + [read_bits(4) for _ in range(15)]
+    weights = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
+    output = []
+    for index in indices:
+        weight = weights[index]
+        rgba = tuple(
+            ((64 - weight) * endpoints8[channel][0] + weight * endpoints8[channel][1] + 32) >> 6
+            for channel in range(4)
+        )
+        output.append(rgba)
+    return output
+
+
+def _parse_dds(data: bytes) -> dict:
+    if len(data) < 128 or data[:4] != b"DDS ":
+        raise DDSConversionError("invalid or truncated DDS header")
+    header_size = struct.unpack_from("<I", data, 4)[0]
+    if header_size != 124:
+        raise DDSConversionError(f"unexpected DDS header size: {header_size}")
+    flags = struct.unpack_from("<I", data, 8)[0]
+    height, width = struct.unpack_from("<II", data, 12)
+    pitch_or_linear = struct.unpack_from("<I", data, 20)[0]
+    depth = struct.unpack_from("<I", data, 24)[0]
+    mip_count = struct.unpack_from("<I", data, 28)[0] or 1
+    pf_flags = struct.unpack_from("<I", data, 80)[0]
+    fourcc = data[84:88]
+    rgb_bits = struct.unpack_from("<I", data, 88)[0]
+    masks = struct.unpack_from("<4I", data, 92)
+    caps2 = struct.unpack_from("<I", data, 112)[0]
+    if not width or not height or width > 32768 or height > 32768:
+        raise DDSConversionError(f"invalid DDS dimensions: {width}x{height}")
+    if depth > 1 or caps2 & 0x00200000:  # DDSCAPS2_VOLUME
+        raise DDSConversionError("volume DDS textures are not supported by the vehicle converter")
+    if caps2 & 0x0000FE00:  # cubemap and its six face bits
+        raise DDSConversionError("cubemap DDS textures are not supported by the vehicle converter")
+
+    payload_offset = 128
+    fmt = ""
+    signed = False
+    if pf_flags & 0x4:  # DDPF_FOURCC
+        code = fourcc.decode("ascii", errors="replace")
+        aliases = {
+            "DXT1": "BC1", "DXT2": "BC2_PREMULT", "DXT3": "BC2",
+            "DXT4": "BC3_PREMULT", "DXT5": "BC3",
+            "ATI1": "BC4", "BC4U": "BC4", "BC4S": "BC4S",
+            "ATI2": "BC5", "BC5U": "BC5", "BC5S": "BC5S",
+        }
+        if code == "DX10":
+            if len(data) < 148:
+                raise DDSConversionError("truncated DDS DX10 header")
+            dxgi, dimension, misc, array_size, _misc2 = struct.unpack_from("<5I", data, 128)
+            if dimension != 3 or array_size != 1 or misc & 0x4:
+                raise DDSConversionError("DDS DX10 arrays, cubes and non-2D resources are not supported")
+            payload_offset = 148
+            dxgi_formats = {
+                2: "RGBA32F", 10: "RGBA16F", 11: "RGBA16",
+                24: "MASKED_RGB", 28: "RGBA8", 29: "RGBA8",
+                34: "RG16F", 35: "RG16", 41: "R32F", 49: "RG8",
+                54: "R16F", 56: "R16", 61: "R8", 65: "A8",
+                71: "BC1", 72: "BC1", 74: "BC2", 75: "BC2", 77: "BC3", 78: "BC3",
+                80: "BC4", 81: "BC4S", 83: "BC5", 84: "BC5S",
+                85: "MASKED_RGB", 86: "MASKED_RGB",
+                87: "BGRA8", 88: "BGRX8", 91: "BGRA8", 93: "BGRX8",
+                95: "BC6H", 96: "BC6H", 98: "BC7", 99: "BC7", 115: "MASKED_RGB",
+            }
+            fmt = dxgi_formats.get(dxgi, f"DXGI_{dxgi}")
+            signed = fmt.endswith("S")
+            if dxgi == 24:  # R10G10B10A2_UNORM
+                rgb_bits, masks = 32, (0x000003FF, 0x000FFC00, 0x3FF00000, 0xC0000000)
+            elif dxgi == 85:  # B5G6R5_UNORM
+                rgb_bits, masks = 16, (0xF800, 0x07E0, 0x001F, 0)
+            elif dxgi == 86:  # B5G5R5A1_UNORM
+                rgb_bits, masks = 16, (0x7C00, 0x03E0, 0x001F, 0x8000)
+            elif dxgi == 115:  # B4G4R4A4_UNORM
+                rgb_bits, masks = 16, (0x0F00, 0x00F0, 0x000F, 0xF000)
+        else:
+            fmt = aliases.get(code, code)
+            signed = fmt.endswith("S")
+    elif pf_flags & 0x40:  # DDPF_RGB
+        if rgb_bits not in (8, 16, 24, 32):
+            raise DDSConversionError(f"unsupported uncompressed DDS pixel size: {rgb_bits}")
+        fmt = "MASKED_RGB"
+    else:
+        raise DDSConversionError("unsupported DDS pixel format flags")
+
+    if pf_flags & 0x40 and fmt not in {"MASKED_RGB"}:
+        # DX10 uncompressed formats are handled by their explicit mapping.
+        pass
+    return {
+        "width": width, "height": height, "mip_count": mip_count,
+        "pitch_or_linear": pitch_or_linear, "flags": flags,
+        "format": fmt, "signed": signed, "masks": masks, "rgb_bits": rgb_bits,
+        "payload_offset": payload_offset,
+    }
+
+
+def _decode_masked_pixels(raw: bytes, width: int, height: int, bits: int,
+                           masks: tuple[int, int, int, int], pitch: int) -> bytes:
+    bytes_per_pixel = bits // 8
+    row_min = width * bytes_per_pixel
+    if pitch < row_min:
+        pitch = row_min
+    if len(raw) < pitch * height:
+        raise DDSConversionError("truncated uncompressed DDS mip level")
+
+    def extract(value: int, mask: int, default: int) -> int:
+        if not mask:
+            return default
+        shift = (mask & -mask).bit_length() - 1
+        maximum = mask >> shift
+        component = (value & mask) >> shift
+        return (component * 255 + maximum // 2) // maximum if maximum else default
+
+    output = bytearray(width * height * 4)
+    rmask, gmask, bmask, amask = masks
+    for y in range(height):
+        row = raw[y * pitch:y * pitch + row_min]
+        for x in range(width):
+            start = x * bytes_per_pixel
+            value = int.from_bytes(row[start:start + bytes_per_pixel], "little")
+            i = (y * width + x) * 4
+            output[i:i + 4] = bytes((
+                extract(value, rmask, 0), extract(value, gmask, 0),
+                extract(value, bmask, 0), extract(value, amask, 255),
+            ))
+    return bytes(output)
+
+
+def _decode_dds_mips(data: bytes) -> tuple[dict, list[tuple[int, int, bytes]]]:
+    info = _parse_dds(data)
+    width, height = info["width"], info["height"]
+    cursor = info["payload_offset"]
+    fmt = info["format"]
+    mips: list[tuple[int, int, bytes]] = []
+    for level in range(info["mip_count"]):
+        w, h = max(1, width >> level), max(1, height >> level)
+        if fmt in {"BC1", "BC2", "BC2_PREMULT", "BC3", "BC3_PREMULT", "BC4", "BC4S", "BC5", "BC5S", "BC7"}:
+            block_bytes = 8 if fmt in {"BC1", "BC4", "BC4S"} else 16
+            blocks_x, blocks_y = max(1, (w + 3) // 4), max(1, (h + 3) // 4)
+            expected = blocks_x * blocks_y * block_bytes
+            if cursor + expected > len(data):
+                raise DDSConversionError(f"truncated {fmt} mip {level}")
+            rgba = bytearray(w * h * 4)
+            for by in range(blocks_y):
+                for bx in range(blocks_x):
+                    off = cursor + (by * blocks_x + bx) * block_bytes
+                    block = data[off:off + block_bytes]
+                    if fmt == "BC1":
+                        pixels = _decode_dxt_color_block(block)
+                    elif fmt in {"BC2", "BC2_PREMULT"}:
+                        alpha_bits = int.from_bytes(block[:8], "little")
+                        colors = _decode_dxt_color_block(block[8:16], force_four=True)
+                        pixels = []
+                        for i, pixel in enumerate(colors):
+                            alpha = ((alpha_bits >> (4 * i)) & 15) * 17
+                            if fmt == "BC2_PREMULT" and alpha:
+                                pixel = tuple(min(255, (pixel[c] * 255 + alpha // 2) // alpha) for c in range(3)) + (alpha,)
+                            else:
+                                pixel = pixel[:3] + (alpha,)
+                            pixels.append(pixel)
+                    elif fmt in {"BC3", "BC3_PREMULT"}:
+                        alpha_values = _decode_bc4_block(block[:8])
+                        colors = _decode_dxt_color_block(block[8:16], force_four=True)
+                        pixels = []
+                        for i, pixel in enumerate(colors):
+                            alpha = alpha_values[i]
+                            if fmt == "BC3_PREMULT" and alpha:
+                                pixel = tuple(min(255, (pixel[c] * 255 + alpha // 2) // alpha) for c in range(3)) + (alpha,)
+                            else:
+                                pixel = pixel[:3] + (alpha,)
+                            pixels.append(pixel)
+                    elif fmt in {"BC4", "BC4S"}:
+                        values = _decode_bc4_block(block, signed=(fmt == "BC4S"))
+                        pixels = [(v, v, v, 255) for v in values]
+                    elif fmt in {"BC5", "BC5S"}:
+                        red = _decode_bc4_block(block[:8], signed=(fmt == "BC5S"))
+                        green = _decode_bc4_block(block[8:16], signed=(fmt == "BC5S"))
+                        pixels = [(red[i], green[i], 128, 255) for i in range(16)]
+                    else:  # BC7
+                        pixels = _decode_bc7_mode6(block)
+                    for py in range(4):
+                        y = by * 4 + py
+                        if y >= h:
+                            continue
+                        for px in range(4):
+                            x = bx * 4 + px
+                            if x >= w:
+                                continue
+                            rgba[(y * w + x) * 4:(y * w + x) * 4 + 4] = bytes(pixels[py * 4 + px])
+            cursor += expected
+        elif fmt in {"RGBA8", "BGRA8", "BGRX8", "RG8", "R8", "A8",
+                      "RGBA16", "RG16", "R16", "RGBA16F", "RG16F", "R16F", "RGBA32F", "R32F"}:
+            bpp = {
+                "RGBA8": 4, "BGRA8": 4, "BGRX8": 4, "RG8": 2, "R8": 1, "A8": 1,
+                "RGBA16": 8, "RG16": 4, "R16": 2,
+                "RGBA16F": 8, "RG16F": 4, "R16F": 2, "RGBA32F": 16, "R32F": 4,
+            }[fmt]
+            row_pitch = w * bpp
+            if level == 0 and info["flags"] & 0x8 and info["pitch_or_linear"] >= row_pitch:
+                row_pitch = info["pitch_or_linear"]
+            expected = row_pitch * h
+            if cursor + expected > len(data):
+                raise DDSConversionError(f"truncated {fmt} mip {level}")
+            raw = data[cursor:cursor + expected]
+            rgba = bytearray(w * h * 4)
+            for y in range(h):
+                for x in range(w):
+                    source = y * row_pitch + x * bpp
+                    target = (y * w + x) * 4
+                    if fmt == "RGBA8":
+                        rgba[target:target + 4] = raw[source:source + 4]
+                    elif fmt == "BGRA8":
+                        b, g, r, a = raw[source:source + 4]
+                        rgba[target:target + 4] = bytes((r, g, b, a))
+                    elif fmt == "BGRX8":
+                        b, g, r, _x = raw[source:source + 4]
+                        rgba[target:target + 4] = bytes((r, g, b, 255))
+                    elif fmt == "RG8":
+                        r, g = raw[source:source + 2]
+                        rgba[target:target + 4] = bytes((r, g, 128, 255))
+                    elif fmt == "R8":
+                        r = raw[source]
+                        rgba[target:target + 4] = bytes((r, r, r, 255))
+                    elif fmt == "A8":
+                        a = raw[source]
+                        rgba[target:target + 4] = bytes((255, 255, 255, a))
+                    elif fmt == "RGBA16":
+                        channels = struct.unpack_from("<4H", raw, source)
+                        rgba[target:target + 4] = bytes((c * 255 + 32767) // 65535 for c in channels)
+                    elif fmt == "RG16":
+                        r, g = struct.unpack_from("<2H", raw, source)
+                        rgba[target:target + 4] = bytes(((r * 255 + 32767) // 65535, (g * 255 + 32767) // 65535, 128, 255))
+                    elif fmt == "R16":
+                        (r,) = struct.unpack_from("<H", raw, source)
+                        value = (r * 255 + 32767) // 65535
+                        rgba[target:target + 4] = bytes((value, value, value, 255))
+                    elif fmt in {"RGBA16F", "RG16F", "R16F"}:
+                        n = 4 if fmt == "RGBA16F" else 2 if fmt == "RG16F" else 1
+                        channels = struct.unpack_from("<" + "e" * n, raw, source)
+                        values = [max(0.0, min(1.0, float(c))) if math.isfinite(c) else 0.0 for c in channels]
+                        if n == 4:
+                            converted = [round(c * 255) for c in values]
+                        elif n == 2:
+                            converted = [round(values[0] * 255), round(values[1] * 255), 128, 255]
+                        else:
+                            value = round(values[0] * 255)
+                            converted = [value, value, value, 255]
+                        rgba[target:target + 4] = bytes(converted)
+                    elif fmt in {"RGBA32F", "R32F"}:
+                        n = 4 if fmt == "RGBA32F" else 1
+                        channels = struct.unpack_from("<" + "f" * n, raw, source)
+                        values = [max(0.0, min(1.0, float(c))) if math.isfinite(c) else 0.0 for c in channels]
+                        if n == 4:
+                            converted = [round(c * 255) for c in values]
+                        else:
+                            value = round(values[0] * 255)
+                            converted = [value, value, value, 255]
+                        rgba[target:target + 4] = bytes(converted)
+            cursor += expected
+        elif fmt == "MASKED_RGB":
+            bpp = info["rgb_bits"] // 8
+            row_pitch = w * bpp
+            if level == 0 and info["flags"] & 0x8 and info["pitch_or_linear"] >= row_pitch:
+                row_pitch = info["pitch_or_linear"]
+            expected = row_pitch * h
+            if cursor + expected > len(data):
+                raise DDSConversionError(f"truncated uncompressed mip {level}")
+            rgba = bytearray(_decode_masked_pixels(
+                data[cursor:cursor + expected], w, h, info["rgb_bits"], info["masks"], row_pitch
+            ))
+            cursor += expected
+        else:
+            raise DDSConversionError(f"DDS format {fmt} is not handled by the built-in decoder")
+        mips.append((w, h, bytes(rgba)))
+    return info, mips
+
+
+def _quantize_565(rgb: tuple[int, int, int]) -> int:
+    r, g, b = rgb
+    return ((r * 31 + 127) // 255 << 11) | ((g * 63 + 127) // 255 << 5) | ((b * 31 + 127) // 255)
+
+
+def _encode_dxt_color_block(pixels: list[tuple[int, int, int, int]]) -> bytes:
+    # Select a pair of well-separated source colours, then choose the closest
+    # palette entry per texel. Endpoint ordering forces four-colour DXT mode.
+    unique = [p[:3] for p in pixels]
+    pair = max(((a, b) for a in unique for b in unique),
+               key=lambda ab: sum((ab[0][i] - ab[1][i]) ** 2 for i in range(3)))
+    c0, c1 = _quantize_565(pair[0]), _quantize_565(pair[1])
+    if c0 < c1:
+        c0, c1 = c1, c0
+    if c0 == c1:
+        if c0 < 0xFFFF:
+            c0 += 1
+        elif c1:
+            c1 -= 1
+    endpoints = struct.pack("<HH", c0, c1)
+    palette = _dds_color_palette(endpoints, force_four=True)
+    indices = 0
+    for i, pixel in enumerate(pixels):
+        best = min(range(4), key=lambda j: sum((pixel[k] - palette[j][k]) ** 2 for k in range(3)))
+        indices |= best << (2 * i)
+    return endpoints + struct.pack("<I", indices)
+
+
+def _encode_dxt5_alpha_block(pixels: list[tuple[int, int, int, int]]) -> bytes:
+    alphas = [p[3] for p in pixels]
+    a0, a1 = max(alphas), min(alphas)
+    block = bytes((a0, a1))
+    palette = _bc4_palette(block)
+    indices = 0
+    for i, alpha in enumerate(alphas):
+        best = min(range(8), key=lambda j: abs(alpha - palette[j]))
+        indices |= best << (3 * i)
+    return block + indices.to_bytes(6, "little")
+
+
+def _encode_dds_from_mips(mips: list[tuple[int, int, bytes]]) -> tuple[bytes, str]:
+    if not mips:
+        raise DDSConversionError("DDS has no image levels")
+    use_alpha = any(pixel[3] != 255 for _w, _h, rgba in mips
+                    for pixel in (rgba[i:i + 4] for i in range(0, len(rgba), 4)))
+    target_format = "DXT5" if use_alpha else "DXT1"
+    output = bytearray()
+    for width, height, rgba in mips:
+        blocks_x, blocks_y = max(1, (width + 3) // 4), max(1, (height + 3) // 4)
+        for by in range(blocks_y):
+            for bx in range(blocks_x):
+                pixels = []
+                for py in range(4):
+                    y = min(height - 1, by * 4 + py)
+                    for px in range(4):
+                        x = min(width - 1, bx * 4 + px)
+                        start = (y * width + x) * 4
+                        pixels.append(tuple(rgba[start:start + 4]))
+                if use_alpha:
+                    output.extend(_encode_dxt5_alpha_block(pixels))
+                    output.extend(_encode_dxt_color_block(pixels))
+                else:
+                    output.extend(_encode_dxt_color_block(pixels))
+
+    width, height = mips[0][0], mips[0][1]
+    mip_count = len(mips)
+    block_size = 16 if use_alpha else 8
+    linear_size = max(1, (width + 3) // 4) * max(1, (height + 3) // 4) * block_size
+    flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x80000  # CAPS, HEIGHT, WIDTH, PIXELFORMAT, LINEARSIZE
+    if mip_count > 1:
+        flags |= 0x20000
+    caps = 0x1000
+    if mip_count > 1:
+        caps |= 0x8 | 0x400000
+    pixel_format = struct.pack("<8I", 32, 0x4, int.from_bytes(target_format.encode("ascii"), "little"),
+                               0, 0, 0, 0, 0)
+    header = bytearray(b"DDS ")
+    header.extend(struct.pack("<7I", 124, flags, height, width, linear_size, 0, mip_count))
+    header.extend(b"\0" * 44)
+    header.extend(pixel_format)
+    header.extend(struct.pack("<5I", caps, 0, 0, 0, 0))
+    if len(header) != 128:
+        raise DDSConversionError(f"internal DDS header error ({len(header)} bytes)")
+    return bytes(header + output), target_format
+
+
+def _external_dds_transcode(data: bytes, source_format: str) -> Optional[tuple[bytes, dict]]:
+    """Use DirectXTex (preferred) or ImageMagick when an exotic DDS mode is found."""
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+
+    script_dir = Path(__file__).resolve().parent
+    texconv = shutil.which("texconv.exe") or shutil.which("texconv")
+    if texconv is None:
+        for candidate in (script_dir / "texconv.exe", script_dir / "texconv"):
+            if candidate.is_file():
+                texconv = str(candidate)
+                break
+    with tempfile.TemporaryDirectory(prefix="wot_dds_") as temp_name:
+        temp = Path(temp_name)
+        src = temp / "source.dds"
+        src.write_bytes(data)
+        if texconv:
+            out_dir = temp / "out"
+            out_dir.mkdir()
+            cmd = [texconv, "-f", "BC3_UNORM", "-dx9", "-y", "-o", str(out_dir), str(src)]
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    text=True, errors="replace", timeout=180)
+            candidates = list(out_dir.glob("*.dds"))
+            if result.returncode == 0 and candidates:
+                converted = candidates[0].read_bytes()
+                if dds_is_legacy_supported(converted):
+                    return converted, {"method": "DirectXTex/texconv", "source_format": source_format,
+                                       "target_format": converted[84:88].decode("ascii"),
+                                       "mipmaps_preserved_by_tool": True}
+
+        magick = shutil.which("magick.exe") or shutil.which("magick")
+        if magick:
+            dest = temp / "converted.dds"
+            cmd = [magick, str(src), "-define", "dds:compression=dxt5", str(dest)]
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    text=True, errors="replace", timeout=180)
+            if result.returncode == 0 and dest.is_file():
+                converted = dest.read_bytes()
+                if dds_is_legacy_supported(converted):
+                    return converted, {"method": "ImageMagick", "source_format": source_format,
+                                       "target_format": converted[84:88].decode("ascii"),
+                                       "mipmaps_preserved_by_tool": None}
+    return None
+
+
+def convert_dds_to_legacy(data: bytes) -> tuple[bytes, Optional[dict]]:
+    """Convert unsupported DDS encodings to a classic DXT1 or DXT5 resource.
+
+    DXT1/DXT5 files are copied byte-for-byte. DXT3, ATI1/ATI2 (BC4/BC5),
+    DX10 BC1-BC5 and common uncompressed RGB(A) layouts are decoded and
+    recompressed in pure Python, preserving all mip levels. BC7 mode 6 is also
+    decoded internally. Other exotic formats can use texconv or ImageMagick if
+    either tool is installed next to this script or on PATH.
+    """
+    if dds_is_legacy_supported(data):
+        return data, None
+    info = _parse_dds(data)
+    source_format = info["format"]
+    try:
+        _info, mips = _decode_dds_mips(data)
+        converted, target_format = _encode_dds_from_mips(mips)
+        if not dds_is_legacy_supported(converted):
+            raise DDSConversionError("internal encoder did not produce DXT1/DXT5")
+        return converted, {
+            "method": "built-in DDS decoder/encoder",
+            "source_format": source_format,
+            "target_format": target_format,
+            "mip_levels": len(mips),
+            "mipmaps_preserved": True,
+        }
+    except DDSConversionError as internal_error:
+        external = _external_dds_transcode(data, source_format)
+        if external is not None:
+            converted, details = external
+            return converted, details
+        raise DDSConversionError(
+            f"cannot transcode DDS format {source_format}: {internal_error}. "
+            "For BC6/other BC7 modes, install DirectXTex texconv.exe beside the converter or add it to PATH."
+        ) from internal_error
+
+
+def bounds_from_legacy_vertex_section(data: bytes) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """Compute XYZ bounds from a verified old-client vertex section."""
+    fmt, _subtype, count = validate_vertex_section(data)
+    if fmt.startswith("BPVT"):
+        body_offset = 136
+        stride = 32 if fmt == "BPVTxyznuvtb" else 40
+    else:
+        body_offset = 68
+        stride = {"xyznuv": 32, "xyznuvi": 36, "xyznuvtb": 48}[fmt]
+    if count < 1:
+        raise ValueError("Vertex section contains no vertices")
+    minimum = [float("inf")] * 3
+    maximum = [float("-inf")] * 3
+    for index in range(count):
+        xyz = struct.unpack_from("<3f", data, body_offset + index * stride)
+        if not all(math.isfinite(value) for value in xyz):
+            raise ValueError("Vertex section contains non-finite position")
+        for axis, value in enumerate(xyz):
+            minimum[axis] = min(minimum[axis], value)
+            maximum[axis] = max(maximum[axis], value)
+    return tuple(minimum), tuple(maximum)
+
+
+def make_nodeless_visual_model(
+    canonical_root: PurePosixPath, visual_stem: PurePosixPath,
+    bounds: Optional[tuple[tuple[float, float, float], tuple[float, float, float]]],
+) -> bytes:
+    """Generate a legacy model wrapper for a static track-segment visual."""
+    root = ET.Element("root")
+    ET.SubElement(root, "materialNames")
+    if bounds is not None:
+        box = ET.SubElement(root, "visibilityBox")
+        lo, hi = bounds
+        make_node(box, "min", " ".join(format(value, ".9g") for value in lo), 1)
+        make_node(box, "max", " ".join(format(value, ".9g") for value in hi), 1)
+    ET.SubElement(root, "nodelessVisual").text = (canonical_root / visual_stem).as_posix()
+    payload = encode_datasection(root)
+    validate_model_payload(payload)
+    return payload
+
+
+def calculate_bounds(vertices: Iterable[tuple[float, float, float]]) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    values = list(vertices)
+    if not values:
+        raise ValueError("Нельзя вычислить bounds пустой геометрии")
+    lo = tuple(min(v[i] for v in values) for i in range(3))
+    hi = tuple(max(v[i] for v in values) for i in range(3))
+    return lo, hi
+
+
+def unit(v: tuple[float, float, float], fallback=(0.0, 0.0, 1.0)) -> tuple[float, float, float]:
+    n = math.sqrt(sum(x * x for x in v))
+    if n <= 1e-12 or not math.isfinite(n):
+        return fallback
+    return (v[0] / n, v[1] / n, v[2] / n)
+
+
+def cross(a, b) -> tuple[float, float, float]:
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def pack_set3(v: tuple[float, float, float]) -> bytes:
+    values = [max(0, min(255, int(round((x + 1.0) * 127.5)))) for x in v]
+    return bytes((values[0], values[1], values[2], 0))
+
+
+def make_legacy_vertex_section(triangles: list[tuple[tuple[float, float, float], ...]]) -> tuple[bytes, int]:
+    # Old collision visuals use BPVTxyznuvtb / set3/xyznuvtbpc, 32 bytes per vertex.
+    if not triangles:
+        raise ValueError("Havok mesh contains no static-mesh triangles")
+    vertex_count = len(triangles) * 3
+    if vertex_count > 65535:
+        raise ValueError(f"Legacy collision index format is 16-bit; {vertex_count} vertices exceed 65535")
+    header = bytearray(136)
+    header[:len(b"BPVTxyznuvtb")] = b"BPVTxyznuvtb"
+    subtype = b"set3/xyznuvtbpc"
+    header[68:68 + len(subtype)] = subtype
+    struct.pack_into("<I", header, 132, vertex_count)
+    data = bytearray(header)
+    for tri in triangles:
+        p0, p1, p2 = tri
+        e1 = (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
+        e2 = (p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2])
+        normal = unit(cross(e1, e2))
+        axis = (1.0, 0.0, 0.0) if abs(normal[0]) < 0.85 else (0.0, 1.0, 0.0)
+        tangent = unit(cross(axis, normal), fallback=(0.0, 1.0, 0.0))
+        binormal = unit(cross(normal, tangent), fallback=(1.0, 0.0, 0.0))
+        for point in tri:
+            data.extend(struct.pack("<3f", *point))
+            data.extend(pack_set3(normal))
+            data.extend(struct.pack("<2f", 0.0, 0.0))
+            data.extend(pack_set3(tangent))
+            data.extend(pack_set3(binormal))
+    if len(data) != 136 + vertex_count * 32:
+        raise AssertionError("BPVT vertex writer stride mismatch")
+    return bytes(data), vertex_count
+
+
+def make_legacy_index_section(vertex_count: int) -> tuple[bytes, int]:
+    index_count = vertex_count
+    if index_count % 3:
+        raise ValueError("Collision vertex count must be divisible by 3")
+    group_count = 1 if index_count else 0
+    header = bytearray(72)
+    header[:4] = b"list"
+    struct.pack_into("<I", header, 64, index_count)
+    struct.pack_into("<H", header, 68, group_count)
+    indices = struct.pack("<" + "H" * index_count, *range(index_count))
+    groups = struct.pack("<4I", 0, index_count // 3, 0, vertex_count) if group_count else b""
+    return bytes(header) + indices + groups, index_count
+
+
+def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
+                 bounds: tuple[tuple[float, float, float], tuple[float, float, float]],
+                 triangle_material_indices: Optional[list[int]] = None) -> bytes:
+    """Write the exact BSP\\x02 layout accepted by the supplied old EXE.
+
+    The serialized v2 node is 40 bytes. A leaf node may own a contiguous range
+    of WorldTriangle records and have both child pointers set to 0xffffffff;
+    this is a valid old-client leaf representation (also present in the old
+    samples). We use one leaf rather than inventing a different BSP topology.
+    """
+    if not triangles:
+        raise ValueError("Cannot write BSP2 with zero triangles")
+    lo, hi = bounds
+    n = len(triangles)
+    if triangle_material_indices is None:
+        triangle_material_indices = [0] * n
+    if len(triangle_material_indices) != n:
+        raise ValueError("BSP2 triangle-material index count does not match triangle count")
+    if any(index < 0 or index > 0xFFFFFFFF for index in triangle_material_indices):
+        raise ValueError("BSP2 material index is outside uint32 range")
+    body = bytearray(struct.pack("<7I", BSP2_MAGIC, 16, 40, 40, n, 1, 0))
+    body.extend(struct.pack("<8f", *lo, *hi, 0.0, 0.0))
+    for tri, material_index in zip(triangles, triangle_material_indices):
+        if len(tri) != 3:
+            raise ValueError("WorldTriangle must contain 3 vertices")
+        flat = tuple(float(x) for point in tri for x in point)
+        if not all(math.isfinite(x) for x in flat):
+            raise ValueError("Non-finite Havok triangle coordinate")
+        body.extend(struct.pack("<9fI", *flat, material_index))
+    # Serialized node: front, back, plane(4f), triangle start/count,
+    # index-array start/count. The leaf has no children and no index list.
+    body.extend(struct.pack("<II4fIIII",
+                            0xFFFFFFFF, 0xFFFFFFFF,
+                            1.0, 0.0, 0.0, 0.0,
+                            0, n, 0xFFFFFFFF, 0))
+    expected = 60 + n * 40 + 0 + 40
+    if len(body) != expected:
+        raise AssertionError(f"BSP2 v2 writer size mismatch: {len(body)} != {expected}")
+    validate_bsp2_v2(bytes(body))
+    return bytes(body)
+
+
+def validate_bsp2_v2(data: bytes) -> dict:
+    if len(data) < 100:
+        raise ValueError("BSP2 v2 too short")
+    magic, tri_size, node_size, _node_size2, tri_count, node_count, index_count = struct.unpack_from("<7I", data)
+    if magic != BSP2_MAGIC or (tri_size, node_size, _node_size2) != (16, 40, 40):
+        raise ValueError("Not a legacy BSP\\x02 v2 payload")
+    expected = 60 + tri_count * 40 + index_count * 4 + node_count * 40
+    if expected != len(data):
+        raise ValueError(f"BSP2 v2 length mismatch: {len(data)} != {expected}")
+    if node_count < 1:
+        raise ValueError("BSP2 must contain a root node")
+    node_start = 60 + tri_count * 40 + index_count * 4
+    for i in range(node_count):
+        off = node_start + i * 40
+        front, back = struct.unpack_from("<II", data, off)
+        tri_start, tri_len, idx_start, idx_len = struct.unpack_from("<4I", data, off + 24)
+        if front != 0xFFFFFFFF and front >= node_count:
+            raise ValueError(f"BSP2 node {i}: invalid front child {front}")
+        if back != 0xFFFFFFFF and back >= node_count:
+            raise ValueError(f"BSP2 node {i}: invalid back child {back}")
+        if tri_start + tri_len > tri_count:
+            raise ValueError(f"BSP2 node {i}: triangle range out of bounds")
+        if idx_start != 0xFFFFFFFF and idx_start + idx_len > index_count:
+            raise ValueError(f"BSP2 node {i}: index range out of bounds")
+    return {"triangles": tri_count, "nodes": node_count, "indices": index_count, "bytes": len(data)}
+
+
+def make_bsp2_materials(material_names: list[str]) -> bytes:
+    names = []
+    for item in material_names:
+        value = item.strip()
+        if value and value not in names:
+            names.append(value)
+    if not names:
+        names = ["havok_collision"]
+    root = ET.Element("temp_bsp_materials.xml")
+    for name in names:
+        # The old client's BSP2 material table stores tab-padded IDs in its XML blob.
+        ET.SubElement(root, "id").text = f"\t{name}\t"
+    return ET.tostring(root, encoding="utf-8", xml_declaration=False)
+
+
+def make_collision_model(bounds, canonical_root: PurePosixPath, rel_stem: PurePosixPath) -> bytes:
+    root = ET.Element("root")
+    ET.SubElement(root, "materialNames")  # Old collision_client model convention.
+    box = ET.SubElement(root, "visibilityBox")
+    lo, hi = bounds
+    # Legacy .model visibilityBox vectors are textual DataSection strings.
+    make_node(box, "min", " ".join(format(x, ".9g") for x in lo), 1)
+    make_node(box, "max", " ".join(format(x, ".9g") for x in hi), 1)
+    visual_path = (canonical_root / rel_stem).as_posix()
+    ET.SubElement(root, "nodelessVisual").text = visual_path
+    payload = encode_datasection(root)
+    validate_model_payload(payload)
+    return payload
+
+
+def make_collision_visual(bounds, vertex_count: int, index_count: int, material_id: str) -> bytes:
+    root = ET.Element("root")
+    node = ET.SubElement(root, "node")
+    ET.SubElement(node, "identifier").text = "Scene Root"
+    # Old collision visuals store the complete 4x3 transform as one float array.
+    make_node(node, "transform", "1 0 0 0 1 0 0 0 1 0 0 0", 3)
+
+    render_set = ET.SubElement(root, "renderSet")
+    make_node(render_set, "treatAsWorldSpaceObject", "0", 2)
+    ET.SubElement(render_set, "node").text = "Scene Root"
+    geometry = ET.SubElement(render_set, "geometry")
+    ET.SubElement(geometry, "vertices").text = "vertices"
+    ET.SubElement(geometry, "primitive").text = "indices"
+    group = ET.SubElement(geometry, "primitiveGroup")
+    group.text = "0"
+    set_ds_type(group, 2)
+    material = ET.SubElement(group, "material")
+    ET.SubElement(material, "identifier").text = material_id
+    ET.SubElement(material, "fx").text = "shaders/std_effects/lightonly.fx"
+    make_node(material, "collisionFlags", "0", 2)
+    make_node(material, "materialKind", "0", 2)
+    diffuse = ET.SubElement(material, "property")
+    diffuse.text = "diffuseMap"
+    ET.SubElement(diffuse, "Texture").text = f"objects/misc/collisions_mat/{material_id}.dds"
+    double_sided = ET.SubElement(material, "property")
+    double_sided.text = "doubleSided"
+    ET.SubElement(double_sided, "Bool").text = "1"
+    make_node(group, "groupOrigin", "0 0 0", 3)
+
+    box = ET.SubElement(root, "boundingBox")
+    lo, hi = bounds
+    make_node(box, "min", " ".join(format(x, ".9g") for x in lo), 3)
+    make_node(box, "max", " ".join(format(x, ".9g") for x in hi), 3)
+    # geometrySize uses the legacy 32-byte vertex, 16-bit index, and 16-byte group records.
+    geometry_size = vertex_count * 32 + index_count * 2 + 16
+    make_node(root, "geometrySize", str(geometry_size), 2)
+    make_node(root, "minUVDensity", "0", 3)
+    payload = encode_datasection(root)
+    validate_visual_payload(payload)
+    return payload
+
+
+def generate_collision_resources(havok_payload: bytes, source_name: str,
+                                 rel_havok: PurePosixPath, output_vehicle: Path,
+                                 canonical_root: PurePosixPath, havok_parser) -> dict:
+    # Old collision_client BSP2 is the static triangle mesh. Convex hull items
+    # in Havok describe physics shapes and are not mixed into this render/BSP mesh.
+    # The type/material name table is exposed by the convex-shape metadata path;
+    # convex geometry itself is intentionally not mixed into the static BSP mesh.
+    _convex_shapes, convex_metadata = havok_parser.extract_convex_pieces(havok_payload)
+    pieces, metadata = havok_parser.extract_compressed_mesh_pieces(havok_payload)
+    if metadata.get("compressed_mesh_errors"):
+        raise ValueError(
+            "Havok compressed static-mesh decode was partial; refusing to emit an incomplete collision: "
+            + json.dumps(metadata["compressed_mesh_errors"], ensure_ascii=False)
+        )
+    if convex_metadata.get("legacy_material_names"):
+        metadata["legacy_material_names"] = convex_metadata["legacy_material_names"]
+    triangles: list[tuple[tuple[float, float, float], ...]] = []
+    triangle_piece_indices: list[int] = []
+    all_points: list[tuple[float, float, float]] = []
+    for piece_index, piece in enumerate(pieces):
+        for face in piece.triangles:
+            if len(face) != 3 or min(face) < 0 or max(face) >= len(piece.vertices):
+                raise ValueError(f"{source_name}: compressed-mesh triangle index is invalid")
+            tri = tuple(tuple(float(x) for x in piece.vertices[i]) for i in face)
+            triangles.append(tri)
+            triangle_piece_indices.append(piece_index)
+            all_points.extend(tri)
+    if not triangles:
+        raise ValueError(f"{source_name}: no hkcd compressed static-mesh triangles were decoded")
+
+    bounds = calculate_bounds(all_points)
+    material_names = metadata.get("legacy_material_names") or []
+    material_names = [str(x).strip() for x in material_names if str(x).strip()]
+    if not material_names:
+        raise ValueError(
+            f"{source_name}: Havok material-name table was not decoded; "
+            "refusing to invent a legacy collision material"
+        )
+    material_id = material_names[0]
+    # In the provided old/new vehicle pairs, the order of decoded compressed
+    # mesh objects matches the legacy bsp2_materials ID order. Use that ordinal
+    # mapping only when the two tables have identical cardinality. A mismatch
+    # is intentionally not guessed: all triangles then use the first material
+    # and the report marks the physical-material mapping as incomplete.
+    if len(pieces) == len(material_names):
+        triangle_material_indices = triangle_piece_indices.copy()
+        material_mapping_mode = "compressed_mesh_object_order_matches_bsp2_material_table"
+        material_mapping_warning = ""
+    else:
+        triangle_material_indices = [0] * len(triangles)
+        material_mapping_mode = "single_material_index_0_due_to_unmatched_shape_and_material_counts"
+        material_mapping_warning = (
+            f"Decoded compressed-mesh objects ({len(pieces)}) do not match material-name entries "
+            f"({len(material_names)}); per-triangle Havok PrimitiveDataRun mapping is not decoded. "
+            "All BSP triangles use material index 0, so armour/penetration material semantics may differ."
+        )
+    vertices_section, vertex_count = make_legacy_vertex_section(triangles)
+    indices_section, index_count = make_legacy_index_section(vertex_count)
+    bsp2 = make_bsp2_v2(triangles, bounds, triangle_material_indices)
+    materials = make_bsp2_materials(material_names)
+    primitive = write_primitive_file([
+        PrimitiveSection("indices", indices_section),
+        PrimitiveSection("vertices", vertices_section),
+        PrimitiveSection("bsp2", bsp2),
+        PrimitiveSection("bsp2_materials", materials),
+    ])
+
+    model_rel = rel_havok.with_suffix(".model")
+    visual_rel = rel_havok.with_suffix(".visual_processed")
+    primitive_rel = rel_havok.with_suffix(".primitives_processed")
+    stem = rel_havok.with_suffix("")
+    resources = {
+        model_rel: make_collision_model(bounds, canonical_root, stem),
+        visual_rel: make_collision_visual(bounds, vertex_count, index_count, material_id),
+        primitive_rel: primitive,
+    }
+    for rel, payload in resources.items():
+        destination = output_vehicle.joinpath(*rel.parts)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(payload)
+
+    return {
+        "havok_source": rel_havok.as_posix(),
+        "generated": [x.as_posix() for x in resources],
+        "compressed_mesh_objects": metadata.get("compressed_mesh_data_objects", 0),
+        "compressed_mesh_sections": metadata.get("compressed_mesh_sections", 0),
+        "compressed_mesh_triangles": len(triangles),
+        "compressed_mesh_decode_errors": metadata.get("compressed_mesh_errors", []),
+        "compressed_mesh_custom_primitives_not_emitted": metadata.get("compressed_mesh_custom_primitives", 0),
+        "bounds_min": bounds[0],
+        "bounds_max": bounds[1],
+        "bsp2_v2": validate_bsp2_v2(bsp2),
+        "legacy_vertex_layout": "BPVTxyznuvtb / set3/xyznuvtbpc / stride 32",
+        "legacy_index_layout": "list / uint16",
+        "material_ids": material_names,
+        "triangle_material_assignment": material_mapping_mode,
+        "material_mapping_warning": material_mapping_warning,
+        "note": "Only hkcd compressed static-mesh triangles are emitted; convex physics hulls are deliberately not mixed into the old BSP2 static mesh.",
+    }
+
+
+def infer_canonical_root(group: dict) -> PurePosixPath:
+    for rel, payload, _source in group["resources"].values():
+        if rel.suffix.casefold() != ".model":
+            continue
+        try:
+            root = decode_datasection(payload)
+        except Exception:
+            continue
+        rel_stem = rel.with_suffix("").parts
+        for field in ("nodefullVisual", "nodelessVisual"):
+            value = (root.findtext(field) or "").strip().replace("\\", "/")
+            parts = tuple(p for p in value.split("/") if p)
+            if len(parts) > len(rel_stem) and tuple(p.casefold() for p in parts[-len(rel_stem):]) == tuple(p.casefold() for p in rel_stem):
+                prefix = parts[:-len(rel_stem)]
+                if prefix:
+                    return PurePosixPath(*prefix)
+    raw = tuple(p for p in group["raw_root"].parts if p.casefold() not in {"new", "old", "res"})
+    return PurePosixPath(*raw) if raw else PurePosixPath("vehicles/unknown") / group["model_id"]
+
+
+def lod_number(path: PurePosixPath) -> int:
+    for part in path.parts:
+        match = re.fullmatch(r"lod(\d+)", part, re.IGNORECASE)
+        if match:
+            return int(match.group(1))
+    return 99
+
+
+def find_primitive_source(resources: dict, visual_rel: PurePosixPath,
+                          required_refs: set[str]) -> tuple[Optional[PurePosixPath], Optional[list[PrimitiveSection]]]:
+    target = visual_rel.with_suffix(".primitives_processed")
+    exact = resources.get(target.as_posix().casefold())
+    candidates = []
+    for rel_key, (rel, payload, source) in resources.items():
+        if rel.suffix.casefold() != ".primitives_processed":
+            continue
+        # Never borrow geometry from a different vehicle branch or component.
+        if rel.stem.casefold() != visual_rel.stem.casefold():
+            continue
+        if not rel.parts or not visual_rel.parts or rel.parts[0].casefold() != visual_rel.parts[0].casefold():
+            continue
+        try:
+            sections = parse_primitive_file(payload)
+        except Exception:
+            continue
+        names = {s.name.casefold() for s in sections}
+        if not {r.casefold() for r in required_refs}.issubset(names):
+            continue
+        candidates.append((0 if rel.as_posix().casefold() == target.as_posix().casefold() else 1,
+                           abs(lod_number(rel) - lod_number(visual_rel)), rel.as_posix().casefold(), rel, sections))
+    if not candidates:
+        return None, None
+    candidates.sort(key=lambda x: (x[0], x[1], x[2]))
+    return candidates[0][3], candidates[0][4]
+
+
+def resource_link_relative(value: str, canonical_root: PurePosixPath) -> Optional[PurePosixPath]:
+    value = value.strip().replace("\\", "/")
+    parts = tuple(p for p in value.split("/") if p)
+    pref = tuple(p.casefold() for p in canonical_root.parts)
+    low = tuple(p.casefold() for p in parts)
+    if len(parts) <= len(pref) or low[:len(pref)] != pref:
+        return None
+    rel = PurePosixPath(*parts[len(pref):])
+    if any(p in {"", ".", ".."} for p in rel.parts):
+        return None
+    return rel
+
+
+def _resource_lookup_keys(member_name: str) -> set[str]:
+    """Index packaged resources by full vehicles path and tracks-relative alias."""
+    parts = tuple(p for p in member_name.replace("\\", "/").lstrip("/").split("/") if p)
+    lowered = tuple(p.casefold() for p in parts)
+    keys: set[str] = set()
+    for index, part in enumerate(lowered):
+        if part == "vehicles":
+            keys.add("/".join(parts[index:]).casefold())
+            break
+    for index, part in enumerate(lowered):
+        if part == "tracks" and index + 1 < len(parts):
+            keys.add("tracks/" + "/".join(parts[index + 1:]).casefold())
+    if lowered and lowered[0] == "tracks":
+        keys.add("/".join(parts).casefold())
+    return keys
+
+
+def build_external_resource_index(packages: list[Path]) -> dict[str, tuple[Path, str]]:
+    """Index external package resources without eagerly loading their payloads."""
+    index: dict[str, tuple[Path, str]] = {}
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    suffix = PurePosixPath(info.filename).suffix.casefold()
+                    if suffix not in EXTERNAL_ASSET_EXTENSIONS:
+                        continue
+                    for key in _resource_lookup_keys(info.filename):
+                        # Keep the first package entry consistently. The selected
+                        # vehicle's own file always takes precedence in its tree.
+                        index.setdefault(key, (package, info.filename))
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"[WARN] Не удалось проиндексировать зависимости {package}: {exc}", file=sys.stderr)
+    return index
+
+
+def external_references_from_datasections(resources: dict) -> set[str]:
+    """Read texture/track references from visual and COLLADA-style track DataSections."""
+    references: set[str] = set()
+    for rel, payload, _source in resources.values():
+        if rel.suffix.casefold() not in {".visual_processed", ".track"}:
+            continue
+        try:
+            root = decode_datasection(payload)
+        except Exception:
+            continue
+        for node in root.iter():
+            value = (node.text or "").strip().replace("\\", "/")
+            if not value:
+                continue
+            for match in RESOURCE_PATH_RE.findall(value):
+                clean = match.rstrip(".,;:)").replace("\\", "/")
+                clean_parts = PurePosixPath(clean).parts
+                suffix = PurePosixPath(clean).suffix.casefold()
+                if suffix not in EXTERNAL_ASSET_EXTENSIONS:
+                    continue
+                if not clean_parts or any(part in {"", ".", ".."} for part in clean_parts):
+                    continue
+                if any(part.casefold() in {"_skins", "skin", "skins", "camouflage"}
+                       for part in clean_parts):
+                    continue
+                references.add(clean)
+    return references
+
+
+def copy_external_dependencies(
+    group: dict, output_dir: Path, resource_index: dict[str, tuple[Path, str]],
+    written: set[str], report: dict,
+) -> None:
+    """Copy referenced old-compatible shared track textures/track DataSections.
+
+    Shared track textures often live outside the vehicle directory, e.g.
+    vehicles/chinese/tracks/*.dds. They are required by the visual's original
+    resource path, so copy them at that exact resource path when found in .pkg.
+    No old-reference files are consulted.
+    """
+    for reference in sorted(external_references_from_datasections(group["resources"]), key=str.casefold):
+        key = reference.casefold()
+        report.setdefault("external_dependencies", [])
+        if key in written:
+            report["external_dependencies"].append({"resource": reference, "status": "already-copied"})
+            continue
+        lookup_keys = [key]
+        ref_parts = reference.split("/")
+        if "tracks" in [x.casefold() for x in ref_parts]:
+            track_index = next(i for i, x in enumerate(ref_parts) if x.casefold() == "tracks")
+            lookup_keys.append("tracks/" + "/".join(ref_parts[track_index + 1:]).casefold())
+        source = next((resource_index[k] for k in lookup_keys if k in resource_index), None)
+        if source is None:
+            report["external_dependencies"].append({"resource": reference, "status": "not-found-in-new-packages"})
+            report.setdefault("warnings", []).append({
+                "warning": f"Referenced external resource is absent from new packages: {reference}"
+            })
+            continue
+        package, member = source
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                payload = archive.read(member)
+            suffix = PurePosixPath(reference).suffix.casefold()
+            dds_details = None
+            if suffix == ".dds":
+                payload, dds_details = convert_dds_to_legacy(payload)
+                if dds_details:
+                    dds_record = {"resource": reference, **dds_details, "source": f"{package.name}::{member}"}
+                    report.setdefault("dds_conversions", []).append(dds_record)
+            if suffix == ".track":
+                decode_datasection(payload)
+            destination = output_dir.joinpath(*PurePosixPath(reference).parts)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(payload)
+            written.add(key)
+            report["external_dependencies"].append({
+                "resource": reference,
+                "status": "converted-to-legacy-dds" if dds_details else "copied",
+                "source": f"{package.name}::{member}",
+                "dds_conversion": dds_details,
+            })
+        except Exception as exc:
+            error_text = f"{type(exc).__name__}: {exc}"
+            is_dds = PurePosixPath(reference).suffix.casefold() == ".dds"
+            report["external_dependencies"].append({
+                "resource": reference,
+                "status": "dds-conversion-failed" if is_dds else "read-or-validation-error",
+                "error": error_text,
+            })
+            if is_dds:
+                report.setdefault("omitted", []).append({
+                    "resource": reference,
+                    "reason": f"DDS conversion to legacy DXT1/DXT5 failed: {error_text}",
+                })
+            report.setdefault("warnings", []).append({
+                "warning": f"Could not copy referenced resource {reference}: {error_text}"
+            })
+
+
+def _vehicle_icon_stem_matches(stem: str, model_id: str) -> bool:
+    low_stem = stem.casefold()
+    low_id = model_id.casefold()
+    return low_stem == low_id or low_stem.endswith('-' + low_id) or low_stem.endswith('_' + low_id)
+
+
+def build_vehicle_icon_index(
+    packages: list[Path], model_ids: list[str]
+) -> dict[str, list[tuple[Path, str, str]]]:
+    """Find separate vehicle-specific GUI icon images in all game packages.
+
+    Includes the vehicle root (carousel), ``small`` (tech tree/statistics), and
+    ``contour`` (crew dossier) icon directories. Some resources are prefixed
+    with a nation name, e.g. ``ussr-R125_T_45.png``.
+    """
+    wanted = {item.casefold(): item for item in model_ids}
+    image_suffixes = {'.png', '.tga', '.dds', '.jpg', '.jpeg', '.webp'}
+    found: dict[str, dict[str, tuple[Path, str, str]]] = defaultdict(dict)
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, 'r') as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    rel_parts = list(clean_parts(info.filename))
+                    low_parts = [part.casefold() for part in rel_parts]
+                    suffix = PurePosixPath(info.filename).suffix.casefold()
+                    if suffix not in image_suffixes:
+                        continue
+                    # Only vehicle icon resources, not unrelated GUI images.
+                    vehicle_index = None
+                    for index in range(len(low_parts) - 3):
+                        if low_parts[index:index + 4] == ['gui', 'maps', 'icons', 'vehicle']:
+                            vehicle_index = index + 3
+                            break
+                    if vehicle_index is None:
+                        continue
+                    stem = PurePosixPath(rel_parts[-1]).stem
+                    matched_id = next(
+                        (key for key, original in wanted.items()
+                         if _vehicle_icon_stem_matches(stem, original)),
+                        None,
+                    )
+                    if matched_id is None:
+                        continue
+                    # Strip only a virtual leading res/ prefix. Keep gui/... below
+                    # the res_mods version root, with the original relative path.
+                    if rel_parts and rel_parts[0].casefold() == 'res':
+                        rel_parts = rel_parts[1:]
+                    rel_name = PurePosixPath(*rel_parts).as_posix()
+                    kind_parts = [part.casefold() for part in rel_parts]
+                    if 'contour' in kind_parts:
+                        kind = 'contour'
+                    elif 'small' in kind_parts:
+                        kind = 'small'
+                    else:
+                        kind = 'interface'
+                    found[matched_id].setdefault(
+                        rel_name.casefold(), (package, info.filename, kind)
+                    )
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f'[WARN] Не удалось просканировать иконки в {package}: {exc}', file=sys.stderr)
+    return {
+        model_id: sorted(records.values(), key=lambda item: item[1].casefold())
+        for model_id, records in found.items()
+    }
+
+
+def write_vehicle_icons(
+    model_id: str,
+    output_dir: Path,
+    icon_index: dict[str, list[tuple[Path, str, str]]],
+    report: dict,
+) -> None:
+    """Copy all matching contour/interface vehicle icon image files."""
+    report['vehicle_icons'] = []
+    records = icon_index.get(model_id.casefold(), [])
+    for package, member, kind in records:
+        try:
+            with zipfile.ZipFile(package, 'r') as archive:
+                payload = archive.read(member)
+            parts = list(clean_parts(member))
+            if parts and parts[0].casefold() == 'res':
+                parts = parts[1:]
+            destination = output_dir.joinpath(*parts)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(payload)
+            report['vehicle_icons'].append({
+                'resource': PurePosixPath(*parts).as_posix(),
+                'kind': kind,
+                'source': f'{package.name}::{member}',
+                'bytes': len(payload),
+            })
+        except Exception as exc:
+            report.setdefault('warnings', []).append({
+                'warning': f'could not extract vehicle icon {member}: {type(exc).__name__}: {exc}'
+            })
+    if not records:
+        report.setdefault('warnings', []).append({
+            'warning': f'no separately named GUI vehicle icons found for {model_id}'
+        })
+
+
+def write_vehicle(
+    group: dict, output_dir: Path, havok_parser, legacy_schema,
+    resource_index: Optional[dict[str, tuple[Path, str]]] = None,
+    written_external_dependencies: Optional[set[str]] = None,
+    localization_index: Optional[dict[str, tuple[Path, str, int]]] = None,
+    localization_cache: Optional[dict[str, dict[str, str]]] = None,
+    written_localization_domains: Optional[set[str]] = None,
+    vehicle_icon_index: Optional[dict[str, list[tuple[Path, str, str]]]] = None,
+) -> dict:
+    model_id = group["model_id"]
+    canonical_root = infer_canonical_root(group)
+    output_vehicle = output_dir.joinpath(*canonical_root.parts)
+    if output_vehicle.exists():
+        # This folder is the converter's exact target resource root.
+        import shutil
+        shutil.rmtree(output_vehicle)
+    output_vehicle.mkdir(parents=True, exist_ok=True)
+
+    resources = group["resources"]
+    source_track_files = sorted(
+        rel.as_posix() for rel, _payload, _source in resources.values()
+        if rel.suffix.casefold() == ".track"
+    )
+    report = {
+        "model_id": model_id,
+        "canonical_root": canonical_root.as_posix(),
+        "source_resources": len(resources),
+        "source_track_files": source_track_files,
+        "converted_track_files": [],
+        "dds_conversions": [],
+        "external_dependencies": [],
+        "source_archives": sorted(set(group["sources"])),
+        "converted": [],
+        "omitted": [],
+        "warnings": [],
+        "errors": [],
+        "havok_conversions": [],
+        "visual_primitive_links": [],
+        "vehicle_icons": [],
+    }
+
+    # Tank configuration lives outside vehicles/<nation>/<ID>; export it at
+    # its original scripts/item_defs path, unpacking only BigWorld Packed XML.
+    write_vehicle_config_xml(group, output_dir, report, legacy_schema)
+    write_vehicle_list_and_localization(
+        group, output_dir, report,
+        legacy_schema,
+        localization_index or {},
+        localization_cache if localization_cache is not None else {},
+        written_localization_domains if written_localization_domains is not None else set(),
+    )
+    write_vehicle_icons(model_id, output_dir, vehicle_icon_index or {}, report)
+
+    # First build native primitive resources referenced by new visuals.
+    accepted_visuals: set[str] = set()
+    primitive_outputs: dict[str, set[str]] = {}
+    visual_records = []
+    for key, (rel, payload, source_name) in sorted(resources.items(), key=lambda x: x[1][0].as_posix().casefold()):
+        if rel.suffix.casefold() != ".visual_processed":
+            continue
+        try:
+            root, effects, properties = validate_visual_payload(payload)
+            refs = visual_geometry_refs(root)
+            visual_records.append((rel, payload, source_name, root, refs))
+        except Exception as exc:
+            report["omitted"].append({"resource": rel.as_posix(), "reason": f"visual not supported by old client: {type(exc).__name__}: {exc}"})
+
+    for rel, visual_payload, source_name, visual_root, refs in visual_records:
+        selected_sections: list[PrimitiveSection] = []
+        source_primitive_rel = None
+        if refs:
+            source_primitive_rel, candidates = find_primitive_source(resources, rel, refs)
+            if candidates is None:
+                report["omitted"].append({
+                    "resource": rel.as_posix(),
+                    "reason": "no same-branch, same-component new .primitives_processed contains all referenced legacy geometry sections",
+                    "required_sections": sorted(refs),
+                })
+                continue
+            selected_sections, section_errors = select_referenced_sections(candidates, refs)
+            if section_errors:
+                report["omitted"].append({
+                    "resource": rel.as_posix(), "reason": "new primitive sections failed old-client validation",
+                    "primitive_source": source_primitive_rel.as_posix(), "details": section_errors,
+                })
+                continue
+            primitive_rel = rel.with_suffix(".primitives_processed")
+            primitive_payload = write_primitive_file(selected_sections)
+            destination = output_vehicle.joinpath(*primitive_rel.parts)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(primitive_payload)
+            primitive_outputs[primitive_rel.as_posix().casefold()] = {s.name.casefold() for s in selected_sections}
+            report["converted"].append({
+                "resource": primitive_rel.as_posix(), "kind": "legacy_primitives_processed",
+                "source_geometry": source_primitive_rel.as_posix(),
+                "sections": [s.name for s in selected_sections], "bytes": len(primitive_payload),
+            })
+        # Visual is copied byte-for-byte only after confirming old-client schema,
+        # effect/property identifiers, and all referenced native geometry.
+        destination = output_vehicle.joinpath(*rel.parts)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(visual_payload)
+        accepted_visuals.add(rel.as_posix().casefold())
+        report["converted"].append({
+            "resource": rel.as_posix(), "kind": "legacy_bigworld_visual_processed",
+            "source": source_name, "effects": effects, "material_properties": properties,
+        })
+        report["visual_primitive_links"].append({
+            "visual": rel.as_posix(), "primitive_source": source_primitive_rel.as_posix() if source_primitive_rel else None,
+            "required_sections": sorted(refs),
+        })
+
+    # Then model DataSections. Model roots are validated against old EXE schema;
+    # internal visual links must resolve to converted visuals.
+    accepted_models: set[str] = set()
+    for key, (rel, payload, source_name) in sorted(resources.items(), key=lambda x: x[1][0].as_posix().casefold()):
+        if rel.suffix.casefold() != ".model":
+            continue
+        try:
+            model_root = validate_model_payload(payload)
+            missing_links = []
+            for field in ("nodefullVisual", "nodelessVisual"):
+                link = (model_root.findtext(field) or "").strip()
+                if not link:
+                    continue
+                relative = resource_link_relative(link, canonical_root)
+                if relative is not None:
+                    visual_rel = relative.with_suffix(".visual_processed")
+                    if visual_rel.as_posix().casefold() not in accepted_visuals:
+                        missing_links.append(visual_rel.as_posix())
+            if missing_links:
+                report["omitted"].append({"resource": rel.as_posix(), "reason": "model visual link was not converted", "missing_visuals": missing_links})
+                continue
+            dst = output_vehicle.joinpath(*rel.parts)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(payload)
+            accepted_models.add(rel.as_posix().casefold())
+            report["converted"].append({"resource": rel.as_posix(), "kind": "legacy_bigworld_model", "source": source_name})
+        except Exception as exc:
+            report["omitted"].append({"resource": rel.as_posix(), "reason": f"model not supported by old client: {type(exc).__name__}: {exc}"})
+
+    # Some new packages ship a legacy-compatible static track visual and its
+    # primitive geometry but omit the trivial same-stem .model wrapper. The old
+    # format uses a nodelessVisual wrapper for track/segment.model; synthesize
+    # that wrapper only when the new visual + valid primitive geometry exist.
+    generated_track_models = []
+    for visual_key in sorted(accepted_visuals):
+        visual_rel = next(rel for rel, _payload, _src in resources.values()
+                          if rel.as_posix().casefold() == visual_key)
+        if "track" not in {part.casefold() for part in visual_rel.parts[:-1]}:
+            continue
+        model_rel = visual_rel.with_suffix(".model")
+        if model_rel.as_posix().casefold() in accepted_models:
+            continue
+        primitive_rel = visual_rel.with_suffix(".primitives_processed")
+        primitive_path = output_vehicle.joinpath(*primitive_rel.parts)
+        if not primitive_path.is_file():
+            continue
+        try:
+            primitive_sections = parse_primitive_file(primitive_path.read_bytes())
+            vertex_sections = [section for section in primitive_sections
+                               if section_suffix(section.name)
+                               and section_suffix(section.name)[1] == "vertices"]
+            if not vertex_sections:
+                raise ValueError("track primitive resource contains no vertex section")
+            bounds_values = [bounds_from_legacy_vertex_section(section.data)
+                             for section in vertex_sections]
+            combined_min = tuple(min(value[0][axis] for value in bounds_values) for axis in range(3))
+            combined_max = tuple(max(value[1][axis] for value in bounds_values) for axis in range(3))
+            model_payload = make_nodeless_visual_model(
+                canonical_root, visual_rel.with_suffix(""), (combined_min, combined_max)
+            )
+            model_path = output_vehicle.joinpath(*model_rel.parts)
+            model_path.parent.mkdir(parents=True, exist_ok=True)
+            model_path.write_bytes(model_payload)
+            accepted_models.add(model_rel.as_posix().casefold())
+            generated_track_models.append(model_rel.as_posix())
+            report["converted"].append({
+                "resource": model_rel.as_posix(),
+                "kind": "generated_legacy_nodeless_track_model",
+                "source_visual": visual_rel.as_posix(),
+                "source_primitive": primitive_rel.as_posix(),
+            })
+        except Exception as exc:
+            report["omitted"].append({
+                "resource": model_rel.as_posix(),
+                "reason": f"could not build legacy track model wrapper: {type(exc).__name__}: {exc}",
+            })
+    report["generated_track_segment_models"] = generated_track_models
+
+    # Other old-client resource types: track DataSections and legacy DDS textures.
+    for key, (rel, payload, source_name) in sorted(resources.items(), key=lambda x: x[1][0].as_posix().casefold()):
+        suffix = rel.suffix.casefold()
+        if suffix == ".track":
+            try:
+                decode_datasection(payload)
+                dst = output_vehicle.joinpath(*rel.parts)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(payload)
+                report["converted"].append({"resource": rel.as_posix(), "kind": "legacy_bigworld_track", "source": source_name})
+                report["converted_track_files"].append(rel.as_posix())
+            except Exception as exc:
+                report["omitted"].append({"resource": rel.as_posix(), "reason": f"track DataSection invalid: {exc}"})
+        elif suffix == ".dds":
+            try:
+                legacy_payload, dds_details = convert_dds_to_legacy(payload)
+                dst = output_vehicle.joinpath(*rel.parts)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(legacy_payload)
+                if dds_details:
+                    report["dds_conversions"].append({
+                        "resource": rel.as_posix(), "source": source_name, **dds_details,
+                    })
+                report["converted"].append({
+                    "resource": rel.as_posix(),
+                    "kind": "legacy_DDS_DXT1_DXT5",
+                    "source": source_name,
+                    "dds_conversion": dds_details,
+                })
+            except Exception as exc:
+                report["omitted"].append({
+                    "resource": rel.as_posix(),
+                    "reason": f"DDS conversion to legacy DXT1/DXT5 failed: {type(exc).__name__}: {exc}",
+                })
+        elif suffix in {".vt", ".texformat"}:
+            report["omitted"].append({"resource": rel.as_posix(), "reason": f"{suffix} is a new-only resource type"})
+
+    if resource_index is not None:
+        copy_external_dependencies(
+            group, output_dir, resource_index,
+            written_external_dependencies if written_external_dependencies is not None else set(),
+            report,
+        )
+
+    if not report["source_track_files"]:
+        report["warnings"].append({
+            "warning": "no .track DataSection was found in the selected new vehicle resources; track animation/drive data cannot be created without it"
+        })
+    elif len(report["converted_track_files"]) != len(report["source_track_files"]):
+        report["warnings"].append({
+            "warning": "one or more source .track resources failed legacy DataSection validation; see omitted[]"
+        })
+
+    # Havok is converted only from the selected new source. No reference vehicle
+    # is opened, read, copied, or used to synthesize missing resources.
+    havok_files = [(rel, payload, source) for rel, payload, source in resources.values() if rel.suffix.casefold() == ".havok"]
+    collision_havok_files = [
+        item for item in havok_files
+        if "collision_client" in {p.casefold() for p in item[0].parts}
+    ]
+    if not collision_havok_files:
+        report["warnings"].append({
+            "warning": "no .havok resource under collision_client in the selected new source; no legacy collision files were fabricated"
+        })
+    for rel, payload, source in sorted(havok_files, key=lambda x: x[0].as_posix().casefold()):
+        if "collision_client" not in {p.casefold() for p in rel.parts}:
+            report["omitted"].append({"resource": rel.as_posix(), "reason": "Havok file is not located under collision_client"})
+            continue
+        try:
+            converted = generate_collision_resources(payload, source, rel, output_vehicle, canonical_root, havok_parser)
+            report["havok_conversions"].append(converted)
+            if converted["material_mapping_warning"]:
+                report["warnings"].append({
+                    "resource": rel.as_posix(),
+                    "warning": converted["material_mapping_warning"],
+                })
+            for generated in converted["generated"]:
+                report["converted"].append({"resource": generated, "kind": "havok_to_legacy_collision_resource"})
+        except Exception as exc:
+            report["errors"].append({"resource": rel.as_posix(), "source": source, "error": f"{type(exc).__name__}: {exc}"})
+
+    # Verify generated / copied native resources and every model -> visual -> primitive link.
+    validation_errors = []
+    for visual_path in sorted(output_vehicle.rglob("*.visual_processed"), key=lambda p: p.as_posix().casefold()):
+        rel = PurePosixPath(visual_path.relative_to(output_vehicle).as_posix())
+        try:
+            root, _effects, _props = validate_visual_payload(visual_path.read_bytes())
+            refs = visual_geometry_refs(root)
+            if refs:
+                prim_path = visual_path.with_suffix(".primitives_processed")
+                if not prim_path.is_file():
+                    raise ValueError("matching .primitives_processed is missing")
+                names = {s.name.casefold() for s in parse_primitive_file(prim_path.read_bytes())}
+                missing = sorted(x for x in refs if x.casefold() not in names)
+                if missing:
+                    raise ValueError("missing primitive sections: " + ", ".join(missing))
+        except Exception as exc:
+            validation_errors.append({"visual": rel.as_posix(), "error": f"{type(exc).__name__}: {exc}"})
+    report["visual_primitive_validation_errors"] = validation_errors
+
+    # Ensure no skin/new-only resources leaked into the game resource tree.
+    files = [p for p in output_vehicle.rglob("*") if p.is_file()]
+    report["output_files"] = len(files)
+    report["output_bytes"] = sum(p.stat().st_size for p in files)
+    report["output_contains_skins"] = any(is_excluded_path(p.relative_to(output_vehicle).as_posix()) for p in files)
+    report["output_contains_havok_or_vt"] = any(p.suffix.casefold() in {".havok", ".vt", ".texformat"} for p in files)
+    report["legacy_collision_resources"] = [
+        p.relative_to(output_vehicle).as_posix() for p in files
+        if "collision_client" in {x.casefold() for x in p.parts}
+    ]
+    if report["output_contains_skins"] or report["output_contains_havok_or_vt"]:
+        report["errors"].append({"error": "new-only skin/Havok/VT files leaked into output"})
+    if report["visual_primitive_validation_errors"]:
+        report["warnings"].append({"warning": "some emitted visual links failed final validation"})
+    if report["errors"]:
+        report["status"] = "failed"
+    elif report["omitted"] or report["warnings"]:
+        report["status"] = "partial"
+    else:
+        report["status"] = "complete"
+    report["output_directory"] = str(output_vehicle)
+    report["note_no_fallback"] = "Models, visuals, primitives, textures and Havok are built only from selected new-source resources. Old scripts.pkg XML is used only as a runtime schema/tag reference; no old vehicle model resources are copied."
+    return report

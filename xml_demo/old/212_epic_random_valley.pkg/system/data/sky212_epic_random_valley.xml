@@ -1,0 +1,386 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <Fog>
+    <version>1</version>
+    <innerBB>-950 -1150 770 850</innerBB>
+    <outerBB>-1160 -1210 1020 1120</outerBB>
+    <enable>true</enable>
+    <deferred>
+      <useEdgeFog>true</useEdgeFog>
+      <heightFog>true</heightFog>
+      <nearLow>60</nearLow>
+      <farLow>500</farLow>
+      <nearHigh>150</nearHigh>
+      <farHigh>1250</farHigh>
+      <altitudeLow>-20</altitudeLow>
+      <altitudeMid>10</altitudeMid>
+      <altitudeHigh>300</altitudeHigh>
+      <skyAltitudeLow>-100</skyAltitudeLow>
+      <skyAltitudeMid>-10</skyAltitudeMid>
+      <skyAltitudeHigh>500</skyAltitudeHigh>
+      <exponent>1.10000002</exponent>
+      <sunAngle>155</sunAngle>
+      <sunExponent>0.5</sunExponent>
+      <colorLow>0.493349999 0.582009971 0.714999974 0.25</colorLow>
+      <colorHigh>0.493353009 0.582009971 0.715004027 0.25</colorHigh>
+      <colorSunLow>1 0.770833015 0.449999988 0.300000012</colorSunLow>
+      <colorSunHigh>1 0.752499998 0.550000012 0.300000012</colorSunHigh>
+    </deferred>
+    <forward>
+      <useEdgeFog>true</useEdgeFog>
+      <heightFog>true</heightFog>
+      <nearLow>60</nearLow>
+      <farLow>500</farLow>
+      <nearHigh>150</nearHigh>
+      <farHigh>1300</farHigh>
+      <altitudeLow>-20</altitudeLow>
+      <altitudeMid>10</altitudeMid>
+      <altitudeHigh>300</altitudeHigh>
+      <skyAltitudeLow>-100</skyAltitudeLow>
+      <skyAltitudeMid>10</skyAltitudeMid>
+      <skyAltitudeHigh>500</skyAltitudeHigh>
+      <colorLow>0.726750016 0.778050005 0.855000019 0.412</colorLow>
+      <colorHigh>0.760200024 0.79211998 0.839999974 0.412</colorHigh>
+    </forward>
+  </Fog>
+  <drawSunAndMoon>true</drawSunAndMoon>
+  <HDR>
+    <version>2</version>
+    <enable>true</enable>
+    <adaptationSpeed>160</adaptationSpeed>
+    <bloom>
+      <enable>true</enable>
+      <brightThreshold>0.699999988</brightThreshold>
+      <factor>0.300000012</factor>
+      <tint>0.885001004 0.955150008 1 0</tint>
+      <mipWeight0>0.289999992</mipWeight0>
+      <mipWeight1>0.129999995</mipWeight1>
+      <mipWeight2>0.189999998</mipWeight2>
+      <mipWeight3>0.620000005</mipWeight3>
+      <mipWeight4>1</mipWeight4>
+    </bloom>
+    <environment>
+      <skyLumMultiplier>3.70000005</skyLumMultiplier>
+      <sunlightLumMultiplier>7</sunlightLumMultiplier>
+      <ambientLumMultiplier>1</ambientLumMultiplier>
+      <sunLumMultiplier>50</sunLumMultiplier>
+      <CIESkyType>0</CIESkyType>
+      <enableLDR2HDRSky>false</enableLDR2HDRSky>
+      <skyTonemapLDRmultiplier>0.949999988</skyTonemapLDRmultiplier>
+      <skyTonemapHDRmultiplier>10</skyTonemapHDRmultiplier>
+      <skyTonemapHDRbias>0</skyTonemapHDRbias>
+      <LDR2HDRenableLumaMask>false</LDR2HDRenableLumaMask>
+      <LDR2HDRsaturation>1</LDR2HDRsaturation>
+    </environment>
+    <tonemappings>
+      <tonemapping>
+        <name>RexpTM</name>
+        <eyeDarkLimit>0.300000012</eyeDarkLimit>
+        <eyeLightLimit>0.349999994</eyeLightLimit>
+        <middleGray>0.230000004</middleGray>
+        <whitePoint>1</whitePoint>
+        <blackPoint>1.5</blackPoint>
+      </tonemapping>
+      <tonemapping>
+        <name>FilmicTM</name>
+        <eyeDarkLimit>0.25</eyeDarkLimit>
+        <eyeLightLimit>0.300000012</eyeLightLimit>
+        <middleGray>0.310000002</middleGray>
+        <whitePoint>5</whitePoint>
+        <blackPoint>0.150000006</blackPoint>
+      </tonemapping>
+      <tonemapping>
+        <name>LinearExpTM</name>
+        <eyeDarkLimit>0.25999999</eyeDarkLimit>
+        <eyeLightLimit>0.49000001</eyeLightLimit>
+        <middleGray>0.300000012</middleGray>
+        <whitePoint>5</whitePoint>
+        <blackPoint>0.150000006</blackPoint>
+      </tonemapping>
+      <active>0</active>
+    </tonemappings>
+    <gammaCorrection>
+      <enabled>true</enabled>
+    </gammaCorrection>
+    <colorCorrection>
+      <map>system/maps/post_processing/cube/P_curve_0E-ACP40s.dds</map>
+    </colorCorrection>
+  </HDR>
+  <LensFlare>
+    <enable>true</enable>
+    <haloWidth>0.140000001</haloWidth>
+    <ghostDispersion>0.280000001</ghostDispersion>
+    <starIntensity>27.1499996</starIntensity>
+    <colorUVScale>1</colorUVScale>
+    <chromDistortion>2</chromDistortion>
+    <sunTintColor>1 0.890196025 0.643136978 1</sunTintColor>
+    <sunSize>0.550000012</sunSize>
+    <sunBrightness>0.5</sunBrightness>
+    <glareEnable>false</glareEnable>
+    <glareIntensity>0.100000001</glareIntensity>
+    <glareSize>0.0199999996</glareSize>
+    <flareIntensity>0.00039999999</flareIntensity>
+    <objectThreshold>5</objectThreshold>
+    <objectFlareIntensity>0.00100000005</objectFlareIntensity>
+    <haloEnable>true</haloEnable>
+    <sunTexture1>system/maps/PSF_ldr.dds</sunTexture1>
+    <colorTexture>system/maps/lenscolorF.dds</colorTexture>
+    <starTexture>system/maps/lensDiffract.dds</starTexture>
+    <dirtTexture>system/maps/LensDirtCaptured.dds</dirtTexture>
+  </LensFlare>
+  <GodRays>
+    <enable>true</enable>
+    <attenuationPower>44</attenuationPower>
+    <decay>0.25</decay>
+    <color>1 0.773800015 0.610000014 10</color>
+  </GodRays>
+  <SSAO>
+    <enable>true</enable>
+    <radius>0.100000001</radius>
+    <amplify>0.389999986</amplify>
+    <fadeNear>4</fadeNear>
+    <terrainAOGammaCorrection>0.400000006</terrainAOGammaCorrection>
+    <influences>
+      <speedtree>0.709999979 0.200000003</speedtree>
+      <terrain>0.949999988 0.25</terrain>
+      <objects>0.949999988 0.5</objects>
+      <localLights>0.75</localLights>
+    </influences>
+  </SSAO>
+  <Shadow>
+    <maxShadowsSplitCount>5</maxShadowsSplitCount>
+    <maxDynamicViewDistance>100</maxDynamicViewDistance>
+    <lightSize>100</lightSize>
+    <dynamicShadowsLightSize>13</dynamicShadowsLightSize>
+  </Shadow>
+  <SSShadows>
+    <enable>true</enable>
+    <amplify>1.5</amplify>
+    <distanceNear>0.5</distanceNear>
+    <distanceFar>50</distanceFar>
+    <noise>1</noise>
+  </SSShadows>
+  <VFX>
+    <particlesColMult>1</particlesColMult>
+    <meshParticlesColMult>0.699999988</meshParticlesColMult>
+    <volumetricEffectsColMult>1</volumetricEffectsColMult>
+    <tracersColorMultiplier>1</tracersColorMultiplier>
+    <trailColorMultiplier>1</trailColorMultiplier>
+    <particlesConfigXml>system/data/particles.xml</particlesConfigXml>
+    <particlesSpaceConfigXml />
+  </VFX>
+  <cloudsShadow>
+    <enabled>true</enabled>
+    <texture>maps/fx/cloud_1.dds</texture>
+    <tiling>600</tiling>
+    <shadowFactor>0.550000012</shadowFactor>
+    <angle>351.869995</angle>
+    <speed>-8 8</speed>
+    <projectionAltitude1>-42.8699989</projectionAltitude1>
+    <projectionAltitude2>-12.3900003</projectionAltitude2>
+  </cloudsShadow>
+  <PBS>
+    <DEFERRED>
+      <PMREM>maps/skyboxes/212_epic_random_valley/lightcube/PMREM.dds</PMREM>
+      <REM_SH>maps/skyboxes/212_epic_random_valley/lightcube/REM_SH.xml</REM_SH>
+    </DEFERRED>
+    <FORWARD>
+      <REM_SH>maps/skyboxes/212_epic_random_valley/lightcube/REM_SH_forward.xml</REM_SH>
+      <SH_multiplier>2.28999996</SH_multiplier>
+    </FORWARD>
+  </PBS>
+  <Weather>
+    <wind>
+      <windSpeed>-2.20000005 -0.400000006</windSpeed>
+      <windGustiness>0</windGustiness>
+      <floraWindFactor>0.300000012</floraWindFactor>
+    </wind>
+  </Weather>
+  <day_night_cycle>
+    <forward>
+      <angle>25</angle>
+      <angleZ>120</angleZ>
+      <lightkey>
+        <time>0</time>
+        <colour>219.000122 192.000122 192.000122</colour>
+      </lightkey>
+      <lightkey>
+        <time>8.17977524</time>
+        <colour>232.000198 200.000198 132</colour>
+      </lightkey>
+      <lightkey>
+        <time>8.26966286</time>
+        <colour>255 255 255</colour>
+      </lightkey>
+      <lightkey>
+        <time>8.32258034</time>
+        <colour>232.000107 200.000107 132</colour>
+      </lightkey>
+      <lightkey>
+        <time>8.4494381</time>
+        <colour>255 215.400421 183.000763</colour>
+      </lightkey>
+      <lightkey>
+        <time>8.98876381</time>
+        <colour>229.500031 218.43985 195.075027</colour>
+      </lightkey>
+      <lightkey>
+        <time>10.0674162</time>
+        <colour>255 207.187515 140.25</colour>
+      </lightkey>
+      <lightkey>
+        <time>10.4269667</time>
+        <colour>214.000198 174 112.000099</colour>
+      </lightkey>
+      <lightkey>
+        <time>10.6966295</time>
+        <colour>224.000443 220.000443 200.000443</colour>
+      </lightkey>
+      <lightkey>
+        <time>11</time>
+        <colour>214.000046 204.000046 177</colour>
+      </lightkey>
+      <lightkey>
+        <time>11.05618</time>
+        <colour>255 237.15004 216.75</colour>
+      </lightkey>
+      <lightkey>
+        <time>11.3258429</time>
+        <colour>255 233.750092 191.250092</colour>
+      </lightkey>
+      <lightkey>
+        <time>11.5056181</time>
+        <colour>255 244.000076 228.000076</colour>
+      </lightkey>
+      <lightkey>
+        <time>11.5955057</time>
+        <colour>231.000092 228.000092 225.000092</colour>
+      </lightkey>
+      <lightkey>
+        <time>11.6129026</time>
+        <colour>232.000015 212.000015 171</colour>
+      </lightkey>
+      <lightkey>
+        <time>11.775281</time>
+        <colour>255 231.592957 224.999268</colour>
+      </lightkey>
+      <lightkey>
+        <time>11.8651686</time>
+        <colour>255 209.899475 166.685883</colour>
+      </lightkey>
+      <lightkey>
+        <time>12.967741</time>
+        <colour>246.000076 235.000076 197.000076</colour>
+      </lightkey>
+      <lightkey>
+        <time>13.0337076</time>
+        <colour>255 239.700027 209.099991</colour>
+      </lightkey>
+      <lightkey>
+        <time>13.3932581</time>
+        <colour>244.998932 205.624146 159.249283</colour>
+      </lightkey>
+      <lightkey>
+        <time>13.5730333</time>
+        <colour>255 228.31427 191.250031</colour>
+      </lightkey>
+      <lightkey>
+        <time>13.7528086</time>
+        <colour>255 200.000031 140.25</colour>
+      </lightkey>
+      <lightkey>
+        <time>14.4719105</time>
+        <colour>254.000427 224.246063 187.960281</colour>
+      </lightkey>
+      <lightkey>
+        <time>15.0112362</time>
+        <colour>255 202.602585 147.87709</colour>
+      </lightkey>
+      <lightkey>
+        <time>16.8387089</time>
+        <colour>254.000443 220.000443 183</colour>
+      </lightkey>
+      <lightkey>
+        <time>17.2258053</time>
+        <colour>244.000076 181 102.000038</colour>
+      </lightkey>
+      <lightkey>
+        <time>17.7977524</time>
+        <colour>254.000137 255 255</colour>
+      </lightkey>
+      <lightkey>
+        <time>17.8064518</time>
+        <colour>244.000015 124.000008 4</colour>
+      </lightkey>
+      <lightkey>
+        <time>19.9550552</time>
+        <colour>179.99939 162.99939 145.999344</colour>
+      </lightkey>
+      <lightkey>
+        <time>20.1348324</time>
+        <colour>197.000259 165.683548 116.700981</colour>
+      </lightkey>
+      <lightkey>
+        <time>20.2258053</time>
+        <colour>225.000076 188 121.000038</colour>
+      </lightkey>
+      <lightkey>
+        <time>20.3225822</time>
+        <colour>240.000122 185 151</colour>
+      </lightkey>
+    </forward>
+    <deferred>
+      <angle>25</angle>
+      <angleZ>120</angleZ>
+      <lightkey>
+        <time>0</time>
+        <colour>43 112.000015 168</colour>
+      </lightkey>
+      <lightkey>
+        <time>8.32258034</time>
+        <colour>232.000031 200.000031 132</colour>
+      </lightkey>
+      <lightkey>
+        <time>10.0674162</time>
+        <colour>255 199.537521 140.25</colour>
+      </lightkey>
+      <lightkey>
+        <time>11.6129026</time>
+        <colour>232.000031 212.000031 171</colour>
+      </lightkey>
+      <lightkey>
+        <time>17.8064518</time>
+        <colour>244.000031 124.000015 4</colour>
+      </lightkey>
+    </deferred>
+    <sunScale>3.5</sunScale>
+    <sunColor>253 182 85</sunColor>
+    <sunTexture />
+    <isMoon>false</isMoon>
+    <sunScaleForward>5</sunScaleForward>
+    <sunColorForward>253 182 85</sunColorForward>
+    <sunTextureForward />
+    <hourlength>0</hourlength>
+    <starttime>10</starttime>
+    <ambientkey>
+      <time>0</time>
+      <colour>21 81 130</colour>
+    </ambientkey>
+    <ambientkey>
+      <time>8.26966286</time>
+      <colour>94 105.000046 123.000046</colour>
+    </ambientkey>
+    <ambientkey>
+      <time>9.97752762</time>
+      <colour>239.000015 238.000015 231.000015</colour>
+    </ambientkey>
+    <ambientkey>
+      <time>13.8426962</time>
+      <colour>94 105.000046 123.000046</colour>
+    </ambientkey>
+    <ambientkey>
+      <time>18.1573029</time>
+      <colour>69 77 82</colour>
+    </ambientkey>
+  </day_night_cycle>
+</root>

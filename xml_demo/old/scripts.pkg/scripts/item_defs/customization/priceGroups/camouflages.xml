@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <priceGroup>
+    <id>72</id>
+    <name>23feb camo notInShop</name>
+    <price>500<gold />
+    </price>
+    <notInShop>True</notInShop>
+  </priceGroup>
+</root>

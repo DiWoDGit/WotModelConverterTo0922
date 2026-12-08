@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <forward>
+    <name>default</name>
+    <preload>
+      <shader>\data\shaders\ps.fx</shader>
+      <texture>particles/content_forward/PFX_textures/eff_tex_cn_ny.dds</texture>
+    </preload>
+    <preloadVisual>particles/content_forward/PFX_models/wood/w_chip.visual</preloadVisual>
+  </forward>
+  <deferred>
+    <name>default</name>
+    <preload>
+      <shader>\data\shaders\ps.fx</shader>
+      <texture>particles/content_deferred/PFX_textures/eff_tex_cn_ny.dds</texture>
+    </preload>
+    <preloadVisual>particles/content_deferred/PFX_models/wood/w_chip.visual</preloadVisual>
+  </deferred>
+</root>

@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <ClientServerEntities>
+    <Account />
+    <Avatar />
+    <ClientSelectableObject />
+    <HangarVehicle />
+    <Vehicle />
+    <AreaDestructibles />
+    <OfflineEntity />
+    <Flock />
+    <FlockExotic />
+    <Login />
+    <DetachedTurret />
+    <BootcampAccount />
+    <CustomizableNewYearSceneObject />
+    <CameraAnchorObject />
+    <NewYearSelectableObject />
+    <DormantSelectableObject />
+    <GroundLightNewYearSceneObject />
+    <PosterSelectableObject />
+  </ClientServerEntities>
+</root>

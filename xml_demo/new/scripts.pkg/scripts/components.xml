@@ -1,0 +1,75 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <StaticComponents>
+    <PoiTeamInfoComponent />
+    <ArenaInBattleVehicleSwitch />
+    <AvatarInBattleVehicleSwitch />
+    <VehicleInBattleSwitch />
+    <TeamInfoInBattleVehicleSwitch />
+    <ArenaTriggerSystemComponent />
+    <AccountRankedComponent />
+    <ArenaRankedComponent />
+    <AccountNewbieChatLockComponent />
+  </StaticComponents>
+  <DynamicComponents>
+    <OwnVehicle />
+    <InAoEZone />
+    <DogTagComponent />
+    <DogTagsInfo />
+    <LabelComponent />
+    <GunMarkerComponent />
+    <ExtendedSPG />
+    <AtGunpoint />
+    <EnemyShotPredictorController />
+    <MapsTrainingStorageComponent />
+    <BattleHintsComponent />
+    <Fire />
+    <RocketAccelerationController />
+    <AutoShootGunController />
+    <TemperatureGunController />
+    <SpinGunController />
+    <MultiGunState />
+    <RocketAcceleration />
+    <ThermalVisionController />
+    <VisualScriptEquipment />
+    <VisualScriptCache />
+    <VisualScriptEquipmentPublic />
+    <VisualScriptPlan />
+    <AbilityEquipment />
+    <CoolantTankAbilityEquipment />
+    <TankRamAbilityEquipment />
+    <DamageModifierAbilityEquipment />
+    <VehicleCircle />
+    <VehicleRadarDetection />
+    <VehicleProximityDetection />
+    <VehicleBuff />
+    <GunReloadBoost />
+    <NextClipsReloader />
+    <EnemyVehiclesController />
+    <VehicleSkillCounter />
+    <Autodestroy />
+    <Proximity />
+    <Capturable />
+    <CaptureControl />
+    <PoiCaptureBlockerComponent />
+    <PoiComponent />
+    <PoiVehicleComponent />
+    <SpamProtectionComponent />
+    <TestReplicableComponent />
+    <ShotsReceiver />
+    <DeathComponent />
+    <HealthComponent />
+    <VehicleRespawnComponent />
+    <VehicleLivesComponent />
+    <TeamInfoLivesComponent />
+    <EntityMarkerComponent />
+    <EntityAreaBorderComponent />
+    <EntityPolygonalTriggerComponent />
+    <StaticDeathZoneVisual />
+    <EntityVisualScriptRunner />
+    <SequenceNetworkSync />
+    <DualAccuracy />
+    <DualGunDualAccuracy />
+    <RankedVoiceComponent />
+  </DynamicComponents>
+</root>

@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <vb_size>5000000</vb_size>
+  <texture_width>512</texture_width>
+  <texture_height>512</texture_height>
+  <AlphaTestRef>120</AlphaTestRef>
+  <ShadowAlphaTestRef>255</ShadowAlphaTestRef>
+  <AlphaTestDistance>100</AlphaTestDistance>
+  <AlphaBlendDistance>0</AlphaBlendDistance>
+  <AlphaTestFadePercent>75</AlphaTestFadePercent>
+  <AlphaBlendFadePercent>50</AlphaBlendFadePercent>
+  <TintBegin>0</TintBegin>
+  <TintEnd>0.2</TintEnd>
+  <ecotypes>
+    <empty>
+      <sound_tag>grass</sound_tag>
+    </empty>
+    <grass>
+      <sound_tag>grass</sound_tag>
+      <generator>chooseMax<noise>
+          <frequency>0.200000003</frequency>
+          <generator>visual<visual>flora/Grass_thepit/Grass_thepit.visual<scaleVariation>1</scaleVariation>
+            </visual>
+            <visual>flora/Grass_thepit/Grass_thepit2.visual<scaleVariation>1</scaleVariation>
+            </visual>
+          </generator>
+        </noise>
+      </generator>
+      <texture>maps/landscape/00_AllTiles/PBS_19_grass_thick_33_AM_hipass.dds</texture>
+    </grass>
+    <grass>
+      <texture>maps/landscape/00_AllTiles/PBS_Asphalt_Damaged_01_AM.dds</texture>
+      <generator>chooseMax<noise>
+          <frequency>0.300000012</frequency>
+          <generator>visual<visual>flora/Debris_city/envFL_002_Debris_city15_differents.visual<scaleVariation>1</scaleVariation>
+            </visual>
+            <visual>flora/Debris_city/envFL_002_Debris_city01_differents.visual<scaleVariation>1</scaleVariation>
+            </visual>
+            <visual>flora/Debris_city/envFL_002_Debris_city04_differents.visual<scaleVariation>1</scaleVariation>
+            </visual>
+          </generator>
+        </noise>
+      </generator>
+    </grass>
+  </ecotypes>
+  <AlphaTestRef>0</AlphaTestRef>
+</root>

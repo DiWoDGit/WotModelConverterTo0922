@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <priceGroup>
+    <id>1</id>
+    <name>custom paint</name>
+    <price>20<gold />
+    </price>
+    <notInShop>False</notInShop>
+    <tags>paints</tags>
+  </priceGroup>
+  <priceGroup>
+    <id>2</id>
+    <name>custom paint notInShop</name>
+    <price>1<gold />
+    </price>
+    <notInShop>True</notInShop>
+  </priceGroup>
+  <priceGroup>
+    <id>3</id>
+    <name>historical paint</name>
+    <price>20<gold />
+    </price>
+    <notInShop>False</notInShop>
+    <tags>paints</tags>
+  </priceGroup>
+  <priceGroup>
+    <id>4</id>
+    <name>historical paint notInShop</name>
+    <price>1<gold />
+    </price>
+    <notInShop>True</notInShop>
+  </priceGroup>
+</root>

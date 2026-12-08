@@ -1,0 +1,536 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <crew>
+    <commander>radioman</commander>
+    <driver />
+    <gunner />
+    <gunner />
+    <loader />
+  </crew>
+  <speedLimits>
+    <forward>25.7</forward>
+    <backward>14</backward>
+  </speedLimits>
+  <invisibility>
+    <moving>0.071</moving>
+    <still>0.142</still>
+    <camouflageBonus>0.02</camouflageBonus>
+    <camouflageNetBonus>0.05</camouflageNetBonus>
+    <firePenalty>0.213</firePenalty>
+  </invisibility>
+  <repairCost>5.66</repairCost>
+  <crewXpFactor>1.0</crewXpFactor>
+  <camouflage>
+    <priceFactor>1.0</priceFactor>
+    <tiling>3 3 0.000000 0.000000</tiling>
+    <exclusionMask />
+  </camouflage>
+  <hull>
+    <armor>
+      <armor_1>88.9</armor_1>
+      <armor_2>177.8</armor_2>
+      <armor_3>63.5</armor_3>
+      <armor_4>50.8</armor_4>
+      <armor_5>76.2</armor_5>
+      <armor_6>50.8</armor_6>
+      <armor_7>38.1</armor_7>
+      <armor_8>25.4</armor_8>
+      <armor_9>19.1</armor_9>
+      <armor_10>15.9</armor_10>
+      <armor_11>50.8<vehicleDamageFactor>0.0</vehicleDamageFactor>
+      </armor_11>
+      <armor_12>15.9<vehicleDamageFactor>0.0</vehicleDamageFactor>
+      </armor_12>
+      <armor_13>0</armor_13>
+      <armor_14>76.2</armor_14>
+      <armor_15>19.1</armor_15>
+      <armor_16>38.1<vehicleDamageFactor>0.0</vehicleDamageFactor>
+      </armor_16>
+    </armor>
+    <primaryArmor>armor_2 armor_3 armor_4</primaryArmor>
+    <weight>21953</weight>
+    <maxHealth>520</maxHealth>
+    <ammoBayHealth>
+      <maxHealth>185</maxHealth>
+      <maxRegenHealth>125</maxRegenHealth>
+      <repairCost>1.0</repairCost>
+    </ammoBayHealth>
+    <models>
+      <undamaged>vehicles/british/GB08_Churchill_I/normal/lod0/Hull.model</undamaged>
+      <destroyed>vehicles/british/GB08_Churchill_I/crash/lod0/Hull.model</destroyed>
+      <exploded>vehicles/british/GB08_Churchill_I/crash/lod0/Hull.model</exploded>
+    </models>
+    <swinging>
+      <lodDist>FAR</lodDist>
+      <pitchParams>0.24 34.00 0.40 1.00 0.05 0.30</pitchParams>
+      <rollParams>1.00 0.26 34.00 0.40 1.00 0.05 0.30</rollParams>
+      <sensitivityToImpulse>0.4</sensitivityToImpulse>
+    </swinging>
+    <exhaust>
+      <pixie>gas_large</pixie>
+      <nodes>HP_Track_Exhaus_1 HP_Track_Exhaus_2</nodes>
+    </exhaust>
+    <turretPositions>
+      <turret>0 0.179799005 0.239774004</turret>
+    </turretPositions>
+    <hitTester>
+      <collisionModelServer>vehicles/british/GB08_Churchill_I/collision/Hull.model</collisionModelServer>
+      <collisionModelClient>vehicles/british/GB08_Churchill_I/collision_client/Hull.model</collisionModelClient>
+    </hitTester>
+    <emblemSlots>
+      <clan>
+        <rayStart>1.4966 -0.297713 1.75928</rayStart>
+        <rayEnd>1.29659 -0.297713 1.75928</rayEnd>
+        <rayUp>0.000000 1 0.000000</rayUp>
+        <size>0.25</size>
+        <hideIfDamaged>false</hideIfDamaged>
+      </clan>
+      <inscription>
+        <rayStart>1.49659 -0.307171 0.245667</rayStart>
+        <rayEnd>1.29659 -0.307171 0.245667</rayEnd>
+        <rayUp>0.000000 1 0.000000</rayUp>
+        <size>0.74</size>
+        <hideIfDamaged>true</hideIfDamaged>
+      </inscription>
+    </emblemSlots>
+    <hangarShadowTexture>vehicles/british/GB08_Churchill_I/Churchill_I_HangarShadowMap.dds</hangarShadowTexture>
+    <camouflage>
+      <tiling>1.7 1.7 0.000000 0.000000</tiling>
+    </camouflage>
+  </hull>
+  <chassis>
+    <Chassis_GB08_Churchill_I_2_IGR>
+      <userString>#igr_vehicles:Chassis_GB08_Churchill_I_IGR</userString>
+      <tags />
+      <level>5</level>
+      <price>8500</price>
+      <notInShop>true</notInShop>
+      <armor>
+        <leftTrack>20</leftTrack>
+        <rightTrack>20</rightTrack>
+      </armor>
+      <weight>8150</weight>
+      <maxLoad>43000</maxLoad>
+      <terrainResistance>1 1.2 2.1</terrainResistance>
+      <brakeForce>38000</brakeForce>
+      <rotationIsAroundCenter>false</rotationIsAroundCenter>
+      <rotationSpeed>22</rotationSpeed>
+      <shotDispersionFactors>
+        <vehicleMovement>0.2</vehicleMovement>
+        <vehicleRotation>0.2</vehicleRotation>
+      </shotDispersionFactors>
+      <bulkHealthFactor>3.0</bulkHealthFactor>
+      <maxHealth>140</maxHealth>
+      <maxRegenHealth>105</maxRegenHealth>
+      <repairCost>5.0</repairCost>
+      <models>
+        <undamaged>vehicles/british/GB08_Churchill_I/normal/lod0/Chassis.model</undamaged>
+        <destroyed>vehicles/british/GB08_Churchill_I/crash/lod0/Chassis.model</destroyed>
+        <exploded>vehicles/british/GB08_Churchill_I/crash/lod0/Chassis.model</exploded>
+      </models>
+      <splineDesc>
+        <segmentModelLeft>vehicles/british/GB08_Churchill_I/track/segment.model</segmentModelLeft>
+        <segmentModelRight>vehicles/british/GB08_Churchill_I/track/segment.model</segmentModelRight>
+        <left>vehicles/british/GB08_Churchill_I/track/left.track</left>
+        <right>vehicles/british/GB08_Churchill_I/track/right.track</right>
+        <segmentLength>0.211</segmentLength>
+        <segmentOffset>0.29</segmentOffset>
+        <lodDist>MEDIUM</lodDist>
+        <atlas>
+          <UTiles>1</UTiles>
+          <VTiles>1</VTiles>
+        </atlas>
+      </splineDesc>
+      <traces>
+        <lodDist>FAR</lodDist>
+        <bufferPrefs>largeTank</bufferPrefs>
+        <textureSet>germany_01</textureSet>
+        <size>0.42 0.53</size>
+      </traces>
+      <tracks>
+        <lodDist>MEDIUM_TRACK</lodDist>
+        <leftMaterial>track_mat_L_skinned</leftMaterial>
+        <rightMaterial>track_mat_R_skinned</rightMaterial>
+        <textureScale>-2.25</textureScale>
+      </tracks>
+      <wheels>
+        <lodDist>MEDIUM</lodDist>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L0</name>
+          <radius>0.409768999</radius>
+          <syncAngle>31.3043</syncAngle>
+        </wheel>
+        <wheel>
+          <isLeft>true</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_L1</name>
+          <radius>0.409482986</radius>
+          <syncAngle>31.3043</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>true</isLeft>
+          <template>W_L</template>
+          <radius>0.167131007</radius>
+          <startIndex>0</startIndex>
+          <count>11</count>
+        </group>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R0</name>
+          <radius>0.409768999</radius>
+          <syncAngle>31.3043</syncAngle>
+        </wheel>
+        <wheel>
+          <isLeft>false</isLeft>
+          <isLeading>true</isLeading>
+          <name>WD_R1</name>
+          <radius>0.409482986</radius>
+          <syncAngle>31.3043</syncAngle>
+        </wheel>
+        <group>
+          <isLeft>false</isLeft>
+          <template>W_R</template>
+          <radius>0.166231006</radius>
+          <startIndex>0</startIndex>
+          <count>11</count>
+        </group>
+      </wheels>
+      <drivingWheels>WD_L0 WD_L1</drivingWheels>
+      <groundNodes>
+        <group>
+          <template>Track_L</template>
+          <startIndex>0</startIndex>
+          <count>1</count>
+          <isLeft>true</isLeft>
+          <minOffset>0.00457036</minOffset>
+          <maxOffset>0.0856079</maxOffset>
+        </group>
+        <group>
+          <template>Track_L</template>
+          <startIndex>1</startIndex>
+          <count>9</count>
+          <isLeft>true</isLeft>
+          <minOffset>-0.0566836</minOffset>
+          <maxOffset>0.0641026</maxOffset>
+        </group>
+        <group>
+          <template>Track_L</template>
+          <startIndex>10</startIndex>
+          <count>1</count>
+          <isLeft>true</isLeft>
+          <minOffset>-0.0393053</minOffset>
+          <maxOffset>0.0959781</maxOffset>
+        </group>
+        <group>
+          <template>Track_R</template>
+          <startIndex>0</startIndex>
+          <count>1</count>
+          <isLeft>false</isLeft>
+          <minOffset>-0.00274223</minOffset>
+          <maxOffset>0.0930521</maxOffset>
+        </group>
+        <group>
+          <template>Track_R</template>
+          <startIndex>1</startIndex>
+          <count>9</count>
+          <isLeft>false</isLeft>
+          <minOffset>-0.0600677</minOffset>
+          <maxOffset>0.0576923</maxOffset>
+        </group>
+        <group>
+          <template>Track_R</template>
+          <startIndex>10</startIndex>
+          <count>1</count>
+          <isLeft>false</isLeft>
+          <minOffset>-0.00274223</minOffset>
+          <maxOffset>0.0978062</maxOffset>
+        </group>
+      </groundNodes>
+      <trackThickness>-0.0024</trackThickness>
+      <trackNodes>
+        <enable>true</enable>
+        <linkBones>true</linkBones>
+        <maxAmplitude>0.1</maxAmplitude>
+        <maxOffset>0.1</maxOffset>
+        <gravity>-9.8</gravity>
+        <elasticity>1100</elasticity>
+        <damping>2</damping>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L0</name>
+          <forwardElastK>0.9</forwardElastK>
+          <offset>0</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R0</name>
+          <forwardElastK>0.9</forwardElastK>
+          <offset>0</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VD_L1</name>
+          <forwardElastK>0.9</forwardElastK>
+          <offset>0</offset>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VD_R1</name>
+          <forwardElastK>0.9</forwardElastK>
+          <offset>0</offset>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L0</name>
+          <forwardElastK>0.9</forwardElastK>
+          <backwardElastK>0.8</backwardElastK>
+          <offset>-0.056</offset>
+          <rightSibling>Track_VT_L1</rightSibling>
+        </node>
+        <node>
+          <isLeft>true</isLeft>
+          <name>Track_VT_L1</name>
+          <forwardElastK>0.9</forwardElastK>
+          <backwardElastK>1</backwardElastK>
+          <offset>-0.073</offset>
+          <leftSibling>Track_VT_L0</leftSibling>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R0</name>
+          <forwardElastK>0.9</forwardElastK>
+          <backwardElastK>0.8</backwardElastK>
+          <offset>-0.056</offset>
+          <rightSibling>Track_VT_R1</rightSibling>
+        </node>
+        <node>
+          <isLeft>false</isLeft>
+          <name>Track_VT_R1</name>
+          <forwardElastK>0.9</forwardElastK>
+          <backwardElastK>1</backwardElastK>
+          <offset>-0.073</offset>
+          <leftSibling>Track_VT_R0</leftSibling>
+        </node>
+      </trackNodes>
+      <effects>
+        <lodDist>MEDIUM</lodDist>
+        <mud>largeTankMud</mud>
+      </effects>
+      <wwsoundPC>treads_type_pc</wwsoundPC>
+      <wwsoundNPC>trds_chf_npc</wwsoundNPC>
+      <hullPosition>0.000000 1.37518 0.000000</hullPosition>
+      <hitTester>
+        <collisionModelServer>vehicles/british/GB08_Churchill_I/collision/Chassis.model</collisionModelServer>
+        <collisionModelClient>vehicles/british/GB08_Churchill_I/collision_client/Chassis.model</collisionModelClient>
+      </hitTester>
+      <topRightCarryingPoint>1.0882 1.99583</topRightCarryingPoint>
+      <maxClimbAngle>25</maxClimbAngle>
+      <navmeshGirth>6.0</navmeshGirth>
+      <AODecals>
+        <decal>
+          <transform>
+            <row0>3.78240991 -0 0</row0>
+            <row1>-0 1.41091001 0</row1>
+            <row2>0 -0 7.21091986</row2>
+            <row3>0 0 -0</row3>
+          </transform>
+        </decal>
+      </AODecals>
+    </Chassis_GB08_Churchill_I_2_IGR>
+  </chassis>
+  <turrets0>
+    <Turret_2_GB08_Churchill_I_IGR>
+      <userString>#igr_vehicles:Turret_2_GB08_Churchill_I_IGR</userString>
+      <tags />
+      <level>5</level>
+      <price>7500</price>
+      <notInShop>true</notInShop>
+      <armor>
+        <armor_1>88.9</armor_1>
+        <armor_2>88.9</armor_2>
+        <armor_3>76.2</armor_3>
+        <armor_4>76.2</armor_4>
+        <armor_5>76.2</armor_5>
+        <armor_6>19.1</armor_6>
+        <armor_7>19.1</armor_7>
+        <armor_8>0</armor_8>
+        <armor_9>25.4</armor_9>
+        <armor_10>88.9</armor_10>
+        <armor_11>88.9</armor_11>
+        <armor_12>19.1</armor_12>
+        <armor_13>19.1</armor_13>
+        <armor_14>88.9</armor_14>
+      </armor>
+      <primaryArmor>armor_1 armor_14 armor_4</primaryArmor>
+      <weight>7500</weight>
+      <maxHealth>180</maxHealth>
+      <rotationSpeed>34</rotationSpeed>
+      <turretRotatorHealth>
+        <maxHealth>120</maxHealth>
+        <maxRegenHealth>60</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </turretRotatorHealth>
+      <circularVisionRadius>350</circularVisionRadius>
+      <surveyingDeviceHealth>
+        <maxHealth>70</maxHealth>
+        <maxRegenHealth>35</maxRegenHealth>
+        <repairCost>1.0</repairCost>
+      </surveyingDeviceHealth>
+      <guns>
+        <_75mm_Gun_Vickers_HV_IGR>shared<maxAmmo>84</maxAmmo>
+          <pitchLimits>
+            <minPitch>0 -12 1 -12</minPitch>
+            <maxPitch>0 4 0.339116 4 0.402778 3 0.597222 3 0.660884 4 1 4</maxPitch>
+          </pitchLimits>
+          <armor>
+            <armor_1>101.6<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_1>
+            <armor_2>89<vehicleDamageFactor>0.0</vehicleDamageFactor>
+            </armor_2>
+            <gun>30</gun>
+          </armor>
+          <shotDispersionRadius>0.36</shotDispersionRadius>
+          <reloadTime>4.8</reloadTime>
+          <aimingTime>2.3</aimingTime>
+          <invisibilityFactorAtShot>0.247</invisibilityFactorAtShot>
+          <shotDispersionFactors>
+            <turretRotation>0.2</turretRotation>
+            <afterShot>4.0</afterShot>
+            <whileGunDamaged>2.0</whileGunDamaged>
+          </shotDispersionFactors>
+          <models>
+            <undamaged>vehicles/british/GB08_Churchill_I/normal/lod0/Gun_08.model</undamaged>
+            <destroyed>vehicles/british/GB08_Churchill_I/crash/lod0/Gun_08.model</destroyed>
+            <exploded>vehicles/british/GB08_Churchill_I/crash/lod0/Gun_08.model</exploded>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/british/GB08_Churchill_I/collision/Gun_08.model</collisionModelServer>
+            <collisionModelClient>vehicles/british/GB08_Churchill_I/collision_client/Gun_08.model</collisionModelClient>
+          </hitTester>
+          <emblemSlots>
+            <insigniaOnGun>
+              <rayStart>0.000001 -0.00321812 1.77533</rayStart>
+              <rayEnd>0.0249538 -0.0116694 1.775</rayEnd>
+              <rayUp>0.055 0.054 4</rayUp>
+              <size>0.427</size>
+              <hideIfDamaged>false</hideIfDamaged>
+            </insigniaOnGun>
+          </emblemSlots>
+          <animateEmblemSlots>true</animateEmblemSlots>
+          <camouflage>
+            <tiling>0.3 0.3 0.000000 0.7</tiling>
+          </camouflage>
+        </_75mm_Gun_Vickers_HV_IGR>
+      </guns>
+      <models>
+        <undamaged>vehicles/british/GB08_Churchill_I/normal/lod0/Turret_02.model</undamaged>
+        <destroyed>vehicles/british/GB08_Churchill_I/crash/lod0/Turret_02.model</destroyed>
+        <exploded>vehicles/british/GB08_Churchill_I/crash/lod0/Turret_02.model</exploded>
+      </models>
+      <hitTester>
+        <collisionModelServer>vehicles/british/GB08_Churchill_I/collision/Turret_02.model</collisionModelServer>
+        <collisionModelClient>vehicles/british/GB08_Churchill_I/collision_client/Turret_02.model</collisionModelClient>
+      </hitTester>
+      <gunPosition>0.0235380009 0.403441995 0.640064001</gunPosition>
+      <emblemSlots>
+        <player>
+          <rayStart>1.15932 0.599581 -0.00860037</rayStart>
+          <rayEnd>0.563180983 0.599581003 -0.0765770003</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>false</hideIfDamaged>
+          <isMirrored>true</isMirrored>
+        </player>
+        <inscription>
+          <rayStart>-1.03088 0.436179 0.422504</rayStart>
+          <rayEnd>-0.636156023 0.434971988 0.357726991</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.64</size>
+          <hideIfDamaged>false</hideIfDamaged>
+        </inscription>
+        <player>
+          <rayStart>-1.22603 0.592793 -0.150138</rayStart>
+          <rayEnd>-0.633596003 0.592792988 -0.245153993</rayEnd>
+          <rayUp>0.000000 1 0.000000</rayUp>
+          <size>0.32</size>
+          <hideIfDamaged>false</hideIfDamaged>
+        </player>
+      </emblemSlots>
+      <showEmblemsOnGun>false</showEmblemsOnGun>
+      <physicsShape>0.800 0.246 1.000 0.000 0.415 -0.508 0.862 0.388 0.288 0.710 0.002 0.513 0.054 0.604 0.048</physicsShape>
+      <wwturretRotatorSoundManual>tur_mech_trav</wwturretRotatorSoundManual>
+      <camouflage>
+        <tiling>0.6 0.6 0.000000 0.6</tiling>
+      </camouflage>
+    </Turret_2_GB08_Churchill_I_IGR>
+  </turrets0>
+  <engines>
+    <Vauxhall_Bedford_Twin_Six_IGR>shared</Vauxhall_Bedford_Twin_Six_IGR>
+  </engines>
+  <fuelTanks>
+    <Average>shared</Average>
+  </fuelTanks>
+  <radios>
+    <N19Mk3_IGR>shared</N19Mk3_IGR>
+  </radios>
+  <physics>
+    <detailed>
+      <engines>
+        <Vauxhall_Bedford_Twin_Six_IGR>
+          <smplEnginePower>370.0484</smplEnginePower>
+        </Vauxhall_Bedford_Twin_Six_IGR>
+      </engines>
+      <chassis>
+        <Chassis_GB08_Churchill_I_2_IGR>
+          <grounds>
+            <ground>
+              <medium>
+                <rollingFriction>0.0966</rollingFriction>
+              </medium>
+            </ground>
+            <sand>
+              <medium>
+                <rollingFriction>0.0966</rollingFriction>
+              </medium>
+            </sand>
+            <wood>
+              <medium>
+                <rollingFriction>0.0966</rollingFriction>
+              </medium>
+            </wood>
+            <snow>
+              <medium>
+                <rollingFriction>0.0966</rollingFriction>
+              </medium>
+            </snow>
+            <stone>
+              <medium>
+                <rollingFriction>0.0966</rollingFriction>
+              </medium>
+            </stone>
+            <metal>
+              <medium>
+                <rollingFriction>0.0966</rollingFriction>
+              </medium>
+            </metal>
+          </grounds>
+        </Chassis_GB08_Churchill_I_2_IGR>
+      </chassis>
+    </detailed>
+  </physics>
+  <clientAdjustmentFactors>
+    <armour>0.762143905</armour>
+  </clientAdjustmentFactors>
+  <effects>
+    <collision />
+    <damagedStateGroup>large</damagedStateGroup>
+  </effects>
+  <emblems>
+    <default>britain_color</default>
+    <lodDist>MEDIUM</lodDist>
+    <alpha>0.88</alpha>
+  </emblems>
+</root>

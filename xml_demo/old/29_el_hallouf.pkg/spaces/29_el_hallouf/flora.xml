@@ -1,0 +1,30 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <vb_size>16000000</vb_size>
+  <texture_width>512</texture_width>
+  <texture_height>512</texture_height>
+  <AlphaTestRef>85</AlphaTestRef>
+  <ShadowAlphaTestRef>255</ShadowAlphaTestRef>
+  <AlphaTestDistance>100</AlphaTestDistance>
+  <AlphaBlendDistance>0</AlphaBlendDistance>
+  <AlphaTestFadePercent>75</AlphaTestFadePercent>
+  <AlphaBlendFadePercent>50</AlphaBlendFadePercent>
+  <TintBegin>0</TintBegin>
+  <TintEnd>0.2</TintEnd>
+  <ecotypes>
+    <empty>
+      <sound_tag>wood</sound_tag>
+    </empty>
+    <grass>
+      <texture>maps/landscape/00_AllTiles/Ground_Sand_N_3.dds</texture>
+      <sound_tag>grass</sound_tag>
+      <generator>chooseMax<noise>
+          <frequency>0.8</frequency>
+          <generator>visual<visual>flora/Grass_El_Hallouf/Grass_El_Hallouf.visual<scaleVariation>0</scaleVariation>
+            </visual>
+          </generator>
+        </noise>
+      </generator>
+    </grass>
+  </ecotypes>
+</root>

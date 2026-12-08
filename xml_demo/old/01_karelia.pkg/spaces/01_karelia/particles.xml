@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <forward>
+    <name>default</name>
+    <preload>
+      <shader>\data\shaders\ps.fx</shader>
+      <texture>particles/content_forward/PFX_textures/lightning_02.dds</texture>
+    </preload>
+    <preload>
+      <shader>\data\shaders\ps_water.fx</shader>
+      <texture>particles/content_forward/PFX_textures/eff_tex.dds</texture>
+    </preload>
+    <preload>
+      <shader>\data\shaders\ps_long.fx</shader>
+      <texture>particles/content_forward/PFX_textures/eff_tex.dds</texture>
+    </preload>
+    <preload>
+      <shader>\data\shaders\ps.fx</shader>
+      <texture>particles/content_forward/PFX_textures/eff_tex.dds</texture>
+    </preload>
+    <preloadVisual>particles/content_forward/PFX_models/storm/Lightning_mesh_01.visual</preloadVisual>
+    <preloadVisual>particles/content_forward/PFX_models/storm/Lightning_mesh_02.visual</preloadVisual>
+    <preloadVisual>particles/content_forward/PFX_models/storm/Lightning_mesh_03.visual</preloadVisual>
+  </forward>
+  <deferred>
+    <name>default</name>
+    <preload>
+      <shader>\data\shaders\ps.fx</shader>
+      <texture>particles/content_deferred/PFX_textures/lightning_02.dds</texture>
+    </preload>
+    <preload>
+      <shader>\data\shaders\ps_water.fx</shader>
+      <texture>particles/content_deferred/PFX_textures/eff_tex.dds</texture>
+    </preload>
+    <preload>
+      <shader>\data\shaders\ps_long.fx</shader>
+      <texture>particles/content_deferred/PFX_textures/eff_tex.dds</texture>
+    </preload>
+    <preload>
+      <shader>\data\shaders\ps.fx</shader>
+      <texture>particles/content_deferred/PFX_textures/eff_tex.dds</texture>
+    </preload>
+    <preloadVisual>particles/content_deferred/PFX_models/storm/Lightning_mesh_01.visual</preloadVisual>
+    <preloadVisual>particles/content_deferred/PFX_models/storm/Lightning_mesh_02.visual</preloadVisual>
+    <preloadVisual>particles/content_deferred/PFX_models/storm/Lightning_mesh_03.visual</preloadVisual>
+  </deferred>
+</root>

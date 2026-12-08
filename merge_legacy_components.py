@@ -1,0 +1,1202 @@
+# -*- coding: utf-8 -*-
+"""Install exported vehicle modules, list entries and module translations into WoT 0.9.22.
+
+Run AFTER run_legacy_convert.py. The script merges:
+  output/_chassis, _turrets, _guns, _engines, _radios, _shells, _fueltanks
+      -> res_mods/<version>/scripts/item_defs/vehicles/<nation>/components/*.xml
+  output/_lists/<VehicleID>.xml
+      -> res_mods/<version>/scripts/item_defs/vehicles/<nation>/list.xml
+  output vehicle XML + list/module GNU MO catalogues
+      -> res_mods/<version>/scripts/item_defs/vehicles/<nation>/<VehicleID>.xml
+         res_mods/<version>/text/lc_messages/<VehicleID>.mo
+
+For chassis/turrets the 0.9.22 component catalogue stores names in <ids> and keeps
+full definitions inline in the vehicle XML. Other module types normally have
+records in <shared>. Shells are direct children of shells.xml. These structures
+are handled separately to match the old client's actual data layout.
+
+The script is idempotent. Existing component/list/config/MO records are
+updated in place by their keys.
+"""
+from __future__ import annotations
+
+import re
+import struct
+import sys
+import zipfile
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from pathlib import Path, PurePosixPath
+from typing import Optional
+
+# ---------------------------------------------------------------------------
+# Hard-coded installation paths (as requested)
+# ---------------------------------------------------------------------------
+NEW_CLIENT_DIR = Path(r"C:\Games\Tanki")
+OLD_CLIENT_DIR = Path(r"D:\Tanki0922\Client")
+RES_MODS_VERSION = Path(r"D:\Tanki0922\Client\res_mods\0.9.22.0.1")
+OUTPUT_DIR = Path(r"C:\Users\DiWoD\PycharmProjects\PythonProject1\output")
+NEW_MO_DIR = NEW_CLIENT_DIR / "res" / "text" / "ru" / "lc_messages"
+OLD_PACKAGES_DIR = OLD_CLIENT_DIR / "res" / "packages"
+
+VEHICLE_XML_ROOT = Path("scripts") / "item_defs" / "vehicles"
+LOCALIZATION_RE = re.compile(r"#([A-Za-z0-9_.-]+):([^\s<>\"']+)")
+
+# Export folder -> old client's catalogue filename.
+CATEGORY_FILES = {
+    "chassis": "chassis.xml",
+    "turrets": "turrets.xml",
+    "guns": "guns.xml",
+    "engines": "engines.xml",
+    "radios": "radios.xml",
+    "shells": "shells.xml",
+    "fueltanks": "fuelTanks.xml",
+    "fueltank": "fuelTanks.xml",
+    "fuel_tanks": "fuelTanks.xml",
+}
+
+# These old catalogues only register the component name/id. Their full module
+# definitions live in the per-vehicle XML itself (e.g. chassis/ and turrets0/).
+# IMPORTANT: 0.9.22 still requires an EMPTY <shared/> section in both catalogues.
+IDS_ONLY_CATEGORIES = {"chassis", "turrets"}
+
+
+def _local_name(tag: object) -> str:
+    value = str(tag)
+    if value.startswith("{") and "}" in value:
+        return value.rsplit("}", 1)[1]
+    if ":" in value:
+        return value.rsplit(":", 1)[1]
+    return value
+
+
+def _norm_path(value: str) -> str:
+    return "/".join(part for part in value.replace("\\", "/").split("/") if part).casefold()
+
+
+def _parse_xml(payload: bytes, description: str) -> ET.Element:
+    try:
+        return ET.fromstring(payload)
+    except ET.ParseError as first_error:
+        # BigWorld-packed XML and old dump files can contain undeclared prefixes.
+        try:
+            import xml_converter  # kept alongside this script in the converter project
+
+            readable, _kind = xml_converter.unpack_xml_with_namespace_recovery(payload)
+            try:
+                return ET.fromstring(readable)
+            except ET.ParseError:
+                root, _recovered = xml_converter.parse_xml_with_namespace_recovery(readable)
+                return root
+        except Exception as second_error:
+            raise ValueError(
+                f"cannot parse XML {description}: {first_error}; fallback: {second_error}"
+            ) from second_error
+
+
+def _serialize_xml(root: ET.Element) -> bytes:
+    ET.indent(root, space="  ")
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True, short_empty_elements=True)
+
+
+def _canonical_xml(node: ET.Element) -> bytes:
+    clone = ET.fromstring(ET.tostring(node, encoding="utf-8"))
+    for item in clone.iter():
+        if item.text is not None and not item.text.strip():
+            item.text = None
+        if item.tail is not None and not item.tail.strip():
+            item.tail = None
+    return ET.tostring(clone, encoding="utf-8")
+
+
+def _find_direct(parent: ET.Element, key: str) -> Optional[ET.Element]:
+    wanted = key.casefold()
+    for child in list(parent):
+        if isinstance(child.tag, str) and _local_name(child.tag).casefold() == wanted:
+            return child
+    return None
+
+
+def _find_or_create_section(root: ET.Element, name: str) -> ET.Element:
+    section = _find_direct(root, name)
+    if section is None:
+        section = ET.Element(name)
+        if name.casefold() == "ids":
+            root.insert(0, section)
+        else:
+            root.append(section)
+    return section
+
+
+def _first_child_text(node: Optional[ET.Element], name: str) -> Optional[str]:
+    if node is None:
+        return None
+    child = _find_direct(node, name)
+    if child is None or child.text is None:
+        return None
+    value = child.text.strip()
+    return value or None
+
+
+def _numeric_id(value: Optional[str]) -> Optional[int]:
+    if value is None:
+        return None
+    try:
+        parsed = int(value.strip(), 10)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed >= 0 else None
+
+
+def _set_child_text(parent: ET.Element, name: str, value: str) -> None:
+    child = _find_direct(parent, name)
+    if child is None:
+        child = ET.SubElement(parent, name)
+    child.text = value
+
+
+def _replace_by_key(parent: ET.Element, new_node: ET.Element, key: str) -> bool:
+    wanted = key.casefold()
+    for index, old_node in enumerate(list(parent)):
+        if isinstance(old_node.tag, str) and _local_name(old_node.tag).casefold() == wanted:
+            parent.remove(old_node)
+            parent.insert(index, new_node)
+            return True
+    parent.append(new_node)
+    return False
+
+
+def _atomic_write(path: Path, payload: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".merge_tmp")
+    temporary.write_bytes(payload)
+    temporary.replace(path)
+
+
+def _clone(node: ET.Element) -> ET.Element:
+    return ET.fromstring(ET.tostring(node, encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# Old-package reader: only used to preserve the stock catalogue/list contents
+# when the corresponding res_mods override does not exist yet.
+# ---------------------------------------------------------------------------
+class LegacyPackageIndex:
+    def __init__(self, packages_dir: Path):
+        self.packages_dir = packages_dir
+        self._entries: Optional[dict[str, list[tuple[Path, str]]]] = None
+
+    def _build(self) -> None:
+        entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
+        packages = sorted(
+            (p for p in self.packages_dir.rglob("*.pkg") if p.is_file()),
+            key=lambda p: (0 if p.name.casefold() == "scripts.pkg" else 1, p.as_posix().casefold()),
+        )
+        for package in packages:
+            try:
+                with zipfile.ZipFile(package, "r") as archive:
+                    for info in archive.infolist():
+                        if info.is_dir():
+                            continue
+                        normalized = _norm_path(info.filename)
+                        marker = "scripts/item_defs/vehicles/"
+                        position = normalized.find(marker)
+                        if position < 0 or not normalized.endswith(".xml"):
+                            continue
+                        relative = normalized[position:]
+                        entries[relative].append((package, info.filename))
+            except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+                print(f"[WARN] Cannot scan old package {package}: {exc}", file=sys.stderr)
+        self._entries = entries
+
+    def read(self, member_path: str) -> Optional[bytes]:
+        if self._entries is None:
+            self._build()
+        assert self._entries is not None
+        candidates = self._entries.get(_norm_path(member_path), [])
+        for package, inner_name in candidates:
+            try:
+                with zipfile.ZipFile(package, "r") as archive:
+                    return archive.read(inner_name)
+            except (OSError, KeyError, zipfile.BadZipFile, RuntimeError) as exc:
+                print(f"[WARN] Cannot read {package}::{inner_name}: {exc}", file=sys.stderr)
+        return None
+
+
+def _base_xml_for_target(destination: Path, package_index: LegacyPackageIndex,
+                         package_relative_path: str) -> Optional[ET.Element]:
+    if destination.exists():
+        return _parse_xml(destination.read_bytes(), str(destination))
+    raw = package_index.read(package_relative_path)
+    if raw is not None:
+        print(f"  [BASE] restored original file from old packages: {package_relative_path}")
+        return _parse_xml(raw, package_relative_path)
+    print(
+        f"[ERROR] base XML not found in res_mods or old packages: {package_relative_path}; skipped",
+        file=sys.stderr,
+    )
+    return None
+
+
+# ---------------------------------------------------------------------------
+# GNU gettext MO helpers. These preserve all existing singular messages.
+# ---------------------------------------------------------------------------
+def _read_mo(payload: bytes) -> dict[str, str]:
+    if len(payload) < 28:
+        raise ValueError("GNU MO file is shorter than its 7-word header")
+    magic_le = struct.unpack_from("<I", payload, 0)[0]
+    if magic_le == 0x950412DE:
+        endian = "<"
+    elif magic_le == 0xDE120495:
+        endian = ">"
+    else:
+        raise ValueError("invalid GNU MO magic")
+    _magic, revision, count, original_offset, translation_offset, _hash_size, _hash_offset = struct.unpack_from(
+        endian + "7I", payload, 0
+    )
+    if revision >> 16 not in (0, 1):
+        raise ValueError(f"unsupported GNU MO revision: {revision}")
+    if count > 2_000_000:
+        raise ValueError("unreasonable GNU MO message count")
+    if original_offset + count * 8 > len(payload) or translation_offset + count * 8 > len(payload):
+        raise ValueError("GNU MO tables extend beyond file")
+
+    def read_string(table_offset: int, index: int) -> bytes:
+        length, offset = struct.unpack_from(endian + "2I", payload, table_offset + index * 8)
+        if offset + length > len(payload):
+            raise ValueError("GNU MO string extends beyond file")
+        return payload[offset:offset + length]
+
+    messages: dict[str, str] = {}
+    for i in range(count):
+        original = read_string(original_offset, i)
+        translated = read_string(translation_offset, i)
+        original = original.split(b"\0", 1)[0]
+        translated = translated.split(b"\0", 1)[0]
+        if not original:
+            continue
+        messages[original.decode("utf-8", errors="replace")] = translated.decode("utf-8", errors="replace")
+    return messages
+
+
+def _write_mo(messages: dict[str, str]) -> bytes:
+    header = (
+        "Content-Type: text/plain; charset=UTF-8\n"
+        "Content-Transfer-Encoding: 8bit\n"
+        "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+    )
+    pairs = [("", header)] + sorted(
+        ((str(k), str(v)) for k, v in messages.items() if k),
+        key=lambda item: item[0].encode("utf-8"),
+    )
+    count = len(pairs)
+    originals = [k.encode("utf-8") for k, _ in pairs]
+    translations = [v.encode("utf-8") for _, v in pairs]
+    header_size = 7 * 4
+    original_table = header_size
+    translation_table = original_table + count * 8
+    string_data = translation_table + count * 8
+    original_desc = bytearray()
+    translation_desc = bytearray()
+    original_blob = bytearray()
+    translation_blob = bytearray()
+    for value in originals:
+        original_desc += struct.pack("<2I", len(value), string_data + len(original_blob))
+        original_blob += value + b"\0"
+    translation_start = string_data + len(original_blob)
+    for value in translations:
+        translation_desc += struct.pack("<2I", len(value), translation_start + len(translation_blob))
+        translation_blob += value + b"\0"
+    header_bytes = struct.pack("<7I", 0x950412DE, 0, count, original_table, translation_table, 0, 0)
+    return bytes(header_bytes + original_desc + translation_desc + original_blob + translation_blob)
+
+
+class SourceMOIndex:
+    """Current-client Russian .mo catalogs indexed by gettext domain."""
+    def __init__(self, directory: Path):
+        self.directory = directory
+        self._catalogs: dict[str, dict[str, str]] = {}
+        self._paths: dict[str, Path] = {}
+        self._loaded: set[str] = set()
+        if directory.is_dir():
+            for path in sorted(directory.rglob("*.mo"), key=lambda p: p.as_posix().casefold()):
+                self._paths.setdefault(path.stem.casefold(), path)
+
+    def get(self, domain: str) -> Optional[dict[str, str]]:
+        key = domain.casefold()
+        path = self._paths.get(key)
+        if path is None:
+            return None
+        if key not in self._loaded:
+            try:
+                self._catalogs[key] = _read_mo(path.read_bytes())
+                self._loaded.add(key)
+            except Exception as exc:
+                print(f"[MO WARN] cannot read source catalogue {path}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                self._catalogs[key] = {}
+                self._loaded.add(key)
+        return self._catalogs[key]
+
+    def path_for(self, domain: str) -> Optional[Path]:
+        return self._paths.get(domain.casefold())
+
+
+# ---------------------------------------------------------------------------
+# XML merge helpers
+# ---------------------------------------------------------------------------
+def _extract_component_nodes(fragment_root: ET.Element) -> list[ET.Element]:
+    shared = _find_direct(fragment_root, "shared")
+    if shared is not None:
+        return [child for child in list(shared) if isinstance(child.tag, str)]
+    ids = _find_direct(fragment_root, "ids")
+    if ids is not None:
+        return [child for child in list(fragment_root)
+                if child is not ids and _local_name(child.tag).casefold() != "xmlref"]
+    return [child for child in list(fragment_root)
+            if isinstance(child.tag, str)
+            and _local_name(child.tag).casefold() not in {"xmlref", "ids", "shared"}]
+
+
+def _node_richness(node: ET.Element) -> tuple[int, int]:
+    nonempty = 0
+    descendants = 0
+    for item in node.iter():
+        if item is node:
+            continue
+        descendants += 1
+        if (item.text or "").strip() or item.attrib:
+            nonempty += 1
+    return nonempty, descendants
+
+
+def _overlay_inline_module_definition(base_node: ET.Element,
+                                      inline_node: ET.Element) -> ET.Element:
+    """Overlay per-vehicle inline values onto the complete shared module.
+
+    New vehicle XML often stores only overrides under a module reference, e.g.
+    ``<_100mm_D_46T>shared<maxAmmo>...</maxAmmo>...</_100mm_D_46T>``.
+    Such a node is intentionally richer in some branches, but it is NOT a full
+    component definition: fields like tags, price, weight, shots and recoil are
+    still defined in the nation's components/guns.xml.  Replacing the complete
+    catalogue record with the inline override drops those required fields.
+
+    Start from the complete catalogue definition and recursively overlay only
+    the values explicitly present inline.  The reference marker text ``shared``
+    is metadata and must never replace the base record content.  Existing IDs
+    remain sourced from the component catalogue and are assigned by the merge
+    stage later if needed.
+    """
+    result = _clone(base_node)
+
+    def overlay(target: ET.Element, override: ET.Element, *, is_root: bool = False) -> None:
+        for attr_name, attr_value in override.attrib.items():
+            target.set(attr_name, attr_value)
+
+        override_text = (override.text or "").strip()
+        if override_text and not (is_root and override_text.casefold() == "shared"):
+            # ElementTree's whitespace-only indentation is not a value override.
+            if not list(override):
+                target.text = override.text
+
+        matched_counts: dict[str, int] = defaultdict(int)
+        for override_child in list(override):
+            tag_key = _local_name(override_child.tag).casefold()
+            matches = [
+                child for child in list(target)
+                if _local_name(child.tag).casefold() == tag_key
+            ]
+            occurrence = matched_counts[tag_key]
+            matched_counts[tag_key] += 1
+            if occurrence < len(matches):
+                target_child = matches[occurrence]
+                overlay(target_child, override_child)
+            else:
+                target.append(_clone(override_child))
+
+    overlay(result, inline_node, is_root=True)
+    return result
+
+
+def _config_module_nodes(config_root: ET.Element) -> list[tuple[str, ET.Element]]:
+    """Extract inline module definitions from the already-converted vehicle XML."""
+    result: list[tuple[str, ET.Element]] = []
+    for section_name, category in (("chassis", "chassis"), ("engines", "engines"),
+                                  ("radios", "radios"), ("fuelTanks", "fueltanks")):
+        section = _find_direct(config_root, section_name)
+        if section is None and category == "fueltanks":
+            section = _find_direct(config_root, "fuelTanks")
+        if section is None:
+            continue
+        for node in list(section):
+            # Skip plain shared references; their definitions come from module fragments.
+            if not list(node) and (node.text or "").strip().casefold() == "shared":
+                continue
+            if list(node):
+                result.append((category, node))
+
+    for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
+        section = _find_direct(config_root, section_name)
+        if section is None:
+            continue
+        for turret in list(section):
+            result.append(("turrets", turret))
+            guns = _find_direct(turret, "guns")
+            if guns is not None:
+                for gun in list(guns):
+                    result.append(("guns", gun))
+    return result
+
+
+def _replace_domain_and_collect(node: ET.Element, owner_vehicle: str,
+                                source_mos: SourceMOIndex,
+                                translations_by_vehicle: dict[str, dict[str, str]],
+                                warnings: list[str]) -> int:
+    """Rewrite #domain:msgid to #VehicleID:msgid and collect source translations.
+
+    A reference is rewritten only when its msgid exists and has a non-empty
+    translation in the source domain catalogue. Unknown references are left as
+    they were, with a warning instead of producing a broken empty .mo entry.
+    """
+    owner_key = owner_vehicle.casefold()
+    collected = 0
+
+    def transform(value: str) -> str:
+        nonlocal collected
+
+        def sub(match: re.Match[str]) -> str:
+            nonlocal collected
+            domain, msgid = match.group(1), match.group(2)
+            # Repeated runs see already-rewritten #VehicleID:key references.
+            # Their translations are already present in output/VehicleID.mo, so
+            # leave them intact instead of trying to find VehicleID.mo in the
+            # source client's global domain directory.
+            if domain.casefold() == owner_vehicle.casefold():
+                return match.group(0)
+            catalog = source_mos.get(domain)
+            if catalog is None:
+                warnings.append(f"{owner_vehicle}: no source .mo catalog for domain '{domain}' (key '{msgid}')")
+                return match.group(0)
+            translated = catalog.get(msgid)
+            if not translated:
+                warnings.append(f"{owner_vehicle}: translation missing for {domain}:{msgid}")
+                return match.group(0)
+            translations_by_vehicle.setdefault(owner_key, {})[msgid] = translated
+            collected += 1
+            return f"#{owner_vehicle}:{msgid}"
+
+        return LOCALIZATION_RE.sub(sub, value)
+
+    for current in node.iter():
+        if current.text:
+            current.text = transform(current.text)
+        if current.tail:
+            current.tail = transform(current.tail)
+        for attr_name, attr_value in list(current.attrib.items()):
+            current.attrib[attr_name] = transform(attr_value)
+    return collected
+
+
+def _component_catalog_destination(nation: str, category: str) -> Optional[Path]:
+    filename = CATEGORY_FILES.get(category.lstrip("_").casefold())
+    if filename is None:
+        return None
+    return RES_MODS_VERSION / VEHICLE_XML_ROOT / nation / "components" / filename
+
+
+
+def _ensure_component_catalog_structure(target_root: ET.Element, category: str,
+                                        package_index: LegacyPackageIndex,
+                                        package_relative_path: str) -> list[str]:
+    """Repair the legacy root layout and restore missing stock catalogue rows.
+
+    An existing res_mods file shadows the package version as a whole. A
+    previous partial installer run can therefore leave a structurally valid
+    XML document that has lost required root sections or vanilla entries.
+    Reconcile the required sections against the original 0.9.22 catalogue:
+      * chassis/turrets: <ids> and an intentionally empty <shared/>
+      * engines/guns/radios/fuelTanks: <ids> plus populated <shared>
+      * shells: root-direct shell records plus <icons>
+    Existing rows win by key; missing stock rows are restored without
+    replacing IDs or user overrides.
+    """
+    normalized = category.casefold()
+    required = ("icons",) if normalized == "shells" else ("ids", "shared")
+    stock_root = None
+    stock_payload = package_index.read(package_relative_path)
+    if stock_payload is not None:
+        stock_root = _parse_xml(stock_payload, f"stock:{package_relative_path}")
+
+    repaired: list[str] = []
+    for name in required:
+        stock_section = _find_direct(stock_root, name) if stock_root is not None else None
+        target_section = _find_direct(target_root, name)
+        if target_section is None:
+            target_section = _clone(stock_section) if stock_section is not None else ET.Element(name)
+            if name in {"ids", "icons"}:
+                target_root.insert(0, target_section)
+            elif name == "shared":
+                ids_section = _find_direct(target_root, "ids")
+                if ids_section is not None:
+                    target_root.insert(list(target_root).index(ids_section) + 1, target_section)
+                else:
+                    target_root.append(target_section)
+            else:
+                target_root.append(target_section)
+            repaired.append(f"<{name}>")
+            continue
+
+        # Restore missing stock keys inside an existing section. For chassis
+        # and turrets the stock <shared/> is empty by design, so this is a no-op.
+        restored_rows = 0
+        if stock_section is not None:
+            for stock_row in list(stock_section):
+                if _find_direct(target_section, _local_name(stock_row.tag)) is None:
+                    target_section.append(_clone(stock_row))
+                    restored_rows += 1
+        if restored_rows:
+            repaired.append(f"<{name}> +{restored_rows} stock rows")
+
+    # shells.xml stores its shell definitions directly below <root>, not under
+    # ids/shared. Restore missing stock shell entries too, while retaining any
+    # existing override with the same shell key.
+    if normalized == "shells" and stock_root is not None:
+        restored_shells = 0
+        for stock_shell in list(stock_root):
+            if _local_name(stock_shell.tag).casefold() == "icons":
+                continue
+            if _find_direct(target_root, _local_name(stock_shell.tag)) is None:
+                target_root.append(_clone(stock_shell))
+                restored_shells += 1
+        if restored_shells:
+            repaired.append(f"root +{restored_shells} stock shells")
+    return repaired
+
+
+def _validate_component_catalog_structure(root: ET.Element, category: str) -> list[str]:
+    """Validate the old client's root layout for each component catalogue."""
+    normalized = category.casefold()
+    if normalized == "shells":
+        errors = []
+        if _find_direct(root, "icons") is None:
+            errors.append("missing top-level <icons>")
+        if _find_direct(root, "ids") is not None or _find_direct(root, "shared") is not None:
+            errors.append("shells.xml must contain root-direct shell records, not <ids>/<shared>")
+        return errors
+
+    errors = []
+    ids_section = _find_direct(root, "ids")
+    shared_section = _find_direct(root, "shared")
+    if ids_section is None:
+        errors.append("missing top-level <ids>")
+    if shared_section is None:
+        errors.append("missing top-level <shared>")
+    if normalized in IDS_ONLY_CATEGORIES and shared_section is not None and len(shared_section):
+        errors.append("ID-only catalogue must keep <shared/> empty")
+    if normalized not in IDS_ONLY_CATEGORIES and shared_section is not None and not len(shared_section):
+        errors.append("shared component catalogue has empty <shared>")
+    return errors
+
+def _merge_id_shared_catalog(target_root: ET.Element, source_nodes: list[ET.Element],
+                             *, store_shared: bool) -> tuple[int, int, int, dict[str, int]]:
+    """Merge catalogues using <ids> + <shared> (old 0.9.22 layout)."""
+    ids_section = _find_or_create_section(target_root, "ids")
+    # Every old 0.9.22 ids/shared component catalogue requires BOTH top-level
+    # sections. Chassis/turrets are special only in that <shared/> must remain
+    # empty: their complete definitions live inline in the vehicle XML. Do not
+    # remove it. The game calls getChildren(root, "shared") even for these
+    # two ID-only catalogues and aborts vehicle loading if the section is absent.
+    shared_section = _find_or_create_section(target_root, "shared")
+
+    used_ids: set[int] = set()
+    for entry in list(ids_section):
+        if isinstance(entry.tag, str):
+            parsed = _numeric_id(entry.text)
+            if parsed is not None:
+                used_ids.add(parsed)
+    next_id = max(used_ids, default=-1) + 1
+
+    added = updated = unchanged = 0
+    assignments: dict[str, int] = {}
+    for original in source_nodes:
+        key = _local_name(original.tag)
+        if not key or key.casefold() in {"ids", "shared", "xmlref"}:
+            continue
+        incoming = _clone(original)
+        old_id_entry = _find_direct(ids_section, key)
+        old_definition = _find_direct(shared_section, key) if shared_section is not None else None
+        old_id_text = old_id_entry.text.strip() if old_id_entry is not None and old_id_entry.text else None
+        assigned_id = _numeric_id(old_id_text)
+        if assigned_id is None and old_definition is not None:
+            assigned_id = _numeric_id(_first_child_text(old_definition, "id"))
+        incoming_id = _numeric_id(_first_child_text(incoming, "id"))
+        was_present = old_id_entry is not None or old_definition is not None
+
+        if assigned_id is None:
+            if incoming_id is not None and incoming_id not in used_ids:
+                assigned_id = incoming_id
+            else:
+                while next_id in used_ids:
+                    next_id += 1
+                assigned_id = next_id
+                next_id += 1
+        used_ids.add(assigned_id)
+        assignments[key.casefold()] = assigned_id
+
+        if old_id_entry is None:
+            old_id_entry = ET.SubElement(ids_section, key)
+        old_id_entry.text = str(assigned_id)
+
+        definition_changed = False
+        if store_shared and shared_section is not None:
+            # In legacy 0.9.22 the <shared>/<MODULE> record has no <id> child;
+            # its numeric ID is stored only in <ids>/<MODULE>.
+            incoming_id_node = _find_direct(incoming, "id")
+            if incoming_id_node is not None:
+                incoming.remove(incoming_id_node)
+            definition_changed = old_definition is None or _canonical_xml(old_definition) != _canonical_xml(incoming)
+            if definition_changed:
+                _replace_by_key(shared_section, incoming, key)
+
+        if not was_present:
+            added += 1
+        elif definition_changed or _numeric_id(old_id_text) != assigned_id:
+            updated += 1
+        else:
+            unchanged += 1
+
+    return added, updated, unchanged, assignments
+
+
+def _merge_component_catalog(target_root: ET.Element, source_nodes: list[ET.Element]) -> tuple[int, int, int]:
+    """Backward-compatible helper for focused tests/integrations."""
+    added, updated, unchanged, _assignments = _merge_id_shared_catalog(
+        target_root, source_nodes, store_shared=True
+    )
+    return added, updated, unchanged
+
+
+def _merge_shell_catalog(target_root: ET.Element, source_nodes: list[ET.Element]) -> tuple[int, int, int, dict[str, int]]:
+    """Merge shells.xml, whose legacy schema stores shell definitions at root."""
+    existing_ids: dict[str, int] = {}
+    used_ids: set[int] = set()
+    for child in list(target_root):
+        if not isinstance(child.tag, str) or child.tag.casefold() == "icons":
+            continue
+        value = _numeric_id(_first_child_text(child, "id"))
+        if value is not None:
+            existing_ids[child.tag.casefold()] = value
+            used_ids.add(value)
+    next_id = max(used_ids, default=-1) + 1
+
+    added = updated = unchanged = 0
+    assignments: dict[str, int] = {}
+    for original in source_nodes:
+        key = _local_name(original.tag)
+        if not key or key.casefold() in {"icons", "xmlref", "ids", "shared"}:
+            continue
+        incoming = _clone(original)
+        old = _find_direct(target_root, key)
+        old_id = _numeric_id(_first_child_text(old, "id")) if old is not None else None
+        incoming_id = _numeric_id(_first_child_text(incoming, "id"))
+        if old_id is not None:
+            assigned_id = old_id
+        elif incoming_id is not None and incoming_id not in used_ids:
+            assigned_id = incoming_id
+        else:
+            while next_id in used_ids:
+                next_id += 1
+            assigned_id = next_id
+            next_id += 1
+        used_ids.add(assigned_id)
+        assignments[key.casefold()] = assigned_id
+        _set_child_text(incoming, "id", str(assigned_id))
+        changed = old is None or _canonical_xml(old) != _canonical_xml(incoming)
+        if changed:
+            _replace_by_key(target_root, incoming, key)
+        if old is None:
+            added += 1
+        elif changed:
+            updated += 1
+        else:
+            unchanged += 1
+    return added, updated, unchanged, assignments
+
+
+def _merge_list_entry(target_root: ET.Element, incoming: ET.Element) -> tuple[str, Optional[int]]:
+    key = _local_name(incoming.tag)
+    existing = _find_direct(target_root, key)
+    used_ids: set[int] = set()
+    max_id = -1
+    for entry in list(target_root):
+        if not isinstance(entry.tag, str):
+            continue
+        value = _numeric_id(_first_child_text(entry, "id"))
+        if value is not None:
+            used_ids.add(value)
+            max_id = max(max_id, value)
+    was_present = existing is not None
+    if existing is not None:
+        old_id = _numeric_id(_first_child_text(existing, "id"))
+        if old_id is not None:
+            assigned_id = old_id
+        else:
+            candidate = _numeric_id(_first_child_text(incoming, "id"))
+            if candidate is None or candidate in used_ids:
+                candidate = max_id + 1
+                while candidate in used_ids:
+                    candidate += 1
+            assigned_id = candidate
+        _set_child_text(incoming, "id", str(assigned_id))
+    else:
+        candidate = _numeric_id(_first_child_text(incoming, "id"))
+        if candidate is None or candidate in used_ids:
+            candidate = max_id + 1
+            while candidate in used_ids:
+                candidate += 1
+        assigned_id = candidate
+        _set_child_text(incoming, "id", str(assigned_id))
+    changed = existing is None or _canonical_xml(existing) != _canonical_xml(incoming)
+    if changed:
+        _replace_by_key(target_root, incoming, key)
+    return ("added" if not was_present else "updated" if changed else "unchanged"), assigned_id
+
+
+def _vehicle_nation_map(output_dir: Path) -> dict[str, str]:
+    config_root = output_dir / "scripts" / "item_defs" / "vehicles"
+    result: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    if not config_root.is_dir():
+        raise FileNotFoundError(f"converted vehicle XML directory not found: {config_root}")
+    for nation_dir in config_root.iterdir():
+        if not nation_dir.is_dir() or nation_dir.name.casefold() == "components":
+            continue
+        for config_path in nation_dir.glob("*.xml"):
+            key = config_path.stem.casefold()
+            existing = result.get(key)
+            if existing and existing.casefold() != nation_dir.name.casefold():
+                ambiguous.add(key)
+            else:
+                result[key] = nation_dir.name
+    for key in ambiguous:
+        result.pop(key, None)
+        print(f"[ERROR] ambiguous nation for vehicle ID {key}; exports skipped", file=sys.stderr)
+    return result
+
+
+def _component_fragment_records(output_dir: Path, nation_by_vehicle: dict[str, str]):
+    """Read component fragments and determine a stable owning vehicle per key."""
+    records = []
+    owners: dict[tuple[str, str, str], str] = {}
+    for category_dir in sorted(output_dir.glob("_*"), key=lambda p: p.name.casefold()):
+        if not category_dir.is_dir() or category_dir.name.casefold() == "_lists":
+            continue
+        category = category_dir.name.lstrip("_").casefold()
+        if category == "suspensions":
+            print(f"[NO LEGACY ANALOG] {category_dir.name}: old 0.9.22 has no separate suspensions.xml; skipped")
+            continue
+        if category not in CATEGORY_FILES:
+            print(f"[WARN] unsupported module export folder: {category_dir.name}")
+            continue
+        for fragment_path in sorted(category_dir.glob("*.xml"), key=lambda p: p.name.casefold()):
+            vehicle_id = fragment_path.stem
+            nation = nation_by_vehicle.get(vehicle_id.casefold())
+            if not nation:
+                print(f"[ERROR] cannot determine nation for module fragment {fragment_path}", file=sys.stderr)
+                continue
+            try:
+                root = _parse_xml(fragment_path.read_bytes(), str(fragment_path))
+                nodes = _extract_component_nodes(root)
+            except Exception as exc:
+                print(f"[ERROR] cannot parse module fragment {fragment_path}: {exc}", file=sys.stderr)
+                continue
+            for node in nodes:
+                key = _local_name(node.tag)
+                owner_key = (nation.casefold(), category, key.casefold())
+                previous = owners.get(owner_key)
+                if previous is None or vehicle_id.casefold() < previous.casefold():
+                    owners[owner_key] = vehicle_id
+                records.append({
+                    "nation": nation,
+                    "category": category,
+                    "vehicle_id": vehicle_id,
+                    "path": fragment_path,
+                    "node": node,
+                    "key": key,
+                })
+    return records, owners
+
+
+def _enrich_chassis_turret_records(records: list[dict], output_dir: Path,
+                                    nation_by_vehicle: dict[str, str]) -> dict[str, ET.Element]:
+    """Read inline chassis/turret/gun definitions from converted vehicle XML.
+
+    In 0.9.22 chassis/turrets are registered in components/{chassis,turrets}.xml
+    <ids>, while their actual field definitions (including userString) stay in
+    the vehicle config XML. This map supplies those inline nodes for MO handling
+    and fixes numeric IDs after catalogue collision resolution.
+    """
+    configs: dict[str, ET.Element] = {}
+    for vehicle_key, nation in nation_by_vehicle.items():
+        config_path = output_dir / "scripts" / "item_defs" / "vehicles" / nation / f"{vehicle_key}.xml"
+        # Preserve actual filename case if a case-insensitive lookup is needed.
+        if not config_path.exists():
+            nation_dir = config_path.parent
+            candidate = next((p for p in nation_dir.glob("*.xml") if p.stem.casefold() == vehicle_key), None)
+            if candidate is None:
+                continue
+            config_path = candidate
+        try:
+            configs[vehicle_key] = _parse_xml(config_path.read_bytes(), str(config_path))
+        except Exception as exc:
+            print(f"[ERROR] cannot parse converted vehicle XML {config_path}: {exc}", file=sys.stderr)
+    return configs
+
+
+def _inline_module_nodes(config_root: ET.Element) -> list[tuple[str, ET.Element]]:
+    result: list[tuple[str, ET.Element]] = []
+    for section_name, category in (("chassis", "chassis"), ("engines", "engines"),
+                                  ("radios", "radios"), ("fuelTanks", "fueltanks")):
+        section = _find_direct(config_root, section_name)
+        if section is None and category == "fueltanks":
+            section = _find_direct(config_root, "fuelTanks")
+        if section is None:
+            continue
+        for node in list(section):
+            if list(node):
+                result.append((category, node))
+
+    for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
+        section = _find_direct(config_root, section_name)
+        if section is None:
+            continue
+        for turret in list(section):
+            result.append(("turrets", turret))
+            guns = _find_direct(turret, "guns")
+            if guns is not None:
+                for gun in list(guns):
+                    result.append(("guns", gun))
+    return result
+
+
+def _copy_config_with_module_refs(vehicle_id: str, nation: str, config_root: ET.Element,
+                                  owners: dict[tuple[str, str, str], str],
+                                  assignments: dict[tuple[str, str, str], int],
+                                  source_mos: SourceMOIndex,
+                                  translations_by_vehicle: dict[str, dict[str, str]],
+                                  warnings: list[str]) -> bytes:
+    for category, node in _inline_module_nodes(config_root):
+        key = _local_name(node.tag)
+        owner = owners.get((nation.casefold(), category, key.casefold()), vehicle_id)
+        # Rehome the localization keys to the per-vehicle MO catalog.
+        _replace_domain_and_collect(node, owner, source_mos, translations_by_vehicle, warnings)
+        assigned = assignments.get((nation.casefold(), category, key.casefold()))
+        if assigned is not None and _find_direct(node, "id") is not None:
+            _set_child_text(node, "id", str(assigned))
+    return _serialize_xml(config_root)
+
+
+def _vehicle_display_names(output_dir: Path) -> dict[str, str]:
+    root = output_dir / "scripts" / "item_defs" / "vehicles"
+    result: dict[str, str] = {}
+    if root.is_dir():
+        for nation_dir in root.iterdir():
+            if nation_dir.is_dir():
+                for config in nation_dir.glob("*.xml"):
+                    result.setdefault(config.stem.casefold(), config.stem)
+    return result
+
+
+def _merge_vehicle_mos(output_dir: Path, res_mods_version: Path,
+                       translations_by_vehicle: dict[str, dict[str, str]],
+                       display_names: Optional[dict[str, str]] = None) -> tuple[int, int]:
+    output_mo_dir = output_dir / "text" / "lc_messages"
+    target_mo_dir = res_mods_version / "text" / "lc_messages"
+    target_mo_dir.mkdir(parents=True, exist_ok=True)
+    vehicles = set(translations_by_vehicle)
+    if output_mo_dir.is_dir():
+        vehicles.update(p.stem.casefold() for p in output_mo_dir.glob("*.mo"))
+    added_total = updated_files = 0
+
+    for vehicle_key in sorted(vehicles):
+        # Recover display case from the corresponding output MO or nation map
+        output_path = next((p for p in output_mo_dir.glob("*.mo") if p.stem.casefold() == vehicle_key), None) if output_mo_dir.is_dir() else None
+        vehicle_id = output_path.stem if output_path else (display_names or {}).get(vehicle_key, vehicle_key)
+        target_path = target_mo_dir / f"{vehicle_id}.mo"
+        messages: dict[str, str] = {}
+        if target_path.exists():
+            try:
+                messages.update(_read_mo(target_path.read_bytes()))
+            except Exception as exc:
+                raise ValueError(f"cannot read existing target MO {target_path}: {exc}") from exc
+        if output_path and output_path.exists():
+            try:
+                messages.update(_read_mo(output_path.read_bytes()))
+            except Exception as exc:
+                raise ValueError(f"cannot read output MO {output_path}: {exc}") from exc
+        module_messages = translations_by_vehicle.get(vehicle_key, {})
+        before = len(messages)
+        messages.update(module_messages)
+        added_total += max(0, len(messages) - before)
+        payload = _write_mo(messages)
+
+        # Keep the generated output MO in sync as well as installing it in res_mods.
+        if output_path:
+            output_path.write_bytes(payload)
+        _atomic_write(target_path, payload)
+        updated_files += 1
+        print(
+            f"[MO] {vehicle_id}.mo: {len(module_messages)} module translations; "
+            f"total keys={len(messages)}; target={target_path}"
+        )
+    return added_total, updated_files
+
+
+def run() -> int:
+    print(f"Папка output: {OUTPUT_DIR}")
+    print(f"Новый клиент: {NEW_CLIENT_DIR}")
+    print(f"Старый клиент: {OLD_CLIENT_DIR}")
+    print(f"Целевая папка res_mods: {RES_MODS_VERSION}")
+    print(f"Источник локализации: {NEW_MO_DIR}")
+
+    if not OUTPUT_DIR.is_dir():
+        print(f"[FATAL] output folder not found: {OUTPUT_DIR}", file=sys.stderr)
+        return 2
+    if not RES_MODS_VERSION.is_dir():
+        print(f"[FATAL] res_mods version folder not found: {RES_MODS_VERSION}", file=sys.stderr)
+        return 2
+    if not OLD_PACKAGES_DIR.is_dir():
+        print(f"[FATAL] old packages folder not found: {OLD_PACKAGES_DIR}", file=sys.stderr)
+        return 2
+
+    try:
+        from xml_converter import load_embedded_legacy_schema, transform_component_definition
+        component_schema = load_embedded_legacy_schema()
+        print("Legacy component schema: embedded generic 0.9.22 rules; no old same-ID modules consulted")
+    except Exception as exc:
+        # Production clients always have vehicle/list XML alongside component
+        # catalogues. Tiny synthetic fixture packages used by integrators may
+        # contain only a few component XMLs; in that case fragments have
+        # already been converted by run_legacy_convert.py and can be merged
+        # without performing a second schema pass here.
+        component_schema = None
+        transform_component_definition = None
+        print(f"[WARN] component re-validation skipped (legacy vehicle schema unavailable): {type(exc).__name__}: {exc}", file=sys.stderr)
+
+    nation_by_vehicle = _vehicle_nation_map(OUTPUT_DIR)
+    print(f"Найдено преобразованных машин: {len(nation_by_vehicle)}")
+    package_index = LegacyPackageIndex(OLD_PACKAGES_DIR)
+    source_mos = SourceMOIndex(NEW_MO_DIR)
+    if not source_mos._paths:
+        print(f"[WARN] Russian .mo source folder is empty or missing: {NEW_MO_DIR}", file=sys.stderr)
+
+    records, owners = _component_fragment_records(OUTPUT_DIR, nation_by_vehicle)
+    configs = _enrich_chassis_turret_records(records, OUTPUT_DIR, nation_by_vehicle)
+    print(f"Найдено экспортированных модульных записей: {len(records)}; уникальных ключей: {len(owners)}")
+
+    # Each module is assigned to one deterministic owning vehicle. This avoids
+    # a shared module being rewritten to different per-vehicle domains on reruns.
+    translations_by_vehicle: dict[str, dict[str, str]] = {}
+    localization_warnings: list[str] = []
+    module_added = module_updated = module_unchanged = list_added = list_updated = 0
+    files_created = files_updated = failures = 0
+    id_assignments: dict[tuple[str, str, str], int] = {}
+
+    # Group owned module nodes by nation/category/catalogue.
+    grouped: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for record in records:
+        nation = record["nation"]
+        category = record["category"]
+        key_tuple = (nation.casefold(), category, record["key"].casefold())
+        owner = owners.get(key_tuple)
+        if owner is None or record["vehicle_id"].casefold() != owner.casefold():
+            continue
+        node = _clone(record["node"])
+        config_root = configs.get(owner.casefold())
+        if component_schema is not None and config_root is not None and category in {"chassis", "turrets", "guns"}:
+            inline_by_key = {
+                _local_name(inline.tag).casefold(): inline
+                for inline_category, inline in _inline_module_nodes(config_root)
+                if inline_category == category
+            }
+            inline = inline_by_key.get(record["key"].casefold())
+            if inline is not None:
+                # Inline vehicle nodes are usually partial overrides over a
+                # shared module, not complete replacements. Merge their values
+                # onto the full component-catalogue definition instead of
+                # selecting whichever node happens to have more descendants.
+                node = _overlay_inline_module_definition(node, inline)
+        # Re-run the module-specific legacy transformer after choosing the
+        # richest source record. This is essential for inline gun definitions:
+        # they may be richer than the component catalogue and otherwise bypass
+        # the shared/gun schema filter used by run_legacy_convert.py.
+        if category not in IDS_ONLY_CATEGORIES and component_schema is not None:
+            try:
+                node = transform_component_definition(node, category, nation, component_schema)
+            except Exception as exc:
+                failures += 1
+                print(
+                    f"[COMPONENT ERROR] {owner}/{category}/{record['key']}: "
+                    f"{type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
+                continue
+        # Chassis/turret full definitions are inline in the vehicle XML. Their
+        # module catalogues only need the name -> numeric id registration.
+        if category not in IDS_ONLY_CATEGORIES and category != "shells":
+            _replace_domain_and_collect(node, owner, source_mos, translations_by_vehicle, localization_warnings)
+        elif category == "shells":
+            _replace_domain_and_collect(node, owner, source_mos, translations_by_vehicle, localization_warnings)
+        grouped[(nation, category)].append({**record, "node": node, "owner": owner})
+
+    # Merge each nation's module catalogue, retaining stock definitions and IDs.
+    for (nation_key, category), items in sorted(grouped.items()):
+        nation = items[0]["nation"]
+        destination = _component_catalog_destination(nation, category)
+        if destination is None:
+            print(f"[WARN] no legacy destination for category '{category}'")
+            continue
+        member = (VEHICLE_XML_ROOT / nation / "components" / destination.name).as_posix()
+        try:
+            target_root = _base_xml_for_target(destination, package_index, member)
+            if target_root is None:
+                failures += 1
+                continue
+            repaired_sections = _ensure_component_catalog_structure(
+                target_root, category, package_index, member
+            )
+            if repaired_sections:
+                print(
+                    f"[COMPONENT STRUCTURE] {nation}/components/{destination.name}: "
+                    f"restored required sections {', '.join(repaired_sections)}"
+                )
+            source_nodes = [item["node"] for item in items]
+            if category == "shells":
+                added, updated, unchanged, assigned = _merge_shell_catalog(target_root, source_nodes)
+            else:
+                added, updated, unchanged, assigned = _merge_id_shared_catalog(
+                    target_root, source_nodes, store_shared=category not in IDS_ONLY_CATEGORIES
+                )
+            for key, numeric_id in assigned.items():
+                id_assignments[(nation.casefold(), category, key)] = numeric_id
+            structural_errors = _validate_component_catalog_structure(target_root, category)
+            if structural_errors:
+                raise ValueError(
+                    f"invalid legacy {category} catalogue structure: "
+                    + "; ".join(structural_errors)
+                )
+            if added or updated or repaired_sections:
+                had_target = destination.exists()
+                _atomic_write(destination, _serialize_xml(target_root))
+                if had_target:
+                    files_updated += 1
+                else:
+                    files_created += 1
+            module_added += added
+            module_updated += updated
+            module_unchanged += unchanged
+            print(
+                f"[COMPONENT] {nation}/components/{destination.name}: "
+                f"added={added}, updated={updated}, unchanged={unchanged}"
+            )
+        except Exception as exc:
+            failures += 1
+            print(
+                f"[ERROR] component {nation}/{destination.name}: {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
+
+    # Rewrite inline module localization domains and align inline numeric IDs
+    # with IDs actually registered in old component catalogues, then install
+    # the converted vehicle XML in res_mods.
+    config_root_dir = OUTPUT_DIR / "scripts" / "item_defs" / "vehicles"
+    for vehicle_key, nation in sorted(nation_by_vehicle.items()):
+        source_config = next((p for p in (config_root_dir / nation).glob("*.xml")
+                              if p.stem.casefold() == vehicle_key), None)
+        if source_config is None:
+            continue
+        try:
+            config_root = _parse_xml(source_config.read_bytes(), str(source_config))
+            payload = _copy_config_with_module_refs(
+                source_config.stem, nation, config_root, owners, id_assignments,
+                source_mos, translations_by_vehicle, localization_warnings,
+            )
+            # Update output copy and target res_mods copy to the same final XML.
+            source_config.write_bytes(payload)
+            target_config = RES_MODS_VERSION / VEHICLE_XML_ROOT / nation / source_config.name
+            _atomic_write(target_config, payload)
+            print(f"[VEHICLE XML] {nation}/{source_config.name}: installed and module domains aligned")
+        except Exception as exc:
+            failures += 1
+            print(f"[ERROR] vehicle XML {source_config}: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+    # Merge per-vehicle list fragments into the complete national list.xml.
+    lists_dir = OUTPUT_DIR / "_lists"
+    if lists_dir.is_dir():
+        for fragment_path in sorted(lists_dir.glob("*.xml"), key=lambda p: p.name.casefold()):
+            vehicle_id = fragment_path.stem
+            nation = nation_by_vehicle.get(vehicle_id.casefold())
+            if not nation:
+                print(f"[SKIP] list {fragment_path.name}: cannot determine nation", file=sys.stderr)
+                failures += 1
+                continue
+            destination = RES_MODS_VERSION / VEHICLE_XML_ROOT / nation / "list.xml"
+            member = (VEHICLE_XML_ROOT / nation / "list.xml").as_posix()
+            try:
+                fragment_root = _parse_xml(fragment_path.read_bytes(), str(fragment_path))
+                source_entries = [child for child in list(fragment_root) if isinstance(child.tag, str)]
+                if len(source_entries) != 1:
+                    raise ValueError(f"expected exactly one vehicle entry, found {len(source_entries)}")
+                target_root = _base_xml_for_target(destination, package_index, member)
+                if target_root is None:
+                    failures += 1
+                    continue
+                status, assigned_id = _merge_list_entry(target_root, _clone(source_entries[0]))
+                if status != "unchanged":
+                    had_target = destination.exists()
+                    _atomic_write(destination, _serialize_xml(target_root))
+                    if had_target:
+                        files_updated += 1
+                    else:
+                        files_created += 1
+                if status == "added":
+                    list_added += 1
+                elif status == "updated":
+                    list_updated += 1
+                print(f"[LIST] {nation}/list.xml: {vehicle_id} — {status}, numeric id={assigned_id}")
+            except Exception as exc:
+                failures += 1
+                print(f"[ERROR] list {nation}/list.xml from {fragment_path}: {type(exc).__name__}: {exc}", file=sys.stderr)
+    else:
+        print(f"[WARN] no per-vehicle list fragments found: {lists_dir}")
+
+    # Install merged per-vehicle MO files, containing both vehicle list strings
+    # and module strings rewritten to the same vehicle domain.
+    try:
+        added_mo, mo_files = _merge_vehicle_mos(
+            OUTPUT_DIR, RES_MODS_VERSION, translations_by_vehicle,
+            display_names=_vehicle_display_names(OUTPUT_DIR),
+        )
+    except Exception as exc:
+        failures += 1
+        added_mo, mo_files = 0, 0
+        print(f"[ERROR] MO merge: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+    for warning in sorted(set(localization_warnings), key=str.casefold):
+        print(f"[MO WARN] {warning}", file=sys.stderr)
+
+    print("\nИтог merge:")
+    print(f"  Файлов компонентов/конфигов/списков создано: {files_created}")
+    print(f"  Файлов обновлено: {files_updated}")
+    print(f"  Определений компонентов добавлено: {module_added}")
+    print(f"  Определений компонентов обновлено: {module_updated}")
+    print(f"  Определений без изменений: {module_unchanged}")
+    print(f"  Записей в list.xml добавлено: {list_added}")
+    print(f"  Записей в list.xml обновлено: {list_updated}")
+    print(f"  Файлов MO обновлено: {mo_files}; новых переводов модулей: {added_mo}")
+    print(f"  Предупреждений локализации: {len(set(localization_warnings))}")
+    print(f"  Ошибок/пропусков: {failures}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(run())
