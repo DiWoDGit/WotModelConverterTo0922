@@ -1,0 +1,2 @@
+stage=worker_exited_before_ready exit_code=0
+stage=worker_process_exit_before_ready exit_code=0

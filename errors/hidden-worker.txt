@@ -1,0 +1,38 @@
+
+
+/------------------------------------------------------------------------------------------\
+WorldOfTanks 0.9.22.0 (compiled at 11:34:21 Jan 29 2018) starting on Wed Dec  9 02:02:27 2026
+
+2026-12-09 02:02:27.063: INFO: [Config] Command line: D:/Tanki0922/Client/WorldOfTanks.exe --config engine_config.offline-worker.xml --logFilePrefix offline-worker-
+2026-12-09 02:02:31.205: INFO: [Config] Default encoding set to utf-8
+2026-12-09 02:02:31.421: INFO: [PY_DEBUG] Release Client - Content Type: hd
+
+2026-12-09 02:02:31.422: INFO: [PY_DEBUG] Checking ./res_mods/0.9.22.0.1: mods found
+2026-12-09 02:02:31.422: INFO: [PY_DEBUG] Mod file 'mods/0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod' loaded
+2026-12-09 02:02:36.910: ERROR: [EXCEPTION] (scripts/client/game.py, 194):
+Traceback (most recent call last):
+  File "scripts/client/game.py", line 136, in init
+  File "scripts/common/items/__init__.py", line 263, in init
+  File "scripts/common/items/vehicles.py", line 260, in init
+  File "scripts/common/items/vehicles.py", line 2527, in vehicle
+  File "scripts/common/items/vehicles.py", line 2538, in __loadVehicle
+  File "scripts/common/items/vehicles.py", line 2239, in __init__
+  File "scripts/common/items/vehicles.py", line 3589, in _readInstallableComponents
+  File "scripts/common/items/vehicles.py", line 4088, in _readChassis
+  File "scripts/common/items/readers/chassis_readers.py", line 148, in readTrackParams
+  File "scripts/common/items/_xml.py", line 138, in readFloat
+  File "scripts/common/items/_xml.py", line 21, in raiseWrongSection
+  File "scripts/common/items/_xml.py", line 12, in raiseWrongXml
+Exception: error in 'scripts/item_defs/vehicles/ussr/R155_Object_277.xml/chassis/Chassis_R155_Object_277/trackNodes': subsection 'trackThickness' is missing or wrong
+
+2026-12-09 02:02:36.910: ERROR: Traceback (most recent call last):
+2026-12-09 02:02:36.910: ERROR:   File "scripts/client/game.py", line 208, in start
+2026-12-09 02:02:36.910: ERROR:   File "scripts/client/helpers/dependency.py", line 83, in instance
+2026-12-09 02:02:36.910: ERROR: helpers.dependency.DependencyError: Manager of dependencies is not created and configured
+2026-12-09 02:02:38.213: ERROR: Traceback (most recent call last):
+2026-12-09 02:02:38.213: ERROR:   File "scripts/client/game.py", line 341, in fini
+2026-12-09 02:02:38.213: ERROR:   File "scripts/client/helpers/dependency.py", line 83, in instance
+2026-12-09 02:02:38.213: ERROR: helpers.dependency.DependencyError: Manager of dependencies is not created and configured
+
+\------------------------------------------------------------------------------------------/
+
