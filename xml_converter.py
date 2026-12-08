@@ -1855,7 +1855,8 @@ def _restore_required_root_camouflage_tiling(
     stats["restored_required_fields"]["camouflage/tiling <- embedded legacy default 1 1 0 0"] += 1
 
 def _is_track_pair_wrapper(parent_tag: str, child_tag: str) -> bool:
-    return child_tag == "trackPair" and parent_tag in {"tracks", "splineDesc"}
+    # The legacy client reads trackThickness and node fields directly from trackNodes.
+    return child_tag == "trackPair" and parent_tag in {"tracks", "splineDesc", "trackNodes"}
 
 
 def _filter_tag_text(node: ET.Element, current_path: PathKey,
@@ -2098,6 +2099,14 @@ def validate_legacy_xml(xml_data: bytes, schema: LegacySchema, source_path: str)
             for name in ("bufferPrefs", "textureSet", "size"):
                 if chassis.find(f"traces/{name}") is None:
                     bad_required_fields[f"chassis[{chassis.tag}]/traces/{name}"] += 1
+            track_nodes = chassis.find("trackNodes")
+            track_thickness = track_nodes.find("trackThickness") if track_nodes is not None else None
+            try:
+                thickness_value = float(track_thickness.text.strip()) if track_thickness is not None and track_thickness.text else math.nan
+            except (TypeError, ValueError):
+                thickness_value = math.nan
+            if not math.isfinite(thickness_value):
+                bad_required_fields[f"chassis[{chassis.tag}]/trackNodes/trackThickness"] += 1
             for wheel in list(chassis.findall("./wheels/wheel")):
                 if wheel.find("radius") is None:
                     bad_required_fields[f"chassis[{chassis.tag}]/wheels/wheel/radius"] += 1
