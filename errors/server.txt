@@ -5,8 +5,8 @@ Session identity: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=s
 Listening on 127.0.0.1, port 28782.
 Press Ctrl+C to stop the server.
 
-[02:02:22] VEHICLE OVERLAY none; the room runs stock data
-[02:02:22] LAN battle server listening on 127.0.0.1:28782 (map=19_monastery, max_players=30, team_sizes=15:15)
-[02:02:22] Ready: clients click Battle! to join, choose a map, then click START BATTLE
-[02:02:22] TCP connection from 127.0.0.1:60215
-[02:02:22] PROBE OK 127.0.0.1:60215
+[02:59:17] VEHICLE OVERLAY none; the room runs stock data
+[02:59:17] LAN battle server listening on 127.0.0.1:28782 (map=14_siegfried_line, max_players=30, team_sizes=15:15)
+[02:59:17] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[02:59:17] TCP connection from 127.0.0.1:59652
+[02:59:17] PROBE OK 127.0.0.1:59652
