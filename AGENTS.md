@@ -85,3 +85,13 @@ Keep these public function names stable unless a change is necessary and all cal
 When preparing a distributable ZIP at the user's request, include **only Python source scripts/modules and tests**. Do not include generated XML, converted vehicle data, output folders, reports, CSV/tag-mapping tables, README files, or other conversion results in that ZIP.
 
 Do not add a README or unrelated documentation unless the user explicitly asks for it. Keep changes focused on the conversion requirements above, avoid unrelated refactors, and do not introduce dependencies or project-wide behavior changes without a concrete need.
+
+## Collision conversion reference fixtures
+
+The repository includes collision/model reference data for debugging and regression tests:
+
+- `xml_demo/new/` and `xml_demo/old/` contain XML-side examples for the new and legacy resource layouts.
+- `model_examples/new.7z` and `model_examples/old.7z` contain corresponding model examples.
+
+Treat these directories and archives as test/reference fixtures only. Production converter code must derive collision resources from the selected new-format input and must not read, copy, inspect, or branch on the legacy/old-format examples or the old converter implementation. Tests may compare generated output with the examples, including directory/tree shape and resource relationships, to detect structural regressions. Keep such comparisons in tests; do not make runtime conversion behavior depend on the old examples.
+
