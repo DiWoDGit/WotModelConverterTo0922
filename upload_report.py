@@ -1,8 +1,10 @@
+
 import os
 import sys
 import shutil
+import zipfile
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
 REPO_URL = "https://github.com/DiWoDGit/WotModelConverterTo0922.git"
@@ -24,35 +26,7 @@ def run_git(*args, check=True, capture=False):
     )
 
 
-def main():
-    if not shutil.which("git"):
-        raise RuntimeError("Git is not installed.")
-
-    result = run_git("rev-parse", "--show-toplevel", capture=True)
-
-    if Path(result.stdout.strip()).resolve() != ROOT.resolve():
-        raise RuntimeError("Script must be in the Git repository root.")
-
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    if not local_app_data:
-        raise RuntimeError("LOCALAPPDATA not found.")
-
-    reports_dir = Path(local_app_data) / "WoTOfflineBattles" / "reports"
-
-    if not reports_dir.is_dir():
-        raise RuntimeError(f"Reports directory not found: {reports_dir}")
-
-    reports = [p for p in reports_dir.rglob("*") if p.is_file()]
-
-    if not reports:
-        raise RuntimeError("No report files found.")
-
-    # Find newest report by creation time
-    latest = max(reports, key=lambda p: p.stat().st_ctime_ns)
-
-    print(f"Latest report: {latest.name}")
-
-    # Clean errors directory
+def clean_errors_directory():
     ERRORS_DIR.mkdir(parents=True, exist_ok=True)
 
     for item in ERRORS_DIR.iterdir():
@@ -61,12 +35,140 @@ def main():
         else:
             shutil.rmtree(item)
 
-    # Copy report
-    shutil.copy2(latest, ERRORS_DIR / latest.name)
 
-    print(f"Copied to: {ERRORS_DIR / latest.name}")
+def extract_zip(archive_path):
+    extracted_count = 0
+    renamed_count = 0
+    root = ERRORS_DIR.resolve()
+    extracted_paths = set()
 
-    # Configure remote
+    print(f"\nExtracting ZIP: {archive_path.name}")
+
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        for info in archive.infolist():
+            name = info.filename.replace("\\", "/")
+
+            windows_path = PureWindowsPath(name)
+            member_path = PurePosixPath(name)
+
+            if (
+                windows_path.is_absolute()
+                or windows_path.drive
+                or member_path.is_absolute()
+                or ".." in member_path.parts
+            ):
+                raise RuntimeError(
+                    f"Unsafe ZIP entry: {info.filename}"
+                )
+
+            if info.is_dir():
+                continue
+
+            if not member_path.parts:
+                continue
+
+            # Пропускаем вложенные ZIP
+            if member_path.suffix.lower() == ".zip":
+                print(f"Skipping ZIP: {info.filename}")
+                continue
+
+            # Переименовываем .log в .txt
+            if member_path.suffix.lower() == ".log":
+                member_path = member_path.with_suffix(".txt")
+                renamed_count += 1
+
+            target = (
+                ERRORS_DIR / Path(*member_path.parts)
+            ).resolve()
+
+            try:
+                target.relative_to(root)
+            except ValueError:
+                raise RuntimeError(
+                    f"Unsafe ZIP entry: {info.filename}"
+                )
+
+            # Проверяем совпадение имён файлов
+            if target in extracted_paths or target.exists():
+                raise RuntimeError(
+                    f"File name collision: {target}"
+                )
+
+            extracted_paths.add(target)
+
+            target.parent.mkdir(parents=True, exist_ok=True)
+
+            with archive.open(info, "r") as source:
+                with target.open("wb") as destination:
+                    shutil.copyfileobj(source, destination)
+
+            extracted_count += 1
+
+    if extracted_count == 0:
+        raise RuntimeError(
+            "ZIP archive contains no files to extract."
+        )
+
+    print(f"Extracted files: {extracted_count}")
+    print(f"LOG files renamed to TXT: {renamed_count}")
+
+
+def main():
+    if not shutil.which("git"):
+        raise RuntimeError("Git is not installed.")
+
+    result = run_git(
+        "rev-parse", "--show-toplevel",
+        capture=True
+    )
+
+    if Path(result.stdout.strip()).resolve() != ROOT.resolve():
+        raise RuntimeError(
+            "Script must be in the Git repository root."
+        )
+
+    local_app_data = os.environ.get("LOCALAPPDATA")
+
+    if not local_app_data:
+        raise RuntimeError("LOCALAPPDATA not found.")
+
+    reports_dir = (
+        Path(local_app_data)
+        / "WoTOfflineBattles"
+        / "reports"
+    )
+
+    if not reports_dir.is_dir():
+        raise RuntimeError(
+            f"Reports directory not found: {reports_dir}"
+        )
+
+    # Ищем все ZIP-архивы
+    zip_files = [
+        p for p in reports_dir.rglob("*")
+        if p.is_file() and p.suffix.lower() == ".zip"
+    ]
+
+    if not zip_files:
+        raise RuntimeError("No ZIP archives found.")
+
+    # Выбираем самый новый ZIP
+    latest = max(
+        zip_files,
+        key=lambda p: p.stat().st_ctime_ns
+    )
+
+    print(f"Latest ZIP: {latest.name}")
+
+    # Очищаем errors
+    clean_errors_directory()
+
+    # Распаковываем и переименовываем LOG в TXT
+    extract_zip(latest)
+
+    commit_message = latest.stem
+
+    # Настраиваем remote
     remote = run_git(
         "remote", "get-url", "origin",
         check=False,
@@ -78,10 +180,10 @@ def main():
     else:
         run_git("remote", "set-url", "origin", REPO_URL)
 
-    # Stage only errors
+    # Добавляем только errors
     run_git("add", "-A", "--", "errors")
 
-    # Commit only errors
+    # Проверяем изменения
     changes = run_git(
         "diff", "--cached", "--quiet", "--", "errors",
         check=False
@@ -91,22 +193,25 @@ def main():
         run_git(
             "commit",
             "--only",
-            "-m", latest.name,
+            "-m", commit_message,
             "--", "errors"
         )
-        print(f"Commit created: {latest.name}")
+
+        print(f"Commit created: {commit_message}")
 
     elif changes.returncode == 0:
         print("No changes to commit.")
 
     else:
-        raise RuntimeError("Failed to inspect staged changes.")
+        raise RuntimeError(
+            "Failed to inspect staged changes."
+        )
 
-    # Fetch remote changes
+    # Получаем обновления GitHub
     print("\nFetching GitHub changes...")
     run_git("fetch", "origin", BRANCH)
 
-    # Check that histories have a common ancestor
+    # Проверяем общую историю
     merge_base = run_git(
         "merge-base", "HEAD", "FETCH_HEAD",
         check=False,
@@ -119,13 +224,16 @@ def main():
             "Automatic rebase stopped to protect your files."
         )
 
-    # Rebase local commits onto remote
-    print("Rebasing local commits...")
+    # Синхронизация
+    print("\nRebasing local commits...")
     run_git("rebase", "--autostash", "FETCH_HEAD")
 
-    # Push
+    # Отправка на GitHub
     print("\nUploading to GitHub...")
-    run_git("push", "-u", "origin", f"HEAD:{BRANCH}")
+    run_git(
+        "push", "-u", "origin",
+        f"HEAD:{BRANCH}"
+    )
 
     print("\nSuccessfully uploaded report!")
 
@@ -133,13 +241,19 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+
     except subprocess.CalledProcessError as error:
         print(f"\nGIT ERROR: {error}")
-        print("Check git status. A rebase conflict may require resolution.")
+        print(
+            "Check git status. "
+            "A rebase conflict may require resolution."
+        )
         sys.exit(1)
+
     except Exception as error:
         print(f"\nERROR: {error}")
         sys.exit(1)
+
     finally:
         if sys.stdin.isatty():
             input("\nPress Enter to exit...")
