@@ -1771,6 +1771,56 @@ def _nodes_matching_pattern(root: ET.Element, pattern: PathKey) -> list[tuple[tu
 def _flatten_modern_wrappers(node: ET.Element, parent_path: PathKey,
                              stats: dict) -> None:
     """Move known legacy payload fields out of new-only structural wrappers."""
+    # The modern client stores trackThickness inside trackNodes/trackPair.
+    # WoT 0.9.22 reads it directly from the chassis, beside trackNodes.
+    for chassis in node.findall("./chassis/*"):
+        track_nodes = chassis.find("trackNodes")
+        if track_nodes is None:
+            continue
+
+        nested_thickness = [
+            (pair, thickness)
+            for pair in track_nodes.findall("trackPair")
+            for thickness in list(pair.findall("trackThickness"))
+        ]
+        if not nested_thickness:
+            continue
+
+        chassis_thickness = chassis.find("trackThickness")
+        if chassis_thickness is not None:
+            for pair, thickness in nested_thickness:
+                _record_removed(
+                    stats, thickness,
+                    ("root", "chassis", chassis.tag, "trackNodes", "trackPair"),
+                    "chassis already has the legacy trackThickness field; nested duplicate ignored",
+                )
+                pair.remove(thickness)
+            continue
+
+        values = {(thickness.text or "").strip() for _pair, thickness in nested_thickness}
+        if len(values) != 1:
+            for pair, thickness in nested_thickness:
+                _record_removed(
+                    stats, thickness,
+                    ("root", "chassis", chassis.tag, "trackNodes", "trackPair"),
+                    "multiple trackPair trackThickness values cannot be represented by one legacy chassis field",
+                )
+                pair.remove(thickness)
+            continue
+
+        pair, thickness = nested_thickness[0]
+        pair.remove(thickness)
+        chassis.insert(list(chassis).index(track_nodes) + 1, thickness)
+        stats["aliases"]["trackNodes/trackPair/trackThickness -> chassis/trackThickness"] += 1
+
+        for duplicate_pair, duplicate in nested_thickness[1:]:
+            _record_removed(
+                stats, duplicate,
+                ("root", "chassis", chassis.tag, "trackNodes", "trackPair"),
+                "duplicate trackPair trackThickness value; one chassis-level legacy value retained",
+            )
+            duplicate_pair.remove(duplicate)
+
     for parent in node.iter():
         if parent.tag == "traces":
             params = parent.find("tracesParams")
@@ -2099,14 +2149,13 @@ def validate_legacy_xml(xml_data: bytes, schema: LegacySchema, source_path: str)
             for name in ("bufferPrefs", "textureSet", "size"):
                 if chassis.find(f"traces/{name}") is None:
                     bad_required_fields[f"chassis[{chassis.tag}]/traces/{name}"] += 1
-            track_nodes = chassis.find("trackNodes")
-            track_thickness = track_nodes.find("trackThickness") if track_nodes is not None else None
+            track_thickness = chassis.find("trackThickness")
             try:
                 thickness_value = float(track_thickness.text.strip()) if track_thickness is not None and track_thickness.text else math.nan
             except (TypeError, ValueError):
                 thickness_value = math.nan
             if not math.isfinite(thickness_value):
-                bad_required_fields[f"chassis[{chassis.tag}]/trackNodes/trackThickness"] += 1
+                bad_required_fields[f"chassis[{chassis.tag}]/trackThickness"] += 1
             for wheel in list(chassis.findall("./wheels/wheel")):
                 if wheel.find("radius") is None:
                     bad_required_fields[f"chassis[{chassis.tag}]/wheels/wheel/radius"] += 1
