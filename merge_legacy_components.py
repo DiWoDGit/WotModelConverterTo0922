@@ -35,7 +35,8 @@ from typing import Optional
 NEW_CLIENT_DIR = Path(r"C:\Games\Tanki")
 OLD_CLIENT_DIR = Path(r"D:\Tanki0922\Client")
 RES_MODS_VERSION = Path(r"D:\Tanki0922\Client\res_mods\0.9.22.0.1")
-OUTPUT_DIR = Path(r"C:\Users\DiWoD\PycharmProjects\PythonProject1\output")
+SCRIPT_DIR = Path(__file__).resolve().parent
+OUTPUT_DIR = SCRIPT_DIR / "output"
 NEW_MO_DIR = NEW_CLIENT_DIR / "res" / "text" / "ru" / "lc_messages"
 OLD_PACKAGES_DIR = OLD_CLIENT_DIR / "res" / "packages"
 
