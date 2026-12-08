@@ -1,0 +1,109 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from model_converter import (
+    ConvexPiece,
+    decode_datasection,
+    generate_collision_resources,
+    parse_primitive_file,
+)
+
+
+class CollisionFixtureParser:
+    def __init__(self, material_names):
+        self.material_names = material_names
+
+    def extract_convex_pieces(self, _payload):
+        return [], {}
+
+    def extract_compressed_mesh_pieces(self, _payload):
+        pieces = [
+            ConvexPiece(
+                vertices=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
+                triangles=[(0, 1, 2)],
+            ),
+            ConvexPiece(
+                vertices=[(0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (0.0, 1.0, 1.0)],
+                triangles=[(0, 1, 2)],
+            ),
+        ]
+        return pieces, {
+            "compressed_mesh_errors": [],
+            "legacy_material_names": self.material_names,
+            "compressed_mesh_data_objects": len(pieces),
+            "compressed_mesh_sections": len(pieces),
+            "compressed_mesh_custom_primitives": 0,
+        }
+
+
+class CollisionInitializationTests(unittest.TestCase):
+    def generate(self, output_dir, material_names):
+        return generate_collision_resources(
+            b"test-havok-payload",
+            "fixture::vehicles/russian/Test/collision_client/Chassis.havok",
+            PurePosixPath("collision_client/Chassis.havok"),
+            output_dir,
+            PurePosixPath("vehicles/russian/Test"),
+            CollisionFixtureParser(material_names),
+        )
+
+    def test_collision_model_material_table_matches_bsp2_table_and_resource_tree(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_dir = Path(temp_dir)
+            report = self.generate(output_dir, ["metal", "armor_1"])
+
+            model_path = output_dir / "collision_client" / "Chassis.model"
+            visual_path = output_dir / "collision_client" / "Chassis.visual_processed"
+            primitive_path = output_dir / "collision_client" / "Chassis.primitives_processed"
+
+            self.assertTrue(model_path.is_file())
+            self.assertTrue(visual_path.is_file())
+            self.assertTrue(primitive_path.is_file())
+            self.assertEqual(
+                {p.relative_to(output_dir).as_posix() for p in output_dir.rglob("*") if p.is_file()},
+                {
+                    "collision_client/Chassis.model",
+                    "collision_client/Chassis.visual_processed",
+                    "collision_client/Chassis.primitives_processed",
+                },
+            )
+
+            model = decode_datasection(model_path.read_bytes())
+            model_materials = [
+                (node.text or "").strip()
+                for node in model.findall("./materialNames/id")
+            ]
+            self.assertEqual(model_materials, ["metal", "armor_1"])
+            self.assertEqual(
+                model.findtext("nodelessVisual"),
+                "vehicles/russian/Test/collision_client/Chassis",
+            )
+
+            sections = {
+                section.name: section.data
+                for section in parse_primitive_file(primitive_path.read_bytes())
+            }
+            self.assertEqual(set(sections), {"indices", "vertices", "bsp2", "bsp2_materials"})
+            bsp2_materials = ET.fromstring(sections["bsp2_materials"])
+            primitive_materials = [
+                (node.text or "").strip()
+                for node in bsp2_materials.findall("id")
+            ]
+            self.assertEqual(model_materials, primitive_materials)
+            self.assertEqual(report["material_ids"], model_materials)
+            self.assertEqual(len(report["generated"]), 3)
+
+    def test_collision_generation_rejects_missing_havok_material_names(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self.assertRaisesRegex(ValueError, "material-name table is empty"):
+                self.generate(Path(temp_dir), [])
+            self.assertEqual(list(Path(temp_dir).rglob("*")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

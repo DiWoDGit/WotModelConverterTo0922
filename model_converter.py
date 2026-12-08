@@ -1959,24 +1959,39 @@ def validate_bsp2_v2(data: bytes) -> dict:
     return {"triangles": tri_count, "nodes": node_count, "indices": index_count, "bytes": len(data)}
 
 
-def make_bsp2_materials(material_names: list[str]) -> bytes:
+def normalize_collision_material_names(material_names: Iterable[str]) -> list[str]:
     names = []
+    seen = set()
     for item in material_names:
-        value = item.strip()
-        if value and value not in names:
+        value = str(item).strip()
+        if value and value not in seen:
             names.append(value)
+            seen.add(value)
     if not names:
-        names = ["havok_collision"]
+        raise ValueError("Havok collision material-name table is empty")
+    return names
+
+
+def append_collision_material_ids(parent: ET.Element, material_names: Iterable[str]) -> None:
+    for name in normalize_collision_material_names(material_names):
+        ET.SubElement(parent, "id").text = f"\t{name}\t"
+
+
+def make_bsp2_materials(material_names: list[str]) -> bytes:
     root = ET.Element("temp_bsp_materials.xml")
-    for name in names:
-        # The old client's BSP2 material table stores tab-padded IDs in its XML blob.
-        ET.SubElement(root, "id").text = f"\t{name}\t"
+    append_collision_material_ids(root, material_names)
     return ET.tostring(root, encoding="utf-8", xml_declaration=False)
 
 
-def make_collision_model(bounds, canonical_root: PurePosixPath, rel_stem: PurePosixPath) -> bytes:
+def make_collision_model(
+    bounds,
+    canonical_root: PurePosixPath,
+    rel_stem: PurePosixPath,
+    material_names: list[str],
+) -> bytes:
     root = ET.Element("root")
-    ET.SubElement(root, "materialNames")  # Old collision_client model convention.
+    material_table = ET.SubElement(root, "materialNames")
+    append_collision_material_ids(material_table, material_names)
     box = ET.SubElement(root, "visibilityBox")
     lo, hi = bounds
     # Legacy .model visibilityBox vectors are textual DataSection strings.
@@ -2103,7 +2118,7 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
     primitive_rel = rel_havok.with_suffix(".primitives_processed")
     stem = rel_havok.with_suffix("")
     resources = {
-        model_rel: make_collision_model(bounds, canonical_root, stem),
+        model_rel: make_collision_model(bounds, canonical_root, stem, material_names),
         visual_rel: make_collision_visual(bounds, vertex_count, index_count, material_id),
         primitive_rel: primitive,
     }
