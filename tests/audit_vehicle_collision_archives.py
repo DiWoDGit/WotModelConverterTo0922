@@ -122,23 +122,42 @@ def convert_new_havok(
         vehicle_id = member_path.parts[branch_index - 1]
         rel_havok = PurePosixPath(*member_path.parts[branch_index:])
         canonical_root = PurePosixPath("vehicles/chinese", vehicle_id)
-        output_vehicle = temp_root / "converted" / vehicle_id
         payload = extract(tool, archive, member)
-        result = model_converter.generate_collision_resources(
-            payload,
-            member,
-            rel_havok,
-            output_vehicle,
-            canonical_root,
-            parser,
-        )
-        if len(result.get("generated", [])) != 3:
-            raise RuntimeError(
-                f"{member}: converter did not generate model/visual/primitives"
+        reports = []
+        output_roots = []
+        for pass_name in ("first", "repeat"):
+            output_vehicle = temp_root / pass_name / vehicle_id
+            result = model_converter.generate_collision_resources(
+                payload,
+                member,
+                rel_havok,
+                output_vehicle,
+                canonical_root,
+                parser,
             )
-        chain = result.get("collision_model_validation", {})
-        if not chain.get("bsp2", {}).get("triangles"):
-            raise RuntimeError(f"{member}: converted BSP2 collision tree is empty")
+            if len(result.get("generated", [])) != 3:
+                raise RuntimeError(
+                    f"{member}: converter did not generate model/visual/primitives"
+                )
+            chain = result.get("collision_model_validation", {})
+            if not chain.get("bsp2", {}).get("triangles"):
+                raise RuntimeError(f"{member}: converted BSP2 collision tree is empty")
+            reports.append(result)
+            output_roots.append(output_vehicle)
+
+        def output_files(root):
+            return {
+                path.relative_to(root).as_posix(): path.read_bytes()
+                for path in root.rglob("*")
+                if path.is_file()
+            }
+
+        if output_files(output_roots[0]) != output_files(output_roots[1]):
+            raise RuntimeError(
+                f"{member}: identical Havok input produced different output bytes"
+            )
+
+        chain = reports[0]["collision_model_validation"]
         key = (vehicle_id.casefold(), member_path.stem.casefold())
         converted[key] = {
             "source": member,
@@ -152,7 +171,8 @@ def convert_new_havok(
             f"triangles={chain['bsp2']['triangles']}, "
             f"vertices={chain['vertices']}, "
             f"materials={len(chain['materials'])}, "
-            f"files={len(result['generated'])}"
+            f"files={len(reports[0]['generated'])}, "
+            f"deterministic=byte-identical"
         )
     return converted
 
