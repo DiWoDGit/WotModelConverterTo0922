@@ -43,6 +43,8 @@ SOURCE_EXTENSIONS = {
     ".havok", ".dds",
 }
 
+MODEL_RESOURCE_SUFFIXES = {".model", ".visual_processed", ".primitives_processed"}
+
 EXTERNAL_ASSET_EXTENSIONS = {".dds", ".track"}
 
 RESOURCE_PATH_RE = re.compile(
