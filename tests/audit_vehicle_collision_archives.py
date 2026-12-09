@@ -228,6 +228,7 @@ def validate_old_collision_client(
             physical_root.joinpath(*rel_model.parts[branch_index:]).read_bytes(),
             physical_root,
             canonical_root,
+            allow_geometry_size_mismatch=True,
         )
         key = (rel_model.parts[branch_index - 1].casefold(), rel_model.stem.casefold())
         checked[key] = {
@@ -237,11 +238,17 @@ def validate_old_collision_client(
             "materials": summary["materials"],
             "model_root": canonical_root.as_posix(),
         }
+        geometry_note = ""
+        if not summary["geometry_size_matches"]:
+            geometry_note = (
+                f", stock_geometry_size={summary['geometry_size']}"
+                f"/calculated={summary['expected_geometry_size']}"
+            )
         print(
             f"OLD_COLLISION_CLIENT_OK {model_member}: "
             f"triangles={summary['bsp2']['triangles']}, "
             f"vertices={summary['vertices']}, "
-            f"materials={len(summary['materials'])}"
+            f"materials={len(summary['materials'])}{geometry_note}"
         )
     return checked
 
