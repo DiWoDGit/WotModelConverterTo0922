@@ -105,7 +105,7 @@ class CollisionInitializationTests(unittest.TestCase):
             CollisionFixtureParser(material_names),
         )
 
-    def test_collision_model_visibility_box_uses_float3_datasection_values(self):
+    def test_collision_model_uses_legacy_material_and_bounds_fields(self):
         payload = make_collision_model(
             ((-1.0, -2.0, -3.0), (1.0, 2.0, 3.0)),
             PurePosixPath("vehicles/russian/Test"),
@@ -113,15 +113,20 @@ class CollisionInitializationTests(unittest.TestCase):
             ["metal"],
         )
         root = decode_datasection(payload, preserve_types=True)
-        self.assertEqual(root.find("visibilityBox/min").get("_bw_type"), "3")
-        self.assertEqual(root.find("visibilityBox/max").get("_bw_type"), "3")
+        material_names = root.find("materialNames")
+        self.assertIsNotNone(material_names)
+        self.assertEqual(material_names.get("_bw_type"), "1")
+        self.assertEqual(material_names.text or "", "")
+        self.assertEqual(list(material_names), [])
+        self.assertEqual(root.find("visibilityBox/min").get("_bw_type"), "1")
+        self.assertEqual(root.find("visibilityBox/max").get("_bw_type"), "1")
         self.assertEqual(root.findtext("visibilityBox/min"), "-1 -2 -3")
         self.assertEqual(root.findtext("visibilityBox/max"), "1 2 3")
         validate_model_payload(payload)
 
-        root.find("visibilityBox/min").set("_bw_type", "1")
+        material_names.append(ET.Element("id"))
         malformed = encode_datasection(root)
-        with self.assertRaisesRegex(ValueError, "must be a float3 DataSection value"):
+        with self.assertRaisesRegex(ValueError, "materialNames must be an empty string leaf"):
             validate_model_payload(malformed)
 
     def test_collision_model_material_table_matches_bsp2_table_and_resource_tree(self):
@@ -145,12 +150,14 @@ class CollisionInitializationTests(unittest.TestCase):
                 },
             )
 
-            model = decode_datasection(model_path.read_bytes())
-            model_materials = [
-                (node.text or "").strip()
-                for node in model.findall("./materialNames/id")
-            ]
-            self.assertEqual(model_materials, ["metal", "armor_1"])
+            model = decode_datasection(model_path.read_bytes(), preserve_types=True)
+            model_material_names = model.find("materialNames")
+            self.assertIsNotNone(model_material_names)
+            self.assertEqual(model_material_names.get("_bw_type"), "1")
+            self.assertEqual(model_material_names.text or "", "")
+            self.assertEqual(list(model_material_names), [])
+            self.assertEqual(model.find("visibilityBox/min").get("_bw_type"), "1")
+            self.assertEqual(model.find("visibilityBox/max").get("_bw_type"), "1")
             self.assertEqual(
                 model.findtext("nodelessVisual"),
                 "vehicles/russian/Test/collision_client/Chassis",
@@ -167,14 +174,13 @@ class CollisionInitializationTests(unittest.TestCase):
                 (node.text or "").strip()
                 for node in bsp2_materials.findall("id")
             ]
-            self.assertEqual(model_materials, primitive_materials)
-            self.assertEqual(report["material_ids"], model_materials)
+            self.assertEqual(report["material_ids"], primitive_materials)
             self.assertEqual(len(report["generated"]), 3)
 
             indices_section = sections["indices"]
             index_count, group_count = struct.unpack_from("<II", indices_section, 64)
             self.assertEqual(index_count, 6)
-            self.assertEqual(group_count, len(model_materials))
+            self.assertEqual(group_count, len(primitive_materials))
             self.assertEqual(struct.unpack_from("<6H", indices_section, 72), (0, 1, 2, 3, 4, 5))
             group_table = 72 + index_count * 2
             groups = [
@@ -188,7 +194,7 @@ class CollisionInitializationTests(unittest.TestCase):
             self.assertEqual([group.text for group in visual_groups], ["0", "1"])
             self.assertEqual(
                 [group.findtext("material/identifier") for group in visual_groups],
-                model_materials,
+                primitive_materials,
             )
             self.assertEqual(
                 [group.findtext("material/materialKind") for group in visual_groups],
