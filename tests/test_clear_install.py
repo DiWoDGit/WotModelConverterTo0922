@@ -29,6 +29,50 @@ class CleanInstallSourceTests(unittest.TestCase):
         self.assertIn("72", report["warnings"][0])
         self.assertIn("не отменяет установку", report["warnings"][0])
 
+    def test_no_argument_run_installs_default_clients_and_writes_log(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            old_client = root / "old-client"
+            new_client = root / "new-client"
+            packages_dir = new_client / "res" / "packages"
+            packages_dir.mkdir(parents=True)
+            report_path = root / "errors" / "ussr-conversion-report.log"
+            selected_ids = ["R144_K_91"]
+            conversion_report = {
+                "summary": {"external_dependencies_missing": 0},
+                "vehicles": [{"model_id": "R144_K_91", "status": "complete"}],
+            }
+
+            def fake_install(output_dir, model_ids, old_client_dir, res_mods_version):
+                return {
+                    "installed_collision_resources": [
+                        "vehicles/russian/R144_K_91/collision_client/Hull.model"
+                    ]
+                }
+
+            with patch.object(clean_install, "OLD_CLIENT_DIR", old_client), \
+                patch.object(clean_install, "DEFAULT_REPORT_PATH", report_path), \
+                patch.object(clean_install.run_legacy_convert, "NEW_CLIENT_DIR", new_client), \
+                patch.object(clean_install.sys, "argv", ["test_clear_install.py"]), \
+                patch.object(clean_install, "discover_requested_models", return_value=(selected_ids, [])), \
+                patch.object(clean_install, "convert_from_installed_packages", return_value=(0, conversion_report)) as convert_mock, \
+                patch.object(clean_install, "audit_collision_outputs", return_value=(1, [])), \
+                patch.object(clean_install, "install_clean_ussr_baseline", side_effect=fake_install) as install_mock:
+                result = clean_install.main()
+
+            self.assertEqual(result, 0)
+            convert_mock.assert_called_once_with(new_client, selected_ids)
+            install_mock.assert_called_once_with(
+                clean_install.OUTPUT_DIR,
+                selected_ids,
+                old_client_dir=old_client,
+                res_mods_version=old_client / "res_mods" / "0.9.22.0.1",
+            )
+            log_text = report_path.read_text(encoding="utf-8")
+            self.assertIn("Installation: installed", log_text)
+            self.assertIn("INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Hull.model", log_text)
+            self.assertIn('"status": "installed"', log_text)
+
     def test_merge_copies_all_collision_client_model_visual_and_primitive_files(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
