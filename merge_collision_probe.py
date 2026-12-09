@@ -25,6 +25,7 @@ import model_converter
 
 
 BRANCH = "collision_client"
+STOCK_COLLISION_BRANCHES = {BRANCH, "collision"}
 MODEL_SUFFIX = ".model"
 
 
@@ -98,7 +99,7 @@ def _vehicle_collision_path(parts: tuple[str, ...]) -> Optional[tuple[str, str, 
     if not indexes:
         return None
     index = indexes[-1]
-    if len(parts) < index + 5 or low[index + 3] != BRANCH:
+    if len(parts) < index + 5 or low[index + 3] not in STOCK_COLLISION_BRANCHES:
         return None
     nation, vehicle_id = parts[index + 1], parts[index + 2]
     if model_converter.canonical_vehicle_id(vehicle_id) is None:
@@ -301,12 +302,14 @@ def apply_collision_replacements(
 
 
 def run(*, seed: Optional[int] = None, dry_run: bool = False, skip_merge: bool = False) -> int:
-    if not skip_merge:
+    if not skip_merge and not dry_run:
         print("[MERGE] Running the regular resource/component merge first")
         merge_result = merge_files.run()
         if merge_result != 0:
             print(f"[FATAL] Regular merge failed with exit code {merge_result}; collision probe skipped", file=sys.stderr)
             return merge_result
+    elif dry_run and not skip_merge:
+        print("[DRY RUN] Skipping regular merge; only previewing collision donor selection")
 
     output_dir = merge_files.OUTPUT_DIR
     res_mods_version = merge_files.RES_MODS_VERSION
