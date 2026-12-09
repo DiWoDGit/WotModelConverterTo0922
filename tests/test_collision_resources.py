@@ -540,6 +540,23 @@ class CollisionInitializationTests(unittest.TestCase):
             self.assertGreaterEqual(summary["bsp2"]["nodes"], 1)
             self.assertEqual(summary["materials"], ["metal", "armor_1"])
 
+    def test_identical_havok_inputs_produce_byte_identical_collision_resources(self):
+        with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
+            first_report = self.generate(Path(first_dir), ["metal", "armor_1"])
+            second_report = self.generate(Path(second_dir), ["metal", "armor_1"])
+
+            def resource_bytes(root):
+                return {
+                    path.relative_to(root).as_posix(): path.read_bytes()
+                    for path in root.rglob("*")
+                    if path.is_file()
+                }
+
+            self.assertEqual(resource_bytes(Path(first_dir)), resource_bytes(Path(second_dir)))
+            self.assertEqual(first_report["generated"], second_report["generated"])
+            self.assertEqual(first_report["material_ids"], second_report["material_ids"])
+            self.assertEqual(first_report["bsp2_v2"], second_report["bsp2_v2"])
+
     def test_collision_chain_rejects_double_base64_vertex_blob(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             vehicle_root = Path(temp_dir)
