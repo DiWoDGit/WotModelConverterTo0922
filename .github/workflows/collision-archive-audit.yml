@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - fix/ussr-clean-install-collision-validation
   pull_request:
     branches:
       - main
@@ -38,6 +37,8 @@ jobs:
           for key in ("selected_vehicles", "converted_vehicles", "failed_vehicles", "collision_models_validated", "missing_requested_archives"):
               value = report.get(key, 0)
               print(f"| {key} | {value} |")
+          for warning in report.get("warnings", []):
+              print(f"- WARNING: {warning}")
           for issue in report.get("errors", []):
               print(f"- ERROR: {issue}")
           PY
