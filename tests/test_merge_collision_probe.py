@@ -28,11 +28,11 @@ class CollisionProbeTests(unittest.TestCase):
                     self.make_model("vehicles/usa/st123/collision_client/Hull"),
                 )
                 archive.writestr(
-                    "res/vehicles/usa/st123/collision_client/Hull.visual_processed",
+                    "res/vehicles/usa/st123/collision_client/Hull.visual",
                     b"visual",
                 )
                 archive.writestr(
-                    "res/vehicles/usa/st123/collision_client/Hull.primitives_processed",
+                    "res/vehicles/usa/st123/collision_client/Hull.primitives",
                     b"bsp2",
                 )
                 archive.writestr(
