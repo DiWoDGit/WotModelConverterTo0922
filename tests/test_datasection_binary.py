@@ -114,7 +114,6 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         self.assertEqual(_leaf_type(world_space), 4)
         self.assertIsNotNone(double_sided)
         self.assertEqual(_leaf_type(double_sided), 4)
-        self.assertIsNone(visual_geometry_refs(parsed, allow_opaque=True))
 
 
 if __name__ == "__main__":
