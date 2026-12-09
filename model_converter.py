@@ -2620,6 +2620,7 @@ def build_bsp2_spatial_tree(
             candidate_positions = sorted(selected_positions)
 
         best_plane = None
+        best_plane_triangle = None
         best_both = len(refs)
         for candidate_position in candidate_positions:
             candidate_triangle = refs[candidate_position][0]
@@ -2628,6 +2629,11 @@ def build_bsp2_spatial_tree(
                 continue
             both_count = 0
             for triangle_index, polygon in refs:
+                # The candidate triangle defines this plane and therefore
+                # belongs to the node even if float32 clipping introduced a
+                # tiny distance error in its carried polygon fragment.
+                if triangle_index == candidate_triangle:
+                    continue
                 candidate_points = polygon if polygon else points_by_triangle[triangle_index]
                 if classify(candidate_points, candidate_plane) == 3:
                     both_count += 1
@@ -2636,6 +2642,7 @@ def build_bsp2_spatial_tree(
             if both_count < best_both:
                 best_both = both_count
                 best_plane = candidate_plane
+                best_plane_triangle = candidate_triangle
 
         if best_plane is None:
             node["triangles"] = refs
@@ -2648,7 +2655,10 @@ def build_bsp2_spatial_tree(
         on_refs = []
         for triangle_index, polygon in refs:
             candidate_points = polygon if polygon else points_by_triangle[triangle_index]
-            side = classify(candidate_points, best_plane)
+            side = (
+                0 if triangle_index == best_plane_triangle
+                else classify(candidate_points, best_plane)
+            )
             if side == 0:
                 on_refs.append((triangle_index, polygon))
             elif side == 1:
