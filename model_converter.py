@@ -32,12 +32,22 @@ LEGACY_PRIMITIVES_MAGIC = 0x42A14E65
 
 BSP2_MAGIC = 0x02505342
 
+def _encode_datasection_blob_text(payload: bytes) -> str:
+    """Encode an opaque DataSection BLOB value, never a resource path."""
+    return base64.b64encode(payload).decode("ascii")
+
+
+def _decode_datasection_blob_text(value: str) -> bytes:
+    """Decode an opaque DataSection BLOB value, never a resource path."""
+    return base64.b64decode(value, validate=True)
+
+
 # Stock 0.9.22 type-5 BLOB token for the generic vertices stream.
-# The DataSection XML representation is literally "vertices"; the writer
-# Base64-decodes that text to the six-byte resource identifier.
+# The DataSection XML representation is literally "vertices"; its six-byte
+# resource identifier belongs to the binary BLOB codec above, not path logic.
 LEGACY_COLLISION_VERTEX_BLOB_TEXT = "vertices"
-LEGACY_COLLISION_VERTEX_BLOB_DATA = base64.b64decode(
-    LEGACY_COLLISION_VERTEX_BLOB_TEXT, validate=True
+LEGACY_COLLISION_VERTEX_BLOB_DATA = _decode_datasection_blob_text(
+    LEGACY_COLLISION_VERTEX_BLOB_TEXT
 )
 
 VEHICLE_BRANCHES = {"normal", "crash", "track", "collision", "collision_client"}
@@ -1365,7 +1375,7 @@ class BigWorldDataSectionReader:
             node.text = "1" if any(raw) else "0"
         elif kind in (5, 6):
             node.set("encoding", "base64" if kind == 5 else "encrypted-base64")
-            node.text = base64.b64encode(raw).decode("ascii")
+            node.text = _encode_datasection_blob_text(raw)
         else:
             raise ValueError(f"Unsupported DataSection value type {kind}")
 
@@ -1435,7 +1445,7 @@ def _leaf_bytes(node: ET.Element) -> tuple[int, bytes]:
     if kind == 4:
         return kind, bytes([1 if text.strip().casefold() in {"1", "true", "yes"} else 0])
     if kind in (5, 6):
-        return kind, base64.b64decode(text, validate=True) if text else b""
+        return kind, _decode_datasection_blob_text(text) if text else b""
     raise ValueError(f"Unsupported DataSection writer type {kind}")
 
 
@@ -1666,7 +1676,7 @@ def visual_geometry_refs(root: ET.Element, *, allow_opaque: bool = False) -> Opt
 
 
 def visual_primitive_blob_aliases(root: ET.Element) -> list[tuple[str, str]]:
-    """Return client base64 lookup names and their normal geometry stream names."""
+    """Return DataSection BLOB lookup keys, not filesystem resource paths."""
     aliases = []
     seen = set()
     for geometry in root.findall(".//geometry"):
@@ -1681,7 +1691,7 @@ def visual_primitive_blob_aliases(root: ET.Element) -> list[tuple[str, str]]:
                 continue
             if decoded_name != stream_name:
                 continue
-            alias = base64.b64encode(raw).decode("ascii")
+            alias = _encode_datasection_blob_text(raw)
             pair = (alias, stream_name)
             if alias != stream_name and pair not in seen:
                 aliases.append(pair)
@@ -3889,6 +3899,8 @@ def validate_vehicle_resource_module_completeness(
 
 
 def resource_link_relative(value: str, canonical_root: PurePosixPath) -> Optional[PurePosixPath]:
+    # Resource links remain literal path strings. The DataSection BLOB codec
+    # must never be applied to this value, even if a segment looks Base64-like.
     value = value.strip().replace("\\", "/")
     parts = tuple(p for p in value.split("/") if p)
     pref = tuple(p.casefold() for p in canonical_root.parts)
