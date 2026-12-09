@@ -2881,10 +2881,21 @@ def validate_bsp2_v2(data: bytes) -> dict:
             normal_length = math.sqrt(sum(value * value for value in plane[:3]))
             if abs(normal_length - 1.0) > 1e-3:
                 raise ValueError(f"BSP2 node {node_index}: partition normal is not normalized")
-            if direct_count == 0:
-                raise ValueError(f"BSP2 node {node_index}: branch has no plane-owning triangle")
+            referenced_triangles = []
+            if direct_offset != 0xFFFFFFFF:
+                referenced_triangles.extend(
+                    range(direct_offset, direct_offset + direct_count)
+                )
+            if shared_offset != 0xFFFFFFFF:
+                referenced_triangles.extend(
+                    shared_triangles[
+                        shared_offset:shared_offset + node_shared_count
+                    ]
+                )
+            if not referenced_triangles:
+                raise ValueError(f"BSP2 node {node_index}: branch has no triangle references")
             has_plane_triangle = False
-            for triangle_index in range(direct_offset, direct_offset + direct_count):
+            for triangle_index in referenced_triangles:
                 triangle = triangles[triangle_index]
                 distances = [
                     sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
@@ -2894,7 +2905,9 @@ def validate_bsp2_v2(data: bytes) -> dict:
                     has_plane_triangle = True
                     break
             if not has_plane_triangle:
-                raise ValueError(f"BSP2 node {node_index}: no direct triangle lies on its partition plane")
+                raise ValueError(
+                    f"BSP2 node {node_index}: no direct or shared triangle lies on its partition plane"
+                )
         nodes.append(node)
 
     if parent_counts[0] != 0 or any(count != 1 for count in parent_counts[1:]):
