@@ -1,17 +1,17 @@
 
 
 /------------------------------------------------------------------------------------------\
-WorldOfTanks 0.9.22.0 (compiled at 11:34:21 Jan 29 2018) starting on Wed Dec  9 15:50:33 2026
+WorldOfTanks 0.9.22.0 (compiled at 11:34:21 Jan 29 2018) starting on Wed Dec  9 15:56:39 2026
 
-2026-12-09 15:50:33.749: INFO: [Config] Command line: D:/Tanki0922/Client/WorldOfTanks.exe --config engine_config.offline-player.xml --logFilePrefix offline-player-
-2026-12-09 15:50:35.587: INFO: [Config] Default encoding set to utf-8
-2026-12-09 15:50:35.600: INFO: [PY_DEBUG] Release Client - Content Type: hd
+2026-12-09 15:56:39.287: INFO: [Config] Command line: D:/Tanki0922/Client/WorldOfTanks.exe --config engine_config.offline-player.xml --logFilePrefix offline-player-
+2026-12-09 15:56:41.151: INFO: [Config] Default encoding set to utf-8
+2026-12-09 15:56:41.165: INFO: [PY_DEBUG] Release Client - Content Type: hd
 
-2026-12-09 15:50:35.601: INFO: [PY_DEBUG] Checking ./res_mods/0.9.22.0.1: mods found
-2026-12-09 15:50:35.601: INFO: [PY_DEBUG] Mod file 'mods/0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod' loaded
-2026-12-09 15:50:39.349: NOTICE: [NOTE] (scripts/client/post_processing/__init__.py, 271): The quality = 3 was selected.
-2026-12-09 15:50:39.349: NOTICE: [NOTE] (scripts/client/post_processing/__init__.py, 271): The quality = 0 was selected.
-2026-12-09 15:50:39.536: ERROR: [EXCEPTION] (scripts/client/predefined_hosts.py, 173):
+2026-12-09 15:56:41.165: INFO: [PY_DEBUG] Checking ./res_mods/0.9.22.0.1: mods found
+2026-12-09 15:56:41.165: INFO: [PY_DEBUG] Mod file 'mods/0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod' loaded
+2026-12-09 15:56:44.867: NOTICE: [NOTE] (scripts/client/post_processing/__init__.py, 271): The quality = 3 was selected.
+2026-12-09 15:56:44.867: NOTICE: [NOTE] (scripts/client/post_processing/__init__.py, 271): The quality = 0 was selected.
+2026-12-09 15:56:45.127: ERROR: [EXCEPTION] (scripts/client/predefined_hosts.py, 173):
 Traceback (most recent call last):
   File "scripts/client/predefined_hosts.py", line 164, in run
   File "scripts/common/Lib/urllib2.py", line 127, in urlopen
@@ -22,35 +22,35 @@ Traceback (most recent call last):
   File "scripts/common/BWAutoImport.py", line 78, in do_open
 URLError: <urlopen error [Errno 11001] getaddrinfo failed>
 
-2026-12-09 15:50:39.656: INFO: [Offline LAN 0.9.22] session version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=visible-client launcher_version=0.7.7 launcher_build=local-20261207T031115Z-fa037a0205ff
-2026-12-09 15:50:39.659: INFO: [Offline LAN 0.9.22] installed #1513 exception trail
-2026-12-09 15:50:39.659: INFO: [Offline LAN 0.9.22] installed #1513 atmosphere owner guard
-2026-12-09 15:50:39.659: INFO: [Offline LAN 0.9.22] released wot_client_mutex for another offline client
-2026-12-09 15:50:41.997: INFO: [Offline LAN 0.9.22] restored the saved garage for 583 vehicle(s)
-2026-12-09 15:50:42.304: INFO: [Offline LAN 0.9.22] vehicle dossier cache scoped to career 'default.player.bcc9dabc4f1744d2abc3fed589c8f61b'
-2026-12-09 15:50:42.313: INFO: [Offline LAN 0.9.22] interface settings pinned to the 'offline_account' profile
-2026-12-09 15:50:42.315: NOTICE: [NOTE] (scripts/client/connection_mgr.py, 241): User authentication method: basic
-2026-12-09 15:50:42.319: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: CONNECTED - 8.69999980927
-2026-12-09 15:50:42.893: WARNING: [WARNING] (scripts/client/messenger/proto/bw_chat2/VOIPChatController.py, 207): Initialize. Vivox is not supported
-2026-12-09 15:50:42.909: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SHOW GUI - 9.28999996185
-2026-12-09 15:50:44.869: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: QUESTS SYNC - 11.25
-2026-12-09 15:50:44.885: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: USS SYNC - 11.265999794
-2026-12-09 15:50:44.924: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SPACE LOADING START - 11.3050003052
-2026-12-09 15:50:44.968: NOTICE: [NOTE] (scripts/client/game.py, 468): [SPACE] Loading space: spaces/hangar_v2
-2026-12-09 15:50:44.969: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: VEHICLE LOADING START - 11.3500003815
-2026-12-09 15:50:44.971: ERROR: [EXCEPTION] (scripts/client/account_helpers/AccountValidator.py, 161):Traceback (most recent call last):
-2026-12-09 15:50:44.971: ERROR:   File "scripts/client/account_helpers/AccountValidator.py", line 163, in _fake
-2026-12-09 15:50:44.971: ERROR:   File "scripts/client/account_helpers/AccountValidator.py", line 223, in validate
-2026-12-09 15:50:44.971: ERROR:   File "scripts/client/gui/shared/personality.py", line 150, in onAccountShowGUI
-2026-12-09 15:50:44.971: ERROR:   File "scripts/client/CurrentVehicle.py", line 127, in init
-2026-12-09 15:50:44.971: ERROR:   File "scripts/client/CurrentVehicle.py", line 358, in selectVehicle
-2026-12-09 15:50:44.971: ERROR:   File "scripts/client/CurrentVehicle.py", line 435, in _selectVehicle
-2026-12-09 15:50:44.971: ERROR:   File "scripts/client/CurrentVehicle.py", line 219, in refreshModel
-2026-12-09 15:50:44.971: ERROR:   File "scripts/client/gui/shared/utils/HangarSpace.py", line 259, in updateVehicle
-2026-12-09 15:50:44.971: ERROR:   File "scripts/client/gui/ClientHangarSpace.py", line 437, in recreateVehicle
-2026-12-09 15:50:44.971: ERROR:   File "scripts/common/ModelHitTester.py", line 67, in loadBspModel
-2026-12-09 15:50:44.971: ERROR: Exception: wrong collision model 'vehicles/russian/R144_K_91/collision_client/Hull.model'
-2026-12-09 15:50:44.972: ERROR: [EXCEPTION] (scripts/client/account_helpers/SyncController.py, 133):
+2026-12-09 15:56:45.182: INFO: [Offline LAN 0.9.22] session version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=visible-client launcher_version=0.7.7 launcher_build=local-20261207T031115Z-fa037a0205ff
+2026-12-09 15:56:45.185: INFO: [Offline LAN 0.9.22] installed #1513 exception trail
+2026-12-09 15:56:45.185: INFO: [Offline LAN 0.9.22] installed #1513 atmosphere owner guard
+2026-12-09 15:56:45.185: INFO: [Offline LAN 0.9.22] released wot_client_mutex for another offline client
+2026-12-09 15:56:47.463: INFO: [Offline LAN 0.9.22] restored the saved garage for 583 vehicle(s)
+2026-12-09 15:56:47.746: INFO: [Offline LAN 0.9.22] vehicle dossier cache scoped to career 'default.player.bcc9dabc4f1744d2abc3fed589c8f61b'
+2026-12-09 15:56:47.749: INFO: [Offline LAN 0.9.22] interface settings pinned to the 'offline_account' profile
+2026-12-09 15:56:47.751: NOTICE: [NOTE] (scripts/client/connection_mgr.py, 241): User authentication method: basic
+2026-12-09 15:56:47.767: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: CONNECTED - 8.48299980164
+2026-12-09 15:56:48.343: WARNING: [WARNING] (scripts/client/messenger/proto/bw_chat2/VOIPChatController.py, 207): Initialize. Vivox is not supported
+2026-12-09 15:56:48.358: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SHOW GUI - 9.07299995422
+2026-12-09 15:56:50.487: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: QUESTS SYNC - 11.2019996643
+2026-12-09 15:56:50.504: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: USS SYNC - 11.2189998627
+2026-12-09 15:56:50.545: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SPACE LOADING START - 11.2600002289
+2026-12-09 15:56:50.585: NOTICE: [NOTE] (scripts/client/game.py, 468): [SPACE] Loading space: spaces/hangar_v2
+2026-12-09 15:56:50.586: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: VEHICLE LOADING START - 11.3009996414
+2026-12-09 15:56:50.589: ERROR: [EXCEPTION] (scripts/client/account_helpers/AccountValidator.py, 161):Traceback (most recent call last):
+2026-12-09 15:56:50.589: ERROR:   File "scripts/client/account_helpers/AccountValidator.py", line 163, in _fake
+2026-12-09 15:56:50.589: ERROR:   File "scripts/client/account_helpers/AccountValidator.py", line 223, in validate
+2026-12-09 15:56:50.589: ERROR:   File "scripts/client/gui/shared/personality.py", line 150, in onAccountShowGUI
+2026-12-09 15:56:50.589: ERROR:   File "scripts/client/CurrentVehicle.py", line 127, in init
+2026-12-09 15:56:50.589: ERROR:   File "scripts/client/CurrentVehicle.py", line 358, in selectVehicle
+2026-12-09 15:56:50.589: ERROR:   File "scripts/client/CurrentVehicle.py", line 435, in _selectVehicle
+2026-12-09 15:56:50.589: ERROR:   File "scripts/client/CurrentVehicle.py", line 219, in refreshModel
+2026-12-09 15:56:50.589: ERROR:   File "scripts/client/gui/shared/utils/HangarSpace.py", line 259, in updateVehicle
+2026-12-09 15:56:50.589: ERROR:   File "scripts/client/gui/ClientHangarSpace.py", line 437, in recreateVehicle
+2026-12-09 15:56:50.589: ERROR:   File "scripts/common/ModelHitTester.py", line 67, in loadBspModel
+2026-12-09 15:56:50.589: ERROR: Exception: wrong collision model 'vehicles/russian/R144_K_91/collision_client/Hull.model'
+2026-12-09 15:56:50.590: ERROR: [EXCEPTION] (scripts/client/account_helpers/SyncController.py, 133):
 Traceback (most recent call last):
   File "scripts/client/account_helpers/SyncController.py", line 131, in __onSyncStreamComplete
   File "scripts/client/account_helpers/DossierCache.py", line 186, in <lambda>
@@ -65,4 +65,4 @@ Traceback (most recent call last):
   File "scripts/common/adisp.py", line 154, in doCall
 AdispException: ('There was an error during _fake async call.', Exception("wrong collision model 'vehicles/russian/R144_K_91/collision_client/Hull.model'",))
 
-2026-12-09 15:50:45.298: CRITICAL: [Exception] [Compound] Failed to load model vehicles/russian/R144_K_91/normal/lod0/Chassis.model! Compound building failed!
+2026-12-09 15:56:50.871: CRITICAL: [Exception] [Compound] Failed to load model vehicles/russian/R144_K_91/normal/lod0/Chassis.model! Compound building failed!

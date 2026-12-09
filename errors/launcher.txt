@@ -1,35 +1,35 @@
-[2026-12-09 15:49:39] Installing the 0.9.22 mod into D:\Tanki0922\Client...
-[2026-12-09 15:49:40] Bundled 0.9.22 payload: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff.
-[2026-12-09 15:49:40] Installed 0.9.22 payload before installation: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff.
-[2026-12-09 15:49:40] Install decision: keep the installed 0.9.22 payload; the build identity and package-owned files are current.
-[2026-12-09 15:49:40] No launcher-owned vehicle profile is active; other installed mods are unchanged.
-[2026-12-09 15:49:40] The isolated 0.9.22 client preferences redirect is already up to date.
-[2026-12-09 15:49:40] Wrote D:\Tanki0922\Client\mods\configs\offline_lan_0922\server_endpoint.json
-[2026-12-09 15:49:40] Wrote D:\Tanki0922\Client\mods\configs\offline_lan_0922\config.json
-[2026-12-09 15:49:41] Starting the 0.9.22 LAN server...
-[2026-12-09 15:49:41] Server log: C:\Users\DiWoD\AppData\Local\WoTOfflineBattles\session-logs\20261209T104939Z-de1657896be2\server.log
-[2026-12-09 15:49:42] [server] Server session: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=server
-[2026-12-09 15:49:42] [server] Starting the 0.9.22 LAN server from D:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
-[2026-12-09 15:49:42] [server] WoT 0.9.22 Offline LAN Server
-[2026-12-09 15:49:42] [server] Session identity: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=server
-[2026-12-09 15:49:42] [server] Listening on 127.0.0.1, port 28782.
-[2026-12-09 15:49:42] [server] Press Ctrl+C to stop the server.
-[2026-12-09 15:49:42] [server]
-[2026-12-09 15:49:42] [server] [15:49:42] VEHICLE OVERLAY none; the room runs stock data
-[2026-12-09 15:49:42] [server] [15:49:42] LAN battle server listening on 127.0.0.1:28782 (map=95_lost_city, max_players=30, team_sizes=15:15)
-[2026-12-09 15:49:42] [server] [15:49:42] Ready: clients click Battle! to join, choose a map, then click START BATTLE
-[2026-12-09 15:49:43] [server] [15:49:43] TCP connection from 127.0.0.1:61414
-[2026-12-09 15:49:43] The LAN server listens on port 28782.
-[2026-12-09 15:49:43] [server] [15:49:43] PROBE OK 127.0.0.1:61414
-[2026-12-09 15:49:43] Starting the hidden simulation worker...
-[2026-12-09 15:49:43] Hidden worker resources: the client's own paths.xml.
-[2026-12-09 15:50:31] [server] [15:50:31] TCP connection from 127.0.0.1:61464
-[2026-12-09 15:50:31] [server] [15:50:31] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:61464
-[2026-12-09 15:50:32] The hidden simulation worker is ready.
-[2026-12-09 15:50:32] Starting WorldOfTanks.exe...
-[2026-12-09 15:51:01] The game stopped with exit code 3221225477 (0xC0000005, access violation inside the client).
-[2026-12-09 15:51:01] The game closed.
-[2026-12-09 15:51:01] Stopping the hidden simulation worker...
-[2026-12-09 15:51:02] [server] [15:51:02] WORKER LEAVE id=-1 players=0
-[2026-12-09 15:51:02] [server] [15:51:02] Connection closed by 127.0.0.1:61464
-[2026-12-09 15:51:02] Stopping the LAN server...
+[2026-12-09 15:56:21] Installing the 0.9.22 mod into D:\Tanki0922\Client...
+[2026-12-09 15:56:21] Bundled 0.9.22 payload: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff.
+[2026-12-09 15:56:21] Installed 0.9.22 payload before installation: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff.
+[2026-12-09 15:56:21] Install decision: keep the installed 0.9.22 payload; the build identity and package-owned files are current.
+[2026-12-09 15:56:21] No launcher-owned vehicle profile is active; other installed mods are unchanged.
+[2026-12-09 15:56:21] The isolated 0.9.22 client preferences redirect is already up to date.
+[2026-12-09 15:56:21] Wrote D:\Tanki0922\Client\mods\configs\offline_lan_0922\server_endpoint.json
+[2026-12-09 15:56:21] Wrote D:\Tanki0922\Client\mods\configs\offline_lan_0922\config.json
+[2026-12-09 15:56:23] Starting the 0.9.22 LAN server...
+[2026-12-09 15:56:23] Server log: C:\Users\DiWoD\AppData\Local\WoTOfflineBattles\session-logs\20261209T105621Z-64e26373bdc8\server.log
+[2026-12-09 15:56:23] [server] Server session: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=server
+[2026-12-09 15:56:23] [server] Starting the 0.9.22 LAN server from D:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
+[2026-12-09 15:56:23] [server] WoT 0.9.22 Offline LAN Server
+[2026-12-09 15:56:23] [server] Session identity: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=server
+[2026-12-09 15:56:23] [server] Listening on 127.0.0.1, port 28782.
+[2026-12-09 15:56:23] [server] Press Ctrl+C to stop the server.
+[2026-12-09 15:56:23] [server]
+[2026-12-09 15:56:23] [server] [15:56:23] VEHICLE OVERLAY none; the room runs stock data
+[2026-12-09 15:56:23] [server] [15:56:23] LAN battle server listening on 127.0.0.1:28782 (map=07_lakeville, max_players=30, team_sizes=15:15)
+[2026-12-09 15:56:23] [server] [15:56:23] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[2026-12-09 15:56:23] [server] [15:56:23] TCP connection from 127.0.0.1:54768
+[2026-12-09 15:56:23] [server] [15:56:23] PROBE OK 127.0.0.1:54768
+[2026-12-09 15:56:23] The LAN server listens on port 28782.
+[2026-12-09 15:56:23] Starting the hidden simulation worker...
+[2026-12-09 15:56:23] Hidden worker resources: the client's own paths.xml.
+[2026-12-09 15:56:37] [server] [15:56:37] TCP connection from 127.0.0.1:62380
+[2026-12-09 15:56:37] [server] [15:56:37] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:62380
+[2026-12-09 15:56:37] The hidden simulation worker is ready.
+[2026-12-09 15:56:37] Starting WorldOfTanks.exe...
+[2026-12-09 15:57:04] The game stopped with exit code 3221225477 (0xC0000005, access violation inside the client).
+[2026-12-09 15:57:04] The game closed.
+[2026-12-09 15:57:04] Stopping the hidden simulation worker...
+[2026-12-09 15:57:05] [server] [15:57:05] WORKER LEAVE id=-1 players=0
+[2026-12-09 15:57:05] [server] [15:57:05] Connection closed by 127.0.0.1:62380
+[2026-12-09 15:57:05] Stopping the LAN server...

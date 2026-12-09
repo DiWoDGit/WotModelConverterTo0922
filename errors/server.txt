@@ -5,12 +5,12 @@ Session identity: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=s
 Listening on 127.0.0.1, port 28782.
 Press Ctrl+C to stop the server.
 
-[15:49:42] VEHICLE OVERLAY none; the room runs stock data
-[15:49:42] LAN battle server listening on 127.0.0.1:28782 (map=95_lost_city, max_players=30, team_sizes=15:15)
-[15:49:42] Ready: clients click Battle! to join, choose a map, then click START BATTLE
-[15:49:43] TCP connection from 127.0.0.1:61414
-[15:49:43] PROBE OK 127.0.0.1:61414
-[15:50:31] TCP connection from 127.0.0.1:61464
-[15:50:31] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:61464
-[15:51:02] WORKER LEAVE id=-1 players=0
-[15:51:02] Connection closed by 127.0.0.1:61464
+[15:56:23] VEHICLE OVERLAY none; the room runs stock data
+[15:56:23] LAN battle server listening on 127.0.0.1:28782 (map=07_lakeville, max_players=30, team_sizes=15:15)
+[15:56:23] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[15:56:23] TCP connection from 127.0.0.1:54768
+[15:56:23] PROBE OK 127.0.0.1:54768
+[15:56:37] TCP connection from 127.0.0.1:62380
+[15:56:37] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:62380
+[15:57:05] WORKER LEAVE id=-1 players=0
+[15:57:05] Connection closed by 127.0.0.1:62380
