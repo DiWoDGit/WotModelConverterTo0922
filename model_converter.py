@@ -2424,8 +2424,8 @@ def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
         triangle_material_indices = [0] * n
     if len(triangle_material_indices) != n:
         raise ValueError("BSP2 triangle-material index count does not match triangle count")
-    if any(index < 0 or index > 0xFFFFFFFF for index in triangle_material_indices):
-        raise ValueError("BSP2 material index is outside uint32 range")
+    if any(index < 0 or index > 0xFFFF for index in triangle_material_indices):
+        raise ValueError("BSP2 material index is outside uint16 range")
     body = bytearray(struct.pack("<7I", BSP2_MAGIC, 16, 40, 40, n, 1, 0))
     body.extend(struct.pack("<8f", *lo, *hi, 0.0, 0.0))
     for tri, material_index in zip(triangles, triangle_material_indices):
@@ -2434,7 +2434,7 @@ def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
         flat = tuple(float(x) for point in tri for x in point)
         if not all(math.isfinite(x) for x in flat):
             raise ValueError("Non-finite Havok triangle coordinate")
-        body.extend(struct.pack("<9fI", *flat, material_index))
+        body.extend(struct.pack("<9fHH", *flat, material_index, 0))
     # Serialized node: front, back, plane(4f), triangle start/count,
     # index-array start/count. The leaf has no children and no index list.
     body.extend(struct.pack("<II4fIIII",
@@ -2459,6 +2459,10 @@ def validate_bsp2_v2(data: bytes) -> dict:
         raise ValueError(f"BSP2 v2 length mismatch: {len(data)} != {expected}")
     if node_count < 1:
         raise ValueError("BSP2 must contain a root node")
+    for i in range(tri_count):
+        _material_index, padding = struct.unpack_from("<HH", data, 60 + i * 40 + 36)
+        if padding != 0:
+            raise ValueError(f"BSP2 triangle {i}: non-zero material padding")
     node_start = 60 + tri_count * 40 + index_count * 4
     for i in range(node_count):
         off = node_start + i * 40
