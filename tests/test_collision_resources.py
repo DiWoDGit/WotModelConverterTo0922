@@ -185,7 +185,7 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
                     "hull": (PurePosixPath("collision_client/Hull.havok"), b"havok", "fixture"),
                 }
             }
-            report = {"warnings": []}
+            report = {"warnings": [], "errors": []}
             removed = remove_hit_testers_without_source_collision(
                 config_path, group, PurePosixPath("vehicles/russian/Test"), report
             )
@@ -199,6 +199,12 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
         self.assertIsNone(root.find("chassis/hitTester"))
         self.assertIsNotNone(root.find("turret/hitTester"))
         self.assertEqual(len(report["warnings"]), 1)
+        self.assertEqual(len(report["errors"]), 1)
+        self.assertIn("hitTester set is incomplete", report["errors"][0]["error"])
+        self.assertIn(
+            "vehicles/russian/Test/collision_client/Chassis.model",
+            report["errors"][0]["references"],
+        )
 
 
     def test_non_vehicle_shared_zip_is_not_assigned_an_invented_vehicle_id(self):
@@ -540,6 +546,23 @@ class CollisionInitializationTests(unittest.TestCase):
             self.assertGreaterEqual(summary["bsp2"]["nodes"], 1)
             self.assertEqual(summary["materials"], ["metal", "armor_1"])
 
+    def test_identical_havok_inputs_produce_byte_identical_collision_resources(self):
+        with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
+            first_report = self.generate(Path(first_dir), ["metal", "armor_1"])
+            second_report = self.generate(Path(second_dir), ["metal", "armor_1"])
+
+            def resource_bytes(root):
+                return {
+                    path.relative_to(root).as_posix(): path.read_bytes()
+                    for path in root.rglob("*")
+                    if path.is_file()
+                }
+
+            self.assertEqual(resource_bytes(Path(first_dir)), resource_bytes(Path(second_dir)))
+            self.assertEqual(first_report["generated"], second_report["generated"])
+            self.assertEqual(first_report["material_ids"], second_report["material_ids"])
+            self.assertEqual(first_report["bsp2_v2"], second_report["bsp2_v2"])
+
     def test_collision_chain_rejects_double_base64_vertex_blob(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             vehicle_root = Path(temp_dir)
@@ -562,6 +585,28 @@ class CollisionInitializationTests(unittest.TestCase):
                     PurePosixPath("vehicles/russian/Test"),
                 )
 
+
+    def test_collision_model_client_validation_rejects_tester_without_client_reference(self):
+        config = (
+            b"<root>"
+            b"<hull><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Chassis.model</collisionModelClient></hitTester></hull>"
+            b"<turret><hitTester /></turret>"
+            b"</root>"
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            vehicle_root = Path(temp_dir)
+            self.generate(vehicle_root, ["metal", "armor_1"])
+            records, errors = validate_collision_model_client_references(
+                config,
+                vehicle_root,
+                PurePosixPath("vehicles/russian/Test"),
+                require_local=True,
+            )
+        self.assertEqual(records[0]["status"], "ok")
+        self.assertTrue(
+            any("hitTester[2] has no collisionModelClient reference" in item for item in errors),
+            errors,
+        )
 
     def test_collision_model_client_reference_fails_when_model_is_missing(self):
         config = b"""<root><hull><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Chassis.model</collisionModelClient></hitTester></hull></root>"""

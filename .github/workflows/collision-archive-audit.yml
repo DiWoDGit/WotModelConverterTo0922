@@ -109,6 +109,10 @@ jobs:
                   f"old.7z contains {len(incomplete)} incomplete module group(s): {details}"
               )
           PY
+      - name: Compare new Havok inputs with old legacy collision resources
+        run: |
+          ARCHIVER="$(command -v 7zz || command -v 7z)"
+          python tests/audit_vehicle_collision_archives.py "$ARCHIVER" model_examples/new.7z model_examples/old.7z
       - name: Inspect stock legacy visual geometry references
         run: |
           ARCHIVER="$(command -v 7zz || command -v 7z)"

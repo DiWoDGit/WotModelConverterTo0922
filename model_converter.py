@@ -3917,6 +3917,12 @@ def validate_collision_model_resource_chain(
     model_payload: bytes,
     vehicle_root: Path,
     canonical_root: PurePosixPath,
+    *,
+    geometry_size_tolerance_bytes: int = 0,
+    allow_legacy_material_root: bool = False,
+    validate_geometry_size: bool = True,
+    validate_visual_bsp2_bounds_match: bool = True,
+    validate_bsp2_index_triangle_count: bool = True,
 ) -> dict:
     """Validate the exact Model -> visual_processed -> primitives_processed -> BSP2 chain.
 
@@ -4046,16 +4052,21 @@ def validate_collision_model_resource_chain(
         geometry_size = int((geometry_size_node.text or "").strip()) if geometry_size_node is not None else -1
     except ValueError:
         geometry_size = -1
-    if geometry_size != expected_geometry_size:
+    geometry_size_delta = geometry_size - expected_geometry_size
+    if geometry_size <= 0:
+        raise ValueError("collision visual geometrySize is missing or non-positive")
+    if validate_geometry_size and abs(geometry_size_delta) > geometry_size_tolerance_bytes:
         raise ValueError(
-            f"collision visual geometrySize mismatch: {geometry_size} != {expected_geometry_size}"
+            f"collision visual geometrySize mismatch: {geometry_size} != "
+            f"{expected_geometry_size} (tolerance "
+            f"{geometry_size_tolerance_bytes} bytes)"
         )
 
     try:
         bsp_material_root = ET.fromstring(by_name["bsp2_materials"].data.split(b"\0", 1)[0])
     except ET.ParseError as exc:
         raise ValueError("collision BSP2 material table is not valid XML") from exc
-    if bsp_material_root.tag != "temp_bsp_materials":
+    if bsp_material_root.tag != "temp_bsp_materials" and not allow_legacy_material_root:
         raise ValueError("collision BSP2 material table has an unexpected root")
     bsp_material_ids = [
         (node.text or "").strip() for node in bsp_material_root.findall("id")
@@ -4072,10 +4083,12 @@ def validate_collision_model_resource_chain(
     bsp_summary = validate_bsp2_v2(bsp_data)
     if bsp_summary["triangles"] == 0 or bsp_summary["nodes"] == 0:
         raise ValueError("collision BSP2 does not contain a decomposable triangle tree")
-    if index_count // 3 != bsp_summary["triangles"]:
+    index_triangles = index_count // 3
+    triangle_count_matches = index_triangles == bsp_summary["triangles"]
+    if validate_bsp2_index_triangle_count and not triangle_count_matches:
         raise ValueError(
             "collision BSP2 and render index triangle counts differ: "
-            f"bsp2={bsp_summary['triangles']} indices={index_count // 3}"
+            f"bsp2={bsp_summary['triangles']} indices={index_triangles}"
         )
     for triangle_index in range(bsp_summary["triangles"]):
         material_index = struct.unpack_from("<H", bsp_data, 60 + triangle_index * 40 + 36)[0]
@@ -4086,9 +4099,13 @@ def validate_collision_model_resource_chain(
             )
 
     bsp_bounds = struct.unpack_from("<6f", bsp_data, 28)
-    for axis in range(3):
-        if abs(bsp_bounds[axis] - visual_min[axis]) > 1e-3 or abs(bsp_bounds[axis + 3] - visual_max[axis]) > 1e-3:
-            raise ValueError("collision visual bounds differ from the BSP2 bounds")
+    bounds_delta = tuple(
+        bsp_bounds[index] - (visual_min[index] if index < 3 else visual_max[index - 3])
+        for index in range(6)
+    )
+    bounds_match = all(abs(delta) <= 1e-3 for delta in bounds_delta)
+    if validate_visual_bsp2_bounds_match and not bounds_match:
+        raise ValueError("collision visual bounds differ from the BSP2 bounds")
 
     return {
         "visual": visual_relative.as_posix(),
@@ -4097,7 +4114,16 @@ def validate_collision_model_resource_chain(
         "primitive_blob_aliases": [alias for alias, _target in blob_aliases],
         "vertices": vertex_count,
         "indices": index_count,
+        "geometry_size": geometry_size,
+        "expected_geometry_size": expected_geometry_size,
+        "geometry_size_matches": geometry_size_delta == 0,
+        "geometry_size_delta": geometry_size_delta,
         "materials": bsp_material_ids,
+        "bsp2_material_root": bsp_material_root.tag,
+        "bounds_match": bounds_match,
+        "bounds_delta": bounds_delta,
+        "index_triangles": index_triangles,
+        "triangle_count_matches": triangle_count_matches,
         "bsp2": bsp_summary,
     }
 
@@ -4164,6 +4190,19 @@ def remove_hit_testers_without_source_collision(
 
     if removed:
         config_path.write_bytes(ET.tostring(root, encoding="utf-8", xml_declaration=True))
+        detail = (
+            "vehicle hitTester set is incomplete because collisionModelClient "
+            "sources are missing; refusing to report this vehicle as a complete "
+            "conversion"
+        )
+        report.setdefault("errors", []).append({
+            "resource": config_path.name,
+            "error": detail,
+            "references": sorted(set(removed)),
+        })
+        report.setdefault("collision_model_client_validation_errors", []).append(
+            detail + ": " + ", ".join(sorted(set(removed)))
+        )
     return removed
 
 
@@ -4183,6 +4222,20 @@ def validate_collision_model_client_references(
 
     records = []
     errors = []
+    hit_testers = [
+        node for node in config_root.iter()
+        if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
+    ]
+    if require_local:
+        for index, hit_tester in enumerate(hit_testers, start=1):
+            client_nodes = [
+                node for node in hit_tester.iter()
+                if str(node.tag).rsplit("}", 1)[-1].casefold() == "collisionmodelclient"
+            ]
+            if not client_nodes:
+                errors.append(
+                    f"hitTester[{index}] has no collisionModelClient reference"
+                )
     references = [
         (node.text or "").strip()
         for node in config_root.iter()
