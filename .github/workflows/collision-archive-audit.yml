@@ -44,10 +44,6 @@ jobs:
               errors="replace",
           )
 
-          print("7z listing sample:")
-          for line in result.stdout.splitlines():
-              if line.startswith(("Path = ", "Folder = ", "Size = ")):
-                  print(line)
 
           records = []
           current = {}
@@ -81,15 +77,10 @@ jobs:
               key = (path.parent.as_posix().casefold(), path.stem.casefold())
               modules[key].add(path.suffix.casefold())
 
-          file_records = [record for record in records if record.get("Folder") != "+"]
-          suffix_counts = {}
-          for record in file_records:
-              suffix = PurePosixPath(record.get("Path", "")).suffix.casefold() or "<no suffix>"
-              suffix_counts[suffix] = suffix_counts.get(suffix, 0) + 1
-          print(f"old.7z parsed records: {len(records)}")
-          print(f"old.7z file records: {len(file_records)}")
-          print(f"old.7z suffix inventory: {dict(sorted(suffix_counts.items()))}")
-
+          file_records = [
+              record for record in records
+              if record.get("Folder") != "+" and record.get("Path") != archive
+          ]
           complete = [
               key for key, suffixes in modules.items()
               if required.issubset(suffixes)
@@ -105,8 +96,22 @@ jobs:
           print(f"old.7z module groups: {len(modules)}")
           print(f"complete model/visual/primitives trios: {len(complete)}")
           print(f"incomplete module groups: {len(incomplete)}")
-          for (parent, stem), missing in incomplete[:50]:
-              print(f"INCOMPLETE {parent}/{stem}: missing {', '.join(missing)}")
+          example_folder = "ch41_wz_111_5a/normal/lod2"
+          example_modules = sorted(
+              (parent, stem) for parent, stem in complete
+              if parent.endswith(example_folder)
+          )
+          print(f"Ch41_WZ_111_5A normal/lod2 complete modules: {len(example_modules)}")
+          for parent, stem in example_modules:
+              print(f"COMPLETE {parent}/{stem}")
+          if incomplete:
+              details = "; ".join(
+                  f"{parent}/{stem} missing {', '.join(missing)}"
+                  for (parent, stem), missing in incomplete[:25]
+              )
+              raise RuntimeError(
+                  f"old.7z contains {len(incomplete)} incomplete module group(s): {details}"
+              )
           PY
       - name: Validate conversion output from the supplied USSR tier-X source archives (no client installation)
         run: |
