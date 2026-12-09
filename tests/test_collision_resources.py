@@ -12,8 +12,11 @@ from model_converter import (
     decode_datasection,
     extract_collision_material_properties,
     generate_collision_resources,
+    make_collision_model,
     parse_primitive_file,
     select_legacy_collision_bodies,
+    validate_model_payload,
+    encode_datasection,
 )
 
 
@@ -101,6 +104,25 @@ class CollisionInitializationTests(unittest.TestCase):
             PurePosixPath("vehicles/russian/Test"),
             CollisionFixtureParser(material_names),
         )
+
+    def test_collision_model_visibility_box_uses_float3_datasection_values(self):
+        payload = make_collision_model(
+            ((-1.0, -2.0, -3.0), (1.0, 2.0, 3.0)),
+            PurePosixPath("vehicles/russian/Test"),
+            PurePosixPath("collision_client/Hull"),
+            ["metal"],
+        )
+        root = decode_datasection(payload, preserve_types=True)
+        self.assertEqual(root.find("visibilityBox/min").get("_bw_type"), "3")
+        self.assertEqual(root.find("visibilityBox/max").get("_bw_type"), "3")
+        self.assertEqual(root.findtext("visibilityBox/min"), "-1 -2 -3")
+        self.assertEqual(root.findtext("visibilityBox/max"), "1 2 3")
+        validate_model_payload(payload)
+
+        root.find("visibilityBox/min").set("_bw_type", "1")
+        malformed = encode_datasection(root)
+        with self.assertRaisesRegex(ValueError, "must be a float3 DataSection value"):
+            validate_model_payload(malformed)
 
     def test_collision_model_material_table_matches_bsp2_table_and_resource_tree(self):
         with tempfile.TemporaryDirectory() as temp_dir:
