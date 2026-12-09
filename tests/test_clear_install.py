@@ -9,8 +9,13 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import importlib.util
 import merge_files
-import test_clear_install as clean_install
+
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / "test_clear_install.py"
+SPEC = importlib.util.spec_from_file_location("clean_install_script", SCRIPT_PATH)
+clean_install = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(clean_install)
 
 
 class CleanInstallSourceTests(unittest.TestCase):
