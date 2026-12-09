@@ -3918,7 +3918,7 @@ def validate_collision_model_resource_chain(
     vehicle_root: Path,
     canonical_root: PurePosixPath,
     *,
-    allow_geometry_size_mismatch: bool = False,
+    geometry_size_tolerance_bytes: int = 0,
 ) -> dict:
     """Validate the exact Model -> visual_processed -> primitives_processed -> BSP2 chain.
 
@@ -4048,10 +4048,12 @@ def validate_collision_model_resource_chain(
         geometry_size = int((geometry_size_node.text or "").strip()) if geometry_size_node is not None else -1
     except ValueError:
         geometry_size = -1
-    geometry_size_matches = geometry_size == expected_geometry_size
-    if not geometry_size_matches and not allow_geometry_size_mismatch:
+    geometry_size_delta = geometry_size - expected_geometry_size
+    if abs(geometry_size_delta) > geometry_size_tolerance_bytes:
         raise ValueError(
-            f"collision visual geometrySize mismatch: {geometry_size} != {expected_geometry_size}"
+            f"collision visual geometrySize mismatch: {geometry_size} != "
+            f"{expected_geometry_size} (tolerance "
+            f"{geometry_size_tolerance_bytes} bytes)"
         )
 
     try:
@@ -4102,7 +4104,8 @@ def validate_collision_model_resource_chain(
         "indices": index_count,
         "geometry_size": geometry_size,
         "expected_geometry_size": expected_geometry_size,
-        "geometry_size_matches": geometry_size_matches,
+        "geometry_size_matches": geometry_size_delta == 0,
+        "geometry_size_delta": geometry_size_delta,
         "materials": bsp_material_ids,
         "bsp2": bsp_summary,
     }
