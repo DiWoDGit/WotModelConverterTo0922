@@ -3712,6 +3712,96 @@ def find_primitive_source(
     return rel, sections
 
 
+def validate_vehicle_resource_module_completeness(
+    source_resources: dict,
+    output_vehicle: Path,
+) -> tuple[dict, list[str]]:
+    """Require each source model module to export a local model/visual/primitive trio.
+
+    A module is keyed by its complete relative parent path and stem. This is
+    deliberate: normal/lod0/Chassis and crash/lod0/Chassis are different
+    modules and must never satisfy each other's resource requirements.
+    """
+    source_modules: dict[tuple[str, str], dict] = {}
+    for rel, _payload, _source in source_resources.values():
+        suffix = rel.suffix.casefold()
+        is_collision_havok = (
+            suffix == ".havok"
+            and "collision_client" in {part.casefold() for part in rel.parts[:-1]}
+        )
+        if suffix not in MODEL_RESOURCE_SUFFIXES and not is_collision_havok:
+            continue
+
+        key = (rel.parent.as_posix().casefold(), rel.stem.casefold())
+        entry = source_modules.setdefault(key, {
+            "parent": rel.parent,
+            "stem": rel.stem,
+            "source_suffixes": set(),
+            "collision_havok": False,
+        })
+        if is_collision_havok:
+            entry["collision_havok"] = True
+        else:
+            entry["source_suffixes"].add(suffix)
+
+    errors: list[str] = []
+    output_modules: dict[tuple[str, str], set[str]] = {}
+    for path in output_vehicle.rglob("*"):
+        if not path.is_file() or path.suffix.casefold() not in MODEL_RESOURCE_SUFFIXES:
+            continue
+        rel = PurePosixPath(path.relative_to(output_vehicle).as_posix())
+        key = (rel.parent.as_posix().casefold(), rel.stem.casefold())
+        output_modules.setdefault(key, set()).add(rel.suffix.casefold())
+
+    expected_suffixes = set(MODEL_RESOURCE_SUFFIXES)
+    for key, entry in sorted(source_modules.items()):
+        source_suffixes = entry["source_suffixes"]
+        parent = entry["parent"]
+        stem = entry["stem"]
+        if not entry["collision_havok"]:
+            missing_source = sorted(expected_suffixes - source_suffixes)
+            if missing_source:
+                errors.append(
+                    f"source module {parent.as_posix()}/{stem} is incomplete; "
+                    f"missing {', '.join(missing_source)}"
+                )
+
+        missing_output = sorted(expected_suffixes - output_modules.get(key, set()))
+        if missing_output:
+            errors.append(
+                f"output module {parent.as_posix()}/{stem} is incomplete; "
+                f"missing {', '.join(missing_output)}"
+            )
+
+    expected_keys = set(source_modules)
+    for key, suffixes in sorted(output_modules.items()):
+        if key not in expected_keys:
+            errors.append(
+                f"output contains an untracked model module {key[0]}/{key[1]}"
+            )
+        missing = sorted(expected_suffixes - suffixes)
+        if missing:
+            errors.append(
+                f"output module {key[0]}/{key[1]} is incomplete; "
+                f"missing {', '.join(missing)}"
+            )
+
+    source_native_count = sum(
+        1 for entry in source_modules.values() if not entry["collision_havok"]
+    )
+    source_havok_count = sum(
+        1 for entry in source_modules.values() if entry["collision_havok"]
+    )
+    summary = {
+        "source_modules": len(source_modules),
+        "source_native_modules": source_native_count,
+        "source_collision_havok_modules": source_havok_count,
+        "output_modules": len(output_modules),
+        "complete": not errors,
+    }
+    return summary, errors
+
+
 def resource_link_relative(value: str, canonical_root: PurePosixPath) -> Optional[PurePosixPath]:
     value = value.strip().replace("\\", "/")
     parts = tuple(p for p in value.split("/") if p)
