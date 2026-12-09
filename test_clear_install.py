@@ -46,49 +46,45 @@ def _parse_readable_xml(payload: bytes, description: str) -> ET.Element:
         raise ValueError(f"{description}: не удалось распаковать/прочитать XML: {exc}") from exc
 
 
-def discover_tier10_models(model_archive_dir: Path, list_xml_path: Path) -> tuple[list[str], list[str]]:
-    """Select supplied model ZIPs whose current USSR list entry has level 10."""
-    archive_ids = {
-        model_converter.canonical_vehicle_id(path.stem)
-        for path in model_archive_dir.glob("*.zip")
-        if path.is_file()
-    }
-    archive_ids.discard(None)
-    by_id = {model_id.casefold(): model_id for model_id in archive_ids}
-    if not by_id:
-        raise FileNotFoundError(f"В папке нет ZIP-архивов с ID техники: {model_archive_dir}")
+def _model_archive_index(model_archive_dir: Path) -> dict[str, Path]:
+    """Index model archives by their vehicle ID without opening unrelated ZIPs."""
+    result = {}
+    for path in model_archive_dir.glob("*.zip"):
+        if not path.is_file():
+            continue
+        model_id = model_converter.canonical_vehicle_id(path.stem)
+        if model_id is not None:
+            result.setdefault(model_id.casefold(), path)
+    return result
 
-    root = _parse_readable_xml(list_xml_path.read_bytes(), str(list_xml_path))
-    selected = []
-    skipped_archive_ids = []
-    for node in list(root):
-        if not isinstance(node.tag, str):
-            continue
-        listed_id = _local_name(node.tag)
-        model_id = by_id.get(listed_id.casefold())
-        if model_id is None:
-            continue
-        level_text = (node.findtext("level") or "").strip()
-        tags = set((node.findtext("tags") or "").casefold().split())
-        non_tank_tags = tags.intersection({"aircraft", "stationary"})
-        if level_text != "10":
-            skipped_archive_ids.append(model_id)
-        elif non_tank_tags:
-            skipped_archive_ids.append(model_id + " (non-tank tags: " + ", ".join(sorted(non_tank_tags)) + ")")
-        else:
-            selected.append(model_id)
-    selected.sort(key=str.casefold)
-    if not selected:
-        raise ValueError("По list.xml и доступным ZIP не найдено ни одной машины X уровня.")
-    return selected, sorted(skipped_archive_ids, key=str.casefold)
+
+def discover_requested_models(
+    input_csv_path: Path,
+    model_archive_dir: Path,
+) -> tuple[list[str], list[str]]:
+    """Use input.csv as the only conversion allowlist.
+
+    list.xml is deliberately not used to select or expand vehicles. Archives
+    not named in input.csv are never passed to the conversion pipeline.
+    """
+    requested_ids = model_converter.read_model_ids(input_csv_path)
+    if not requested_ids:
+        raise ValueError(f"В {input_csv_path} нет ни одной корректной машины для конвертации.")
+    available = _model_archive_index(model_archive_dir)
+    missing = [
+        model_id for model_id in requested_ids
+        if model_id.casefold() not in available
+    ]
+    return requested_ids, missing
+
 
 
 def requested_models_without_archives(model_ids: list[str], model_archive_dir: Path) -> list[str]:
-    archive_ids = {path.stem.casefold() for path in model_archive_dir.glob("*.zip") if path.is_file()}
-    return sorted(
-        (model_id for model_id in model_ids if model_id.casefold() not in archive_ids),
-        key=str.casefold,
-    )
+    available = _model_archive_index(model_archive_dir)
+    return [
+        model_id for model_id in model_ids
+        if model_id.casefold() not in available
+    ]
 
 
 def make_source_scripts_package(work_dir: Path, source_root: Path = XML_SOURCE_ROOT) -> Path:
@@ -107,14 +103,20 @@ def make_source_scripts_package(work_dir: Path, source_root: Path = XML_SOURCE_R
     return destination
 
 
-def build_source_package_list(work_dir: Path) -> list[Path]:
+def build_source_package_list(work_dir: Path, model_ids: list[str]) -> list[Path]:
+    """Pass only model ZIPs explicitly named in input.csv to the converter."""
     scripts_package = make_source_scripts_package(work_dir)
-    model_packages = sorted(
-        (path for path in MODEL_ARCHIVES_DIR.glob("*.zip") if path.is_file()),
-        key=lambda path: path.name.casefold(),
-    )
+    available = _model_archive_index(MODEL_ARCHIVES_DIR)
+    model_packages = [
+        available[model_id.casefold()]
+        for model_id in model_ids
+        if model_id.casefold() in available
+    ]
     if not model_packages:
-        raise FileNotFoundError(f"Не найдены ZIP с современными моделями: {MODEL_ARCHIVES_DIR}")
+        raise FileNotFoundError(
+            "Не найдены ZIP для машин из input.csv: "
+            + ", ".join(model_ids)
+        )
     return [*model_packages, scripts_package]
 
 
@@ -442,19 +444,16 @@ def main() -> int:
     if not USSR_XML_SOURCE.is_dir():
         raise SystemExit(f"Не найдены исходные XML: {USSR_XML_SOURCE}")
 
-    selected_ids, skipped_archive_ids = discover_tier10_models(
+    selected_ids, missing_requested = discover_requested_models(
+        INPUT_CSV,
         MODEL_ARCHIVES_DIR,
-        USSR_XML_SOURCE / "list.xml",
     )
-    requested_ids = model_converter.read_model_ids(INPUT_CSV) if INPUT_CSV.is_file() else []
-    missing_requested = requested_models_without_archives(requested_ids, MODEL_ARCHIVES_DIR)
 
     report = {
         "source_archives": str(MODEL_ARCHIVES_DIR),
         "source_xml": str(USSR_XML_SOURCE),
         "selected_vehicles": len(selected_ids),
         "selected_model_ids": selected_ids,
-        "skipped_archive_ids_not_selected": skipped_archive_ids,
         "missing_requested_archives": missing_requested,
         "external_packages_indexed": 0,
         "converted_vehicles": 0,
@@ -476,7 +475,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="wot-ussr-clean-convert-") as temp_name:
         workspace = Path(temp_name)
-        packages = build_source_package_list(workspace)
+        packages = build_source_package_list(workspace, selected_ids)
         new_packages_dir = args.new_client / "res" / "packages"
         external_packages = sorted(
             (
