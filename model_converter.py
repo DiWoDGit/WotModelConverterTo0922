@@ -3199,9 +3199,9 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
     make_node(render_set, "treatAsWorldSpaceObject", "0", 4)
     ET.SubElement(render_set, "node").text = "Scene Root"
     geometry = ET.SubElement(render_set, "geometry")
-    # Geometry section names are string DataSection values. A BLOB here is
-    # interpreted by the client as a base64-encoded resource name.
-    make_node(geometry, "vertices", "vertices", 1)
+    # The legacy client reads the type-5 BLOB's base64 text as the primitive
+    # section name. Store that name directly; do not base64-encode it again.
+    make_node(geometry, "vertices", "vertices", 5)
     ET.SubElement(geometry, "primitive").text = "indices"
     if not material_ids:
         raise ValueError("Collision visual requires at least one material")
@@ -3241,19 +3241,21 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
     payload = encode_datasection(root)
     typed_root, _effects, _props = validate_visual_payload(payload)
 
-    # The client resolves this value as a primitive-section name, so it must
-    # remain the literal string "vertices" in the packed DataSection.
+    # Stock 0.9.22 collision visuals store the section name as a type-5 BLOB:
+    # its decoded DataSection text is "vertices" (not base64("vertices")).
     geometry_node = typed_root.find("renderSet/geometry")
     vertices_node = geometry_node.find("vertices") if geometry_node is not None else None
     world_space_node = typed_root.find("renderSet/treatAsWorldSpaceObject")
-    if vertices_node is None or _leaf_type(vertices_node) != 1:
-        raise ValueError("Legacy collision visual geometry/vertices must be a string (type 1)")
-    if _leaf_bytes(vertices_node)[1] != b"vertices":
-        raise ValueError("Legacy collision visual geometry/vertices must name the 'vertices' section")
+    if vertices_node is None or _leaf_type(vertices_node) != 5:
+        raise ValueError("Legacy collision visual geometry/vertices must be a BLOB (type 5)")
+    if (vertices_node.text or "").strip() != "vertices":
+        raise ValueError("Legacy collision visual geometry/vertices BLOB must name the 'vertices' section")
+    if base64.b64encode(_leaf_bytes(vertices_node)[1]).decode("ascii") != "vertices":
+        raise ValueError("Legacy collision visual geometry/vertices BLOB payload does not match the stock 0.9.22 encoding")
     if world_space_node is None or _leaf_type(world_space_node) != 4:
         raise ValueError("Legacy collision visual treatAsWorldSpaceObject must be a boolean (type 4)")
-    if visual_geometry_refs(typed_root) != {"vertices", "indices"}:
-        raise ValueError("Legacy collision visual geometry references do not resolve to vertices/indices")
+    if visual_geometry_refs(typed_root, allow_opaque=True) is not None:
+        raise ValueError("Legacy collision visual vertices BLOB must remain an opaque section reference")
     return payload
 
 
@@ -3853,11 +3855,24 @@ def validate_collision_model_resource_chain(
     if not visual_path.is_file():
         raise FileNotFoundError("collision .model visual is missing: " + visual_relative.as_posix())
     visual_root, _effects, _properties = validate_visual_payload(visual_path.read_bytes())
-    geometry_refs = visual_geometry_refs(visual_root)
+    geometry_refs = visual_geometry_refs(visual_root, allow_opaque=True)
+    if geometry_refs is None:
+        geometry = visual_root.find("renderSet/geometry")
+        vertices_node = geometry.find("vertices") if geometry is not None else None
+        primitive_node = geometry.find("primitive") if geometry is not None else None
+        if (
+            vertices_node is not None
+            and _leaf_type(vertices_node) == 5
+            and (vertices_node.text or "").strip() == "vertices"
+            and primitive_node is not None
+            and _leaf_type(primitive_node) == 1
+            and (primitive_node.text or "").strip() == "indices"
+        ):
+            geometry_refs = {"vertices", "indices"}
     if geometry_refs != {"vertices", "indices"}:
         raise ValueError(
             "collision visual must reference the legacy vertices and indices streams; "
-            f"found {sorted(geometry_refs)}"
+            f"found {sorted(geometry_refs) if geometry_refs is not None else 'opaque/invalid'}"
         )
 
     visual_min = _collision_vector(visual_root.find("boundingBox/min"), "boundingBox/min")
