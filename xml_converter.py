@@ -3194,11 +3194,19 @@ def write_vehicle_component_fragments(group: dict, component_index: dict,
                     # Some client branches inline a full component definition
                     # in the vehicle XML. Use it only when it has real fields.
                     resolved.setdefault(category, {})[component_key] = deepcopy(inline_node)
-                    print(
-                        f"[COMPONENT WARN] {model_id}: {category}:{inline_node.tag} "
-                        "not found in component catalog; using inline vehicle definition",
-                        file=sys.stderr,
-                    )
+                    component_kind = _component_kind_for_category(category, legacy_schema)
+                    if component_kind and _component_kind_is_ids_only(component_kind):
+                        print(
+                            f"[COMPONENT INLINE] {model_id}: {category}:{inline_node.tag} "
+                            "is intentionally kept in vehicle XML; the legacy component "
+                            "catalog stores IDs only"
+                        )
+                    else:
+                        print(
+                            f"[COMPONENT WARN] {model_id}: {category}:{inline_node.tag} "
+                            "not found in component catalog; using inline vehicle definition",
+                            file=sys.stderr,
+                        )
                 else:
                     unresolved.append(f"{category}:{inline_node.tag}")
 
