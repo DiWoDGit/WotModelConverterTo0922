@@ -119,7 +119,8 @@ def _model_visual_link(payload: bytes) -> Optional[str]:
     return None
 
 
-def _visual_and_primitive_keys(link: str) -> tuple[str, str]:
+def _visual_and_primitive_keys(link: str) -> list[tuple[str, str]]:
+    """Return possible paired visual/primitive resources for both legacy and processed clients."""
     value = link.strip().replace("\\", "/")
     path = PurePosixPath(value)
     suffix = path.suffix.casefold()
@@ -129,7 +130,11 @@ def _visual_and_primitive_keys(link: str) -> tuple[str, str]:
         raise ValueError(f"Unsupported visual link suffix: {suffix}")
     else:
         stem = value
-    return _resource_key(stem + ".visual_processed"), _resource_key(stem + ".primitives_processed")
+    return [
+        (_resource_key(stem + ".visual_processed"), _resource_key(stem + ".primitives_processed")),
+        (_resource_key(stem + ".visual"), _resource_key(stem + ".primitives")),
+        (_resource_key(stem + ".visual"), _resource_key(stem + ".primitives_processed")),
+    ]
 
 
 def index_stock_collision_models(packages_dir: Path) -> list[StockDonor]:
@@ -174,8 +179,9 @@ def index_stock_collision_models(packages_dir: Path) -> list[StockDonor]:
                 link = _model_visual_link(payload)
                 if not link:
                     continue
-                visual_key, primitive_key = _visual_and_primitive_keys(link)
-                if visual_key not in resources or primitive_key not in resources:
+                resource_pairs = _visual_and_primitive_keys(link)
+                if not any(visual_key in resources and primitive_key in resources
+                           for visual_key, primitive_key in resource_pairs):
                     continue
                 donor.models[relative_key] = StockCollisionModel(relative, resource, payload)
             except (OSError, KeyError, ValueError, zipfile.BadZipFile, RuntimeError) as exc:
