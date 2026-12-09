@@ -4222,6 +4222,20 @@ def validate_collision_model_client_references(
 
     records = []
     errors = []
+    hit_testers = [
+        node for node in config_root.iter()
+        if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
+    ]
+    if require_local:
+        for index, hit_tester in enumerate(hit_testers, start=1):
+            client_nodes = [
+                node for node in hit_tester.iter()
+                if str(node.tag).rsplit("}", 1)[-1].casefold() == "collisionmodelclient"
+            ]
+            if not client_nodes:
+                errors.append(
+                    f"hitTester[{index}] has no collisionModelClient reference"
+                )
     references = [
         (node.text or "").strip()
         for node in config_root.iter()
