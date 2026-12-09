@@ -20,6 +20,7 @@ from model_converter import (
     parse_primitive_file,
     select_legacy_collision_bodies,
     validate_collision_model_client_references,
+    collect_collision_model_server_references,
     validate_collision_model_resource_chain,
     validate_model_payload,
     encode_datasection,
@@ -584,6 +585,46 @@ class CollisionInitializationTests(unittest.TestCase):
                     vehicle_root,
                     PurePosixPath("vehicles/russian/Test"),
                 )
+
+
+    def test_server_collision_reference_is_preserved_without_server_mesh_and_client_chain_is_validated(self):
+        server_ref = "vehicles/russian/Test/collision/Hull.model"
+        client_ref = "vehicles/russian/Test/collision_client/Chassis.model"
+        config = (
+            b"<root><hull><hitTester>"
+            b"<collisionModelServer>" + server_ref.encode("ascii") +
+            b"</collisionModelServer>"
+            b"<collisionModelClient>" + client_ref.encode("ascii") +
+            b"</collisionModelClient>"
+            b"</hitTester></hull></root>"
+        )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            vehicle_root = Path(temp_dir)
+            self.generate(vehicle_root, ["metal", "armor_1"])
+            server_records = collect_collision_model_server_references(config)
+            client_records, errors = validate_collision_model_client_references(
+                config,
+                vehicle_root,
+                PurePosixPath("vehicles/russian/Test"),
+                require_local=True,
+            )
+
+            self.assertFalse(
+                (vehicle_root / "collision" / "Hull.model").exists()
+            )
+
+        self.assertEqual(errors, [])
+        self.assertEqual(client_records[0]["status"], "ok")
+        self.assertEqual(
+            server_records,
+            [{
+                "hit_tester": 1,
+                "resource": server_ref,
+                "status": "preserved_server_reference_not_generated_by_client_converter",
+                "paired_client_resources": [client_ref],
+            }],
+        )
 
 
     def test_collision_model_client_validation_rejects_tester_without_client_reference(self):
