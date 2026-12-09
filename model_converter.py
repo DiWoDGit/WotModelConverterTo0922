@@ -32,6 +32,14 @@ LEGACY_PRIMITIVES_MAGIC = 0x42A14E65
 
 BSP2_MAGIC = 0x02505342
 
+# Stock 0.9.22 type-5 BLOB token for the generic vertices stream.
+# The DataSection XML representation is literally "vertices"; the writer
+# Base64-decodes that text to the six-byte resource identifier.
+LEGACY_COLLISION_VERTEX_BLOB_TEXT = "vertices"
+LEGACY_COLLISION_VERTEX_BLOB_DATA = base64.b64decode(
+    LEGACY_COLLISION_VERTEX_BLOB_TEXT, validate=True
+)
+
 VEHICLE_BRANCHES = {"normal", "crash", "track", "collision", "collision_client"}
 
 VEHICLE_ID_RE = re.compile(r"^[A-Za-z]{1,4}\d{1,5}(?:[_-][A-Za-z0-9][A-Za-z0-9_-]*)?$")
@@ -1636,15 +1644,18 @@ def visual_geometry_refs(root: ET.Element, *, allow_opaque: bool = False) -> Opt
             kind = _leaf_type(node)
             if kind == 5:
                 raw = _leaf_bytes(node)[1]
-                try:
-                    value = raw.decode("utf-8").strip()
-                except UnicodeDecodeError as exc:
-                    if not allow_opaque:
-                        raise ValueError(
-                            f"geometry/{tag} BLOB is not a UTF-8 resource reference"
-                        ) from exc
-                    opaque_reference = True
-                    continue
+                if tag == "vertices" and raw == LEGACY_COLLISION_VERTEX_BLOB_DATA:
+                    value = "vertices"
+                else:
+                    try:
+                        value = raw.decode("utf-8").strip()
+                    except UnicodeDecodeError as exc:
+                        if not allow_opaque:
+                            raise ValueError(
+                                f"geometry/{tag} BLOB is not a UTF-8 resource reference"
+                            ) from exc
+                        opaque_reference = True
+                        continue
             elif kind == 6:
                 raise ValueError(f"geometry/{tag} uses an encrypted DataSection value")
             else:
@@ -3263,9 +3274,10 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
     make_node(render_set, "treatAsWorldSpaceObject", "0", 4)
     ET.SubElement(render_set, "node").text = "Scene Root"
     geometry = ET.SubElement(render_set, "geometry")
-    # The type-5 DataSection payload is the stream name; its text is base64.
-    # A matching base64 lookup alias is emitted in the primitive section table.
-    make_node(geometry, "vertices", base64.b64encode(b"vertices").decode("ascii"), 5)
+    # Type-5 DataSection values are Base64-encoded in the XML representation.
+    # The stock 0.9.22 token is already the literal text "vertices"; encoding
+    # that word again changes the six-byte resource ID and breaks VisualLoader.
+    make_node(geometry, "vertices", LEGACY_COLLISION_VERTEX_BLOB_TEXT, 5)
     ET.SubElement(geometry, "primitive").text = "indices"
     if not material_ids:
         raise ValueError("Collision visual requires at least one material")
@@ -3305,18 +3317,18 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
     payload = encode_datasection(root)
     typed_root, _effects, _props = validate_visual_payload(payload)
 
-    # The type-5 payload is the UTF-8 stream name; its DataSection text is
-    # the base64 representation used by the legacy resource lookup.
+    # Verify the exact stock 0.9.22 type-5 BLOB resource ID. Its textual form
+    # is "vertices" and its decoded payload is six bytes, not ASCII "vertices".
     geometry_node = typed_root.find("renderSet/geometry")
     vertices_node = geometry_node.find("vertices") if geometry_node is not None else None
     world_space_node = typed_root.find("renderSet/treatAsWorldSpaceObject")
-    expected_vertex_blob = base64.b64encode(b"vertices").decode("ascii")
+    expected_vertex_blob = LEGACY_COLLISION_VERTEX_BLOB_TEXT
     if vertices_node is None or _leaf_type(vertices_node) != 5:
         raise ValueError("Legacy collision visual geometry/vertices must be a BLOB (type 5)")
     if (vertices_node.text or "").strip() != expected_vertex_blob:
-        raise ValueError("Legacy collision visual geometry/vertices has an invalid base64 BLOB reference")
-    if _leaf_bytes(vertices_node)[1] != b"vertices":
-        raise ValueError("Legacy collision visual geometry/vertices BLOB must decode to the 'vertices' stream")
+        raise ValueError("Legacy collision visual geometry/vertices has an invalid 0.9.22 BLOB token")
+    if _leaf_bytes(vertices_node)[1] != LEGACY_COLLISION_VERTEX_BLOB_DATA:
+        raise ValueError("Legacy collision visual geometry/vertices has an invalid six-byte resource ID")
     if world_space_node is None or _leaf_type(world_space_node) != 4:
         raise ValueError("Legacy collision visual treatAsWorldSpaceObject must be a boolean (type 4)")
     if visual_geometry_refs(typed_root, allow_opaque=True) != {"vertices", "indices"}:

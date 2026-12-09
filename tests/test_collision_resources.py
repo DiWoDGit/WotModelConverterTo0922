@@ -470,9 +470,9 @@ class CollisionInitializationTests(unittest.TestCase):
             }
             self.assertEqual(
                 set(sections),
-                {"indices", "vertices", "bsp2", "bsp2_materials", "dmVydGljZXM="},
+                {"indices", "vertices", "bsp2", "bsp2_materials"},
             )
-            self.assertEqual(sections["dmVydGljZXM="], sections["vertices"])
+            self.assertNotIn("dmVydGljZXM=", sections)
             bsp2 = sections["bsp2"]
             bsp2_header = struct.unpack_from("<7I", bsp2)
             self.assertEqual(bsp2_header[4], 2)
@@ -540,18 +540,22 @@ class CollisionInitializationTests(unittest.TestCase):
             self.assertGreaterEqual(summary["bsp2"]["nodes"], 1)
             self.assertEqual(summary["materials"], ["metal", "armor_1"])
 
-    def test_collision_chain_rejects_missing_type5_blob_lookup_alias(self):
+    def test_collision_chain_rejects_double_base64_vertex_blob(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             vehicle_root = Path(temp_dir)
             self.generate(vehicle_root, ["metal", "armor_1"])
-            primitive_path = vehicle_root / "collision_client" / "Chassis.primitives_processed"
-            sections = [
-                section for section in parse_primitive_file(primitive_path.read_bytes())
-                if section.name != "dmVydGljZXM="
-            ]
-            primitive_path.write_bytes(write_primitive_file(sections))
+            visual_path = vehicle_root / "collision_client" / "Chassis.visual_processed"
+            visual = decode_datasection(visual_path.read_bytes(), preserve_types=True)
+            vertices = visual.find("./renderSet/geometry/vertices")
+            self.assertIsNotNone(vertices)
+            # This is the old broken value: Base64("vertices"), which then
+            # makes the client request the nonexistent dmVydGljZXM= resource.
+            vertices.text = base64.b64encode(b"vertices").decode("ascii")
+            visual_path.write_bytes(encode_datasection(visual))
             model_path = vehicle_root / "collision_client" / "Chassis.model"
-            with self.assertRaisesRegex(ValueError, "missing type-5 BLOB lookup alias"):
+            with self.assertRaisesRegex(
+                ValueError, "missing type-5 BLOB lookup alias: dmVydGljZXM="
+            ):
                 validate_collision_model_resource_chain(
                     model_path.read_bytes(),
                     vehicle_root,
@@ -615,11 +619,16 @@ class CollisionInitializationTests(unittest.TestCase):
             vertices = visual.find("./renderSet/geometry/vertices")
             self.assertIsNotNone(vertices)
             self.assertEqual(vertices.get("_bw_type"), "5")
-            self.assertEqual(vertices.text, "dmVydGljZXM=")
+            self.assertEqual(vertices.text, "vertices")
+            self.assertEqual(
+                base64.b64decode(vertices.text, validate=True),
+                bytes((0xBD, 0xEA, 0xED, 0x89, 0xC7, 0xAC)),
+            )
             self.assertEqual(
                 visual_geometry_refs(visual, allow_opaque=True),
                 {"vertices", "indices"},
             )
+            self.assertEqual(visual_primitive_blob_aliases(visual), [])
 
             world_space = visual.find("./renderSet/treatAsWorldSpaceObject")
             self.assertIsNotNone(world_space)
