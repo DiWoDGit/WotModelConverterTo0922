@@ -51,6 +51,28 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
                 for node in root.iter("hitTester")
             )
 
+        def armor_values(payload):
+            root = ET.fromstring(payload)
+            values = []
+
+            def visit(node, path=(), inside_armor=False):
+                name = str(node.tag).rsplit("}", 1)[-1].rsplit(":", 1)[-1]
+                next_path = path + (name,)
+                inside = inside_armor or name.casefold() == "armor"
+                value = (node.text or "").strip()
+                if inside and value:
+                    try:
+                        numeric = float(value)
+                        value = format(numeric, ".9g")
+                    except ValueError:
+                        pass
+                    values.append(("/".join(next_path), value))
+                for child in list(node):
+                    visit(child, next_path, inside)
+
+            visit(root)
+            return values
+
         schema = xml_converter.load_embedded_legacy_schema()
         with tempfile.TemporaryDirectory() as temp_dir:
             package = Path(temp_dir) / "components.zip"
@@ -87,6 +109,17 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
             self.assertEqual(len(source_refs), 4, vehicle_id)
             self.assertEqual(output_refs, source_refs, vehicle_id)
             self.assertEqual(output_refs, old_refs, vehicle_id)
+            source_armor = armor_values(source_payload)
+            output_armor = armor_values(transformed.xml_bytes)
+            output_armor_counts = {}
+            for entry in output_armor:
+                output_armor_counts[entry] = output_armor_counts.get(entry, 0) + 1
+            for entry in source_armor:
+                self.assertGreater(
+                    output_armor_counts.get(entry, 0), 0,
+                    (vehicle_id, entry),
+                )
+            self.assertTrue(source_armor, vehicle_id)
             self.assertTrue(
                 all(server and client for server, client in output_refs),
                 vehicle_id,
