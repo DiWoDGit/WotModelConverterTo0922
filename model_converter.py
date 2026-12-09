@@ -2608,7 +2608,7 @@ def build_bsp2_spatial_tree(
             candidate_positions = list(range(len(refs)))
         else:
             candidate_positions = [
-                (position * (len(refs) - 1)) // (candidate_count - 1)
+                (position * len(refs)) // candidate_count
                 for position in range(candidate_count)
             ]
 
