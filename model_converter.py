@@ -1186,12 +1186,26 @@ def read_model_ids(path: Path) -> list[str]:
 
 
 def load_groups_from_packages(packages_dir: Path, selected_ids: set[str]) -> dict[str, dict]:
+    """Discover vehicle resources in a directory of .pkg/.zip source archives."""
     packages = sorted(
-        (p for p in packages_dir.rglob("*") if p.is_file() and p.suffix.casefold() == ".pkg"),
-        key=lambda p: p.as_posix().casefold(),
+        (path for path in packages_dir.rglob("*")
+         if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    return load_groups_from_package_files(packages, selected_ids)
+
+
+def load_groups_from_package_files(
+    packages: list[Path], selected_ids: set[str]
+) -> dict[str, dict]:
+    """Discover vehicle resources in an explicit collection of source archives."""
+    packages = sorted(
+        (Path(path) for path in packages if Path(path).is_file()
+         and Path(path).suffix.casefold() in {".pkg", ".zip"}),
+        key=lambda path: path.as_posix().casefold(),
     )
     if not packages:
-        raise FileNotFoundError(f"В папке не найдены *.pkg: {packages_dir}")
+        raise FileNotFoundError("Не найдены исходные архивы .pkg/.zip.")
     selected_low = {x.casefold() for x in selected_ids}
     roots: dict[str, tuple[str, tuple[str, ...]]] = {}
 
@@ -3803,6 +3817,8 @@ def validate_collision_model_client_references(
     config_payload: bytes,
     vehicle_root: Path,
     canonical_root: PurePosixPath,
+    *,
+    require_local: bool = False,
 ) -> tuple[list[dict], list[str]]:
     """Check all local hitTester/collisionModelClient resources in a vehicle XML."""
     try:
@@ -3818,6 +3834,8 @@ def validate_collision_model_client_references(
         if str(node.tag).rsplit("}", 1)[-1].casefold() == "collisionmodelclient"
     ]
     seen = set()
+    if require_local and not references:
+        errors.append("vehicle config has no hitTester/collisionModelClient reference")
     for reference in references:
         if not reference:
             errors.append("hitTester/collisionModelClient is empty")
@@ -3831,7 +3849,14 @@ def validate_collision_model_client_references(
         seen.add(key)
         relative = resource_link_relative(normalized, canonical_root)
         if relative is None:
-            records.append({"resource": normalized, "status": "external-not-copied-by-this-vehicle"})
+            if require_local:
+                errors.append(
+                    "collisionModelClient must resolve inside this vehicle's own resource root: "
+                    + normalized
+                )
+                records.append({"resource": normalized, "status": "external-not-self-contained"})
+            else:
+                records.append({"resource": normalized, "status": "external-not-copied-by-this-vehicle"})
             continue
         if relative.suffix.casefold() != ".model":
             errors.append(f"collisionModelClient must reference a .model file: {normalized}")
@@ -4381,7 +4406,8 @@ def write_vehicle(
             if not config_path.is_file():
                 raise FileNotFoundError("converted vehicle config is missing: " + config_relative.as_posix())
             records, errors = validate_collision_model_client_references(
-                config_path.read_bytes(), output_vehicle, canonical_root
+                config_path.read_bytes(), output_vehicle, canonical_root,
+                require_local=True,
             )
             report["collision_model_client_resources"].extend(records)
             for detail in errors:

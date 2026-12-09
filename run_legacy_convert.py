@@ -29,49 +29,70 @@ OUTPUT_DIR = SCRIPT_DIR / "output"
 def _list_packages(packages_dir: Path) -> list[Path]:
     return sorted(
         (path for path in packages_dir.rglob("*")
-         if path.is_file() and path.suffix.casefold() == ".pkg"),
+         if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}),
         key=lambda path: path.as_posix().casefold(),
     )
 
 
-def main() -> int:
+def main(
+    packages_dir: Path | None = None,
+    model_ids: list[str] | None = None,
+    output_dir: Path | None = None,
+    package_files: list[Path] | None = None,
+    extracted_res_root: Path | None = None,
+    report_path: Path | None = None,
+) -> int:
+    active_packages_dir = Path(packages_dir) if packages_dir is not None else active_packages_dir
+    active_output_dir = Path(output_dir) if output_dir is not None else active_output_dir
+    active_model_ids = list(model_ids) if model_ids is not None else None
     logger = configure_file_logger(SCRIPT_DIR / "errors" / "convert.log", "wot-convert")
     restore_console = install_console_tee(logger)
-    restore_audit = install_path_audit(logger, [OUTPUT_DIR])
+    restore_audit = install_path_audit(logger, [active_output_dir])
     logger.info("CONVERT_START script_dir=%s", SCRIPT_DIR)
     logger.info("CONVERT_PATHS new_client=%s new_packages=%s old_client=%s output=%s",
-                NEW_CLIENT_DIR, NEW_PACKAGES_DIR, OLD_CLIENT_DIR, OUTPUT_DIR)
+                NEW_CLIENT_DIR, active_packages_dir, OLD_CLIENT_DIR, active_output_dir)
 
-    if not NEW_PACKAGES_DIR.is_dir():
-        raise SystemExit(
-            "Не найдена папка пакетов нового клиента:\n"
-            f"{NEW_PACKAGES_DIR}"
+    if package_files is not None:
+        packages = sorted(
+            (Path(path) for path in package_files if Path(path).is_file()),
+            key=lambda path: path.as_posix().casefold(),
         )
-    if not INPUT_CSV.is_file():
-        raise SystemExit(
-            f"Не найден обязательный файл input.csv рядом с run_legacy_convert.py:\n{INPUT_CSV}"
-        )
-
-    model_ids = models.read_model_ids(INPUT_CSV)
-    if not model_ids:
-        raise SystemExit("input.csv пуст: добавь model_id в первый столбец.")
-
-    packages = _list_packages(NEW_PACKAGES_DIR)
+    else:
+        if not active_packages_dir.is_dir():
+            raise SystemExit(
+                "Не найдена папка пакетов нового клиента:\n"
+                f"{active_packages_dir}"
+            )
+        packages = _list_packages(active_packages_dir)
     if not packages:
-        raise SystemExit(f"В новом клиенте не найдены *.pkg: {NEW_PACKAGES_DIR}")
+        raise SystemExit(f"Не найдены исходные архивы .pkg/.zip: {active_packages_dir}")
+
+    if active_model_ids is None:
+        if not INPUT_CSV.is_file():
+            raise SystemExit(
+                f"Не найден обязательный файл input.csv рядом с run_legacy_convert.py:\n{INPUT_CSV}"
+            )
+        active_model_ids = models.read_model_ids(INPUT_CSV)
+    model_ids = active_model_ids
+    if not model_ids:
+        raise SystemExit("Список model_id пуст.")
 
     logger.info("INPUT_MODELS count=%d ids=%s", len(model_ids), ",".join(model_ids))
     logger.info("SOURCE_PACKAGE_COUNT count=%d", len(packages))
     for package in packages:
         try:
+            try:
+                display_path = package.relative_to(NEW_CLIENT_DIR)
+            except ValueError:
+                display_path = package
             logger.info("SOURCE_PACKAGE path=%s bytes=%d",
-                        package.relative_to(NEW_CLIENT_DIR), package.stat().st_size)
+                        display_path, package.stat().st_size)
         except OSError:
             logger.exception("SOURCE_PACKAGE_STAT_FAILED path=%s", package)
 
     print(f"Новый клиент: {NEW_CLIENT_DIR}")
     print(f"Целевой старый клиент (для merge_files.py): {OLD_CLIENT_DIR}")
-    print(f"Пакеты нового клиента: {NEW_PACKAGES_DIR} ({len(packages)} архивов)")
+    print(f"Пакеты нового клиента: {active_packages_dir} ({len(packages)} архивов)")
     print(f"Моделей в input.csv: {len(model_ids)}")
 
     # Static generic 0.9.22 schema is bundled in xml_converter.py.
@@ -80,7 +101,7 @@ def main() -> int:
     print("Legacy XML schema: embedded 0.9.22 rules (no old vehicle/module lookup)")
 
     selected = {vehicle_id.casefold() for vehicle_id in model_ids}
-    groups = models.load_groups_from_packages(NEW_PACKAGES_DIR, selected)
+    groups = models.load_groups_from_package_files(packages, selected)
     logger.info("DISCOVERY_GROUPS count=%d", len(groups))
     for group in groups.values():
         resources = group.get("resources", {})
@@ -130,17 +151,18 @@ def main() -> int:
 
     # Clean output for the current input.csv. Lists are always written by
     # xml_converter to output/_lists/<VehicleID>.xml.
-    if OUTPUT_DIR.exists():
-        existing_files = [path for path in OUTPUT_DIR.rglob("*") if path.is_file()]
-        logger.info("OUTPUT_CLEAN_BEGIN directory=%s files=%d", OUTPUT_DIR, len(existing_files))
-        shutil.rmtree(OUTPUT_DIR)
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    logger.info("OUTPUT_READY directory=%s", OUTPUT_DIR)
+    if active_output_dir.exists():
+        existing_files = [path for path in active_output_dir.rglob("*") if path.is_file()]
+        logger.info("OUTPUT_CLEAN_BEGIN directory=%s files=%d", active_output_dir, len(existing_files))
+        shutil.rmtree(active_output_dir)
+    active_output_dir.mkdir(parents=True, exist_ok=True)
+    logger.info("OUTPUT_READY directory=%s", active_output_dir)
 
     reports = []
     external_resource_index = models.build_external_resource_index(packages)
     localization_catalog_index = xml.build_localization_catalog_index(
-        packages, groups, extracted_res_root=NEW_CLIENT_DIR / "res"
+        packages, groups,
+        extracted_res_root=extracted_res_root if extracted_res_root is not None else NEW_CLIENT_DIR / "res",
     )
     print(f"Каталогов локализации найдено: {len(localization_catalog_index)}")
     localization_cache: dict[str, dict[str, str]] = {}
@@ -170,7 +192,7 @@ def main() -> int:
         try:
             try:
                 component_fragments = xml.write_vehicle_component_fragments(
-                    group, component_definition_index, OUTPUT_DIR, legacy_schema
+                    group, component_definition_index, active_output_dir, legacy_schema
                 )
             except Exception as component_exc:
                 component_fragments = []
@@ -181,7 +203,7 @@ def main() -> int:
                 )
             report = models.write_vehicle(
                 group,
-                OUTPUT_DIR,
+                active_output_dir,
                 havok_parser,
                 legacy_schema,
                 resource_index=external_resource_index,
@@ -192,6 +214,18 @@ def main() -> int:
                 vehicle_icon_index=vehicle_icon_index,
             )
             report["component_xml_fragments"] = component_fragments
+            component_errors = list(group.get("component_resolution_errors", []))
+            component_errors.extend(
+                f"{fragment.get('resource')}: {error}"
+                for fragment in component_fragments
+                for error in fragment.get("errors", [])
+            )
+            if component_errors:
+                report.setdefault("errors", []).extend({
+                    "resource": "component_catalogue",
+                    "error": detail,
+                } for detail in component_errors)
+                report["status"] = "failed"
             reports.append(report)
             logger.info("VEHICLE_REPORT model=%s status=%s report=%s",
                         group["model_id"], report.get("status"),
@@ -255,9 +289,9 @@ def main() -> int:
     summary = {
         "new_client": str(NEW_CLIENT_DIR),
         "old_client": str(OLD_CLIENT_DIR),
-        "packages_path": str(NEW_PACKAGES_DIR),
+        "packages_path": str(active_packages_dir),
         "input_csv": str(INPUT_CSV),
-        "output_dir": str(OUTPUT_DIR),
+        "output_dir": str(active_output_dir),
         "requested_models": len(model_ids),
         "found_models": len(found_ids),
         "config_only_models": config_only_ids,
@@ -329,14 +363,21 @@ def main() -> int:
     # convert.log is the complete conversion report; keep output/ for game
     # resources and merge inputs only.
     report_payload = {"summary": summary, "vehicles": reports}
+    if report_path is not None:
+        report_destination = Path(report_path)
+        report_destination.parent.mkdir(parents=True, exist_ok=True)
+        report_destination.write_text(
+            json.dumps(report_payload, ensure_ascii=False, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
     logger.info("CONVERSION_REPORT %s",
                 json.dumps(report_payload, ensure_ascii=False, sort_keys=True))
-    for output_path in sorted((path for path in OUTPUT_DIR.rglob("*") if path.is_file()),
+    for output_path in sorted((path for path in active_output_dir.rglob("*") if path.is_file()),
                               key=lambda path: path.as_posix().casefold()):
         try:
             payload = output_path.read_bytes()
             logger.info("OUTPUT_FILE path=%s bytes=%d sha256=%s",
-                        output_path.relative_to(OUTPUT_DIR).as_posix(), len(payload),
+                        output_path.relative_to(active_output_dir).as_posix(), len(payload),
                         hashlib.sha256(payload).hexdigest())
         except OSError:
             logger.exception("OUTPUT_FILE_READ_FAILED path=%s", output_path)
@@ -346,7 +387,7 @@ def main() -> int:
     result = 1 if summary["failed"] else 0
     logger.info("CONVERT_END exit_code=%d complete=%d partial=%d failed=%d output_files=%d",
                 result, summary["complete"], summary["partial"], summary["failed"],
-                sum(1 for path in OUTPUT_DIR.rglob("*") if path.is_file()))
+                sum(1 for path in active_output_dir.rglob("*") if path.is_file()))
     restore_audit()
     restore_console()
     return result
