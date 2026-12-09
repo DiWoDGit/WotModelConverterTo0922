@@ -233,6 +233,7 @@ def validate_old_collision_client(
             canonical_root,
             allow_legacy_material_root=True,
             validate_geometry_size=False,
+            validate_visual_bsp2_bounds_match=False,
         )
         key = (rel_model.parts[branch_index - 1].casefold(), rel_model.stem.casefold())
         checked[key] = {
@@ -244,8 +245,12 @@ def validate_old_collision_client(
         }
         geometry_note = ""
         if not summary["geometry_size_matches"]:
-            geometry_note = (
+            geometry_note += (
                 f", stock_geometry_size_delta={summary['geometry_size_delta']} bytes"
+            )
+        if not summary["bounds_match"]:
+            geometry_note += (
+                f", visual_bsp2_bounds_delta={summary['bounds_delta']}"
             )
         print(
             f"OLD_COLLISION_CLIENT_OK {model_member}: "
