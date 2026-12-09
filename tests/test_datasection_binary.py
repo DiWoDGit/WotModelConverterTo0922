@@ -27,7 +27,7 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
 
         geometry = ET.SubElement(render_set, "geometry")
         vertices = ET.SubElement(geometry, "vertices")
-        vertices.text = base64.b64encode(b"vertices").decode("ascii")
+        vertices.text = "vertices"
         vertices.set("_bw_type", "5")
         ET.SubElement(geometry, "primitive").text = "indices"
 
@@ -41,7 +41,9 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         parsed_world_space = parsed.find("renderSet/treatAsWorldSpaceObject")
 
         self.assertEqual(_leaf_type(parsed_vertices), 5)
-        self.assertEqual(_leaf_bytes(parsed_vertices)[1], b"vertices")
+        self.assertEqual(
+            _leaf_bytes(parsed_vertices)[1], base64.b64decode("vertices")
+        )
         self.assertEqual(_leaf_type(parsed_world_space), 4)
         self.assertEqual(visual_geometry_refs(parsed), {"vertices", "indices"})
 
@@ -105,8 +107,8 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         double_sided = parsed.find(".//Bool")
 
         self.assertEqual(_leaf_type(vertices), 5)
-        self.assertEqual(vertices.text, "dmVydGljZXM=")
-        self.assertEqual(_leaf_bytes(vertices)[1], b"vertices")
+        self.assertEqual(vertices.text, "vertices")
+        self.assertEqual(_leaf_bytes(vertices)[1], base64.b64decode("vertices"))
         self.assertEqual(
             visual_geometry_refs(parsed, allow_opaque=True),
             {"vertices", "indices"},
