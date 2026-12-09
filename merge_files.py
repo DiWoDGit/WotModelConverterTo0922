@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Install exported vehicle modules, list entries and module translations into WoT 0.9.22.
+"""Install converted vehicle resources, modules, lists and translations into WoT 0.9.22.
 
-Run AFTER run_legacy_convert.py. The script merges:
+Run AFTER run_legacy_convert.py. The script installs output/vehicles/** into
+res_mods/<version>/vehicles/** (overwriting existing resources), then merges:
   output/_chassis, _turrets, _guns, _engines, _radios, _shells, _fueltanks
       -> res_mods/<version>/scripts/item_defs/vehicles/<nation>/components/*.xml
   output/_lists/<VehicleID>.xml
@@ -907,6 +908,37 @@ def _vehicle_display_names(output_dir: Path) -> dict[str, str]:
     return result
 
 
+
+
+def _copy_vehicle_resources(output_dir: Path, res_mods_version: Path) -> tuple[int, int, int]:
+    """Copy all output/vehicles files into res_mods/vehicles, replacing old files.
+
+    Returns the number of created, replaced and byte-identical files.
+    """
+    source_root = output_dir / "vehicles"
+    if not source_root.is_dir():
+        return 0, 0, 0
+
+    created = replaced = unchanged = 0
+    target_root = res_mods_version / "vehicles"
+    for source_path in sorted(
+        (path for path in source_root.rglob("*") if path.is_file()),
+        key=lambda path: path.relative_to(source_root).as_posix().casefold(),
+    ):
+        target_path = target_root / source_path.relative_to(source_root)
+        payload = source_path.read_bytes()
+        if target_path.is_file():
+            if target_path.read_bytes() == payload:
+                unchanged += 1
+            else:
+                _atomic_write(target_path, payload)
+                replaced += 1
+        else:
+            _atomic_write(target_path, payload)
+            created += 1
+    return created, replaced, unchanged
+
+
 def _merge_vehicle_mos(output_dir: Path, res_mods_version: Path,
                        translations_by_vehicle: dict[str, dict[str, str]],
                        display_names: Optional[dict[str, str]] = None) -> tuple[int, int]:
@@ -1169,6 +1201,19 @@ def run() -> int:
                 print(f"[ERROR] list {nation}/list.xml from {fragment_path}: {type(exc).__name__}: {exc}", file=sys.stderr)
     else:
         print(f"[WARN] no per-vehicle list fragments found: {lists_dir}")
+
+    # Install all converted vehicle assets before reporting the merge result.
+    try:
+        resource_created, resource_replaced, resource_unchanged = _copy_vehicle_resources(
+            OUTPUT_DIR, RES_MODS_VERSION
+        )
+        print(
+            f"[RESOURCES] vehicles: created={resource_created}; "
+            f"replaced={resource_replaced}; unchanged={resource_unchanged}"
+        )
+    except Exception as exc:
+        failures += 1
+        print(f"[ERROR] vehicle resource copy: {type(exc).__name__}: {exc}", file=sys.stderr)
 
     # Install merged per-vehicle MO files, containing both vehicle list strings
     # and module strings rewritten to the same vehicle domain.

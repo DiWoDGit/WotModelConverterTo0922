@@ -1876,18 +1876,43 @@ def make_legacy_vertex_section(triangles: list[tuple[tuple[float, float, float],
     return bytes(data), vertex_count
 
 
-def make_legacy_index_section(vertex_count: int) -> tuple[bytes, int]:
-    index_count = vertex_count
-    if index_count % 3:
+def make_legacy_index_section(
+    vertex_count: int,
+    triangle_material_indices: list[int],
+    material_count: int,
+) -> tuple[bytes, int]:
+    if vertex_count % 3:
         raise ValueError("Collision vertex count must be divisible by 3")
-    group_count = 1 if index_count else 0
+    if vertex_count != len(triangle_material_indices) * 3:
+        raise ValueError("Collision index count does not match triangle-material table")
+    if vertex_count > 65535:
+        raise ValueError("Legacy collision index format is 16-bit; vertex count exceeds 65535")
+    if material_count <= 0:
+        raise ValueError("Legacy collision index section requires at least one material group")
+    if any(index < 0 or index >= material_count for index in triangle_material_indices):
+        raise ValueError("Collision triangle references an unknown material index")
+
+    index_values: list[int] = []
+    groups = bytearray()
+    for material_index in range(material_count):
+        start_index = len(index_values)
+        for triangle_index, triangle_material in enumerate(triangle_material_indices):
+            if triangle_material == material_index:
+                first_vertex = triangle_index * 3
+                index_values.extend((first_vertex, first_vertex + 1, first_vertex + 2))
+        index_span = len(index_values) - start_index
+        if index_span % 3:
+            raise AssertionError("Collision material group is not triangle-aligned")
+        # In legacy resources group triangles are defined by their index span;
+        # startVertex and nVertices are both zero.
+        groups.extend(struct.pack("<4I", start_index, index_span // 3, 0, 0))
+
+    index_count = len(index_values)
     header = bytearray(72)
     header[:4] = b"list"
-    struct.pack_into("<I", header, 64, index_count)
-    struct.pack_into("<H", header, 68, group_count)
-    indices = struct.pack("<" + "H" * index_count, *range(index_count))
-    groups = struct.pack("<4I", 0, index_count // 3, 0, vertex_count) if group_count else b""
-    return bytes(header) + indices + groups, index_count
+    struct.pack_into("<II", header, 64, index_count, material_count)
+    indices = struct.pack("<" + "H" * index_count, *index_values)
+    return bytes(header) + indices + bytes(groups), index_count
 
 
 def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
@@ -1978,7 +2003,7 @@ def append_collision_material_ids(parent: ET.Element, material_names: Iterable[s
 
 
 def make_bsp2_materials(material_names: list[str]) -> bytes:
-    root = ET.Element("temp_bsp_materials.xml")
+    root = ET.Element("temp_bsp_materials")
     append_collision_material_ids(root, material_names)
     return ET.tostring(root, encoding="utf-8", xml_declaration=False)
 
@@ -2004,7 +2029,7 @@ def make_collision_model(
     return payload
 
 
-def make_collision_visual(bounds, vertex_count: int, index_count: int, material_id: str) -> bytes:
+def make_collision_visual(bounds, vertex_count: int, index_count: int, material_ids: list[str]) -> bytes:
     root = ET.Element("root")
     node = ET.SubElement(root, "node")
     ET.SubElement(node, "identifier").text = "Scene Root"
@@ -2017,28 +2042,31 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int, material_
     geometry = ET.SubElement(render_set, "geometry")
     ET.SubElement(geometry, "vertices").text = "vertices"
     ET.SubElement(geometry, "primitive").text = "indices"
-    group = ET.SubElement(geometry, "primitiveGroup")
-    group.text = "0"
-    set_ds_type(group, 2)
-    material = ET.SubElement(group, "material")
-    ET.SubElement(material, "identifier").text = material_id
-    ET.SubElement(material, "fx").text = "shaders/std_effects/lightonly.fx"
-    make_node(material, "collisionFlags", "0", 2)
-    make_node(material, "materialKind", "0", 2)
-    diffuse = ET.SubElement(material, "property")
-    diffuse.text = "diffuseMap"
-    ET.SubElement(diffuse, "Texture").text = f"objects/misc/collisions_mat/{material_id}.dds"
-    double_sided = ET.SubElement(material, "property")
-    double_sided.text = "doubleSided"
-    ET.SubElement(double_sided, "Bool").text = "1"
-    make_node(group, "groupOrigin", "0 0 0", 3)
+    if not material_ids:
+        raise ValueError("Collision visual requires at least one material")
+    for group_index, material_id in enumerate(material_ids):
+        group = ET.SubElement(geometry, "primitiveGroup")
+        group.text = str(group_index)
+        set_ds_type(group, 2)
+        material = ET.SubElement(group, "material")
+        ET.SubElement(material, "identifier").text = material_id
+        ET.SubElement(material, "fx").text = "shaders/std_effects/lightonly.fx"
+        make_node(material, "collisionFlags", "0", 2)
+        make_node(material, "materialKind", "0", 2)
+        diffuse = ET.SubElement(material, "property")
+        diffuse.text = "diffuseMap"
+        ET.SubElement(diffuse, "Texture").text = f"objects/misc/collisions_mat/{material_id}.dds"
+        double_sided = ET.SubElement(material, "property")
+        double_sided.text = "doubleSided"
+        ET.SubElement(double_sided, "Bool").text = "1"
+        make_node(group, "groupOrigin", "0 0 0", 3)
 
     box = ET.SubElement(root, "boundingBox")
     lo, hi = bounds
     make_node(box, "min", " ".join(format(x, ".9g") for x in lo), 3)
     make_node(box, "max", " ".join(format(x, ".9g") for x in hi), 3)
     # geometrySize uses the legacy 32-byte vertex, 16-bit index, and 16-byte group records.
-    geometry_size = vertex_count * 32 + index_count * 2 + 16
+    geometry_size = vertex_count * 32 + index_count * 2 + len(material_ids) * 16
     make_node(root, "geometrySize", str(geometry_size), 2)
     make_node(root, "minUVDensity", "0", 3)
     payload = encode_datasection(root)
@@ -2077,21 +2105,24 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
         raise ValueError(f"{source_name}: no hkcd compressed static-mesh triangles were decoded")
 
     bounds = calculate_bounds(all_points)
-    material_names = metadata.get("legacy_material_names") or []
-    material_names = [str(x).strip() for x in material_names if str(x).strip()]
-    if not material_names:
+    raw_material_names = metadata.get("legacy_material_names") or []
+    raw_material_names = [str(x).strip() for x in raw_material_names if str(x).strip()]
+    if not raw_material_names:
         raise ValueError(
             f"{source_name}: Havok material-name table was not decoded; "
             "refusing to invent a legacy collision material"
         )
-    material_id = material_names[0]
-    # In the provided old/new vehicle pairs, the order of decoded compressed
-    # mesh objects matches the legacy bsp2_materials ID order. Use that ordinal
-    # mapping only when the two tables have identical cardinality. A mismatch
-    # is intentionally not guessed: all triangles then use the first material
-    # and the report marks the physical-material mapping as incomplete.
-    if len(pieces) == len(material_names):
-        triangle_material_indices = triangle_piece_indices.copy()
+    material_names = normalize_collision_material_names(raw_material_names)
+    raw_to_normalized = {
+        index: material_names.index(name)
+        for index, name in enumerate(raw_material_names)
+    }
+    # In the provided old/new vehicle pairs, compressed-mesh object order
+    # corresponds to bsp2_materials order. Do not guess when cardinalities differ.
+    if len(pieces) == len(raw_material_names):
+        triangle_material_indices = [
+            raw_to_normalized[piece_index] for piece_index in triangle_piece_indices
+        ]
         material_mapping_mode = "compressed_mesh_object_order_matches_bsp2_material_table"
         material_mapping_warning = ""
     else:
@@ -2099,11 +2130,13 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
         material_mapping_mode = "single_material_index_0_due_to_unmatched_shape_and_material_counts"
         material_mapping_warning = (
             f"Decoded compressed-mesh objects ({len(pieces)}) do not match material-name entries "
-            f"({len(material_names)}); per-triangle Havok PrimitiveDataRun mapping is not decoded. "
+            f"({len(raw_material_names)}); per-triangle Havok PrimitiveDataRun mapping is not decoded. "
             "All BSP triangles use material index 0, so armour/penetration material semantics may differ."
         )
     vertices_section, vertex_count = make_legacy_vertex_section(triangles)
-    indices_section, index_count = make_legacy_index_section(vertex_count)
+    indices_section, index_count = make_legacy_index_section(
+        vertex_count, triangle_material_indices, len(material_names)
+    )
     bsp2 = make_bsp2_v2(triangles, bounds, triangle_material_indices)
     materials = make_bsp2_materials(material_names)
     primitive = write_primitive_file([
@@ -2119,7 +2152,7 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
     stem = rel_havok.with_suffix("")
     resources = {
         model_rel: make_collision_model(bounds, canonical_root, stem, material_names),
-        visual_rel: make_collision_visual(bounds, vertex_count, index_count, material_id),
+        visual_rel: make_collision_visual(bounds, vertex_count, index_count, material_names),
         primitive_rel: primitive,
     }
     for rel, payload in resources.items():

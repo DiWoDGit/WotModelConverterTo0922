@@ -48,7 +48,7 @@ def main() -> int:
         raise SystemExit(f"В новом клиенте не найдены *.pkg: {NEW_PACKAGES_DIR}")
 
     print(f"Новый клиент: {NEW_CLIENT_DIR}")
-    print(f"Целевой старый клиент (для merge_legacy_components.py): {OLD_CLIENT_DIR}")
+    print(f"Целевой старый клиент (для merge_files.py): {OLD_CLIENT_DIR}")
     print(f"Пакеты нового клиента: {NEW_PACKAGES_DIR} ({len(packages)} архивов)")
     print(f"Моделей в input.csv: {len(model_ids)}")
 

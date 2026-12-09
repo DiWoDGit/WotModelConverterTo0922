@@ -1,3 +1,4 @@
+import struct
 import sys
 import tempfile
 import unittest
@@ -90,6 +91,7 @@ class CollisionInitializationTests(unittest.TestCase):
             }
             self.assertEqual(set(sections), {"indices", "vertices", "bsp2", "bsp2_materials"})
             bsp2_materials = ET.fromstring(sections["bsp2_materials"])
+            self.assertEqual(bsp2_materials.tag, "temp_bsp_materials")
             primitive_materials = [
                 (node.text or "").strip()
                 for node in bsp2_materials.findall("id")
@@ -97,6 +99,26 @@ class CollisionInitializationTests(unittest.TestCase):
             self.assertEqual(model_materials, primitive_materials)
             self.assertEqual(report["material_ids"], model_materials)
             self.assertEqual(len(report["generated"]), 3)
+
+            indices_section = sections["indices"]
+            index_count, group_count = struct.unpack_from("<II", indices_section, 64)
+            self.assertEqual(index_count, 6)
+            self.assertEqual(group_count, len(model_materials))
+            self.assertEqual(struct.unpack_from("<6H", indices_section, 72), (0, 1, 2, 3, 4, 5))
+            group_table = 72 + index_count * 2
+            groups = [
+                struct.unpack_from("<4I", indices_section, group_table + index * 16)
+                for index in range(group_count)
+            ]
+            self.assertEqual(groups, [(0, 1, 0, 0), (3, 1, 0, 0)])
+
+            visual = decode_datasection(visual_path.read_bytes())
+            visual_groups = visual.findall("./renderSet/geometry/primitiveGroup")
+            self.assertEqual([group.text for group in visual_groups], ["0", "1"])
+            self.assertEqual(
+                [group.findtext("material/identifier") for group in visual_groups],
+                model_materials,
+            )
 
     def test_collision_generation_rejects_missing_havok_material_names(self):
         with tempfile.TemporaryDirectory() as temp_dir:
