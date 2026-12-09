@@ -34,6 +34,50 @@ class VehicleResourceInstallTests(unittest.TestCase):
             self.assertEqual((target.parent / "shared.dds").read_bytes(), b"texture")
             self.assertEqual(_copy_vehicle_resources(output_dir, res_mods), (0, 0, 4))
 
+
+    def test_missing_collision_model_client_resource_fails_merge_validation(self):
+        from merge_files import _validate_installed_collision_references
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output_dir = root / "output"
+            res_mods = root / "res_mods" / "0.9.22.0.1"
+            packages = root / "packages"
+            config = output_dir / "scripts" / "item_defs" / "vehicles" / "russian" / "R144_K_91.xml"
+            config.parent.mkdir(parents=True)
+            packages.mkdir()
+            config.write_text(
+                "<root><hull><hitTester><collisionModelClient>"
+                "vehicles/russian/R144_K_91/collision_client/Hull.model"
+                "</collisionModelClient></hitTester></hull></root>",
+                encoding="utf-8",
+            )
+
+            checked, errors = _validate_installed_collision_references(
+                output_dir, res_mods, packages
+            )
+
+            self.assertEqual(checked, 0)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("Hull.model", errors[0])
+            self.assertIn("resource is absent", errors[0])
+
+    def test_collision_reference_validator_ignores_configs_without_hit_tester(self):
+        from merge_files import _validate_installed_collision_references
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output_dir = root / "output"
+            config = output_dir / "scripts" / "item_defs" / "vehicles" / "russian" / "R144_K_91.xml"
+            config.parent.mkdir(parents=True)
+            config.write_text("<root><vehicleType>mediumTank</vehicleType></root>", encoding="utf-8")
+
+            checked, errors = _validate_installed_collision_references(
+                output_dir, root / "res_mods", root / "packages"
+            )
+
+            self.assertEqual((checked, errors), (0, []))
+
     def test_missing_vehicle_output_is_a_noop(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
