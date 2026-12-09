@@ -53,7 +53,7 @@ class CleanInstallSourceTests(unittest.TestCase):
             with patch.object(clean_install, "OLD_CLIENT_DIR", old_client), \
                 patch.object(clean_install, "DEFAULT_REPORT_PATH", report_path), \
                 patch.object(clean_install.run_legacy_convert, "NEW_CLIENT_DIR", new_client), \
-                patch.object(clean_install.sys, "argv", ["test_clear_install.py"]), \
+                patch.object(sys, "argv", ["test_clear_install.py"]), \
                 patch.object(clean_install, "discover_requested_models", return_value=(selected_ids, [])), \
                 patch.object(clean_install, "convert_from_installed_packages", return_value=(0, conversion_report)) as convert_mock, \
                 patch.object(clean_install, "audit_collision_outputs", return_value=(1, [])), \
