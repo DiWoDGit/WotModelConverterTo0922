@@ -6413,3 +6413,752 @@ ASSET: Moo::TextureManager::get: empty texture path was requested!
 ASSET: Moo::TextureManager::get: empty texture path was requested!
 ASSET: Moo::TextureManager::get: empty texture path was requested!
 ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Error loading effect 'shaders/std_effects/lightonly_skinned_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/lightonly_skinned_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/lightonly_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/lightonly_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/normalmap_specmap_skinned_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/normalmap_specmap_skinned_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/normalmap_specmap_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/normalmap_specmap_colourised.fx
+ASSET: Error loading effect 'shaders/post_processing/nine-tap_filter.fx'
+ASSET: EffectManager::get - unable to load shaders/post_processing/nine-tap_filter.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Error loading effect 'shaders/std_effects/lightonly_skinned_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/lightonly_skinned_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/lightonly_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/lightonly_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/normalmap_specmap_skinned_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/normalmap_specmap_skinned_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/normalmap_specmap_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/normalmap_specmap_colourised.fx
+ASSET: Error loading effect 'shaders/post_processing/nine-tap_filter.fx'
+ASSET: EffectManager::get - unable to load shaders/post_processing/nine-tap_filter.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env419_OldGTruck/normal/lod1/env418_OldGMercedes_02.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env419_OldGTruck/normal/lod1/env418_OldGMercedes_02.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env419_OldGTruck/normal/lod1/env418_OldGMercedes_03.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env419_OldGTruck/normal/lod1/env418_OldGMercedes_03.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: AssetList: unknown resource type 5 ('content/Interface/CheckPoint/CheckPoint.visual').
+ASSET: AssetList: unknown resource type 5 ('content/Interface/CheckPoint/CheckPoint.visual').
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R155_Object_277/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Error loading effect 'shaders/std_effects/lightonly_skinned_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/lightonly_skinned_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/lightonly_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/lightonly_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/normalmap_specmap_skinned_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/normalmap_specmap_skinned_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/normalmap_specmap_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/normalmap_specmap_colourised.fx
+ASSET: Error loading effect 'shaders/post_processing/nine-tap_filter.fx'
+ASSET: EffectManager::get - unable to load shaders/post_processing/nine-tap_filter.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Error loading effect 'shaders/std_effects/lightonly_skinned_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/lightonly_skinned_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/lightonly_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/lightonly_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/normalmap_specmap_skinned_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/normalmap_specmap_skinned_colourised.fx
+ASSET: Error loading effect 'shaders/std_effects/normalmap_specmap_colourised.fx'
+ASSET: EffectManager::get - unable to load shaders/std_effects/normalmap_specmap_colourised.fx
+ASSET: Error loading effect 'shaders/post_processing/nine-tap_filter.fx'
+ASSET: EffectManager::get - unable to load shaders/post_processing/nine-tap_filter.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_15_Cliffs/normal/lod2/env_101_15_Cliffs_1_2.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_15_Cliffs/normal/lod2/env_101_15_Cliffs_1_2.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_14_Stones/normal/lod2/env_101_14_Stones.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_15_Cliffs/normal/lod2/env_101_15_Cliffs_1_1.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_14_Stones/normal/lod2/env_101_14_Stones.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_14_Stones/normal/lod2/env_101_14_Stones1.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_14_Stones/normal/lod2/env_101_14_Stones2.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_15_Cliffs/normal/lod2/env_101_15_Cliffs_1_1.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_04_ArtPillbox02/normal/lod2/mil_101_04_ArtPillbox02_b.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_04_ArtPillbox02/normal/lod2/mil_101_04_ArtPillbox02_Tent.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_14_Stones/normal/lod2/env_101_14_Stones1.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_07_ArmoredTurret/normal/lod1/mil_101_07_ArmoredTurret.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_02_Pillbox02/normal/lod2/mil_101_02_Pillbox02_b.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_14_Stones/normal/lod2/env_101_14_Stones2.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_03_ArtPillbox01/normal/lod2/mil_101_03_ArtPillbox01.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Buildings/bld_101_01_Vhouse01/merged/lod2/bld_101_01_Vhouse01.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_04_ArtPillbox02/normal/lod2/mil_101_04_ArtPillbox02_b.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Buildings/bld_101_01_Vhouse01/normal/lod2/bld_101_01_Vhouse01.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/GatesAndFences/gaf_101_02_StoneFenceSmall/normal/lod2/gaf_101_02_StoneFenceSmall_Title_02.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_04_ArtPillbox02/normal/lod2/mil_101_04_ArtPillbox02_Tent.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Buildings/bld_101_03_Vhouse03/merged/lod2/bld_101_03_Vhouse03_a.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Buildings/bld_101_03_Vhouse03/normal/lod2/bld_101_03_Vhouse03_a.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_07_ArmoredTurret/normal/lod1/mil_101_07_ArmoredTurret.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_03_Haystack/normal/lod2/env_101_03_Haystack_02.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_03_Haystack/normal/lod2/env_101_03_Haystack_01.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_02_Pillbox02/normal/lod2/mil_101_02_Pillbox02_b.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/MillitaryInstallations/mil_101_03_ArtPillbox01/normal/lod2/mil_101_03_ArtPillbox01.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Buildings/bld_101_01_Vhouse01/merged/lod2/bld_101_01_Vhouse01.primitives/vertices 
+ASSET: AssetList: unknown resource type 5 ('content/Interface/CheckPoint/CheckPoint.visual').
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Buildings/bld_101_01_Vhouse01/normal/lod2/bld_101_01_Vhouse01.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/GatesAndFences/gaf_101_02_StoneFenceSmall/normal/lod2/gaf_101_02_StoneFenceSmall_Title_02.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Buildings/bld_101_03_Vhouse03/merged/lod2/bld_101_03_Vhouse03_a.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Buildings/bld_101_03_Vhouse03/normal/lod2/bld_101_03_Vhouse03_a.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_03_Haystack/normal/lod2/env_101_03_Haystack_02.primitives/vertices 
+ASSET: Population of vertices resource failed as resource has already been loaded. content/Environment/env_101_03_Haystack/normal/lod2/env_101_03_Haystack_01.primitives/vertices 
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: AssetList: unknown resource type 5 ('content/Interface/CheckPoint/CheckPoint.visual').
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Moo::TextureManager::get: empty texture path was requested!
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Chassis.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Hull.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Turret_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
+ASSET: Using non skinned material on skinned vertices: vehicles/russian/R144_K_91/collision_client/Gun_01.primitives/vertices, effect:shaders/std_effects/lightonly.fx
