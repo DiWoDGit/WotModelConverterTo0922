@@ -4496,8 +4496,10 @@ def write_vehicle(
             "source": source_name, "effects": effects, "material_properties": properties,
         })
         report["visual_primitive_links"].append({
-            "visual": rel.as_posix(), "primitive_source": source_primitive_rel.as_posix() if source_primitive_rel else None,
-            "required_sections": sorted(refs),
+            "visual": rel.as_posix(),
+            "primitive_source": source_primitive_rel.as_posix() if source_primitive_rel else None,
+            "required_sections": sorted(refs) if refs is not None else "all sibling geometry sections",
+            "geometry_reference_mode": "opaque-binary-sibling" if refs is None else "named-sections",
         })
 
     # Then model DataSections. Model roots are validated against old EXE schema;
