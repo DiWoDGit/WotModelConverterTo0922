@@ -3660,11 +3660,14 @@ def lod_number(path: PurePosixPath) -> int:
     return 99
 
 
-def find_primitive_source(resources: dict, visual_rel: PurePosixPath,
-                          required_refs: set[str]) -> tuple[Optional[PurePosixPath], Optional[list[PrimitiveSection]]]:
-    # BigWorld resolves a visual's geometry from the sibling primitive resource.
-    # Do not search another LOD/module/folder: nested modules often reuse stems
-    # such as Hull or Chassis, but their vertex/index streams are not interchangeable.
+def find_primitive_source(
+    resources: dict,
+    visual_rel: PurePosixPath,
+    required_refs: Optional[set[str]],
+) -> tuple[Optional[PurePosixPath], Optional[list[PrimitiveSection]]]:
+    # BigWorld resolves a visual's geometry from the exact sibling primitive
+    # resource. Never search another LOD/module/folder: repeated stems such as
+    # Hull or Chassis do not make those geometry streams interchangeable.
     target = visual_rel.with_suffix(".primitives_processed")
     resource = resources.get(target.as_posix().casefold())
     if resource is None:
@@ -3679,7 +3682,17 @@ def find_primitive_source(resources: dict, visual_rel: PurePosixPath,
         return None, None
 
     names = {section.name.casefold() for section in sections}
-    required = {reference.casefold() for reference in required_refs}
+    if required_refs is None:
+        required = {
+            section.name.casefold()
+            for section in sections
+            if (info := section_suffix(section.name)) is not None
+            and info[1] in {"vertices", "indices"}
+        }
+        if not required:
+            return None, None
+    else:
+        required = {reference.casefold() for reference in required_refs}
     if not required.issubset(names):
         return None, None
     return rel, sections
