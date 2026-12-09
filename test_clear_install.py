@@ -69,10 +69,14 @@ def discover_tier10_models(model_archive_dir: Path, list_xml_path: Path) -> tupl
         if model_id is None:
             continue
         level_text = (node.findtext("level") or "").strip()
-        if level_text == "10":
-            selected.append(model_id)
-        else:
+        tags = set((node.findtext("tags") or "").casefold().split())
+        non_tank_tags = tags.intersection({"aircraft", "stationary"})
+        if level_text != "10":
             skipped_archive_ids.append(model_id)
+        elif non_tank_tags:
+            skipped_archive_ids.append(model_id + " (non-tank tags: " + ", ".join(sorted(non_tank_tags)) + ")")
+        else:
+            selected.append(model_id)
     selected.sort(key=str.casefold)
     if not selected:
         raise ValueError("По list.xml и доступным ZIP не найдено ни одной машины X уровня.")
@@ -129,27 +133,46 @@ def _vehicle_root_for(output_dir: Path, model_id: str) -> tuple[Path, PurePosixP
 
 
 def audit_collision_outputs(output_dir: Path, model_ids: list[str]) -> tuple[int, list[str]]:
-    """Validate own-vehicle links and the full model -> visual -> primitive -> BSP2 chain."""
-    checked = 0
+    """Validate own collision chains and explicit links to other selected vehicles."""
     errors = []
+    vehicle_roots = {}
+    allowed_roots = {}
+
     for model_id in model_ids:
+        try:
+            vehicle_root, canonical_root = _vehicle_root_for(output_dir, model_id)
+            vehicle_roots[model_id] = (vehicle_root, canonical_root)
+            allowed_roots[canonical_root.as_posix().casefold()] = (vehicle_root, canonical_root)
+        except Exception as exc:
+            errors.append(f"{model_id}: {type(exc).__name__}: {exc}")
+
+    checked = 0
+    visited_roots = set()
+    for model_id in model_ids:
+        if model_id not in vehicle_roots:
+            continue
         config_path = output_dir / VEHICLE_XML_REL.as_posix() / f"{model_id}.xml"
         if not config_path.is_file():
             errors.append(f"{model_id}: converted vehicle XML is missing: {config_path}")
             continue
-        try:
-            vehicle_root, canonical_root = _vehicle_root_for(output_dir, model_id)
-        except Exception as exc:
-            errors.append(f"{model_id}: {type(exc).__name__}: {exc}")
-            continue
 
+        vehicle_root, canonical_root = vehicle_roots[model_id]
         references, reference_errors = model_converter.validate_collision_model_client_references(
-            config_path.read_bytes(), vehicle_root, canonical_root, require_local=True
+            config_path.read_bytes(),
+            vehicle_root,
+            canonical_root,
+            require_local=True,
+            allowed_vehicle_roots=allowed_roots,
         )
         errors.extend(f"{model_id}: {detail}" for detail in reference_errors)
-        if not any(record.get("status") == "ok" for record in references):
-            errors.append(f"{model_id}: no valid local collisionModelClient reference was found")
+        if not references or not any(record.get("status") == "ok" for record in references):
+            errors.append(f"{model_id}: no valid collisionModelClient reference resolves to a selected vehicle output")
 
+    for model_id, (vehicle_root, canonical_root) in vehicle_roots.items():
+        root_key = canonical_root.as_posix().casefold()
+        if root_key in visited_roots:
+            continue
+        visited_roots.add(root_key)
         collision_model_paths = sorted(
             (
                 path for path in vehicle_root.rglob("*.model")
@@ -157,9 +180,6 @@ def audit_collision_outputs(output_dir: Path, model_ids: list[str]) -> tuple[int
             ),
             key=lambda path: path.as_posix().casefold(),
         )
-        if not collision_model_paths:
-            errors.append(f"{model_id}: no collision_client .model files were generated")
-            continue
         for model_path in collision_model_paths:
             relative_model = model_path.relative_to(vehicle_root)
             try:
@@ -172,6 +192,9 @@ def audit_collision_outputs(output_dir: Path, model_ids: list[str]) -> tuple[int
                     f"{model_id}/{relative_model.as_posix()}: "
                     f"{type(exc).__name__}: {exc}"
                 )
+
+    if checked == 0:
+        errors.append("No generated collision_client .model files were structurally validated")
     return checked, errors
 
 
@@ -420,7 +443,7 @@ def main() -> int:
         "source_xml": str(USSR_XML_SOURCE),
         "selected_vehicles": len(selected_ids),
         "selected_model_ids": selected_ids,
-        "skipped_archive_ids_not_tier10": skipped_archive_ids,
+        "skipped_archive_ids_not_selected": skipped_archive_ids,
         "missing_requested_archives": missing_requested,
         "converted_vehicles": 0,
         "failed_vehicles": 0,

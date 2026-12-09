@@ -23,6 +23,8 @@ from model_converter import (
     validate_model_payload,
     encode_datasection,
     load_groups_from_package_files,
+    output_vehicle_resource_root,
+    remove_hit_testers_without_source_collision,
 )
 
 
@@ -126,6 +128,48 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
                 "normal/lod0/Hull.visual_processed",
             },
         )
+
+    def test_shared_model_link_does_not_redirect_variant_output_directory(self):
+        group = {
+            "model_id": "R95_Object_907A",
+            "raw_root": PurePosixPath("vehicles/russian/R95_Object_907A"),
+        }
+        self.assertEqual(
+            output_vehicle_resource_root(group),
+            PurePosixPath("vehicles/russian/R95_Object_907A"),
+        )
+
+    def test_hit_tester_without_own_havok_is_removed_but_external_link_is_preserved(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "vehicle.xml"
+            config_path.write_text(
+                "<root>"
+                "<hull><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Hull.model</collisionModelClient></hitTester></hull>"
+                "<chassis><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Chassis.model</collisionModelClient></hitTester></chassis>"
+                "<turret><hitTester><collisionModelClient>vehicles/russian/Base/collision_client/Turret_01.model</collisionModelClient></hitTester></turret>"
+                "</root>",
+                encoding="utf-8",
+            )
+            group = {
+                "resources": {
+                    "hull": (PurePosixPath("collision_client/Hull.havok"), b"havok", "fixture"),
+                }
+            }
+            report = {"warnings": []}
+            removed = remove_hit_testers_without_source_collision(
+                config_path, group, PurePosixPath("vehicles/russian/Test"), report
+            )
+            root = ET.fromstring(config_path.read_bytes())
+
+        self.assertEqual(
+            removed,
+            ["vehicles/russian/Test/collision_client/Chassis.model"],
+        )
+        self.assertIsNotNone(root.find("hull/hitTester"))
+        self.assertIsNone(root.find("chassis/hitTester"))
+        self.assertIsNotNone(root.find("turret/hitTester"))
+        self.assertEqual(len(report["warnings"]), 1)
+
 
     def test_non_vehicle_shared_zip_is_not_assigned_an_invented_vehicle_id(self):
         with tempfile.TemporaryDirectory() as temp_dir:
