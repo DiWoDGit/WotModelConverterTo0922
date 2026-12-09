@@ -1433,6 +1433,17 @@ def _encode_ds_section(parent: ET.Element, name_ids: dict[str, int]) -> bytes:
     return bytes(header + body)
 
 
+def _datasection_signature(node: ET.Element) -> tuple:
+    """Return a typed, byte-level signature for a complete DataSection tree."""
+    kind, raw = _leaf_bytes(node)
+    return (
+        node.tag,
+        kind,
+        raw,
+        tuple(_datasection_signature(child) for child in list(node)),
+    )
+
+
 def encode_datasection(root: ET.Element) -> bytes:
     names = _collect_ds_names(root)
     if len(names) > 65535:
@@ -1441,10 +1452,12 @@ def encode_datasection(root: ET.Element) -> bytes:
     string_table = b"".join(x.encode("utf-8") + b"\0" for x in names) + b"\0"
     body = _encode_ds_section(root, ids)
     payload = struct.pack("<IB", BIGWORLD_PACKED_MAGIC, 0) + string_table + body
-    # Verify the generated binary using the same read path as the source files.
-    parsed = decode_datasection(payload)
-    if [x.tag for x in parsed] != [x.tag for x in root]:
-        raise ValueError("DataSection writer round-trip failed")
+
+    # Decode the complete output using the reader used for the 0.9.22 source
+    # DataSections. Compare every node, leaf type and raw payload, not just tags.
+    parsed = decode_datasection(payload, preserve_types=True)
+    if _datasection_signature(parsed) != _datasection_signature(root):
+        raise ValueError("BigWorld DataSection writer round-trip changed a value, type or child")
     return payload
 
 
@@ -1507,7 +1520,9 @@ def validate_model_payload(payload: bytes) -> ET.Element:
 
 
 def validate_visual_payload(payload: bytes) -> tuple[ET.Element, list[str], list[str]]:
-    root = decode_datasection(payload)
+    # Preserve BigWorld DataSection leaf types so BLOB references are not
+    # mistaken for ordinary UTF-8 strings by downstream validation.
+    root = decode_datasection(payload, preserve_types=True)
     unknown_tags = sorted({n.tag for n in list(root)} - LEGACY_VISUAL_ROOT_TAGS)
     if unknown_tags:
         raise ValueError("visual root fields not present in legacy client: " + ", ".join(unknown_tags))
@@ -1533,10 +1548,30 @@ def validate_visual_payload(payload: bytes) -> tuple[ET.Element, list[str], list
 
 
 def visual_geometry_refs(root: ET.Element) -> set[str]:
+    """Read geometry references from string leaves or BigWorld binary leaves.
+
+    In packed DataSection resources, the 0.9.22 collision visual stores the
+    vertices reference as a type-5 BLOB containing the bytes "vertices".
+    The base64 text exposed by the reader is only a representation of that
+    BLOB; it is not the primitive section name.
+    """
     result: set[str] = set()
     for geometry in root.findall(".//geometry"):
         for tag in ("vertices", "primitive"):
-            value = (geometry.findtext(tag) or "").strip()
+            node = geometry.find(tag)
+            if node is None:
+                continue
+            kind = _leaf_type(node)
+            if kind == 5:
+                raw = _leaf_bytes(node)[1]
+                try:
+                    value = raw.decode("utf-8").strip()
+                except UnicodeDecodeError as exc:
+                    raise ValueError(f"geometry/{tag} BLOB is not a UTF-8 resource reference") from exc
+            elif kind == 6:
+                raise ValueError(f"geometry/{tag} uses an encrypted DataSection value")
+            else:
+                value = (node.text or "").strip()
             if value:
                 result.add(value)
     return result
@@ -3128,7 +3163,21 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
     make_node(root, "geometrySize", str(geometry_size), 2)
     make_node(root, "minUVDensity", "0", 3)
     payload = encode_datasection(root)
-    validate_visual_payload(payload)
+    typed_root, _effects, _props = validate_visual_payload(payload)
+
+    # These are the exact DataSection value types used by the stock 0.9.22
+    # collision visual: vertices is a BLOB (type 5), not the base64 text leaf.
+    geometry_node = typed_root.find("renderSet/geometry")
+    vertices_node = geometry_node.find("vertices") if geometry_node is not None else None
+    world_space_node = typed_root.find("renderSet/treatAsWorldSpaceObject")
+    if vertices_node is None or _leaf_type(vertices_node) != 5:
+        raise ValueError("Legacy collision visual geometry/vertices must be a BigWorld BLOB (type 5)")
+    if _leaf_bytes(vertices_node)[1] != b"vertices":
+        raise ValueError("Legacy collision visual geometry/vertices BLOB must contain b'vertices'")
+    if world_space_node is None or _leaf_type(world_space_node) != 4:
+        raise ValueError("Legacy collision visual treatAsWorldSpaceObject must be a boolean (type 4)")
+    if visual_geometry_refs(typed_root) != {"vertices", "indices"}:
+        raise ValueError("Legacy collision visual geometry references do not resolve to vertices/indices")
     return payload
 
 

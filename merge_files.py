@@ -21,6 +21,7 @@ updated in place by their keys.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import struct
 import sys
@@ -29,6 +30,12 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Optional
+
+from file_operation_log import (
+    configure_file_logger,
+    install_console_tee,
+    install_path_audit,
+)
 
 # ---------------------------------------------------------------------------
 # Hard-coded installation paths (as requested)
@@ -910,13 +917,13 @@ def _vehicle_display_names(output_dir: Path) -> dict[str, str]:
 
 
 
-def _copy_vehicle_resources(output_dir: Path, res_mods_version: Path) -> tuple[int, int, int]:
-    """Copy all output/vehicles files into res_mods/vehicles, replacing old files.
-
-    Returns the number of created, replaced and byte-identical files.
-    """
+def _copy_vehicle_resources(output_dir: Path, res_mods_version: Path,
+                            logger=None) -> tuple[int, int, int]:
+    """Copy output/vehicles into res_mods, logging every create/replace/skip."""
     source_root = output_dir / "vehicles"
     if not source_root.is_dir():
+        if logger:
+            logger.warning("RESOURCE_COPY_SOURCE_MISSING path=%s", source_root)
         return 0, 0, 0
 
     created = replaced = unchanged = 0
@@ -927,15 +934,26 @@ def _copy_vehicle_resources(output_dir: Path, res_mods_version: Path) -> tuple[i
     ):
         target_path = target_root / source_path.relative_to(source_root)
         payload = source_path.read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
         if target_path.is_file():
-            if target_path.read_bytes() == payload:
+            existing = target_path.read_bytes()
+            if existing == payload:
                 unchanged += 1
+                status = "unchanged"
             else:
                 _atomic_write(target_path, payload)
                 replaced += 1
+                status = "replaced"
         else:
             _atomic_write(target_path, payload)
             created += 1
+            status = "created"
+        if logger:
+            logger.info("RESOURCE_COPY status=%s source=%s target=%s bytes=%d sha256=%s",
+                        status, source_path, target_path, len(payload), digest)
+    if logger:
+        logger.info("RESOURCE_COPY_SUMMARY created=%d replaced=%d unchanged=%d",
+                    created, replaced, unchanged)
     return created, replaced, unchanged
 
 
@@ -984,7 +1002,122 @@ def _merge_vehicle_mos(output_dir: Path, res_mods_version: Path,
     return added_total, updated_files
 
 
+def _validate_installed_collision_resources(output_dir: Path,
+                                               res_mods_version: Path,
+                                               logger=None) -> tuple[int, list[str]]:
+    """Verify every installed collision model and its visual/primitive dependency chain."""
+    from model_converter import (
+        decode_datasection,
+        parse_primitive_file,
+        validate_bsp2_v2,
+        validate_index_section,
+        validate_vertex_indices,
+        validate_vertex_section,
+        validate_visual_payload,
+        visual_geometry_refs,
+    )
+
+    source_root = output_dir / "vehicles"
+    if not source_root.is_dir():
+        return 0, ["converted vehicles directory is missing"]
+
+    checked = 0
+    errors = []
+    collision_models = sorted(
+        (path for path in source_root.rglob("*.model")
+         if "collision_client" in {part.casefold() for part in path.parts}),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    if logger:
+        logger.info("COLLISION_INSTALL_CHECK_BEGIN models=%d source=%s target=%s",
+                    len(collision_models), source_root, res_mods_version)
+
+    for source_model in collision_models:
+        relative_model = source_model.relative_to(source_root)
+        resource_name = PurePosixPath("vehicles", *relative_model.parts).as_posix()
+        target_model = res_mods_version.joinpath(*PurePosixPath(resource_name).parts)
+        try:
+            if not target_model.is_file():
+                raise FileNotFoundError("installed .model is missing: " + str(target_model))
+            model_payload = target_model.read_bytes()
+            if model_payload != source_model.read_bytes():
+                raise ValueError("installed .model differs from output resource")
+
+            model_root = decode_datasection(model_payload, preserve_types=True)
+            visual_link = (model_root.findtext("nodelessVisual") or "").strip().replace("\\", "/")
+            if not visual_link:
+                raise ValueError("collision .model has no nodelessVisual link")
+            visual_relative = PurePosixPath(visual_link)
+            if visual_relative.is_absolute() or ".." in visual_relative.parts:
+                raise ValueError("unsafe nodelessVisual resource path: " + visual_link)
+            if not visual_relative.parts or visual_relative.parts[0].casefold() != "vehicles":
+                raise ValueError("nodelessVisual is not rooted at vehicles/: " + visual_link)
+
+            visual_relative = visual_relative.with_suffix(".visual_processed")
+            source_visual = output_dir.joinpath(*visual_relative.parts)
+            target_visual = res_mods_version.joinpath(*visual_relative.parts)
+            if not source_visual.is_file() or not target_visual.is_file():
+                raise FileNotFoundError("nodelessVisual resource is missing: " + str(target_visual))
+            visual_payload = target_visual.read_bytes()
+            if visual_payload != source_visual.read_bytes():
+                raise ValueError("installed .visual_processed differs from output resource")
+            visual_root, _effects, _properties = validate_visual_payload(visual_payload)
+            geometry_refs = visual_geometry_refs(visual_root)
+            if not geometry_refs:
+                raise ValueError("collision visual contains no geometry references")
+
+            primitive_relative = visual_relative.with_suffix(".primitives_processed")
+            source_primitive = output_dir.joinpath(*primitive_relative.parts)
+            target_primitive = res_mods_version.joinpath(*primitive_relative.parts)
+            if not source_primitive.is_file() or not target_primitive.is_file():
+                raise FileNotFoundError("matching .primitives_processed is missing: " + str(target_primitive))
+            primitive_payload = target_primitive.read_bytes()
+            if primitive_payload != source_primitive.read_bytes():
+                raise ValueError("installed .primitives_processed differs from output resource")
+            sections = parse_primitive_file(primitive_payload)
+            names = {section.name.casefold() for section in sections}
+            missing_refs = sorted(ref for ref in geometry_refs if ref.casefold() not in names)
+            if missing_refs:
+                raise ValueError("visual references absent from primitive file: " + ", ".join(missing_refs))
+
+            by_name = {section.name.casefold(): section for section in sections}
+            if "vertices" not in by_name or "indices" not in by_name:
+                raise ValueError("collision primitive file must contain vertices and indices sections")
+            validate_vertex_section(by_name["vertices"].data)
+            validate_index_section(by_name["indices"].data)
+            validate_vertex_indices(by_name["vertices"].data, by_name["indices"].data)
+            bsp2 = by_name.get("bsp2")
+            if bsp2 is None:
+                raise ValueError("collision primitive file has no BSP2 section")
+            bsp_summary = validate_bsp2_v2(bsp2.data)
+
+            checked += 1
+            if logger:
+                logger.info(
+                    "COLLISION_INSTALL_OK model=%s model_bytes=%d visual=%s refs=%s primitive=%s sections=%s bsp2=%s",
+                    resource_name, len(model_payload), visual_relative.as_posix(),
+                    ",".join(sorted(geometry_refs)), primitive_relative.as_posix(),
+                    ",".join(sorted(names)), bsp_summary,
+                )
+        except Exception as exc:
+            detail = "%s: %s: %s" % (resource_name, type(exc).__name__, exc)
+            errors.append(detail)
+            if logger:
+                logger.exception("COLLISION_INSTALL_FAILED %s", detail)
+
+    if logger:
+        logger.info("COLLISION_INSTALL_CHECK_END checked=%d failed=%d", checked, len(errors))
+    return checked, errors
+
+
 def run() -> int:
+    logger = configure_file_logger(SCRIPT_DIR / "errors" / "merge.log", "wot-merge")
+    restore_console = install_console_tee(logger)
+    restore_audit = install_path_audit(logger, [OUTPUT_DIR, RES_MODS_VERSION])
+    logger.info("MERGE_START script_dir=%s", SCRIPT_DIR)
+    logger.info("MERGE_PATHS output=%s res_mods=%s old_client=%s old_packages=%s",
+                OUTPUT_DIR, RES_MODS_VERSION, OLD_CLIENT_DIR, OLD_PACKAGES_DIR)
+
     print(f"Папка output: {OUTPUT_DIR}")
     print(f"Новый клиент: {NEW_CLIENT_DIR}")
     print(f"Старый клиент: {OLD_CLIENT_DIR}")
@@ -1205,12 +1338,21 @@ def run() -> int:
     # Install all converted vehicle assets before reporting the merge result.
     try:
         resource_created, resource_replaced, resource_unchanged = _copy_vehicle_resources(
-            OUTPUT_DIR, RES_MODS_VERSION
+            OUTPUT_DIR, RES_MODS_VERSION, logger=logger
         )
         print(
             f"[RESOURCES] vehicles: created={resource_created}; "
             f"replaced={resource_replaced}; unchanged={resource_unchanged}"
         )
+        collision_checked, collision_errors = _validate_installed_collision_resources(
+            OUTPUT_DIR, RES_MODS_VERSION, logger=logger
+        )
+        if collision_errors:
+            failures += len(collision_errors)
+            for detail in collision_errors:
+                print(f"[COLLISION INSTALL ERROR] {detail}", file=sys.stderr)
+        logger.info("MERGED_COLLISION_VALIDATION checked=%d failed=%d",
+                    collision_checked, len(collision_errors))
     except Exception as exc:
         failures += 1
         print(f"[ERROR] vehicle resource copy: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -1241,7 +1383,12 @@ def run() -> int:
     print(f"  Файлов MO обновлено: {mo_files}; новых переводов модулей: {added_mo}")
     print(f"  Предупреждений локализации: {len(set(localization_warnings))}")
     print(f"  Ошибок/пропусков: {failures}")
-    return 1 if failures else 0
+    result = 1 if failures else 0
+    logger.info("MERGE_END exit_code=%d files_created=%d files_updated=%d failures=%d",
+                result, files_created, files_updated, failures)
+    restore_audit()
+    restore_console()
+    return result
 
 
 if __name__ == "__main__":

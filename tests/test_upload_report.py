@@ -1,0 +1,61 @@
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import upload_report
+
+
+class UploadReportTests(unittest.TestCase):
+    def test_clean_errors_retains_log_files_and_removes_other_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir) / "errors"
+            (root / "nested").mkdir(parents=True)
+            (root / "convert.log").write_text("convert", encoding="utf-8")
+            (root / "nested" / "merge.log").write_text("merge", encoding="utf-8")
+            (root / "old.txt").write_text("old report", encoding="utf-8")
+            (root / "nested" / "old.json").write_text("{}", encoding="utf-8")
+
+            previous = upload_report.ERRORS_DIR
+            upload_report.ERRORS_DIR = root
+            try:
+                upload_report.clean_errors_directory()
+            finally:
+                upload_report.ERRORS_DIR = previous
+
+            self.assertEqual((root / "convert.log").read_text(encoding="utf-8"), "convert")
+            self.assertEqual((root / "nested" / "merge.log").read_text(encoding="utf-8"), "merge")
+            self.assertFalse((root / "old.txt").exists())
+            self.assertFalse((root / "nested" / "old.json").exists())
+
+    def test_extract_zip_renames_all_log_members_to_txt(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            archive_path = root / "client-report.zip"
+            errors = root / "errors"
+            errors.mkdir()
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("logs/visible-client.log", "client log")
+                archive.writestr("logs/hidden-worker.LOG", "worker log")
+                archive.writestr("environment.txt", "environment")
+                archive.writestr("nested/archive.zip", b"not extracted")
+
+            previous = upload_report.ERRORS_DIR
+            upload_report.ERRORS_DIR = errors
+            try:
+                upload_report.extract_zip(archive_path)
+            finally:
+                upload_report.ERRORS_DIR = previous
+
+            self.assertEqual((errors / "logs" / "visible-client.txt").read_text(encoding="utf-8"), "client log")
+            self.assertEqual((errors / "logs" / "hidden-worker.txt").read_text(encoding="utf-8"), "worker log")
+            self.assertFalse((errors / "logs" / "visible-client.log").exists())
+            self.assertTrue((errors / "environment.txt").is_file())
+            self.assertFalse((errors / "nested" / "archive.zip").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -27,13 +27,23 @@ def run_git(*args, check=True, capture=False):
 
 
 def clean_errors_directory():
+    """Remove report payloads while retaining convert.log/merge.log and other logs."""
     ERRORS_DIR.mkdir(parents=True, exist_ok=True)
 
-    for item in ERRORS_DIR.iterdir():
-        if item.is_symlink() or item.is_file():
+    for item in list(ERRORS_DIR.rglob("*")):
+        if item.is_symlink():
             item.unlink()
-        else:
-            shutil.rmtree(item)
+        elif item.is_file() and item.suffix.casefold() != ".log":
+            item.unlink()
+
+    # Remove empty folders only. Directories containing retained .log files stay.
+    for item in sorted(ERRORS_DIR.rglob("*"),
+                       key=lambda path: len(path.parts), reverse=True):
+        if item.is_dir() and not item.is_symlink():
+            try:
+                item.rmdir()
+            except OSError:
+                pass
 
 
 def extract_zip(archive_path):
@@ -72,7 +82,8 @@ def extract_zip(archive_path):
                 print(f"Skipping ZIP: {info.filename}")
                 continue
 
-            # Переименовываем .log в .txt
+            # Convert all .log members in the uploaded ZIP to .txt. Existing
+            # local errors/*.log files remain untouched by the cleanup step.
             if member_path.suffix.lower() == ".log":
                 member_path = member_path.with_suffix(".txt")
                 renamed_count += 1

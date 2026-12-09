@@ -2,6 +2,7 @@
 """Entry point for the three-module new -> legacy vehicle converter."""
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import sys
@@ -9,6 +10,11 @@ from pathlib import Path
 
 import model_converter as models
 import xml_converter as xml
+from file_operation_log import (
+    configure_file_logger,
+    install_console_tee,
+    install_path_audit,
+)
 
 # Client roots requested for this setup. Packages are always res/packages.
 NEW_CLIENT_DIR = Path(r"C:\Games\Tanki")
@@ -29,6 +35,13 @@ def _list_packages(packages_dir: Path) -> list[Path]:
 
 
 def main() -> int:
+    logger = configure_file_logger(SCRIPT_DIR / "errors" / "convert.log", "wot-convert")
+    restore_console = install_console_tee(logger)
+    restore_audit = install_path_audit(logger, [OUTPUT_DIR])
+    logger.info("CONVERT_START script_dir=%s", SCRIPT_DIR)
+    logger.info("CONVERT_PATHS new_client=%s new_packages=%s old_client=%s output=%s",
+                NEW_CLIENT_DIR, NEW_PACKAGES_DIR, OLD_CLIENT_DIR, OUTPUT_DIR)
+
     if not NEW_PACKAGES_DIR.is_dir():
         raise SystemExit(
             "Не найдена папка пакетов нового клиента:\n"
@@ -47,6 +60,15 @@ def main() -> int:
     if not packages:
         raise SystemExit(f"В новом клиенте не найдены *.pkg: {NEW_PACKAGES_DIR}")
 
+    logger.info("INPUT_MODELS count=%d ids=%s", len(model_ids), ",".join(model_ids))
+    logger.info("SOURCE_PACKAGE_COUNT count=%d", len(packages))
+    for package in packages:
+        try:
+            logger.info("SOURCE_PACKAGE path=%s bytes=%d",
+                        package.relative_to(NEW_CLIENT_DIR), package.stat().st_size)
+        except OSError:
+            logger.exception("SOURCE_PACKAGE_STAT_FAILED path=%s", package)
+
     print(f"Новый клиент: {NEW_CLIENT_DIR}")
     print(f"Целевой старый клиент (для merge_files.py): {OLD_CLIENT_DIR}")
     print(f"Пакеты нового клиента: {NEW_PACKAGES_DIR} ({len(packages)} архивов)")
@@ -59,6 +81,15 @@ def main() -> int:
 
     selected = {vehicle_id.casefold() for vehicle_id in model_ids}
     groups = models.load_groups_from_packages(NEW_PACKAGES_DIR, selected)
+    logger.info("DISCOVERY_GROUPS count=%d", len(groups))
+    for group in groups.values():
+        resources = group.get("resources", {})
+        logger.info("DISCOVERED_VEHICLE model=%s resources=%d sources=%s",
+                    group.get("model_id"), len(resources), ",".join(sorted(set(group.get("sources", [])))))
+        for rel, payload, source_name in resources.values():
+            logger.debug("SOURCE_RESOURCE model=%s resource=%s archive=%s bytes=%d sha256=%s",
+                         group.get("model_id"), rel.as_posix(), source_name, len(payload),
+                         hashlib.sha256(payload).hexdigest())
     xml.attach_vehicle_config_xml(groups, packages, model_ids)
     xml.attach_vehicle_list_entries(groups, packages, model_ids)
 
@@ -100,8 +131,11 @@ def main() -> int:
     # Clean output for the current input.csv. Lists are always written by
     # xml_converter to output/_lists/<VehicleID>.xml.
     if OUTPUT_DIR.exists():
+        existing_files = [path for path in OUTPUT_DIR.rglob("*") if path.is_file()]
+        logger.info("OUTPUT_CLEAN_BEGIN directory=%s files=%d", OUTPUT_DIR, len(existing_files))
         shutil.rmtree(OUTPUT_DIR)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    logger.info("OUTPUT_READY directory=%s", OUTPUT_DIR)
 
     reports = []
     external_resource_index = models.build_external_resource_index(packages)
@@ -127,6 +161,8 @@ def main() -> int:
     for index, group in enumerate(
         sorted(groups.values(), key=lambda item: item["model_id"].casefold()), 1
     ):
+        logger.info("VEHICLE_START index=%d total=%d model=%s resources=%d",
+                    index, len(groups), group["model_id"], len(group.get("resources", {})))
         print(
             f"[{index}/{len(groups)}] {group['model_id']}: "
             f"{len(group.get('resources', {}))} new-source resources"
@@ -157,6 +193,9 @@ def main() -> int:
             )
             report["component_xml_fragments"] = component_fragments
             reports.append(report)
+            logger.info("VEHICLE_REPORT model=%s status=%s report=%s",
+                        group["model_id"], report.get("status"),
+                        json.dumps(report, ensure_ascii=False, sort_keys=True))
             print(
                 f"  [{report['status'].upper()}] {report['output_files']} files "
                 f"-> {report['output_directory']}"
@@ -205,6 +244,7 @@ def main() -> int:
                     f"{item['compressed_mesh_triangles']} triangles -> BSP2 v2"
                 )
         except Exception as exc:
+            logger.exception("VEHICLE_FAILED model=%s", group.get("model_id"))
             reports.append({
                 "model_id": group["model_id"],
                 "status": "failed",
@@ -286,14 +326,30 @@ def main() -> int:
         },
     }
 
-    (OUTPUT_DIR / "conversion_report.json").write_text(
-        json.dumps({"summary": summary, "vehicles": reports}, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    # convert.log is the complete conversion report; keep output/ for game
+    # resources and merge inputs only.
+    report_payload = {"summary": summary, "vehicles": reports}
+    logger.info("CONVERSION_REPORT %s",
+                json.dumps(report_payload, ensure_ascii=False, sort_keys=True))
+    for output_path in sorted((path for path in OUTPUT_DIR.rglob("*") if path.is_file()),
+                              key=lambda path: path.as_posix().casefold()):
+        try:
+            payload = output_path.read_bytes()
+            logger.info("OUTPUT_FILE path=%s bytes=%d sha256=%s",
+                        output_path.relative_to(OUTPUT_DIR).as_posix(), len(payload),
+                        hashlib.sha256(payload).hexdigest())
+        except OSError:
+            logger.exception("OUTPUT_FILE_READ_FAILED path=%s", output_path)
+
     print("\nИтог:")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
-    print(f"Отчёт: {OUTPUT_DIR / 'conversion_report.json'}")
-    return 1 if summary["failed"] else 0
+    result = 1 if summary["failed"] else 0
+    logger.info("CONVERT_END exit_code=%d complete=%d partial=%d failed=%d output_files=%d",
+                result, summary["complete"], summary["partial"], summary["failed"],
+                sum(1 for path in OUTPUT_DIR.rglob("*") if path.is_file()))
+    restore_audit()
+    restore_console()
+    return result
 
 
 if __name__ == "__main__":
