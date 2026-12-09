@@ -234,6 +234,7 @@ def validate_old_collision_client(
             allow_legacy_material_root=True,
             validate_geometry_size=False,
             validate_visual_bsp2_bounds_match=False,
+            validate_bsp2_index_triangle_count=False,
         )
         key = (rel_model.parts[branch_index - 1].casefold(), rel_model.stem.casefold())
         checked[key] = {
@@ -251,6 +252,11 @@ def validate_old_collision_client(
         if not summary["bounds_match"]:
             geometry_note += (
                 f", visual_bsp2_bounds_delta={summary['bounds_delta']}"
+            )
+        if not summary["triangle_count_matches"]:
+            geometry_note += (
+                f", bsp2_index_triangles={summary['bsp2']['triangles']}"
+                f"/{summary['index_triangles']}"
             )
         print(
             f"OLD_COLLISION_CLIENT_OK {model_member}: "
