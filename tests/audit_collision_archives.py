@@ -86,6 +86,12 @@ def parse_bsp2(data: bytes) -> dict:
     magic, tri_size, node_size, node_size2, tri_count, node_count, index_count = struct.unpack_from("<7I", data)
     if magic != 0x02505342:
         raise ValueError(f"Unexpected BSP2 magic: 0x{magic:08x}")
+    if (tri_size, node_size, node_size2) != (16, 40, 40):
+        raise ValueError(
+            f"Unsupported BSP2 record sizes: {(tri_size, node_size, node_size2)!r}"
+        )
+    if node_count == 0:
+        raise ValueError("BSP2 payload has no root node")
     if tri_count > 20_000_000 or node_count > 20_000_000 or index_count > 100_000_000:
         raise ValueError("BSP2 record counts are unreasonable")
     expected = 60 + tri_count * 40 + index_count * 4 + node_count * 40
@@ -135,12 +141,16 @@ def bsp2_tree_summary(mesh: dict) -> dict:
         if child != 0xFFFFFFFF and child >= len(nodes)
     )
     invalid_triangle_ranges = sum(
-        1 for node in nodes if node[8] + node[9] > len(mesh["triangles"])
+        1 for node in nodes if node[6] + node[7] > len(mesh["triangles"])
     )
     invalid_index_ranges = sum(
         1 for node in nodes
-        if node[10] != 0xFFFFFFFF and node[10] + node[11] > len(indices)
+        if node[8] != 0xFFFFFFFF and node[8] + node[9] > len(indices)
     )
+    invalid_index_sentinels = sum(
+        1 for node in nodes if node[8] == 0xFFFFFFFF and node[9] != 0
+    )
+    leaf_triangle_counts = [node[7] + node[9] for node in leaves]
     root = nodes[0] if nodes else None
     return {
         "node_count": len(nodes),
@@ -149,12 +159,15 @@ def bsp2_tree_summary(mesh: dict) -> dict:
         "index_count": len(indices),
         "root": root,
         "first_nodes": nodes[:5],
-        "max_leaf_triangles": max((node[9] for node in leaves), default=0),
-        "total_leaf_triangles": sum(node[9] for node in leaves),
-        "leaves_with_indices": sum(1 for node in leaves if node[10] != 0xFFFFFFFF and node[11]),
+        "max_leaf_triangles": max(leaf_triangle_counts, default=0),
+        "total_leaf_triangles": sum(leaf_triangle_counts),
+        "leaves_with_indices": sum(
+            1 for node in leaves if node[8] != 0xFFFFFFFF and node[9]
+        ),
         "invalid_children": invalid_children,
         "invalid_triangle_ranges": invalid_triangle_ranges,
         "invalid_index_ranges": invalid_index_ranges,
+        "invalid_index_sentinels": invalid_index_sentinels,
     }
 
 
