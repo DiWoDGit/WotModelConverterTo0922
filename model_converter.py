@@ -3075,18 +3075,22 @@ def extract_collision_material_properties(collision_graph: dict,
 
 def make_collision_visual(bounds, vertex_count: int, index_count: int,
                           material_ids: list[str],
-                          material_properties: dict[str, dict[str, int]]) -> bytes:
+                          material_properties: dict[str, dict[str, int]],
+                          bounds_type: int = 3) -> bytes:
     root = ET.Element("root")
     node = ET.SubElement(root, "node")
     ET.SubElement(node, "identifier").text = "Scene Root"
-    # Old collision visuals store the complete 4x3 transform as one float array.
+    # WoT 0.9.22 collision visuals store the complete 4x3 transform as one float array.
     make_node(node, "transform", "1 0 0 0 1 0 0 0 1 0 0 0", 3)
 
     render_set = ET.SubElement(root, "renderSet")
-    make_node(render_set, "treatAsWorldSpaceObject", "0", 2)
+    # The original 0.9.22 DataSection uses a boolean leaf here, not an integer.
+    make_node(render_set, "treatAsWorldSpaceObject", "0", 4)
     ET.SubElement(render_set, "node").text = "Scene Root"
     geometry = ET.SubElement(render_set, "geometry")
-    ET.SubElement(geometry, "vertices").text = "vertices"
+    # In 0.9.22 the geometry section reference is a binary DataSection value.
+    vertices_reference = base64.b64encode(b"vertices").decode("ascii")
+    make_node(geometry, "vertices", vertices_reference, 5)
     ET.SubElement(geometry, "primitive").text = "indices"
     if not material_ids:
         raise ValueError("Collision visual requires at least one material")
@@ -3105,15 +3109,20 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
         diffuse = ET.SubElement(material, "property")
         diffuse.text = "diffuseMap"
         ET.SubElement(diffuse, "Texture").text = f"objects/misc/collisions_mat/{material_id}.dds"
-        double_sided = ET.SubElement(material, "property")
-        double_sided.text = "doubleSided"
-        ET.SubElement(double_sided, "Bool").text = "1"
+
+        # Stock 0.9.22 collision visuals use doubleSided for armor and the
+        # surveying-device surface, but not for gun or track collision groups.
+        material_key = material_id.casefold()
+        if material_key.startswith("armor_") or material_key == "surveyingdevice":
+            double_sided = ET.SubElement(material, "property")
+            double_sided.text = "doubleSided"
+            make_node(double_sided, "Bool", "1", 4)
         make_node(group, "groupOrigin", "0 0 0", 3)
 
     box = ET.SubElement(root, "boundingBox")
     lo, hi = bounds
-    make_node(box, "min", " ".join(format(x, ".9g") for x in lo), 3)
-    make_node(box, "max", " ".join(format(x, ".9g") for x in hi), 3)
+    make_node(box, "min", " ".join(format(x, ".9g") for x in lo), bounds_type)
+    make_node(box, "max", " ".join(format(x, ".9g") for x in hi), bounds_type)
     # geometrySize uses the legacy 32-byte vertex, 16-bit index, and 16-byte group records.
     geometry_size = vertex_count * 32 + index_count * 2 + len(material_ids) * 16
     make_node(root, "geometrySize", str(geometry_size), 2)
@@ -3453,7 +3462,12 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
     resources = {
         model_rel: make_collision_model(bounds, canonical_root, stem, material_names),
         visual_rel: make_collision_visual(
-            bounds, vertex_count, index_count, material_names, material_properties
+            bounds,
+            vertex_count,
+            index_count,
+            material_names,
+            material_properties,
+            bounds_type=1 if rel_havok.stem.casefold().startswith("turret") else 3,
         ),
         primitive_rel: primitive,
     }
