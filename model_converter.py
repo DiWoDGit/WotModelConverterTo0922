@@ -1575,6 +1575,21 @@ def validate_legacy_model_payload(payload: bytes) -> ET.Element:
     return root
 
 
+def repack_legacy_model_payload(payload: bytes) -> bytes:
+    """Pack an accepted model tree as a BigWorld DataSection for the legacy client.
+
+    Source packages may store .model DataSections as readable XML. Writing those
+    bytes unchanged leaves the old client trying to parse XML as a binary model.
+    Decode either form and always emit the packed representation.
+    """
+    root = validate_legacy_model_payload(payload)
+    packed = encode_datasection(root)
+    normalized = validate_legacy_model_payload(packed)
+    if _datasection_signature(root) != _datasection_signature(normalized):
+        raise ValueError("model DataSection repack changed a value, type or child")
+    return packed
+
+
 def validate_visual_payload(payload: bytes) -> tuple[ET.Element, list[str], list[str]]:
     # Preserve BigWorld DataSection leaf types so BLOB references are not
     # mistaken for ordinary UTF-8 strings by downstream validation.
@@ -1637,6 +1652,55 @@ def visual_geometry_refs(root: ET.Element, *, allow_opaque: bool = False) -> Opt
             if value:
                 result.add(value)
     return None if opaque_reference else result
+
+
+def visual_primitive_blob_aliases(root: ET.Element) -> list[tuple[str, str]]:
+    """Return client base64 lookup names and their normal geometry stream names."""
+    aliases = []
+    seen = set()
+    for geometry in root.findall(".//geometry"):
+        for tag, stream_name in (("vertices", "vertices"), ("primitive", "indices")):
+            node = geometry.find(tag)
+            if node is None or _leaf_type(node) != 5:
+                continue
+            try:
+                raw = _leaf_bytes(node)[1]
+                decoded_name = raw.decode("utf-8").strip()
+            except (UnicodeDecodeError, ValueError):
+                continue
+            if decoded_name != stream_name:
+                continue
+            alias = base64.b64encode(raw).decode("ascii")
+            pair = (alias, stream_name)
+            if alias != stream_name and pair not in seen:
+                aliases.append(pair)
+                seen.add(pair)
+    return aliases
+
+
+def add_visual_primitive_blob_aliases(
+    visual_root: ET.Element, sections: list
+) -> list:
+    """Add exact type-5 BLOB resource keys while retaining normal stream names."""
+    result = list(sections)
+    by_name = {section.name.casefold(): section for section in result}
+    for alias, stream_name in visual_primitive_blob_aliases(visual_root):
+        source = by_name.get(stream_name.casefold())
+        if source is None:
+            raise ValueError(
+                f"visual BLOB lookup {alias!r} resolves to missing stream {stream_name!r}"
+            )
+        existing = by_name.get(alias.casefold())
+        if existing is not None:
+            if existing.data != source.data:
+                raise ValueError(
+                    f"primitive BLOB alias {alias!r} differs from {stream_name!r}"
+                )
+            continue
+        section = PrimitiveSection(alias, source.data, source.table_unknown)
+        result.append(section)
+        by_name[alias.casefold()] = section
+    return result
 
 
 def visual_material_ids(root: ET.Element) -> list[str]:
@@ -3199,9 +3263,9 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
     make_node(render_set, "treatAsWorldSpaceObject", "0", 4)
     ET.SubElement(render_set, "node").text = "Scene Root"
     geometry = ET.SubElement(render_set, "geometry")
-    # The legacy client reads the type-5 BLOB's base64 text as the primitive
-    # section name. Store that name directly; do not base64-encode it again.
-    make_node(geometry, "vertices", "vertices", 5)
+    # The type-5 DataSection payload is the stream name; its text is base64.
+    # A matching base64 lookup alias is emitted in the primitive section table.
+    make_node(geometry, "vertices", base64.b64encode(b"vertices").decode("ascii"), 5)
     ET.SubElement(geometry, "primitive").text = "indices"
     if not material_ids:
         raise ValueError("Collision visual requires at least one material")
@@ -3241,21 +3305,22 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
     payload = encode_datasection(root)
     typed_root, _effects, _props = validate_visual_payload(payload)
 
-    # Stock 0.9.22 collision visuals store the section name as a type-5 BLOB:
-    # its decoded DataSection text is "vertices" (not base64("vertices")).
+    # The type-5 payload is the UTF-8 stream name; its DataSection text is
+    # the base64 representation used by the legacy resource lookup.
     geometry_node = typed_root.find("renderSet/geometry")
     vertices_node = geometry_node.find("vertices") if geometry_node is not None else None
     world_space_node = typed_root.find("renderSet/treatAsWorldSpaceObject")
+    expected_vertex_blob = base64.b64encode(b"vertices").decode("ascii")
     if vertices_node is None or _leaf_type(vertices_node) != 5:
         raise ValueError("Legacy collision visual geometry/vertices must be a BLOB (type 5)")
-    if (vertices_node.text or "").strip() != "vertices":
-        raise ValueError("Legacy collision visual geometry/vertices BLOB must name the 'vertices' section")
-    if base64.b64encode(_leaf_bytes(vertices_node)[1]).decode("ascii") != "vertices":
-        raise ValueError("Legacy collision visual geometry/vertices BLOB payload does not match the stock 0.9.22 encoding")
+    if (vertices_node.text or "").strip() != expected_vertex_blob:
+        raise ValueError("Legacy collision visual geometry/vertices has an invalid base64 BLOB reference")
+    if _leaf_bytes(vertices_node)[1] != b"vertices":
+        raise ValueError("Legacy collision visual geometry/vertices BLOB must decode to the 'vertices' stream")
     if world_space_node is None or _leaf_type(world_space_node) != 4:
         raise ValueError("Legacy collision visual treatAsWorldSpaceObject must be a boolean (type 4)")
-    if visual_geometry_refs(typed_root, allow_opaque=True) is not None:
-        raise ValueError("Legacy collision visual vertices BLOB must remain an opaque section reference")
+    if visual_geometry_refs(typed_root, allow_opaque=True) != {"vertices", "indices"}:
+        raise ValueError("Legacy collision visual geometry references do not resolve to vertices/indices")
     return payload
 
 
@@ -3575,12 +3640,25 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
     )
     bsp2 = make_bsp2_v2(triangles, bounds, triangle_material_indices)
     materials = make_bsp2_materials(material_names)
-    primitive = write_primitive_file([
-        PrimitiveSection("indices", indices_section),
-        PrimitiveSection("vertices", vertices_section),
-        PrimitiveSection("bsp2", bsp2),
-        PrimitiveSection("bsp2_materials", materials),
-    ])
+    visual_payload = make_collision_visual(
+        bounds,
+        vertex_count,
+        index_count,
+        material_names,
+        material_properties,
+        bounds_type=1 if rel_havok.stem.casefold().startswith("turret") else 3,
+    )
+    visual_root = decode_datasection(visual_payload, preserve_types=True)
+    primitive_sections = add_visual_primitive_blob_aliases(
+        visual_root,
+        [
+            PrimitiveSection("indices", indices_section),
+            PrimitiveSection("vertices", vertices_section),
+            PrimitiveSection("bsp2", bsp2),
+            PrimitiveSection("bsp2_materials", materials),
+        ],
+    )
+    primitive = write_primitive_file(primitive_sections)
 
     model_rel = rel_havok.with_suffix(".model")
     visual_rel = rel_havok.with_suffix(".visual_processed")
@@ -3588,14 +3666,7 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
     stem = rel_havok.with_suffix("")
     resources = {
         model_rel: make_collision_model(bounds, canonical_root, stem, material_names),
-        visual_rel: make_collision_visual(
-            bounds,
-            vertex_count,
-            index_count,
-            material_names,
-            material_properties,
-            bounds_type=1 if rel_havok.stem.casefold().startswith("turret") else 3,
-        ),
+        visual_rel: visual_payload,
         primitive_rel: primitive,
     }
     for rel, payload in resources.items():
@@ -3914,6 +3985,18 @@ def validate_collision_model_resource_chain(
         if key in by_name:
             raise ValueError("collision primitives file contains duplicate section: " + section.name)
         by_name[key] = section
+    blob_aliases = visual_primitive_blob_aliases(visual_root)
+    for alias, target in blob_aliases:
+        alias_section = by_name.get(alias.casefold())
+        target_section = by_name.get(target.casefold())
+        if alias_section is None:
+            raise ValueError(
+                "collision primitives file is missing type-5 BLOB lookup alias: " + alias
+            )
+        if target_section is None or alias_section.data != target_section.data:
+            raise ValueError(
+                "collision primitive BLOB alias does not match its stream: " + alias
+            )
     missing = sorted(name for name in (*geometry_refs, "bsp2", "bsp2_materials") if name.casefold() not in by_name)
     if missing:
         raise ValueError("collision primitives file is missing sections: " + ", ".join(missing))
@@ -3999,6 +4082,7 @@ def validate_collision_model_resource_chain(
         "visual": visual_relative.as_posix(),
         "primitives": primitive_relative.as_posix(),
         "geometry_refs": sorted(geometry_refs),
+        "primitive_blob_aliases": [alias for alias, _target in blob_aliases],
         "vertices": vertex_count,
         "indices": index_count,
         "materials": bsp_material_ids,
@@ -4482,6 +4566,17 @@ def write_vehicle(
                     "primitive_source": source_primitive_rel.as_posix(), "details": section_errors,
                 })
                 continue
+            try:
+                selected_sections = add_visual_primitive_blob_aliases(
+                    visual_root, selected_sections
+                )
+            except Exception as exc:
+                report["omitted"].append({
+                    "resource": rel.as_posix(),
+                    "reason": f"visual BLOB primitive alias failed: {type(exc).__name__}: {exc}",
+                    "primitive_source": source_primitive_rel.as_posix(),
+                })
+                continue
             if not selected_sections:
                 report["omitted"].append({
                     "resource": rel.as_posix(),
@@ -4524,7 +4619,13 @@ def write_vehicle(
         if rel.suffix.casefold() != ".model":
             continue
         try:
-            model_root = validate_legacy_model_payload(payload)
+            source_model_encoding = (
+                "packed" if len(payload) >= 4
+                and struct.unpack_from("<I", payload, 0)[0] == BIGWORLD_PACKED_MAGIC
+                else "xml"
+            )
+            legacy_model_payload = repack_legacy_model_payload(payload)
+            model_root = validate_legacy_model_payload(legacy_model_payload)
             missing_links = []
             for field in ("nodefullVisual", "nodelessVisual"):
                 link = (model_root.findtext(field) or "").strip()
@@ -4540,9 +4641,14 @@ def write_vehicle(
                 continue
             dst = output_vehicle.joinpath(*rel.parts)
             dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(payload)
+            dst.write_bytes(legacy_model_payload)
             accepted_models.add(rel.as_posix().casefold())
-            report["converted"].append({"resource": rel.as_posix(), "kind": "legacy_bigworld_model", "source": source_name})
+            report["converted"].append({
+                "resource": rel.as_posix(),
+                "kind": "repacked_legacy_bigworld_model",
+                "source": source_name,
+                "source_encoding": source_model_encoding,
+            })
         except Exception as exc:
             report["omitted"].append({"resource": rel.as_posix(), "reason": f"model not supported by old client: {type(exc).__name__}: {exc}"})
 

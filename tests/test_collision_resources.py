@@ -32,6 +32,7 @@ from model_converter import (
     validate_legacy_model_payload,
     validate_vehicle_resource_module_completeness,
     visual_geometry_refs,
+    visual_primitive_blob_aliases,
 )
 
 
@@ -467,7 +468,11 @@ class CollisionInitializationTests(unittest.TestCase):
                 section.name: section.data
                 for section in parse_primitive_file(primitive_path.read_bytes())
             }
-            self.assertEqual(set(sections), {"indices", "vertices", "bsp2", "bsp2_materials"})
+            self.assertEqual(
+                set(sections),
+                {"indices", "vertices", "bsp2", "bsp2_materials", "dmVydGljZXM="},
+            )
+            self.assertEqual(sections["dmVydGljZXM="], sections["vertices"])
             bsp2 = sections["bsp2"]
             bsp2_header = struct.unpack_from("<7I", bsp2)
             self.assertEqual(bsp2_header[4], 2)
@@ -535,6 +540,25 @@ class CollisionInitializationTests(unittest.TestCase):
             self.assertGreaterEqual(summary["bsp2"]["nodes"], 1)
             self.assertEqual(summary["materials"], ["metal", "armor_1"])
 
+    def test_collision_chain_rejects_missing_type5_blob_lookup_alias(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            vehicle_root = Path(temp_dir)
+            self.generate(vehicle_root, ["metal", "armor_1"])
+            primitive_path = vehicle_root / "collision_client" / "Chassis.primitives_processed"
+            sections = [
+                section for section in parse_primitive_file(primitive_path.read_bytes())
+                if section.name != "dmVydGljZXM="
+            ]
+            primitive_path.write_bytes(write_primitive_file(sections))
+            model_path = vehicle_root / "collision_client" / "Chassis.model"
+            with self.assertRaisesRegex(ValueError, "missing type-5 BLOB lookup alias"):
+                validate_collision_model_resource_chain(
+                    model_path.read_bytes(),
+                    vehicle_root,
+                    PurePosixPath("vehicles/russian/Test"),
+                )
+
+
     def test_collision_model_client_reference_fails_when_model_is_missing(self):
         config = b"""<root><hull><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Chassis.model</collisionModelClient></hitTester></hull></root>"""
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -591,7 +615,11 @@ class CollisionInitializationTests(unittest.TestCase):
             vertices = visual.find("./renderSet/geometry/vertices")
             self.assertIsNotNone(vertices)
             self.assertEqual(vertices.get("_bw_type"), "5")
-            self.assertEqual(vertices.text, "vertices")
+            self.assertEqual(vertices.text, "dmVydGljZXM=")
+            self.assertEqual(
+                visual_geometry_refs(visual, allow_opaque=True),
+                {"vertices", "indices"},
+            )
 
             world_space = visual.find("./renderSet/treatAsWorldSpaceObject")
             self.assertIsNotNone(world_space)

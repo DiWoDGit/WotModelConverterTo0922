@@ -12,6 +12,7 @@ from model_converter import (
     encode_datasection,
     make_collision_model,
     make_collision_visual,
+    repack_legacy_model_payload,
     visual_geometry_refs,
 )
 
@@ -43,6 +44,24 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         self.assertEqual(_leaf_bytes(parsed_vertices)[1], b"vertices")
         self.assertEqual(_leaf_type(parsed_world_space), 4)
         self.assertEqual(visual_geometry_refs(parsed), {"vertices", "indices"})
+
+    def test_xml_model_is_repacked_as_a_legacy_bigworld_datasection(self):
+        root = ET.Element("root")
+        ET.SubElement(root, "nodefullVisual").text = (
+            "vehicles/russian/Test/normal/lod0/Chassis"
+        )
+        source = ET.tostring(root, encoding="utf-8")
+
+        packed = repack_legacy_model_payload(source)
+
+        self.assertEqual(struct.unpack_from("<I", packed, 0)[0], BIGWORLD_PACKED_MAGIC)
+        decoded = decode_datasection(packed, preserve_types=True)
+        self.assertEqual(
+            decoded.findtext("nodefullVisual"),
+            "vehicles/russian/Test/normal/lod0/Chassis",
+        )
+        self.assertNotEqual(packed, source)
+
 
     def test_nested_sections_advance_parent_child_offsets(self):
         visual_link = "vehicles/russian/Test/collision_client/Hull"
@@ -86,12 +105,12 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         double_sided = parsed.find(".//Bool")
 
         self.assertEqual(_leaf_type(vertices), 5)
-        self.assertEqual(vertices.text, "vertices")
+        self.assertEqual(vertices.text, "dmVydGljZXM=")
+        self.assertEqual(_leaf_bytes(vertices)[1], b"vertices")
         self.assertEqual(
-            base64.b64encode(_leaf_bytes(vertices)[1]).decode("ascii"),
-            "vertices",
+            visual_geometry_refs(parsed, allow_opaque=True),
+            {"vertices", "indices"},
         )
-        self.assertIsNone(visual_geometry_refs(parsed, allow_opaque=True))
         self.assertEqual(_leaf_type(world_space), 4)
         self.assertIsNotNone(double_sided)
         self.assertEqual(_leaf_type(double_sided), 4)
