@@ -286,6 +286,114 @@ class PrimitiveSourcePathTests(unittest.TestCase):
         self.assertIsNone(sections)
 
 
+class NativeModelAndGeometryRegressionTests(unittest.TestCase):
+    def test_native_nodefull_model_is_not_validated_as_a_collision_model(self):
+        root = ET.Element("root")
+        ET.SubElement(root, "nodefullVisual").text = (
+            "vehicles/russian/Test/normal/lod0/Chassis"
+        )
+        payload = encode_datasection(root)
+
+        parsed = validate_legacy_model_payload(payload)
+        self.assertEqual(
+            parsed.findtext("nodefullVisual"),
+            "vehicles/russian/Test/normal/lod0/Chassis",
+        )
+        with self.assertRaisesRegex(ValueError, "collision model materialNames"):
+            validate_model_payload(payload)
+
+    def test_opaque_visual_blob_uses_only_its_exact_sibling_primitive(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            generated = generate_collision_resources(
+                b"test-havok-payload",
+                "fixture::vehicles/russian/Test/collision_client/Hull.havok",
+                PurePosixPath("collision_client/Hull.havok"),
+                Path(temp_dir),
+                PurePosixPath("vehicles/russian/Test"),
+                CollisionFixtureParser(["metal"]),
+            )
+            source_primitive = (
+                Path(temp_dir) / "collision_client" / "Hull.primitives_processed"
+            ).read_bytes()
+
+            visual_root = ET.Element("root")
+            geometry = ET.SubElement(ET.SubElement(visual_root, "renderSet"), "geometry")
+            vertices = ET.SubElement(geometry, "vertices")
+            vertices.set("_bw_type", "5")
+            vertices.text = base64.b64encode(b"opaque-vertex-reference").decode("ascii")
+            primitive = ET.SubElement(geometry, "primitive")
+            primitive.set("_bw_type", "5")
+            primitive.text = base64.b64encode(b"opaque-index-reference").decode("ascii")
+            self.assertIsNone(visual_geometry_refs(visual_root, allow_opaque=True))
+
+            visual_rel = PurePosixPath("normal/lod0/Hull.visual_processed")
+            exact_rel = visual_rel.with_suffix(".primitives_processed")
+            decoy_rel = PurePosixPath("normal/lod0/turret/Hull.primitives_processed")
+            resources = {
+                exact_rel.as_posix().casefold(): (exact_rel, source_primitive, "same module"),
+                decoy_rel.as_posix().casefold(): (decoy_rel, b"wrong-module", "decoy"),
+            }
+
+            primitive_rel, sections = find_primitive_source(resources, visual_rel, None)
+            self.assertEqual(primitive_rel, exact_rel)
+            self.assertIsNotNone(sections)
+            selected, errors = select_referenced_sections(sections, None)
+            self.assertEqual(errors, [])
+            self.assertEqual(
+                {section.name.casefold() for section in selected},
+                {"vertices", "indices"},
+            )
+            self.assertEqual(generated["generated"][-1], "collision_client/Hull.primitives_processed")
+
+    def test_module_completeness_does_not_mix_same_stem_between_folders(self):
+        source_resources = {}
+        module_paths = []
+        for parent in ("normal/lod0", "crash/lod0", "collision_client"):
+            if parent == "collision_client":
+                paths = [PurePosixPath(parent) / "Chassis.havok"]
+            else:
+                paths = [
+                    PurePosixPath(parent) / ("Chassis" + suffix)
+                    for suffix in (".model", ".visual_processed", ".primitives_processed")
+                ]
+            for rel in paths:
+                source_resources[rel.as_posix().casefold()] = (rel, b"source", "fixture")
+                if rel.suffix.casefold() != ".havok":
+                    module_paths.append(rel)
+                else:
+                    module_paths.extend(
+                        rel.with_suffix(suffix)
+                        for suffix in (".model", ".visual_processed", ".primitives_processed")
+                    )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_root = Path(temp_dir)
+            for rel in module_paths:
+                destination = output_root.joinpath(*rel.parts)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(b"fixture")
+            summary, errors = validate_vehicle_resource_module_completeness(
+                source_resources, output_root
+            )
+            self.assertEqual(errors, [])
+            self.assertEqual(summary["source_modules"], 3)
+            self.assertEqual(summary["source_native_modules"], 2)
+            self.assertEqual(summary["source_collision_havok_modules"], 1)
+            self.assertTrue(summary["complete"])
+
+            (output_root / "crash" / "lod0" / "Chassis.model").unlink()
+            summary, errors = validate_vehicle_resource_module_completeness(
+                source_resources, output_root
+            )
+            self.assertFalse(summary["complete"])
+            self.assertTrue(
+                any("crash/lod0/Chassis" in error and ".model" in error for error in errors)
+            )
+            self.assertFalse(
+                any("normal/lod0/Chassis" in error for error in errors)
+            )
+
+
 class CollisionInitializationTests(unittest.TestCase):
     def generate(self, output_dir, material_names):
         return generate_collision_resources(
