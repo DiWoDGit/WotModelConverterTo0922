@@ -545,7 +545,31 @@ def write_report(report_path: Path, report: dict) -> None:
     lines = [
         "USSR clean-install report",
         f"Source packages: {report.get('source_packages_dir', '<unknown>')}",
-        f"Selected vehicles ({report.get('selected_vehicles', 0)}): {
+        f"Selected vehicles ({report.get('selected_vehicles', 0)}): {', '.join(report.get('selected_model_ids', []))}",
+        f"Converted vehicles: {report.get('converted_vehicles', 0)}",
+        f"Failed vehicles: {report.get('failed_vehicles', 0)}",
+        f"Collision models validated: {report.get('collision_models_validated', 0)}",
+        f"Installation: {installation.get('status', 'unknown')}",
+    ]
+    if installation.get("reason"):
+        lines.append(f"Installation reason: {installation['reason']}")
+    for resource in installation.get("installed_collision_resources", []):
+        lines.append(f"INSTALLED_COLLISION_RESOURCE {resource}")
+    for warning in report.get("warnings", []):
+        lines.append(f"WARNING: {warning}")
+    for error in report.get("errors", []):
+        lines.append(f"ERROR: {error}")
+    lines.extend(["", "Full report (JSON):", json_report])
+    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--validate-only", action="store_true", help="конвертировать и проверить исходники, не изменяя клиент")
+    parser.add_argument("--fixture-source", action="store_true", help="только для CI: использовать ZIP/XML-примеры из репозитория вместо клиента")
+    parser.add_argument("--old-client", type=Path, default=OLD_CLIENT_DIR, help="путь к оригинальному клиенту 0.9.22")
+    parser.add_argument("--new-client", type=Path, default=run_legacy_convert.NEW_CLIENT_DIR, help="путь к новому клиенту")
+    parser.add_argument("--report", type=Path, default=DEFAULT_REPORT_PATH, help="куда записать отчёт (по умолчанию errors/ussr-conversion-report.log)")
     args = parser.parse_args()
 
     if args.fixture_source and not args.validate_only:
