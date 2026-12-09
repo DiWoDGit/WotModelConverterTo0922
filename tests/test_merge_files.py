@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from merge_files import _copy_vehicle_resources
+from merge_files import _copy_gui_resources, _copy_vehicle_resources
 
 
 class VehicleResourceInstallTests(unittest.TestCase):
@@ -34,6 +34,35 @@ class VehicleResourceInstallTests(unittest.TestCase):
             self.assertEqual((target.parent / "shared.dds").read_bytes(), b"texture")
             self.assertEqual(_copy_vehicle_resources(output_dir, res_mods), (0, 0, 4))
 
+
+    def test_copies_vehicle_contour_and_interface_icons_into_res_mods_gui(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output_dir = root / "output"
+            res_mods = root / "res_mods" / "0.9.22.0.1"
+            resources = {
+                "maps/icons/vehicle/contour/ussr-R155_Object_277.png": b"contour-icon",
+                "maps/icons/vehicle/420x307/r155_object_277.png": b"interface-icon",
+                "maps/icons/vehicle/small/ussr-R155_Object_277.png": b"small-icon",
+            }
+            for relative, payload in resources.items():
+                source = output_dir / "gui" / relative
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_bytes(payload)
+
+            result = _copy_gui_resources(output_dir, res_mods)
+
+            self.assertEqual(result, (3, 0, 0))
+            for relative, payload in resources.items():
+                target = res_mods / "gui" / relative
+                self.assertTrue(target.is_file(), relative)
+                self.assertEqual(target.read_bytes(), payload)
+            self.assertEqual(_copy_gui_resources(output_dir, res_mods), (0, 0, 3))
+
+    def test_missing_gui_output_is_a_noop(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            self.assertEqual(_copy_gui_resources(root / "output", root / "res_mods"), (0, 0, 0))
 
     def test_missing_collision_model_client_resource_fails_merge_validation(self):
         from merge_files import _validate_installed_collision_references

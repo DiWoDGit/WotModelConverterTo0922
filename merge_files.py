@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Install converted vehicle resources, modules, lists and translations into WoT 0.9.22.
+"""Install converted vehicle resources, icons, modules, lists and translations into WoT 0.9.22.
 
 Run AFTER run_legacy_convert.py. The script installs output/vehicles/** into
-res_mods/<version>/vehicles/** (overwriting existing resources), then merges:
+res_mods/<version>/vehicles/** and output/gui/** into res_mods/<version>/gui/**
+(overwriting existing resources), then merges:
   output/_chassis, _turrets, _guns, _engines, _radios, _shells, _fueltanks
       -> res_mods/<version>/scripts/item_defs/vehicles/<nation>/components/*.xml
   output/_lists/<VehicleID>.xml
@@ -957,6 +958,51 @@ def _copy_vehicle_resources(output_dir: Path, res_mods_version: Path,
     return created, replaced, unchanged
 
 
+def _copy_gui_resources(output_dir: Path, res_mods_version: Path,
+                        logger=None) -> tuple[int, int, int]:
+    """Install extracted GUI resources, including small/interface/contour vehicle icons."""
+    source_root = output_dir / "gui"
+    if not source_root.is_dir():
+        if logger:
+            logger.warning("GUI_RESOURCE_COPY_SOURCE_MISSING path=%s", source_root)
+        return 0, 0, 0
+
+    created = replaced = unchanged = 0
+    target_root = res_mods_version / "gui"
+    for source_path in sorted(
+        (path for path in source_root.rglob("*") if path.is_file()),
+        key=lambda path: path.relative_to(source_root).as_posix().casefold(),
+    ):
+        target_path = target_root / source_path.relative_to(source_root)
+        payload = source_path.read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        if target_path.is_file():
+            existing = target_path.read_bytes()
+            if existing == payload:
+                unchanged += 1
+                status = "unchanged"
+            else:
+                _atomic_write(target_path, payload)
+                replaced += 1
+                status = "replaced"
+        else:
+            _atomic_write(target_path, payload)
+            created += 1
+            status = "created"
+        if logger:
+            logger.info(
+                "GUI_RESOURCE_COPY status=%s source=%s target=%s bytes=%d sha256=%s",
+                status, source_path, target_path, len(payload), digest,
+            )
+
+    if logger:
+        logger.info(
+            "GUI_RESOURCE_COPY_SUMMARY created=%d replaced=%d unchanged=%d",
+            created, replaced, unchanged,
+        )
+    return created, replaced, unchanged
+
+
 def _merge_vehicle_mos(output_dir: Path, res_mods_version: Path,
                        translations_by_vehicle: dict[str, dict[str, str]],
                        display_names: Optional[dict[str, str]] = None) -> tuple[int, int]:
@@ -1469,6 +1515,13 @@ def run() -> int:
         print(
             f"[RESOURCES] vehicles: created={resource_created}; "
             f"replaced={resource_replaced}; unchanged={resource_unchanged}"
+        )
+        gui_created, gui_replaced, gui_unchanged = _copy_gui_resources(
+            OUTPUT_DIR, RES_MODS_VERSION, logger=logger
+        )
+        print(
+            f"[RESOURCES] gui: created={gui_created}; "
+            f"replaced={gui_replaced}; unchanged={gui_unchanged}"
         )
         collision_checked, collision_errors = _validate_installed_collision_resources(
             OUTPUT_DIR, RES_MODS_VERSION, logger=logger
