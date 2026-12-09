@@ -1061,6 +1061,181 @@ def _validate_installed_collision_resources(output_dir: Path,
         logger.info("COLLISION_INSTALL_CHECK_END checked=%d failed=%d", checked, len(errors))
     return checked, errors
 
+
+def _validate_installed_collision_references(
+    output_dir: Path,
+    res_mods_version: Path,
+    old_packages_dir: Path,
+    logger=None,
+) -> tuple[int, list[str]]:
+    """Validate every converted vehicle's collisionModelClient reference as the client will resolve it.
+
+    Resource lookup follows BigWorld's overlay order: res_mods first, then the
+    original 0.9.22 package archives. All three resources are staged together
+    before validating the model -> visual -> primitives -> BSP2 chain.
+    """
+    import tempfile
+
+    from model_converter import (
+        decode_datasection,
+        resource_link_relative,
+        validate_collision_model_resource_chain,
+    )
+
+    config_root = output_dir / "scripts" / "item_defs" / "vehicles"
+    if not config_root.is_dir():
+        return 0, []
+
+    package_entries = None
+
+    def build_package_index():
+        nonlocal package_entries
+        if package_entries is not None:
+            return
+        entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
+        packages = sorted(
+            (path for path in old_packages_dir.rglob("*.pkg") if path.is_file()),
+            key=lambda path: (
+                0 if path.name.casefold() == "scripts.pkg" else 1,
+                path.as_posix().casefold(),
+            ),
+        )
+        for package in packages:
+            try:
+                with zipfile.ZipFile(package, "r") as archive:
+                    for info in archive.infolist():
+                        if info.is_dir():
+                            continue
+                        name = _norm_path(info.filename)
+                        if name.startswith("res/"):
+                            name = name[4:]
+                        if name.startswith("vehicles/"):
+                            entries[name].append((package, info.filename))
+            except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+                if logger:
+                    logger.warning("COLLISION_PACKAGE_INDEX_SKIP package=%s error=%s", package, exc)
+        package_entries = entries
+
+    def read_resource(resource_name: str):
+        path = res_mods_version.joinpath(*PurePosixPath(resource_name).parts)
+        if path.is_file():
+            return path.read_bytes(), "res_mods"
+        build_package_index()
+        for package, member in package_entries.get(_norm_path(resource_name), []):
+            try:
+                with zipfile.ZipFile(package, "r") as archive:
+                    return archive.read(member), package.name
+            except (OSError, KeyError, zipfile.BadZipFile, RuntimeError) as exc:
+                if logger:
+                    logger.warning(
+                        "COLLISION_PACKAGE_READ_SKIP package=%s member=%s error=%s",
+                        package, member, exc,
+                    )
+        raise FileNotFoundError("resource is absent from res_mods and 0.9.22 packages: " + resource_name)
+
+    checked = 0
+    errors = []
+    checked_models = set()
+    for config_path in sorted(config_root.glob("*/*.xml"), key=lambda path: path.as_posix().casefold()):
+        if config_path.name.casefold() == "list.xml":
+            continue
+        try:
+            root = _parse_xml(config_path.read_bytes(), str(config_path))
+        except Exception as exc:
+            detail = f"{config_path.relative_to(output_dir).as_posix()}: cannot inspect collision references: {type(exc).__name__}: {exc}"
+            errors.append(detail)
+            if logger:
+                logger.exception("COLLISION_REFERENCE_CONFIG_FAILED %s", detail)
+            continue
+
+        references = [
+            (node.text or "").strip()
+            for node in root.iter()
+            if isinstance(node.tag, str)
+            and _local_name(node.tag).casefold() == "collisionmodelclient"
+        ]
+        for reference in references:
+            if not reference:
+                detail = f"{config_path.name}: hitTester/collisionModelClient is empty"
+                errors.append(detail)
+                continue
+
+            normalized = reference.replace("\\", "/").strip()
+            if normalized.casefold().startswith("res/"):
+                normalized = normalized[4:]
+            parts = tuple(part for part in normalized.split("/") if part not in ("", "."))
+            if not parts or any(part == ".." for part in parts):
+                detail = f"{config_path.name}: unsafe collisionModelClient path: {reference}"
+                errors.append(detail)
+                continue
+            if parts[0].casefold() != "vehicles" or len(parts) < 5:
+                if logger:
+                    logger.info(
+                        "COLLISION_REFERENCE_EXTERNAL config=%s resource=%s status=not-a-vehicle-resource",
+                        config_path.name, reference,
+                    )
+                continue
+            if PurePosixPath(parts[-1]).suffix.casefold() != ".model":
+                detail = f"{config_path.name}: collisionModelClient must reference a .model file: {reference}"
+                errors.append(detail)
+                continue
+
+            resource_name = PurePosixPath(*parts).as_posix()
+            resource_key = resource_name.casefold()
+            if resource_key in checked_models:
+                continue
+            checked_models.add(resource_key)
+
+            canonical_root = PurePosixPath(*parts[:3])
+            try:
+                model_payload, model_origin = read_resource(resource_name)
+                model_root = decode_datasection(model_payload)
+                visual_link = (model_root.findtext("nodelessVisual") or "").strip().replace("\\", "/")
+                if visual_link.casefold().startswith("res/"):
+                    visual_link = visual_link[4:]
+                visual_relative = resource_link_relative(visual_link, canonical_root)
+                if visual_relative is None or PurePosixPath(visual_link).suffix:
+                    raise ValueError(
+                        "collision model nodelessVisual does not resolve inside "
+                        f"{canonical_root.as_posix()}: {visual_link!r}"
+                    )
+
+                visual_name = (canonical_root / visual_relative.with_suffix(".visual_processed")).as_posix()
+                primitive_name = (canonical_root / visual_relative.with_suffix(".primitives_processed")).as_posix()
+                visual_payload, visual_origin = read_resource(visual_name)
+                primitive_payload, primitive_origin = read_resource(primitive_name)
+
+                with tempfile.TemporaryDirectory(prefix="wot_collision_check_") as temp_name:
+                    vehicle_root = Path(temp_name).joinpath(*canonical_root.parts)
+                    visual_path = vehicle_root.joinpath(*visual_relative.with_suffix(".visual_processed").parts)
+                    primitive_path = vehicle_root.joinpath(*visual_relative.with_suffix(".primitives_processed").parts)
+                    visual_path.parent.mkdir(parents=True, exist_ok=True)
+                    primitive_path.parent.mkdir(parents=True, exist_ok=True)
+                    visual_path.write_bytes(visual_payload)
+                    primitive_path.write_bytes(primitive_payload)
+                    summary = validate_collision_model_resource_chain(
+                        model_payload, vehicle_root, canonical_root
+                    )
+
+                checked += 1
+                if logger:
+                    logger.info(
+                        "COLLISION_REFERENCE_OK config=%s model=%s origins=%s/%s/%s "
+                        "triangles=%d nodes=%d shared=%d",
+                        config_path.name, resource_name, model_origin, visual_origin,
+                        primitive_origin, summary["bsp2"]["triangles"],
+                        summary["bsp2"]["nodes"], summary["bsp2"]["shared_triangle_pointers"],
+                    )
+            except Exception as exc:
+                detail = f"{resource_name}: {type(exc).__name__}: {exc}"
+                errors.append(detail)
+                if logger:
+                    logger.exception("COLLISION_REFERENCE_FAILED config=%s %s", config_path.name, detail)
+
+    if logger:
+        logger.info("COLLISION_REFERENCE_CHECK_END checked=%d failed=%d", checked, len(errors))
+    return checked, errors
+
 def run() -> int:
     logger = configure_file_logger(SCRIPT_DIR / "errors" / "merge.log", "wot-merge")
     restore_console = install_console_tee(logger)
@@ -1304,6 +1479,17 @@ def run() -> int:
                 print(f"[COLLISION INSTALL ERROR] {detail}", file=sys.stderr)
         logger.info("MERGED_COLLISION_VALIDATION checked=%d failed=%d",
                     collision_checked, len(collision_errors))
+        reference_checked, reference_errors = _validate_installed_collision_references(
+            OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, logger=logger
+        )
+        if reference_errors:
+            failures += len(reference_errors)
+            for detail in reference_errors:
+                print(f"[COLLISION REFERENCE ERROR] {detail}", file=sys.stderr)
+        logger.info(
+            "MERGED_COLLISION_REFERENCE_VALIDATION checked=%d failed=%d",
+            reference_checked, len(reference_errors),
+        )
     except Exception as exc:
         failures += 1
         print(f"[ERROR] vehicle resource copy: {type(exc).__name__}: {exc}", file=sys.stderr)
