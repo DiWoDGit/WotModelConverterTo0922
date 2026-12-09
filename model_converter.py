@@ -2869,19 +2869,15 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
             "refusing to invent a legacy collision material"
         )
     material_names = normalize_collision_material_names(raw_material_names)
-    if body_aware:
-        material_properties = extract_collision_material_properties(
-            collision_inventory, material_names
+    if not body_aware:
+        raise ValueError(
+            f"{source_name}: HKBodyFlagsData is unavailable; refusing to emit "
+            "collision materials with guessed collisionFlags/materialKind values"
         )
-        material_flags_source = "HKBodyFlagsData.collisionFlags/normalMatKind"
-    else:
-        # Keep the older geometry-only fallback readable, but the 2020.2
-        # body-aware path above must never silently erase material kinds.
-        material_properties = {
-            name: {"collisionFlags": 0, "materialKind": 0}
-            for name in material_names
-        }
-        material_flags_source = "legacy-zero-fallback-no-HKBodyFlagsData"
+    material_properties = extract_collision_material_properties(
+        collision_inventory, material_names
+    )
+    material_flags_source = "HKBodyFlagsData.collisionFlags/normalMatKind"
 
     triangles: list[tuple[tuple[float, float, float], ...]] = []
     triangle_material_indices: list[int] = []
