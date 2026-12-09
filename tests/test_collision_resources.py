@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from model_converter import (
     ConvexPiece,
     decode_datasection,
+    extract_collision_material_properties,
     generate_collision_resources,
     parse_primitive_file,
     select_legacy_collision_bodies,
@@ -234,6 +235,51 @@ class CollisionInitializationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "material-name table is empty"):
                 self.generate(Path(temp_dir), [])
             self.assertEqual(list(Path(temp_dir).rglob("*")), [])
+
+
+class CollisionMaterialMappingTests(unittest.TestCase):
+    def test_maps_havok_collision_flags_and_normal_material_kind(self):
+        graph = {
+            "modules": [
+                {
+                    "resource_type": "HKBodyFlagsData",
+                    "body_flags": [
+                        {"name": "leftTrack", "collisionFlags": 0, "normalMatKind": 23},
+                        {"name": "rightTrack", "collisionFlags": 4, "normalMatKind": 24},
+                    ],
+                }
+            ]
+        }
+        self.assertEqual(
+            extract_collision_material_properties(graph, ["rightTrack", "leftTrack"]),
+            {
+                "rightTrack": {"collisionFlags": 4, "materialKind": 24},
+                "leftTrack": {"collisionFlags": 0, "materialKind": 23},
+            },
+        )
+
+    def test_rejects_missing_havok_material_flags(self):
+        graph = {
+            "modules": [
+                {"resource_type": "HKBodyFlagsData", "body_flags": []}
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "Missing HKBodyFlagsData"):
+            extract_collision_material_properties(graph, ["metal"])
+
+    def test_rejects_material_flags_outside_legacy_byte_range(self):
+        graph = {
+            "modules": [
+                {
+                    "resource_type": "HKBodyFlagsData",
+                    "body_flags": [
+                        {"name": "metal", "collisionFlags": 0, "normalMatKind": 256}
+                    ],
+                }
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "outside uint8 range"):
+            extract_collision_material_properties(graph, ["metal"])
 
 
 class CollisionBodySelectionTests(unittest.TestCase):
