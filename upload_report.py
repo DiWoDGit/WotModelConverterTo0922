@@ -46,6 +46,27 @@ def clean_errors_directory():
                 pass
 
 
+def rename_log_files_to_txt(directory: Path) -> int:
+    """Rename every .log file under directory to .txt without overwriting files."""
+    directory = Path(directory)
+    renamed_count = 0
+
+    for source in sorted(directory.rglob("*"), key=lambda path: path.as_posix().casefold()):
+        if not source.is_file() or source.suffix.casefold() != ".log":
+            continue
+
+        target = source.with_suffix(".txt")
+        if target.exists():
+            raise RuntimeError(
+                f"Cannot rename LOG file because TXT destination already exists: {target}"
+            )
+
+        source.rename(target)
+        renamed_count += 1
+
+    return renamed_count
+
+
 def extract_zip(archive_path):
     extracted_count = 0
     renamed_count = 0
@@ -174,8 +195,10 @@ def main():
     # Очищаем errors
     clean_errors_directory()
 
-    # Распаковываем и переименовываем LOG в TXT
+    # Распаковываем ZIP, затем переименовываем все оставшиеся LOG в errors/**.
     extract_zip(latest)
+    local_renamed_count = rename_log_files_to_txt(ERRORS_DIR)
+    print(f"Local LOG files renamed to TXT: {local_renamed_count}")
 
     commit_message = latest.stem
 
