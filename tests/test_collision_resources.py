@@ -185,7 +185,7 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
                     "hull": (PurePosixPath("collision_client/Hull.havok"), b"havok", "fixture"),
                 }
             }
-            report = {"warnings": []}
+            report = {"warnings": [], "errors": []}
             removed = remove_hit_testers_without_source_collision(
                 config_path, group, PurePosixPath("vehicles/russian/Test"), report
             )
@@ -199,6 +199,12 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
         self.assertIsNone(root.find("chassis/hitTester"))
         self.assertIsNotNone(root.find("turret/hitTester"))
         self.assertEqual(len(report["warnings"]), 1)
+        self.assertEqual(len(report["errors"]), 1)
+        self.assertIn("hitTester set is incomplete", report["errors"][0]["error"])
+        self.assertIn(
+            "vehicles/russian/Test/collision_client/Chassis.model",
+            report["errors"][0]["references"],
+        )
 
 
     def test_non_vehicle_shared_zip_is_not_assigned_an_invented_vehicle_id(self):
