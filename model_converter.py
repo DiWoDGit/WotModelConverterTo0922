@@ -4190,6 +4190,19 @@ def remove_hit_testers_without_source_collision(
 
     if removed:
         config_path.write_bytes(ET.tostring(root, encoding="utf-8", xml_declaration=True))
+        detail = (
+            "vehicle hitTester set is incomplete because collisionModelClient "
+            "sources are missing; refusing to report this vehicle as a complete "
+            "conversion"
+        )
+        report.setdefault("errors", []).append({
+            "resource": config_path.name,
+            "error": detail,
+            "references": sorted(set(removed)),
+        })
+        report.setdefault("collision_model_client_validation_errors", []).append(
+            detail + ": " + ", ".join(sorted(set(removed)))
+        )
     return removed
 
 
