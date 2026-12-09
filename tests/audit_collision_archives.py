@@ -428,7 +428,7 @@ def compare_data_section(old_payload: bytes, new_payload: bytes) -> bool:
     )
 
 
-def data_section_leaf_types(payload: bytes) -> dict[str, int]:
+def data_section_leaf_fields(payload: bytes) -> dict[str, dict[str, str | int]]:
     root = decode_datasection(payload, preserve_types=True)
     result = {}
 
@@ -442,7 +442,10 @@ def data_section_leaf_types(payload: bytes) -> dict[str, int]:
             if list(child):
                 visit(child, path)
             else:
-                result[path] = int(child.get("_bw_type", "1"))
+                result[path] = {
+                    "type": int(child.get("_bw_type", "1")),
+                    "value": (child.text or "").strip(),
+                }
 
     visit(root)
     return result
@@ -998,8 +1001,8 @@ def audit_vehicle(key, new_root, old_root, parser, work_dir):
                         "new_bytes": len(new_payload),
                     }
                     if suffix == ".model":
-                        comparisons[suffix]["old_leaf_types"] = data_section_leaf_types(old_payload)
-                        comparisons[suffix]["new_leaf_types"] = data_section_leaf_types(new_payload)
+                        comparisons[suffix]["old_leaf_fields"] = data_section_leaf_fields(old_payload)
+                        comparisons[suffix]["new_leaf_fields"] = data_section_leaf_fields(new_payload)
                 else:
                     old_sections = parse_primitive_file(old_payload)
                     new_sections = parse_primitive_file(new_payload)
