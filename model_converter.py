@@ -1185,6 +1185,28 @@ def read_model_ids(path: Path) -> list[str]:
     return result
 
 
+def _package_member_parts(package: Path, parts: tuple[str, ...]) -> tuple[str, ...]:
+    """Normalize vehicle ZIPs whose member paths are relative to the tank root.
+
+    Model example archives are often named after the vehicle and contain
+    entries such as collision_client/Hull.havok or normal/lod0/Hull.model.
+    Their paths must be rooted at vehicles/russian/<archive stem> before the
+    regular vehicle-resource discovery logic is applied.
+    """
+    if find_vehicle_root(parts) is not None:
+        return parts
+    model_id = canonical_vehicle_id(package.stem)
+    if model_id is None or not parts:
+        return parts
+    first_branch = next(
+        (index for index, part in enumerate(parts) if part.casefold() in VEHICLE_BRANCHES),
+        None,
+    )
+    if first_branch != 0:
+        return parts
+    return ("vehicles", "russian", model_id, *parts)
+
+
 def load_groups_from_packages(packages_dir: Path, selected_ids: set[str]) -> dict[str, dict]:
     """Discover vehicle resources in a directory of .pkg/.zip source archives."""
     packages = sorted(
@@ -1216,7 +1238,7 @@ def load_groups_from_package_files(
                 for info in archive.infolist():
                     if info.is_dir():
                         continue
-                    parts = clean_parts(info.filename)
+                    parts = _package_member_parts(package, clean_parts(info.filename))
                     found = find_vehicle_root(parts)
                     if not found:
                         continue
@@ -1239,8 +1261,9 @@ def load_groups_from_package_files(
                 for info in archive.infolist():
                     if info.is_dir():
                         continue
-                    member = info.filename.replace("\\", "/").lstrip("/")
-                    parts = clean_parts(member)
+                    member_parts = _package_member_parts(package, clean_parts(info.filename))
+                    member = "/".join(member_parts)
+                    parts = member_parts
                     if is_excluded_path(member):
                         continue
                     suffix = PurePosixPath(member).suffix.casefold()
