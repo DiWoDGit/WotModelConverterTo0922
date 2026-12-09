@@ -1,35 +1,121 @@
-[2026-12-10 01:54:11] Installing the 0.9.22 mod into D:\Tanki0922\Client...
-[2026-12-10 01:54:11] Bundled 0.9.22 payload: version=0.7.7 build=local-20261209T194653Z-fe9d69460747.
-[2026-12-10 01:54:11] Installed 0.9.22 payload before installation: version=0.7.7 build=local-20261209T194653Z-fe9d69460747.
-[2026-12-10 01:54:11] Source trees: copied 0, unchanged 115, removed 0 file(s).
-[2026-12-10 01:54:11] Install decision: keep the installed 0.9.22 package; the payload identity and package-owned files are current.
-[2026-12-10 01:54:12] No launcher-owned vehicle profile is active; other installed mods are unchanged.
-[2026-12-10 01:54:12] Kept the existing custom engine_config.xml overlay unchanged. Applied its settings to the offline player and worker configs.
-[2026-12-10 01:54:12] Wrote D:\Tanki0922\Client\mods\configs\offline_lan_0922\server_endpoint.json
-[2026-12-10 01:54:12] Wrote D:\Tanki0922\Client\mods\configs\offline_lan_0922\config.json
-[2026-12-10 01:54:13] Starting the 0.9.22 LAN server...
-[2026-12-10 01:54:13] Server log: C:\Users\DiWoD\AppData\Local\WoTOfflineBattles\session-logs\20261209T205411Z-6733782682ad\server.log
-[2026-12-10 01:54:13] [server] Server session: version=0.7.7 build=local-20261209T194653Z-fe9d69460747 role=server
-[2026-12-10 01:54:13] [server] Starting the 0.9.22 LAN server from D:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
-[2026-12-10 01:54:13] [server] WoT 0.9.22 Offline LAN Server
-[2026-12-10 01:54:13] [server] Session identity: version=0.7.7 build=local-20261209T194653Z-fe9d69460747 role=server
-[2026-12-10 01:54:13] [server] Listening on 127.0.0.1, port 28782.
-[2026-12-10 01:54:13] [server] Press Ctrl+C to stop the server.
-[2026-12-10 01:54:13] [server]
-[2026-12-10 01:54:13] [server] [01:54:13] VEHICLE OVERLAY none; the room runs stock data
-[2026-12-10 01:54:13] [server] [01:54:13] LAN battle server listening on 127.0.0.1:28782 (map=33_fjord, max_players=30, team_sizes=15:15)
-[2026-12-10 01:54:13] [server] [01:54:13] Ready: clients click Battle! to join, choose a map, then click START BATTLE
-[2026-12-10 01:54:14] [server] [01:54:14] TCP connection from 127.0.0.1:60046
-[2026-12-10 01:54:14] The LAN server listens on port 28782.
-[2026-12-10 01:54:14] [server] [01:54:14] PROBE OK 127.0.0.1:60046
-[2026-12-10 01:54:14] Starting the hidden simulation worker...
-[2026-12-10 01:54:14] Hidden worker resources: the client's own paths.xml.
-[2026-12-10 01:54:32] [server] [01:54:32] TCP connection from 127.0.0.1:60066
-[2026-12-10 01:54:32] [server] [01:54:32] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:60066
-[2026-12-10 01:54:32] The hidden simulation worker is ready.
-[2026-12-10 01:54:32] Starting WorldOfTanks.exe...
-[2026-12-10 01:56:07] The game closed.
-[2026-12-10 01:56:07] Stopping the hidden simulation worker...
-[2026-12-10 01:56:07] [server] [01:56:07] WORKER LEAVE id=-1 players=0
-[2026-12-10 01:56:07] [server] [01:56:07] Connection closed by 127.0.0.1:60066
-[2026-12-10 01:56:07] Stopping the LAN server...
+[2026-12-10 02:25:56] Installing the 0.9.22 mod into D:\Tanki0922\Client...
+[2026-12-10 02:25:59] Bundled 0.9.22 payload: version=0.7.7 build=local-20261209T212406Z-b425140c8a9d.
+[2026-12-10 02:25:59] Installed 0.9.22 payload before installation: version=0.7.7 build=local-20261209T194653Z-fe9d69460747.
+[2026-12-10 02:25:59] Install decision: reinstall the bundled 0.9.22 payload.
+[2026-12-10 02:25:59] Replaced the old mods\configs\offline_lan_0922\navgraphs
+[2026-12-10 02:25:59] Replaced the old mods\configs\offline_lan_0922\foliage
+[2026-12-10 02:25:59] Replaced the old mods\configs\offline_lan_0922\destructibles
+[2026-12-10 02:25:59] Replaced the old mods\0.9.22.0.1\offline_instance_guard_native.pyd
+[2026-12-10 02:25:59] Replaced the old mods\0.9.22.0.1\org.peng.offline_lan_0922_0.7.7.wotmod
+[2026-12-10 02:25:59] Replaced the old mods\configs\offline_lan_0922\build_identity.json
+[2026-12-10 02:25:59] Replaced the old res_mods\0.9.22.0.1\engine_config.offline-player.xml
+[2026-12-10 02:25:59] Replaced the old res_mods\0.9.22.0.1\engine_config.offline-worker.xml
+[2026-12-10 02:25:59] Replaced the old offline_worker_starter.exe
+[2026-12-10 02:25:59] Source trees: copied 1, unchanged 114, removed 0 file(s).
+[2026-12-10 02:25:59] Installed 9 0.9.22 mod paths
+[2026-12-10 02:25:59] Installed 0.9.22 payload after installation: version=0.7.7 build=local-20261209T212406Z-b425140c8a9d.
+[2026-12-10 02:26:00] No launcher-owned vehicle profile is active; other installed mods are unchanged.
+[2026-12-10 02:26:00] Kept the existing custom engine_config.xml overlay unchanged. Applied its settings to the offline player and worker configs.
+[2026-12-10 02:26:00] Wrote D:\Tanki0922\Client\mods\configs\offline_lan_0922\server_endpoint.json
+[2026-12-10 02:26:00] Wrote D:\Tanki0922\Client\mods\configs\offline_lan_0922\config.json
+[2026-12-10 02:26:01] Starting the 0.9.22 LAN server...
+[2026-12-10 02:26:01] Server log: C:\Users\DiWoD\AppData\Local\WoTOfflineBattles\session-logs\20261209T212556Z-49f6b0c7757c\server.log
+[2026-12-10 02:26:01] [server] Server session: version=0.7.7 build=local-20261209T212406Z-b425140c8a9d role=server
+[2026-12-10 02:26:01] [server] Starting the 0.9.22 LAN server from D:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
+[2026-12-10 02:26:01] [server] WoT 0.9.22 Offline LAN Server
+[2026-12-10 02:26:01] [server] Session identity: version=0.7.7 build=local-20261209T212406Z-b425140c8a9d role=server
+[2026-12-10 02:26:01] [server] Listening on 127.0.0.1, port 28782.
+[2026-12-10 02:26:01] [server] Press Ctrl+C to stop the server.
+[2026-12-10 02:26:01] [server]
+[2026-12-10 02:26:01] [server] [02:26:01] VEHICLE OVERLAY none; the room runs stock data
+[2026-12-10 02:26:01] [server] [02:26:01] LAN battle server listening on 127.0.0.1:28782 (map=92_stalingrad, max_players=30, team_sizes=15:15)
+[2026-12-10 02:26:01] [server] [02:26:01] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[2026-12-10 02:26:02] [server] [02:26:02] TCP connection from 127.0.0.1:54617
+[2026-12-10 02:26:02] The LAN server listens on port 28782.
+[2026-12-10 02:26:02] [server] [02:26:02] PROBE OK 127.0.0.1:54617
+[2026-12-10 02:26:02] Starting the hidden simulation worker...
+[2026-12-10 02:26:02] Hidden worker resources: the client's own paths.xml.
+[2026-12-10 02:26:14] [server] [02:26:14] TCP connection from 127.0.0.1:54631
+[2026-12-10 02:26:14] [server] [02:26:14] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:54631
+[2026-12-10 02:26:14] The hidden simulation worker is ready.
+[2026-12-10 02:26:14] Starting WorldOfTanks.exe...
+[2026-12-10 02:26:34] [server] [02:26:34] TCP connection from 127.0.0.1:54649
+[2026-12-10 02:26:35] [server] [02:26:35] JOIN id=1 name=DWD build=wot-0.9.22.0.1-ru-788 vehicle=ussr:R93_Object263B max_hp=1900 team=0 address=127.0.0.1:54649 phase=waiting players=1
+[2026-12-10 02:26:35] [server] [02:26:35] DESCRIPTOR CATALOG stored id=1 rows=583
+[2026-12-10 02:26:37] [server] [02:26:37] LEAVE id=1 name=DWD remaining=0
+[2026-12-10 02:26:42] [server] [02:26:42] TCP connection from 127.0.0.1:54657
+[2026-12-10 02:26:43] [server] [02:26:43] JOIN id=2 name=DWD build=wot-0.9.22.0.1-ru-788 vehicle=ussr:R144_K_91 max_hp=1950 team=0 address=127.0.0.1:54657 phase=waiting players=1
+[2026-12-10 02:26:43] [server] [02:26:43] DESCRIPTOR CATALOG stored id=2 rows=583
+[2026-12-10 02:26:45] [server] [02:26:45] BATTLE LOADING round=1 map=100_thepit players=1 requested_by=DWD
+[2026-12-10 02:27:14] [server] [02:27:14] CREW NAMES loaded nation=uk first=534 surnames=1761 source=D:\Tanki0922\Client\res\text\lc_messages\gb_tankmen.mo
+[2026-12-10 02:27:14] [server] [02:27:14] CREW NAMES loaded nation=ussr first=179 surnames=1256 source=D:\Tanki0922\Client\res\text\lc_messages\ussr_tankmen.mo
+[2026-12-10 02:27:14] [server] [02:27:14] CREW NAMES loaded nation=usa first=554 surnames=1829 source=D:\Tanki0922\Client\res\text\lc_messages\usa_tankmen.mo
+[2026-12-10 02:27:14] [server] [02:27:14] CREW NAMES loaded nation=china first=60 surnames=78 source=D:\Tanki0922\Client\res\text\lc_messages\china_tankmen.mo
+[2026-12-10 02:27:14] [server] [02:27:14] CREW NAMES loaded nation=france first=467 surnames=1078 source=D:\Tanki0922\Client\res\text\lc_messages\france_tankmen.mo
+[2026-12-10 02:27:14] [server] [02:27:14] CREW NAMES loaded nation=sweden first=185 surnames=148 source=D:\Tanki0922\Client\res\text\lc_messages\sweden_tankmen.mo
+[2026-12-10 02:27:14] [server] [02:27:14] BOT MANIFEST authority=-1 bots=29
+[2026-12-10 02:27:37] [server] [02:27:37] BATTLE LIVE round=1 countdown=10.0s players=1
+[2026-12-10 02:28:24] [server] [02:28:24] SHOT attacker=2 seq=1 shell=0 input=1541 id=1:p:2:1 launch_ms=46800 origin=(-31.14,39.72,215.13) direction=(0.34993,-0.11325,-0.92991)
+[2026-12-10 02:28:24] [server] [02:28:24] PROJECTILE TERMINAL id=1:p:2:1 outcome=impact elapsed_ms=236
+[2026-12-10 02:28:24] [server] [02:28:24] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=7 target_team=1 damage=322 health=1278 dead=False
+[2026-12-10 02:28:25] [server] [02:28:25] BOT COMBAT kind=bot_bot_hit source=shot attacker=11 attacker_team=1 target=4 target_team=1 damage=0 health=1129 dead=False
+[2026-12-10 02:28:31] [server] [02:28:31] BOT COMBAT kind=bot_bot_hit source=shot attacker=20 attacker_team=2 target=13 target_team=1 damage=23 health=0 dead=True
+[2026-12-10 02:28:31] [server] [02:28:31] SHOT attacker=2 seq=2 shell=0 input=1817 id=1:p:2:2 launch_ms=53933 origin=(-31.09,39.72,215.15) direction=(0.38414,-0.10921,-0.91679)
+[2026-12-10 02:28:31] [server] [02:28:31] PROJECTILE TERMINAL id=1:p:2:2 outcome=impact elapsed_ms=236
+[2026-12-10 02:28:31] [server] [02:28:31] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=5 target_team=1 damage=342 health=1608 dead=False
+[2026-12-10 02:28:33] [server] [02:28:33] BOT COMBAT kind=bot_bot_hit source=shot attacker=28 attacker_team=2 target=26 target_team=2 damage=0 health=1700 dead=False
+[2026-12-10 02:28:33] [server] [02:28:33] BOT COMBAT kind=bot_human_hit source=shot attacker=14 attacker_team=1 target=2 target_team=2 damage=0 health=1950 dead=False
+[2026-12-10 02:28:38] [server] [02:28:38] SHOT attacker=2 seq=3 shell=0 input=2081 id=1:p:2:3 launch_ms=60791 origin=(-30.93,39.75,215.23) direction=(0.47784,-0.15095,-0.86538)
+[2026-12-10 02:28:38] [server] [02:28:38] PROJECTILE TERMINAL id=1:p:2:3 outcome=impact elapsed_ms=195
+[2026-12-10 02:28:38] [server] [02:28:38] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=9 target_team=1 damage=0 health=231 dead=False
+[2026-12-10 02:28:39] [server] [02:28:39] BOT COMBAT kind=bot_bot_hit source=shot attacker=7 attacker_team=1 target=23 target_team=2 damage=291 health=0 dead=True
+[2026-12-10 02:28:41] [server] [02:28:41] BOT COMBAT kind=bot_bot_hit source=shot attacker=25 attacker_team=2 target=9 target_team=1 damage=231 health=0 dead=True
+[2026-12-10 02:28:42] [server] [02:28:42] BOT COMBAT kind=bot_bot_hit source=shot attacker=18 attacker_team=2 target=4 target_team=1 damage=237 health=0 dead=True
+[2026-12-10 02:28:46] [server] [02:28:46] BOT COMBAT kind=bot_human_hit source=shot attacker=6 attacker_team=1 target=2 target_team=2 damage=0 health=1950 dead=False
+[2026-12-10 02:28:50] [server] [02:28:50] BOT COMBAT kind=bot_bot_hit source=ram attacker=30 attacker_team=2 target=6 target_team=1 damage=1 health=1665 dead=False
+[2026-12-10 02:28:50] [server] [02:28:50] BOT COMBAT kind=bot_bot_hit source=ram attacker=6 attacker_team=1 target=30 target_team=2 damage=13 health=838 dead=False
+[2026-12-10 02:28:54] [server] [02:28:54] BOT COMBAT kind=bot_bot_hit source=shot attacker=17 attacker_team=2 target=8 target_team=1 damage=161 health=0 dead=True
+[2026-12-10 02:28:58] [server] [02:28:58] SHOT attacker=2 seq=4 shell=0 input=2769 id=1:p:2:4 launch_ms=80600 origin=(53.93,1.82,80.83) direction=(0.31925,-0.01202,-0.94759)
+[2026-12-10 02:28:58] [server] [02:28:58] PROJECTILE TERMINAL id=1:p:2:4 outcome=impact elapsed_ms=99
+[2026-12-10 02:28:58] [server] [02:28:58] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=5 target_team=1 damage=0 health=926 dead=False
+[2026-12-10 02:29:03] [server] [02:29:03] BOT COMBAT kind=bot_human_hit source=shot attacker=7 attacker_team=1 target=2 target_team=2 damage=0 health=1950 dead=False
+[2026-12-10 02:29:03] [server] [02:29:03] BOT COMBAT kind=bot_bot_hit source=shot attacker=27 attacker_team=2 target=7 target_team=1 damage=442 health=0 dead=True
+[2026-12-10 02:29:04] [server] [02:29:04] SHOT attacker=2 seq=5 shell=0 input=3010 id=1:p:2:5 launch_ms=86543 origin=(76.89,1.63,15.20) direction=(0.29577,-0.01105,-0.95519)
+[2026-12-10 02:29:04] [server] [02:29:04] PROJECTILE TERMINAL id=1:p:2:5 outcome=impact elapsed_ms=48
+[2026-12-10 02:29:04] [server] [02:29:04] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=5 target_team=1 damage=269 health=271 dead=False
+[2026-12-10 02:29:08] [server] [02:29:08] BOT COMBAT kind=bot_bot_hit source=shot attacker=22 attacker_team=2 target=5 target_team=1 damage=271 health=0 dead=True
+[2026-12-10 02:29:10] [server] [02:29:10] SHOT attacker=2 seq=6 shell=0 input=3253 id=1:p:2:6 launch_ms=93000 origin=(85.68,1.85,-55.05) direction=(-0.72279,-0.01540,-0.69089)
+[2026-12-10 02:29:10] [server] [02:29:10] PROJECTILE TERMINAL id=1:p:2:6 outcome=impact elapsed_ms=23
+[2026-12-10 02:29:10] [server] [02:29:10] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=6 target_team=1 damage=305 health=1360 dead=False
+[2026-12-10 02:29:17] [server] [02:29:17] SHOT attacker=2 seq=7 shell=0 input=3544 id=1:p:2:7 launch_ms=100133 origin=(68.29,1.62,-100.07) direction=(-0.70075,0.01469,-0.71325)
+[2026-12-10 02:29:17] [server] [02:29:17] PROJECTILE TERMINAL id=1:p:2:7 outcome=impact elapsed_ms=25
+[2026-12-10 02:29:17] [server] [02:29:17] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=6 target_team=1 damage=334 health=1026 dead=False
+[2026-12-10 02:29:23] [server] [02:29:23] SHOT attacker=2 seq=8 shell=0 input=3788 id=1:p:2:8 launch_ms=106054 origin=(43.21,2.34,-123.48) direction=(-0.13031,-0.06646,-0.98924)
+[2026-12-10 02:29:23] [server] [02:29:23] PROJECTILE TERMINAL id=1:p:2:8 outcome=impact elapsed_ms=1
+[2026-12-10 02:29:23] [server] [02:29:23] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=6 target_team=1 damage=314 health=411 dead=False
+[2026-12-10 02:29:27] [server] [02:29:27] BOT COMBAT kind=bot_human_hit source=shot attacker=6 attacker_team=1 target=2 target_team=2 damage=0 health=1950 dead=False
+[2026-12-10 02:29:30] [server] [02:29:30] SHOT attacker=2 seq=9 shell=0 input=4059 id=1:p:2:9 launch_ms=112616 origin=(5.78,1.79,-87.69) direction=(-0.07081,-0.02980,0.99704)
+[2026-12-10 02:29:30] [server] [02:29:30] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=1 target_team=1 damage=0 health=2200 dead=False
+[2026-12-10 02:29:30] [server] [02:29:30] PROJECTILE TERMINAL id=1:p:2:9 outcome=impact elapsed_ms=9
+[2026-12-10 02:29:30] [server] [02:29:30] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=1 target_team=1 damage=309 health=1891 dead=False
+[2026-12-10 02:29:40] [server] [02:29:40] BOT COMBAT kind=bot_human_hit source=shot attacker=6 attacker_team=1 target=2 target_team=2 damage=0 health=1950 dead=False
+[2026-12-10 02:29:40] [server] [02:29:40] SHOT attacker=2 seq=10 shell=0 input=4486 id=1:p:2:10 launch_ms=123112 origin=(-55.85,1.79,-106.80) direction=(0.98370,-0.02044,0.17865)
+[2026-12-10 02:29:40] [server] [02:29:40] PROJECTILE TERMINAL id=1:p:2:10 outcome=impact elapsed_ms=54
+[2026-12-10 02:29:43] [server] [02:29:43] BOT COMBAT kind=bot_human_hit source=shot attacker=15 attacker_team=1 target=2 target_team=2 damage=0 health=1950 dead=False
+[2026-12-10 02:29:46] [server] [02:29:46] SHOT attacker=2 seq=11 shell=0 input=4730 id=1:p:2:11 launch_ms=129200 origin=(-38.43,1.79,-100.47) direction=(0.99262,-0.08416,-0.08732)
+[2026-12-10 02:29:46] [server] [02:29:46] PROJECTILE TERMINAL id=1:p:2:11 outcome=impact elapsed_ms=3
+[2026-12-10 02:29:46] [server] [02:29:46] BOT COMBAT kind=bot_hit source=shot attacker=2 attacker_team=2 target=15 target_team=1 damage=345 health=855 dead=False
+[2026-12-10 02:29:47] [server] [02:29:47] BOT COMBAT kind=bot_human_hit source=shot attacker=15 attacker_team=1 target=2 target_team=2 damage=0 health=1950 dead=False
+[2026-12-10 02:29:47] [server] [02:29:47] BOT COMBAT kind=bot_bot_hit source=shot attacker=21 attacker_team=2 target=6 target_team=1 damage=122 health=0 dead=True
+[2026-12-10 02:29:49] [server] [02:29:49] BOT COMBAT kind=bot_human_hit source=shot attacker=15 attacker_team=1 target=2 target_team=2 damage=0 health=1950 dead=False
+[2026-12-10 02:29:53] [server] [02:29:53] BOT COMBAT kind=bot_human_hit source=shot attacker=11 attacker_team=1 target=2 target_team=2 damage=0 health=1950 dead=False
+[2026-12-10 02:29:54] [server] [02:29:54] BATTLE LEAVE id=2 round=1
+[2026-12-10 02:29:54] [server] [02:29:54] HEALTH target=2 damage=1950 health=0 dead=True source=player_left
+[2026-12-10 02:29:54] [server] [02:29:54] BATTLE RESULT winner=2 reason=team_eliminated base_team=0
+[2026-12-10 02:31:08] [server] [02:31:08] LEAVE id=2 name=DWD remaining=0
+[2026-12-10 02:31:15] Closing every WorldOfTanks.exe process...
+[2026-12-10 02:31:15] Stopping the hidden simulation worker...
+[2026-12-10 02:31:15] The game closed.
+[2026-12-10 02:31:15] [server] [02:31:15] WORKER LEAVE id=-1 players=0
+[2026-12-10 02:31:15] Stopping the LAN server...
+[2026-12-10 02:31:16] [server] [02:31:15] Connection closed by 127.0.0.1:54631

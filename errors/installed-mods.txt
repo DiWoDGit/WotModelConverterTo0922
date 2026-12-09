@@ -1,10 +1,10 @@
 == mods
        22528  0.9.22.0.1/offline_instance_guard_native.pyd
-     8698550  0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod
+     8699076  0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod
            -  configs/offline_lan_0922/  (131 files, installed by this launcher)
 == res_mods
            7  .git/COMMIT_EDITMSG
-          99  .git/FETCH_HEAD
+         252  .git/FETCH_HEAD
           21  .git/HEAD
           41  .git/ORIG_HEAD
          540  .git/config
@@ -35,6 +35,7 @@
          828  .git/logs/refs/heads/main
          144  .git/logs/refs/remotes/origin/HEAD
          825  .git/logs/refs/remotes/origin/main
+         183  .git/logs/refs/remotes/origin/fix/collision-client-server-fallback-20261210
          878  .git/objects/00/2bbcc57323a6c28e4abcf6cad287d2aa05721f
       152858  .git/objects/00/2fbdb7aa8c0334a9fce906de8de1013e5c64e7
       241129  .git/objects/00/59c14c3f20396e2a60c315c27b75197eb8f56e
@@ -402,5 +403,4 @@
       619909  .git/objects/77/79c46b98e8181ef6a4183eb94201d72cb56f6b
         2899  .git/objects/77/d00f65843804c75e713733fa52e46d70a85651
          203  .git/objects/78/47d523a3de35a8ad286c7561bdaf10683fdaa8
-        1047  .git/objects/78/481d2cc2ea6081cde8aee40e89e8c9d6e6aa47
 ... more than 400 files; listing truncated
