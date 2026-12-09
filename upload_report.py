@@ -47,7 +47,7 @@ def clean_errors_directory():
 
 
 def rename_log_files_to_txt(directory: Path) -> int:
-    """Rename every .log file under directory to .txt without overwriting files."""
+    """Rename every .log under directory to .txt, silently replacing conflicts."""
     directory = Path(directory)
     renamed_count = 0
 
@@ -55,13 +55,8 @@ def rename_log_files_to_txt(directory: Path) -> int:
         if not source.is_file() or source.suffix.casefold() != ".log":
             continue
 
-        target = source.with_suffix(".txt")
-        if target.exists():
-            raise RuntimeError(
-                f"Cannot rename LOG file because TXT destination already exists: {target}"
-            )
-
-        source.rename(target)
+        # Path.replace uses os.replace: the existing .txt is replaced silently.
+        source.replace(source.with_suffix(".txt"))
         renamed_count += 1
 
     return renamed_count
@@ -69,9 +64,7 @@ def rename_log_files_to_txt(directory: Path) -> int:
 
 def extract_zip(archive_path):
     extracted_count = 0
-    renamed_count = 0
     root = ERRORS_DIR.resolve()
-    extracted_paths = set()
 
     print(f"\nExtracting ZIP: {archive_path.name}")
 
@@ -98,17 +91,8 @@ def extract_zip(archive_path):
             if not member_path.parts:
                 continue
 
-            # Пропускаем вложенные ZIP
-            if member_path.suffix.lower() == ".zip":
-                print(f"Skipping ZIP: {info.filename}")
-                continue
-
-            # Convert all .log members in the uploaded ZIP to .txt. Existing
-            # local errors/*.log files remain untouched by the cleanup step.
-            if member_path.suffix.lower() == ".log":
-                member_path = member_path.with_suffix(".txt")
-                renamed_count += 1
-
+            # Extract every file as named. .log files are renamed in one
+            # recursive pass after extraction is complete.
             target = (
                 ERRORS_DIR / Path(*member_path.parts)
             ).resolve()
@@ -120,16 +104,9 @@ def extract_zip(archive_path):
                     f"Unsafe ZIP entry: {info.filename}"
                 )
 
-            # Проверяем совпадение имён файлов
-            if target in extracted_paths or target.exists():
-                raise RuntimeError(
-                    f"File name collision: {target}"
-                )
-
-            extracted_paths.add(target)
-
             target.parent.mkdir(parents=True, exist_ok=True)
 
+            # Existing files and duplicate ZIP entries are overwritten silently.
             with archive.open(info, "r") as source:
                 with target.open("wb") as destination:
                     shutil.copyfileobj(source, destination)
@@ -142,7 +119,7 @@ def extract_zip(archive_path):
         )
 
     print(f"Extracted files: {extracted_count}")
-    print(f"LOG files renamed to TXT: {renamed_count}")
+    print("LOG files will be renamed after extraction.")
 
 
 def main():
