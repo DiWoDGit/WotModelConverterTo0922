@@ -3919,6 +3919,7 @@ def validate_collision_model_resource_chain(
     canonical_root: PurePosixPath,
     *,
     geometry_size_tolerance_bytes: int = 0,
+    allow_legacy_material_root: bool = False,
 ) -> dict:
     """Validate the exact Model -> visual_processed -> primitives_processed -> BSP2 chain.
 
@@ -4060,7 +4061,7 @@ def validate_collision_model_resource_chain(
         bsp_material_root = ET.fromstring(by_name["bsp2_materials"].data.split(b"\0", 1)[0])
     except ET.ParseError as exc:
         raise ValueError("collision BSP2 material table is not valid XML") from exc
-    if bsp_material_root.tag != "temp_bsp_materials":
+    if bsp_material_root.tag != "temp_bsp_materials" and not allow_legacy_material_root:
         raise ValueError("collision BSP2 material table has an unexpected root")
     bsp_material_ids = [
         (node.text or "").strip() for node in bsp_material_root.findall("id")
@@ -4107,6 +4108,7 @@ def validate_collision_model_resource_chain(
         "geometry_size_matches": geometry_size_delta == 0,
         "geometry_size_delta": geometry_size_delta,
         "materials": bsp_material_ids,
+        "bsp2_material_root": bsp_material_root.tag,
         "bsp2": bsp_summary,
     }
 
