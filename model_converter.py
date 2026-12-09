@@ -1558,6 +1558,22 @@ def validate_model_payload(payload: bytes) -> ET.Element:
     return root
 
 
+def validate_legacy_model_payload(payload: bytes) -> ET.Element:
+    """Validate an ordinary legacy model without BSP-collision-only requirements."""
+    root = decode_datasection(payload, preserve_types=True)
+    unknown = sorted({node.tag for node in list(root)} - LEGACY_MODEL_ROOT_TAGS)
+    if unknown:
+        raise ValueError("model root fields not present in legacy client: " + ", ".join(unknown))
+
+    for field in ("nodefullVisual", "nodelessVisual"):
+        link = root.find(field)
+        if link is None:
+            continue
+        if _leaf_type(link) != 1 or not (link.text or "").strip():
+            raise ValueError(f"model {field} must be a non-empty string DataSection value")
+    return root
+
+
 def validate_visual_payload(payload: bytes) -> tuple[ET.Element, list[str], list[str]]:
     # Preserve BigWorld DataSection leaf types so BLOB references are not
     # mistaken for ordinary UTF-8 strings by downstream validation.
