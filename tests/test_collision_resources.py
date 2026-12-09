@@ -320,10 +320,10 @@ class NativeModelAndGeometryRegressionTests(unittest.TestCase):
             geometry = ET.SubElement(ET.SubElement(visual_root, "renderSet"), "geometry")
             vertices = ET.SubElement(geometry, "vertices")
             vertices.set("_bw_type", "5")
-            vertices.text = base64.b64encode(b"opaque-vertex-reference").decode("ascii")
+            vertices.text = base64.b64encode(b"\x00\xff\xfe\x80").decode("ascii")
             primitive = ET.SubElement(geometry, "primitive")
             primitive.set("_bw_type", "5")
-            primitive.text = base64.b64encode(b"opaque-index-reference").decode("ascii")
+            primitive.text = base64.b64encode(b"\x01\xff\xfd\x81").decode("ascii")
             self.assertIsNone(visual_geometry_refs(visual_root, allow_opaque=True))
 
             visual_rel = PurePosixPath("normal/lod0/Hull.visual_processed")
