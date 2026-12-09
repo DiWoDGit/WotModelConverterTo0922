@@ -28,6 +28,10 @@ from model_converter import (
     load_groups_from_package_files,
     output_vehicle_resource_root,
     remove_hit_testers_without_source_collision,
+    select_referenced_sections,
+    validate_legacy_model_payload,
+    validate_vehicle_resource_module_completeness,
+    visual_geometry_refs,
 )
 
 
