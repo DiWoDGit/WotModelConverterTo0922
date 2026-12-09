@@ -37,6 +37,53 @@ class CleanInstallSourceTests(unittest.TestCase):
             )
         return package
 
+    def test_conversion_allowlist_comes_only_from_input_csv(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            archive_dir = root / "models"
+            archive_dir.mkdir()
+            for model_id in ("R144_K_91", "R155_Object_277", "R191_Object_283", "R999_Unrequested"):
+                with zipfile.ZipFile(archive_dir / f"{model_id}.zip", "w") as archive:
+                    archive.writestr("collision_client/Hull.havok", b"fixture")
+
+            input_csv = root / "input.csv"
+            input_csv.write_text(
+                "model_id\nR155_Object_277\nR144_K_91\n",
+                encoding="utf-8",
+            )
+            requested, missing = clean_install.discover_requested_models(input_csv, archive_dir)
+
+        self.assertEqual(requested, ["R155_Object_277", "R144_K_91"])
+        self.assertEqual(missing, [])
+
+    def test_source_package_list_excludes_every_unrequested_vehicle_zip(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            archive_dir = root / "models"
+            archive_dir.mkdir()
+            for model_id in ("R144_K_91", "R155_Object_277", "R191_Object_283", "R999_Unrequested"):
+                with zipfile.ZipFile(archive_dir / f"{model_id}.zip", "w") as archive:
+                    archive.writestr("collision_client/Hull.havok", b"fixture")
+
+            source_scripts = root / "scripts.pkg.source"
+            (source_scripts / "scripts/item_defs/vehicles/ussr").mkdir(parents=True)
+            (source_scripts / "scripts/item_defs/vehicles/ussr/list.xml").write_text(
+                "<root/>", encoding="utf-8"
+            )
+            work_dir = root / "work"
+            with patch.object(clean_install, "MODEL_ARCHIVES_DIR", archive_dir), patch.object(
+                clean_install, "XML_SOURCE_ROOT", source_scripts
+            ):
+                packages = clean_install.build_source_package_list(
+                    work_dir,
+                    ["R155_Object_277", "R144_K_91"],
+                )
+
+        self.assertEqual(
+            [path.name for path in packages],
+            ["R155_Object_277.zip", "R144_K_91.zip", "scripts.pkg"],
+        )
+
     def test_reads_only_original_ussr_list_and_component_catalogues(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             package = self.make_scripts_package(Path(temp_dir) / "res" / "packages")
