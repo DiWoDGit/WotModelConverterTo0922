@@ -319,16 +319,18 @@ class CollisionInitializationTests(unittest.TestCase):
         self.assertGreater(root[7], 0)
         plane = root[2:6]
         root_triangles = range(root[6], root[6] + root[7])
-        self.assertTrue(any(
-            max(
-                abs(sum(plane[axis] * point[axis] for axis in range(3)) - plane[3])
-                for point in struct.unpack_from(
-                    "<9f", bsp2, 60 + triangle_index * 40
-                )[i:i + 3]
-            ) <= 1e-3
-            for triangle_index in root_triangles
-            for i in (0, 3, 6)
-        ))
+        has_plane_triangle = False
+        for triangle_index in root_triangles:
+            values = struct.unpack_from("<9f", bsp2, 60 + triangle_index * 40)
+            vertices = (values[0:3], values[3:6], values[6:9])
+            distances = [
+                sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
+                for point in vertices
+            ]
+            if max(abs(distance) for distance in distances) <= 1e-3:
+                has_plane_triangle = True
+                break
+        self.assertTrue(has_plane_triangle)
 
         output_materials = {}
         for index in range(header[4]):
