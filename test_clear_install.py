@@ -1,0 +1,493 @@
+# -*- coding: utf-8 -*-
+"""Build a clean USSR conversion and, on Windows, restore/merge the 0.9.22 baseline.
+
+The validation-only mode runs the exact conversion pipeline against the supplied
+new-client model ZIPs and XML demo without touching a game installation.
+The normal mode additionally rebuilds only the vehicle directory and the USSR
+list/component catalogues. Tech-tree resources are never part of the cleanup.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+import tempfile
+import zipfile
+from collections import Counter
+from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree as ET
+
+import model_converter
+import xml_converter
+import run_legacy_convert
+
+ROOT = Path(__file__).resolve().parent
+XML_SOURCE_ROOT = ROOT / "xml_demo" / "new" / "scripts.pkg"
+USSR_XML_SOURCE = XML_SOURCE_ROOT / "scripts" / "item_defs" / "vehicles" / "ussr"
+MODEL_ARCHIVES_DIR = ROOT / "model_examples" / "all_ussr_actual_new"
+INPUT_CSV = ROOT / "input.csv"
+
+OLD_CLIENT_DIR = Path(r"D:\Tanki0922\Client")
+RES_MODS_VERSION = OLD_CLIENT_DIR / "res_mods" / "0.9.22.0.1"
+VEHICLE_XML_REL = PurePosixPath("scripts", "item_defs", "vehicles", "ussr")
+
+
+def _local_name(tag: object) -> str:
+    value = str(tag)
+    return value.rsplit("}", 1)[-1].rsplit(":", 1)[-1]
+
+
+def _parse_readable_xml(payload: bytes, description: str) -> ET.Element:
+    try:
+        readable, _representation = xml_converter.unpack_xml_with_namespace_recovery(payload)
+        return ET.fromstring(readable)
+    except Exception as exc:
+        raise ValueError(f"{description}: не удалось распаковать/прочитать XML: {exc}") from exc
+
+
+def discover_tier10_models(model_archive_dir: Path, list_xml_path: Path) -> tuple[list[str], list[str]]:
+    """Select supplied model ZIPs whose current USSR list entry has level 10."""
+    archive_ids = {
+        model_converter.canonical_vehicle_id(path.stem)
+        for path in model_archive_dir.glob("*.zip")
+        if path.is_file()
+    }
+    archive_ids.discard(None)
+    by_id = {model_id.casefold(): model_id for model_id in archive_ids}
+    if not by_id:
+        raise FileNotFoundError(f"В папке нет ZIP-архивов с ID техники: {model_archive_dir}")
+
+    root = _parse_readable_xml(list_xml_path.read_bytes(), str(list_xml_path))
+    selected = []
+    skipped_archive_ids = []
+    for node in list(root):
+        if not isinstance(node.tag, str):
+            continue
+        listed_id = _local_name(node.tag)
+        model_id = by_id.get(listed_id.casefold())
+        if model_id is None:
+            continue
+        level_text = (node.findtext("level") or "").strip()
+        if level_text == "10":
+            selected.append(model_id)
+        else:
+            skipped_archive_ids.append(model_id)
+    selected.sort(key=str.casefold)
+    if not selected:
+        raise ValueError("По list.xml и доступным ZIP не найдено ни одной машины X уровня.")
+    return selected, sorted(skipped_archive_ids, key=str.casefold)
+
+
+def requested_models_without_archives(model_ids: list[str], model_archive_dir: Path) -> list[str]:
+    archive_ids = {path.stem.casefold() for path in model_archive_dir.glob("*.zip") if path.is_file()}
+    return sorted(
+        (model_id for model_id in model_ids if model_id.casefold() not in archive_ids),
+        key=str.casefold,
+    )
+
+
+def make_source_scripts_package(work_dir: Path, source_root: Path = XML_SOURCE_ROOT) -> Path:
+    """Pack the supplied unpacked scripts.pkg tree for the normal converter pipeline."""
+    if not source_root.is_dir():
+        raise FileNotFoundError(f"Не найдена папка исходных XML: {source_root}")
+    destination = work_dir / "scripts.pkg"
+    count = 0
+    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(source_root.rglob("*"), key=lambda item: item.as_posix().casefold()):
+            if path.is_file():
+                archive.write(path, path.relative_to(source_root).as_posix())
+                count += 1
+    if not count:
+        raise ValueError(f"В папке исходных XML пусто: {source_root}")
+    return destination
+
+
+def build_source_package_list(work_dir: Path) -> list[Path]:
+    scripts_package = make_source_scripts_package(work_dir)
+    model_packages = sorted(
+        (path for path in MODEL_ARCHIVES_DIR.glob("*.zip") if path.is_file()),
+        key=lambda path: path.name.casefold(),
+    )
+    if not model_packages:
+        raise FileNotFoundError(f"Не найдены ZIP с современными моделями: {MODEL_ARCHIVES_DIR}")
+    return [*model_packages, scripts_package]
+
+
+def _vehicle_root_for(output_dir: Path, model_id: str) -> tuple[Path, PurePosixPath]:
+    vehicles_dir = output_dir / "vehicles"
+    candidates = sorted(
+        (path for path in vehicles_dir.glob(f"*/{model_id}") if path.is_dir()),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    if len(candidates) != 1:
+        raise FileNotFoundError(
+            f"{model_id}: ожидалась одна папка vehicles/<nation>/<ID>, найдено {len(candidates)}"
+        )
+    relative = candidates[0].relative_to(output_dir)
+    return candidates[0], PurePosixPath("vehicles", *relative.parts[1:])
+
+
+def audit_collision_outputs(output_dir: Path, model_ids: list[str]) -> tuple[int, list[str]]:
+    """Validate own-vehicle links and the full model -> visual -> primitive -> BSP2 chain."""
+    checked = 0
+    errors = []
+    for model_id in model_ids:
+        config_path = output_dir / VEHICLE_XML_REL.as_posix() / f"{model_id}.xml"
+        if not config_path.is_file():
+            errors.append(f"{model_id}: converted vehicle XML is missing: {config_path}")
+            continue
+        try:
+            vehicle_root, canonical_root = _vehicle_root_for(output_dir, model_id)
+        except Exception as exc:
+            errors.append(f"{model_id}: {type(exc).__name__}: {exc}")
+            continue
+
+        references, reference_errors = model_converter.validate_collision_model_client_references(
+            config_path.read_bytes(), vehicle_root, canonical_root, require_local=True
+        )
+        errors.extend(f"{model_id}: {detail}" for detail in reference_errors)
+        if not any(record.get("status") == "ok" for record in references):
+            errors.append(f"{model_id}: no valid local collisionModelClient reference was found")
+
+        collision_model_paths = sorted(
+            (
+                path for path in vehicle_root.rglob("*.model")
+                if "collision_client" in {part.casefold() for part in path.parts}
+            ),
+            key=lambda path: path.as_posix().casefold(),
+        )
+        if not collision_model_paths:
+            errors.append(f"{model_id}: no collision_client .model files were generated")
+            continue
+        for model_path in collision_model_paths:
+            relative_model = model_path.relative_to(vehicle_root)
+            try:
+                model_converter.validate_collision_model_resource_chain(
+                    model_path.read_bytes(), vehicle_root, canonical_root
+                )
+                checked += 1
+            except Exception as exc:
+                errors.append(
+                    f"{model_id}/{relative_model.as_posix()}: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+    return checked, errors
+
+
+def _normal_member_name(value: str) -> str:
+    parts = [part for part in value.replace("\\", "/").split("/") if part not in ("", ".")]
+    if parts and parts[0].casefold() == "res":
+        parts = parts[1:]
+    return "/".join(parts)
+
+
+def read_original_ussr_baseline(scripts_pkg: Path) -> tuple[bytes, dict[str, bytes]]:
+    """Read the actual original scripts.pkg list.xml and every USSR component XML."""
+    if not scripts_pkg.is_file():
+        raise FileNotFoundError(f"Не найден оригинальный scripts.pkg: {scripts_pkg}")
+    expected_list = "scripts/item_defs/vehicles/ussr/list.xml"
+    expected_components = "scripts/item_defs/vehicles/ussr/components/"
+    raw_list = None
+    raw_components: dict[str, bytes] = {}
+    with zipfile.ZipFile(scripts_pkg, "r") as archive:
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            member = _normal_member_name(info.filename)
+            if member.casefold() == expected_list:
+                raw_list = archive.read(info)
+            elif member.casefold().startswith(expected_components) and "/" not in member[len(expected_components):]:
+                name = PurePosixPath(member).name
+                if PurePosixPath(name).suffix.casefold() == ".xml":
+                    raw_components[name] = archive.read(info)
+    if raw_list is None:
+        raise FileNotFoundError(f"В {scripts_pkg} нет {expected_list}")
+    if not raw_components:
+        raise FileNotFoundError(f"В {scripts_pkg} нет XML в {expected_components}")
+
+    readable_list = xml_converter.unpack_xml_with_namespace_recovery(raw_list)[0]
+    ET.fromstring(readable_list)
+    readable_components = {}
+    for name, payload in raw_components.items():
+        readable = xml_converter.unpack_xml_with_namespace_recovery(payload)[0]
+        ET.fromstring(readable)
+        readable_components[name] = readable
+    return readable_list, readable_components
+
+
+def _direct_entry_names(root: ET.Element) -> set[str]:
+    return {
+        _local_name(child.tag).casefold()
+        for child in list(root)
+        if isinstance(child.tag, str)
+    }
+
+
+def _catalogue_key_names(root: ET.Element) -> set[str]:
+    result = set()
+    for section_name in ("ids", "shared"):
+        section = root.find(section_name)
+        if section is not None:
+            result.update(
+                f"{section_name}/{_local_name(child.tag).casefold()}"
+                for child in list(section)
+                if isinstance(child.tag, str)
+            )
+    for child in list(root):
+        if isinstance(child.tag, str) and _local_name(child.tag).casefold() not in {"ids", "shared"}:
+            result.add("root/" + _local_name(child.tag).casefold())
+    return result
+
+
+def _duplicate_list_ids(root: ET.Element) -> list[str]:
+    values = []
+    for entry in list(root):
+        if not isinstance(entry.tag, str):
+            continue
+        identifier = (entry.findtext("id") or "").strip()
+        if identifier:
+            values.append(identifier)
+    return sorted((value for value, count in Counter(values).items() if count > 1), key=str.casefold)
+
+
+def _tree_digest(root: Path) -> str:
+    digest = hashlib.sha256()
+    if not root.exists():
+        return digest.hexdigest()
+    for path in sorted((p for p in root.rglob("*") if p.is_file()), key=lambda p: p.as_posix().casefold()):
+        digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def validate_merged_component_keys(output_dir: Path, target_components: Path) -> list[str]:
+    errors = []
+    ids_only = {"chassis", "turrets"}
+    from merge_files import CATEGORY_FILES
+    for category_dir in sorted(output_dir.glob("_*"), key=lambda p: p.name.casefold()):
+        if not category_dir.is_dir() or category_dir.name.casefold() == "_lists":
+            continue
+        category = category_dir.name[1:].casefold()
+        if category not in CATEGORY_FILES:
+            continue
+        destination = target_components / CATEGORY_FILES[category]
+        if not destination.is_file():
+            errors.append(f"{category}: installed component catalogue is missing: {destination.name}")
+            continue
+        try:
+            target_root = ET.fromstring(destination.read_bytes())
+        except ET.ParseError as exc:
+            errors.append(f"{destination.name}: cannot parse installed catalogue: {exc}")
+            continue
+        if category in ids_only:
+            parent = target_root.find("ids")
+        elif category == "shells":
+            parent = target_root
+        else:
+            parent = target_root.find("shared")
+        if parent is None:
+            errors.append(f"{destination.name}: required key section is missing")
+            continue
+        for fragment in sorted(category_dir.glob("*.xml"), key=lambda p: p.name.casefold()):
+            try:
+                fragment_root = ET.fromstring(fragment.read_bytes())
+            except ET.ParseError as exc:
+                errors.append(f"{fragment.name}: component fragment cannot be parsed: {exc}")
+                continue
+            for node in list(fragment_root):
+                if isinstance(node.tag, str) and parent.find(node.tag) is None:
+                    errors.append(f"{destination.name}: converted component key {node.tag} was not installed")
+    return errors
+
+
+def install_clean_ussr_baseline(
+    output_dir: Path,
+    selected_ids: list[str],
+    old_client_dir: Path,
+    res_mods_version: Path,
+) -> dict:
+    """Replace only vehicle assets and USSR list/components, then run normal merge."""
+    scripts_pkg = old_client_dir / "res" / "packages" / "scripts.pkg"
+    old_packages_dir = old_client_dir / "res" / "packages"
+    baseline_list, baseline_components = read_original_ussr_baseline(scripts_pkg)
+
+    version_root = res_mods_version
+    target_vehicles = version_root / "vehicles"
+    target_ussr = version_root / "scripts" / "item_defs" / "vehicles" / "ussr"
+    target_components = target_ussr / "components"
+    target_list = target_ussr / "list.xml"
+    techtree_dir = version_root / "gui" / "flash" / "techtree"
+    before_techtree = _tree_digest(techtree_dir)
+
+    if not old_packages_dir.is_dir():
+        raise FileNotFoundError(f"Не найдена папка оригинальных пакетов: {old_packages_dir}")
+    version_root.mkdir(parents=True, exist_ok=True)
+    target_ussr.mkdir(parents=True, exist_ok=True)
+
+    # These are the only paths the clean phase removes. The neighbouring
+    # gui/flash/techtree directory and other nations are not touched.
+    if target_vehicles.exists():
+        shutil.rmtree(target_vehicles)
+    if target_components.exists():
+        shutil.rmtree(target_components)
+    target_components.mkdir(parents=True, exist_ok=True)
+    if target_list.exists():
+        target_list.unlink()
+
+    target_list.write_bytes(baseline_list)
+    for name, payload in baseline_components.items():
+        (target_components / name).write_bytes(payload)
+
+    import merge_files
+    merge_files.OLD_CLIENT_DIR = old_client_dir
+    merge_files.OLD_PACKAGES_DIR = old_packages_dir
+    merge_files.RES_MODS_VERSION = version_root
+    merge_files.OUTPUT_DIR = output_dir
+    merge_result = merge_files.run()
+    if merge_result != 0:
+        raise RuntimeError(f"merge_files.run() завершился с кодом {merge_result}")
+
+    if _tree_digest(techtree_dir) != before_techtree:
+        raise RuntimeError("В процессе clean install изменились файлы gui/flash/techtree")
+
+    installed_root = ET.fromstring(target_list.read_bytes())
+    original_root = ET.fromstring(baseline_list)
+    missing_original_entries = sorted(_direct_entry_names(original_root) - _direct_entry_names(installed_root))
+    if missing_original_entries:
+        raise RuntimeError("После merge потеряны оригинальные записи list.xml: " + ", ".join(missing_original_entries))
+    duplicate_ids = _duplicate_list_ids(installed_root)
+    if duplicate_ids:
+        raise RuntimeError("В установленном USSR list.xml повторяются numeric id: " + ", ".join(duplicate_ids))
+    missing_new_entries = sorted(
+        (model_id for model_id in selected_ids if model_id.casefold() not in _direct_entry_names(installed_root)),
+        key=str.casefold,
+    )
+    if missing_new_entries:
+        raise RuntimeError("Новые машины не попали в USSR list.xml: " + ", ".join(missing_new_entries))
+
+    component_errors = []
+    for name, original_payload in baseline_components.items():
+        destination = target_components / name
+        if not destination.is_file():
+            component_errors.append(f"потерян оригинальный каталог компонентов {name}")
+            continue
+        original_root = ET.fromstring(original_payload)
+        installed_root = ET.fromstring(destination.read_bytes())
+        missing_keys = sorted(_catalogue_key_names(original_root) - _catalogue_key_names(installed_root))
+        if missing_keys:
+            component_errors.append(f"{name}: потеряны оригинальные ключи {', '.join(missing_keys)}")
+    component_errors.extend(validate_merged_component_keys(output_dir, target_components))
+    if component_errors:
+        raise RuntimeError("Ошибка проверки компонентов: " + "; ".join(component_errors))
+
+    collision_count, collision_errors = audit_collision_outputs(version_root, selected_ids)
+    if collision_errors:
+        raise RuntimeError("После установки найдены ошибки collision: " + "; ".join(collision_errors))
+    return {
+        "cleaned_vehicle_dir": str(target_vehicles),
+        "restored_list": str(target_list),
+        "restored_component_catalogues": sorted(baseline_components),
+        "installed_list_entries": len(_direct_entry_names(installed_root)),
+        "installed_collision_models_validated": collision_count,
+        "tech_tree_unchanged": True,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--validate-only", action="store_true", help="конвертировать и проверить исходники, не изменяя клиент")
+    parser.add_argument("--old-client", type=Path, default=Path(r"D:\Tanki0922\Client"), help="путь к оригинальному клиенту 0.9.22")
+    parser.add_argument("--report", type=Path, default=None, help="куда записать JSON-отчёт")
+    args = parser.parse_args()
+
+    if not MODEL_ARCHIVES_DIR.is_dir():
+        raise SystemExit(f"Не найдена папка с исходными ZIP моделей: {MODEL_ARCHIVES_DIR}")
+    if not USSR_XML_SOURCE.is_dir():
+        raise SystemExit(f"Не найдены исходные XML: {USSR_XML_SOURCE}")
+
+    selected_ids, skipped_archive_ids = discover_tier10_models(
+        MODEL_ARCHIVES_DIR,
+        USSR_XML_SOURCE / "list.xml",
+    )
+    requested_ids = model_converter.read_model_ids(INPUT_CSV) if INPUT_CSV.is_file() else []
+    missing_requested = requested_models_without_archives(requested_ids, MODEL_ARCHIVES_DIR)
+
+    report = {
+        "source_archives": str(MODEL_ARCHIVES_DIR),
+        "source_xml": str(USSR_XML_SOURCE),
+        "selected_vehicles": len(selected_ids),
+        "selected_model_ids": selected_ids,
+        "skipped_archive_ids_not_tier10": skipped_archive_ids,
+        "missing_requested_archives": missing_requested,
+        "converted_vehicles": 0,
+        "failed_vehicles": 0,
+        "collision_models_validated": 0,
+        "errors": [],
+    }
+
+    with tempfile.TemporaryDirectory(prefix="wot-ussr-clean-convert-") as temp_name:
+        workspace = Path(temp_name)
+        packages = build_source_package_list(workspace)
+        output_dir = workspace / "output"
+        conversion_report_path = workspace / "conversion-report.json"
+        convert_result = run_legacy_convert.main(
+            packages_dir=MODEL_ARCHIVES_DIR,
+            model_ids=selected_ids,
+            output_dir=output_dir,
+            package_files=packages,
+            extracted_res_root=XML_SOURCE_ROOT.parent,
+            report_path=conversion_report_path,
+        )
+        if conversion_report_path.is_file():
+            conversion_report = json.loads(conversion_report_path.read_text(encoding="utf-8"))
+        else:
+            conversion_report = {"summary": {}, "vehicles": []}
+        failed_ids = [
+            item.get("model_id", "<unknown>")
+            for item in conversion_report.get("vehicles", [])
+            if item.get("status") == "failed"
+        ]
+        report["converted_vehicles"] = sum(
+            item.get("status") in {"complete", "partial"}
+            for item in conversion_report.get("vehicles", [])
+        )
+        report["failed_vehicles"] = len(failed_ids)
+        if convert_result != 0:
+            report["errors"].append(f"run_legacy_convert.main завершился с кодом {convert_result}")
+        if failed_ids:
+            report["errors"].append("Не конвертированы машины: " + ", ".join(failed_ids))
+        if report["converted_vehicles"] != len(selected_ids):
+            report["errors"].append(
+                f"Ожидалось {len(selected_ids)} машин, сконвертировано {report['converted_vehicles']}"
+            )
+        collision_count, collision_errors = audit_collision_outputs(output_dir, selected_ids)
+        report["collision_models_validated"] = collision_count
+        report["errors"].extend(collision_errors)
+        if collision_count == 0:
+            report["errors"].append("Не найдено ни одной проверенной collision-модели")
+        report["conversion_summary"] = conversion_report.get("summary", {})
+
+        if not args.validate_only and not report["errors"]:
+            install_result = install_clean_ussr_baseline(
+                output_dir,
+                selected_ids,
+                old_client_dir=args.old_client,
+                res_mods_version=args.old_client / "res_mods" / "0.9.22.0.1",
+            )
+            report["installation"] = install_result
+
+    if args.report is not None:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+    print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
+    return 1 if report["errors"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
