@@ -141,7 +141,10 @@ def bsp2_tree_summary(mesh: dict) -> dict:
         if child != 0xFFFFFFFF and child >= len(nodes)
     )
     invalid_triangle_ranges = sum(
-        1 for node in nodes if node[6] + node[7] > len(mesh["triangles"])
+        1 for node in nodes
+        if node[7] and (
+            node[6] == 0xFFFFFFFF or node[6] + node[7] > len(mesh["triangles"])
+        )
     )
     invalid_index_ranges = sum(
         1 for node in nodes
