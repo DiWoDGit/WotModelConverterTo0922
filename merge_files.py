@@ -1005,17 +1005,8 @@ def _merge_vehicle_mos(output_dir: Path, res_mods_version: Path,
 def _validate_installed_collision_resources(output_dir: Path,
                                                res_mods_version: Path,
                                                logger=None) -> tuple[int, list[str]]:
-    """Verify every installed collision model and its visual/primitive dependency chain."""
-    from model_converter import (
-        decode_datasection,
-        parse_primitive_file,
-        validate_bsp2_v2,
-        validate_index_section,
-        validate_vertex_indices,
-        validate_vertex_section,
-        validate_visual_payload,
-        visual_geometry_refs,
-    )
+    """Verify installed collision models with the same chain used by #1513 ModelHitTester."""
+    from model_converter import validate_collision_model_resource_chain
 
     source_root = output_dir / "vehicles"
     if not source_root.is_dir():
@@ -1035,69 +1026,30 @@ def _validate_installed_collision_resources(output_dir: Path,
     for source_model in collision_models:
         relative_model = source_model.relative_to(source_root)
         resource_name = PurePosixPath("vehicles", *relative_model.parts).as_posix()
+        if len(relative_model.parts) < 3:
+            errors.append(resource_name + ": collision model path has no nation/vehicle root")
+            continue
+        canonical_root = PurePosixPath("vehicles", *relative_model.parts[:2])
+        vehicle_root = res_mods_version.joinpath(*canonical_root.parts)
         target_model = res_mods_version.joinpath(*PurePosixPath(resource_name).parts)
         try:
             if not target_model.is_file():
                 raise FileNotFoundError("installed .model is missing: " + str(target_model))
+            source_payload = source_model.read_bytes()
             model_payload = target_model.read_bytes()
-            if model_payload != source_model.read_bytes():
+            if model_payload != source_payload:
                 raise ValueError("installed .model differs from output resource")
-
-            model_root = decode_datasection(model_payload, preserve_types=True)
-            visual_link = (model_root.findtext("nodelessVisual") or "").strip().replace("\\", "/")
-            if not visual_link:
-                raise ValueError("collision .model has no nodelessVisual link")
-            visual_relative = PurePosixPath(visual_link)
-            if visual_relative.is_absolute() or ".." in visual_relative.parts:
-                raise ValueError("unsafe nodelessVisual resource path: " + visual_link)
-            if not visual_relative.parts or visual_relative.parts[0].casefold() != "vehicles":
-                raise ValueError("nodelessVisual is not rooted at vehicles/: " + visual_link)
-
-            visual_relative = visual_relative.with_suffix(".visual_processed")
-            source_visual = output_dir.joinpath(*visual_relative.parts)
-            target_visual = res_mods_version.joinpath(*visual_relative.parts)
-            if not source_visual.is_file() or not target_visual.is_file():
-                raise FileNotFoundError("nodelessVisual resource is missing: " + str(target_visual))
-            visual_payload = target_visual.read_bytes()
-            if visual_payload != source_visual.read_bytes():
-                raise ValueError("installed .visual_processed differs from output resource")
-            visual_root, _effects, _properties = validate_visual_payload(visual_payload)
-            geometry_refs = visual_geometry_refs(visual_root)
-            if not geometry_refs:
-                raise ValueError("collision visual contains no geometry references")
-
-            primitive_relative = visual_relative.with_suffix(".primitives_processed")
-            source_primitive = output_dir.joinpath(*primitive_relative.parts)
-            target_primitive = res_mods_version.joinpath(*primitive_relative.parts)
-            if not source_primitive.is_file() or not target_primitive.is_file():
-                raise FileNotFoundError("matching .primitives_processed is missing: " + str(target_primitive))
-            primitive_payload = target_primitive.read_bytes()
-            if primitive_payload != source_primitive.read_bytes():
-                raise ValueError("installed .primitives_processed differs from output resource")
-            sections = parse_primitive_file(primitive_payload)
-            names = {section.name.casefold() for section in sections}
-            missing_refs = sorted(ref for ref in geometry_refs if ref.casefold() not in names)
-            if missing_refs:
-                raise ValueError("visual references absent from primitive file: " + ", ".join(missing_refs))
-
-            by_name = {section.name.casefold(): section for section in sections}
-            if "vertices" not in by_name or "indices" not in by_name:
-                raise ValueError("collision primitive file must contain vertices and indices sections")
-            validate_vertex_section(by_name["vertices"].data)
-            validate_index_section(by_name["indices"].data)
-            validate_vertex_indices(by_name["vertices"].data, by_name["indices"].data)
-            bsp2 = by_name.get("bsp2")
-            if bsp2 is None:
-                raise ValueError("collision primitive file has no BSP2 section")
-            bsp_summary = validate_bsp2_v2(bsp2.data)
-
+            summary = validate_collision_model_resource_chain(
+                model_payload, vehicle_root, canonical_root
+            )
             checked += 1
             if logger:
                 logger.info(
-                    "COLLISION_INSTALL_OK model=%s model_bytes=%d visual=%s refs=%s primitive=%s sections=%s bsp2=%s",
-                    resource_name, len(model_payload), visual_relative.as_posix(),
-                    ",".join(sorted(geometry_refs)), primitive_relative.as_posix(),
-                    ",".join(sorted(names)), bsp_summary,
+                    "COLLISION_INSTALL_OK model=%s visual=%s primitive=%s "
+                    "vertices=%d indices=%d materials=%d bsp2=%s",
+                    resource_name, summary["visual"], summary["primitives"],
+                    summary["vertices"], summary["indices"],
+                    len(summary["materials"]), summary["bsp2"],
                 )
         except Exception as exc:
             detail = "%s: %s: %s" % (resource_name, type(exc).__name__, exc)
@@ -1108,7 +1060,6 @@ def _validate_installed_collision_resources(output_dir: Path,
     if logger:
         logger.info("COLLISION_INSTALL_CHECK_END checked=%d failed=%d", checked, len(errors))
     return checked, errors
-
 
 def run() -> int:
     logger = configure_file_logger(SCRIPT_DIR / "errors" / "merge.log", "wot-merge")

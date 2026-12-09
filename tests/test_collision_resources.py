@@ -17,6 +17,8 @@ from model_converter import (
     make_bsp2_v2,
     parse_primitive_file,
     select_legacy_collision_bodies,
+    validate_collision_model_client_references,
+    validate_collision_model_resource_chain,
     validate_model_payload,
     encode_datasection,
 )
@@ -220,6 +222,67 @@ class CollisionInitializationTests(unittest.TestCase):
                 [group.findtext("material/collisionFlags") for group in visual_groups],
                 ["0", "0"],
             )
+
+    def test_generated_collision_chain_matches_model_hit_tester_resource_path(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            vehicle_root = Path(temp_dir)
+            self.generate(vehicle_root, ["metal", "armor_1"])
+            model_path = vehicle_root / "collision_client" / "Chassis.model"
+            summary = validate_collision_model_resource_chain(
+                model_path.read_bytes(),
+                vehicle_root,
+                PurePosixPath("vehicles/russian/Test"),
+            )
+            self.assertEqual(summary["visual"], "collision_client/Chassis.visual_processed")
+            self.assertEqual(summary["primitives"], "collision_client/Chassis.primitives_processed")
+            self.assertEqual(summary["bsp2"]["triangles"], 2)
+            self.assertGreaterEqual(summary["bsp2"]["nodes"], 1)
+            self.assertEqual(summary["materials"], ["metal", "armor_1"])
+
+    def test_collision_model_client_reference_fails_when_model_is_missing(self):
+        config = b"""<root><hull><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Chassis.model</collisionModelClient></hitTester></hull></root>"""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            records, errors = validate_collision_model_client_references(
+                config,
+                Path(temp_dir),
+                PurePosixPath("vehicles/russian/Test"),
+            )
+        self.assertEqual(records[0]["status"], "missing")
+        self.assertTrue(any("collisionModelClient model is missing" in item for item in errors))
+
+    def test_collision_model_client_reference_accepts_a_complete_generated_chain(self):
+        config = b"""<root><hull><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Chassis.model</collisionModelClient></hitTester></hull></root>"""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            vehicle_root = Path(temp_dir)
+            self.generate(vehicle_root, ["metal", "armor_1"])
+            records, errors = validate_collision_model_client_references(
+                config,
+                vehicle_root,
+                PurePosixPath("vehicles/russian/Test"),
+            )
+        self.assertEqual(errors, [])
+        self.assertEqual(records[0]["status"], "ok")
+
+    def test_collision_chain_rejects_bsp2_material_index_outside_table(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            vehicle_root = Path(temp_dir)
+            self.generate(vehicle_root, ["metal", "armor_1"])
+            primitive_path = vehicle_root / "collision_client" / "Chassis.primitives_processed"
+            sections = parse_primitive_file(primitive_path.read_bytes())
+            for section in sections:
+                if section.name.casefold() == "bsp2":
+                    payload = bytearray(section.data)
+                    struct.pack_into("<H", payload, 96, 7)
+                    section.data = bytes(payload)
+            from model_converter import write_primitive_file
+            primitive_path.write_bytes(write_primitive_file(sections))
+            model_path = vehicle_root / "collision_client" / "Chassis.model"
+            with self.assertRaisesRegex(ValueError, "references material 7"):
+                validate_collision_model_resource_chain(
+                    model_path.read_bytes(),
+                    vehicle_root,
+                    PurePosixPath("vehicles/russian/Test"),
+                )
 
     def test_collision_visual_matches_legacy_0922_data_section_types(self):
         with tempfile.TemporaryDirectory() as temp_dir:

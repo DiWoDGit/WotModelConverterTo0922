@@ -3617,6 +3617,240 @@ def resource_link_relative(value: str, canonical_root: PurePosixPath) -> Optiona
     return rel
 
 
+def _collision_vector(node: Optional[ET.Element], label: str) -> tuple[float, float, float]:
+    if node is None or not (node.text or "").strip():
+        raise ValueError(f"collision visual is missing {label}")
+    try:
+        values = tuple(float(value) for value in (node.text or "").replace(",", " ").split())
+    except ValueError as exc:
+        raise ValueError(f"collision visual {label} is not a numeric vector") from exc
+    if len(values) != 3 or not all(math.isfinite(value) for value in values):
+        raise ValueError(f"collision visual {label} must contain three finite floats")
+    return values
+
+
+def validate_collision_model_resource_chain(
+    model_payload: bytes,
+    vehicle_root: Path,
+    canonical_root: PurePosixPath,
+) -> dict:
+    """Validate the exact Model -> visual_processed -> primitives_processed -> BSP2 chain.
+
+    WGBspCollisionModel::setModelName succeeds only when Model::get returns a
+    model whose decompose() supplies a non-empty BSP tree. A present .model by
+    itself is therefore not sufficient: its visual must resolve to a primitive
+    file containing a readable BSP2 tree.
+    """
+    model_root = validate_model_payload(model_payload)
+    visual_link = (model_root.findtext("nodelessVisual") or "").strip().replace("\\", "/")
+    visual_relative = resource_link_relative(visual_link, canonical_root)
+    if visual_relative is None:
+        raise ValueError("collision .model nodelessVisual does not resolve inside its vehicle resource root")
+    if PurePosixPath(visual_link).suffix:
+        raise ValueError("collision .model nodelessVisual must be a suffix-free BigWorld visual name")
+
+    visual_relative = visual_relative.with_suffix(".visual_processed")
+    visual_path = vehicle_root.joinpath(*visual_relative.parts)
+    if not visual_path.is_file():
+        raise FileNotFoundError("collision .model visual is missing: " + visual_relative.as_posix())
+    visual_root, _effects, _properties = validate_visual_payload(visual_path.read_bytes())
+    geometry_refs = visual_geometry_refs(visual_root)
+    if geometry_refs != {"vertices", "indices"}:
+        raise ValueError(
+            "collision visual must reference the legacy vertices and indices streams; "
+            f"found {sorted(geometry_refs)}"
+        )
+
+    visual_min = _collision_vector(visual_root.find("boundingBox/min"), "boundingBox/min")
+    visual_max = _collision_vector(visual_root.find("boundingBox/max"), "boundingBox/max")
+    if any(visual_min[axis] > visual_max[axis] for axis in range(3)):
+        raise ValueError("collision visual boundingBox minimum exceeds maximum")
+
+    groups = visual_root.findall(".//primitiveGroup")
+    material_ids = visual_material_ids(visual_root)
+    if not groups or len(groups) != len(material_ids):
+        raise ValueError("collision visual primitiveGroup/material table is empty or inconsistent")
+    for group_index, group in enumerate(groups):
+        try:
+            actual_index = int((group.text or "").strip())
+        except ValueError as exc:
+            raise ValueError(f"collision visual primitiveGroup {group_index} has no numeric index") from exc
+        if actual_index != group_index:
+            raise ValueError("collision visual primitiveGroup indices are not contiguous")
+        material = group.find("material")
+        if material is None:
+            raise ValueError(f"collision visual primitiveGroup {group_index} has no material")
+        for field in ("collisionFlags", "materialKind"):
+            value = material.findtext(field)
+            try:
+                numeric = int((value or "").strip())
+            except ValueError as exc:
+                raise ValueError(f"collision visual material {material_ids[group_index]} has invalid {field}") from exc
+            if not 0 <= numeric <= 255:
+                raise ValueError(f"collision visual material {material_ids[group_index]} {field} is outside uint8 range")
+
+    primitive_relative = visual_relative.with_suffix(".primitives_processed")
+    primitive_path = vehicle_root.joinpath(*primitive_relative.parts)
+    if not primitive_path.is_file():
+        raise FileNotFoundError("collision visual primitives resource is missing: " + primitive_relative.as_posix())
+    sections = parse_primitive_file(primitive_path.read_bytes())
+    by_name = {}
+    for section in sections:
+        key = section.name.casefold()
+        if key in by_name:
+            raise ValueError("collision primitives file contains duplicate section: " + section.name)
+        by_name[key] = section
+    missing = sorted(name for name in (*geometry_refs, "bsp2", "bsp2_materials") if name.casefold() not in by_name)
+    if missing:
+        raise ValueError("collision primitives file is missing sections: " + ", ".join(missing))
+
+    vertex_data = by_name["vertices"].data
+    index_data = by_name["indices"].data
+    vertex_format, _subtype, vertex_count = validate_vertex_section(vertex_data)
+    index_format, index_count, group_count, indices = validate_index_section(index_data)
+    validate_vertex_indices(vertex_data, index_data)
+    if vertex_count == 0 or index_count == 0 or index_count % 3:
+        raise ValueError("collision primitive geometry has no complete indexed triangles")
+    if group_count != len(groups) or group_count != len(material_ids):
+        raise ValueError(
+            "collision visual, index-group and material-table counts differ: "
+            f"visual={len(groups)} indices={group_count} materials={len(material_ids)}"
+        )
+
+    index_width = 4 if index_format == "list32" else 2
+    group_table = 72 + index_count * index_width
+    for group_index in range(group_count):
+        start_index, triangle_count, _start_vertex, _vertex_count = struct.unpack_from(
+            "<4I", index_data, group_table + group_index * 16
+        )
+        if start_index + triangle_count * 3 > index_count:
+            raise ValueError(f"collision index group {group_index} exceeds the index stream")
+
+    vertex_stride = (
+        32 if vertex_format == "BPVTxyznuvtb"
+        else 40 if vertex_format == "BPVTxyznuviiiwwtb"
+        else {"xyznuv": 32, "xyznuvi": 36, "xyznuvtb": 48}[vertex_format]
+    )
+    expected_geometry_size = vertex_count * vertex_stride + index_count * index_width + group_count * 16
+    geometry_size_node = visual_root.find("geometrySize")
+    try:
+        geometry_size = int((geometry_size_node.text or "").strip()) if geometry_size_node is not None else -1
+    except ValueError:
+        geometry_size = -1
+    if geometry_size != expected_geometry_size:
+        raise ValueError(
+            f"collision visual geometrySize mismatch: {geometry_size} != {expected_geometry_size}"
+        )
+
+    try:
+        bsp_material_root = ET.fromstring(by_name["bsp2_materials"].data.split(b"\0", 1)[0])
+    except ET.ParseError as exc:
+        raise ValueError("collision BSP2 material table is not valid XML") from exc
+    if bsp_material_root.tag != "temp_bsp_materials":
+        raise ValueError("collision BSP2 material table has an unexpected root")
+    bsp_material_ids = [
+        (node.text or "").strip() for node in bsp_material_root.findall("id")
+    ]
+    if not bsp_material_ids or any(not name for name in bsp_material_ids):
+        raise ValueError("collision BSP2 material table contains no usable IDs")
+    if bsp_material_ids != material_ids:
+        raise ValueError(
+            "collision BSP2 material IDs do not match visual primitiveGroup order: "
+            f"bsp2={bsp_material_ids} visual={material_ids}"
+        )
+
+    bsp_data = by_name["bsp2"].data
+    bsp_summary = validate_bsp2_v2(bsp_data)
+    if bsp_summary["triangles"] == 0 or bsp_summary["nodes"] == 0:
+        raise ValueError("collision BSP2 does not contain a decomposable triangle tree")
+    if index_count // 3 != bsp_summary["triangles"]:
+        raise ValueError(
+            "collision BSP2 and render index triangle counts differ: "
+            f"bsp2={bsp_summary['triangles']} indices={index_count // 3}"
+        )
+    for triangle_index in range(bsp_summary["triangles"]):
+        material_index = struct.unpack_from("<H", bsp_data, 60 + triangle_index * 40 + 36)[0]
+        if material_index >= len(bsp_material_ids):
+            raise ValueError(
+                f"collision BSP2 triangle {triangle_index} references material "
+                f"{material_index}, but only {len(bsp_material_ids)} IDs exist"
+            )
+
+    bsp_bounds = struct.unpack_from("<6f", bsp_data, 28)
+    for axis in range(3):
+        if abs(bsp_bounds[axis] - visual_min[axis]) > 1e-3 or abs(bsp_bounds[axis + 3] - visual_max[axis]) > 1e-3:
+            raise ValueError("collision visual bounds differ from the BSP2 bounds")
+
+    return {
+        "visual": visual_relative.as_posix(),
+        "primitives": primitive_relative.as_posix(),
+        "geometry_refs": sorted(geometry_refs),
+        "vertices": vertex_count,
+        "indices": index_count,
+        "materials": bsp_material_ids,
+        "bsp2": bsp_summary,
+    }
+
+
+def validate_collision_model_client_references(
+    config_payload: bytes,
+    vehicle_root: Path,
+    canonical_root: PurePosixPath,
+) -> tuple[list[dict], list[str]]:
+    """Check all local hitTester/collisionModelClient resources in a vehicle XML."""
+    try:
+        config_root = ET.fromstring(config_payload)
+    except ET.ParseError as exc:
+        return [], [f"vehicle config XML cannot be parsed for collisionModelClient checks: {exc}"]
+
+    records = []
+    errors = []
+    references = [
+        (node.text or "").strip()
+        for node in config_root.iter()
+        if str(node.tag).rsplit("}", 1)[-1].casefold() == "collisionmodelclient"
+    ]
+    seen = set()
+    for reference in references:
+        if not reference:
+            errors.append("hitTester/collisionModelClient is empty")
+            continue
+        normalized = reference.replace("\\", "/").strip()
+        if normalized.casefold().startswith("res/"):
+            normalized = normalized[4:]
+        key = normalized.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        relative = resource_link_relative(normalized, canonical_root)
+        if relative is None:
+            records.append({"resource": normalized, "status": "external-not-copied-by-this-vehicle"})
+            continue
+        if relative.suffix.casefold() != ".model":
+            errors.append(f"collisionModelClient must reference a .model file: {normalized}")
+            continue
+        model_path = vehicle_root.joinpath(*relative.parts)
+        if not model_path.is_file():
+            errors.append(f"collisionModelClient model is missing: {relative.as_posix()}")
+            records.append({"resource": normalized, "status": "missing"})
+            continue
+        try:
+            chain = validate_collision_model_resource_chain(
+                model_path.read_bytes(), vehicle_root, canonical_root
+            )
+            records.append({
+                "resource": normalized,
+                "status": "ok",
+                "model": relative.as_posix(),
+                **chain,
+            })
+        except Exception as exc:
+            detail = f"{relative.as_posix()}: {type(exc).__name__}: {exc}"
+            errors.append(detail)
+            records.append({"resource": normalized, "status": "invalid", "error": detail})
+    return records, errors
+
+
 def _resource_lookup_keys(member_name: str) -> set[str]:
     """Index packaged resources by full vehicles path and tracks-relative alias."""
     parts = tuple(p for p in member_name.replace("\\", "/").lstrip("/").split("/") if p)
@@ -4127,6 +4361,35 @@ def write_vehicle(
                 report["converted"].append({"resource": generated, "kind": "havok_to_legacy_collision_resource"})
         except Exception as exc:
             report["errors"].append({"resource": rel.as_posix(), "source": source, "error": f"{type(exc).__name__}: {exc}"})
+
+    # Validate the exact models the 0.9.22 hit tester will request. A missing
+    # collisionModelClient file otherwise survives as a warning and the client
+    # repeatedly raises ModelHitTester.loadBspModel("wrong collision model").
+    report["collision_model_client_resources"] = []
+    report["collision_model_client_validation_errors"] = []
+    for config_record in report.get("config_xml_files", []):
+        config_relative = PurePosixPath(config_record["resource"])
+        config_path = output_dir.joinpath(*config_relative.parts)
+        try:
+            if not config_path.is_file():
+                raise FileNotFoundError("converted vehicle config is missing: " + config_relative.as_posix())
+            records, errors = validate_collision_model_client_references(
+                config_path.read_bytes(), output_vehicle, canonical_root
+            )
+            report["collision_model_client_resources"].extend(records)
+            for detail in errors:
+                report["collision_model_client_validation_errors"].append(detail)
+                report["errors"].append({
+                    "resource": config_relative.as_posix(),
+                    "error": "collisionModelClient validation failed: " + detail,
+                })
+        except Exception as exc:
+            detail = f"{type(exc).__name__}: {exc}"
+            report["collision_model_client_validation_errors"].append(detail)
+            report["errors"].append({
+                "resource": config_relative.as_posix(),
+                "error": "collisionModelClient validation failed: " + detail,
+            })
 
     # Verify generated / copied native resources and every model -> visual -> primitive link.
     validation_errors = []
