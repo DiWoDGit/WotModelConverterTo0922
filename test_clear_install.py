@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 """Build a clean USSR conversion and, on Windows, restore/merge the 0.9.22 baseline.
 
-The validation-only mode runs the exact conversion pipeline against the supplied
-new-client model ZIPs and XML demo without touching a game installation.
-The normal mode additionally rebuilds only the vehicle directory and the USSR
-list/component catalogues. Tech-tree resources are never part of the cleanup.
+Normal operation reads resources directly from --new-client/res/packages and
+writes converted resources to the neighbouring output/ directory. The explicit
+fixture mode is reserved for CI and never performs a game installation.
 """
 from __future__ import annotations
 
@@ -24,9 +23,10 @@ import run_legacy_convert
 
 ROOT = Path(__file__).resolve().parent
 XML_SOURCE_ROOT = ROOT / "xml_demo" / "new" / "scripts.pkg"
-USSR_XML_SOURCE = XML_SOURCE_ROOT / "scripts" / "item_defs" / "vehicles" / "ussr"
 MODEL_ARCHIVES_DIR = ROOT / "model_examples" / "all_ussr_actual_new"
 INPUT_CSV = ROOT / "input.csv"
+OUTPUT_DIR = ROOT / "output"
+CONVERSION_REPORT_PATH = ROOT / "errors" / "clean-install-conversion.json"
 
 OLD_CLIENT_DIR = Path(r"D:\Tanki0922\Client")
 RES_MODS_VERSION = OLD_CLIENT_DIR / "res_mods" / "0.9.22.0.1"
@@ -60,17 +60,24 @@ def _model_archive_index(model_archive_dir: Path) -> dict[str, Path]:
 
 def discover_requested_models(
     input_csv_path: Path,
-    model_archive_dir: Path,
+    packages_dir: Path,
 ) -> tuple[list[str], list[str]]:
-    """Use input.csv as the only conversion allowlist.
-
-    list.xml is deliberately not used to select or expand vehicles. Archives
-    not named in input.csv are never passed to the conversion pipeline.
-    """
+    """Read the input.csv allowlist and check it against the selected package directory."""
     requested_ids = model_converter.read_model_ids(input_csv_path)
     if not requested_ids:
         raise ValueError(f"В {input_csv_path} нет ни одной корректной машины для конвертации.")
-    available = _model_archive_index(model_archive_dir)
+    if not packages_dir.is_dir():
+        raise FileNotFoundError(f"Не найдена папка игровых пакетов: {packages_dir}")
+
+    groups = model_converter.load_groups_from_packages(
+        packages_dir,
+        {model_id.casefold() for model_id in requested_ids},
+    )
+    available = {
+        group["model_id"].casefold()
+        for group in groups.values()
+        if group.get("resources")
+    }
     missing = [
         model_id for model_id in requested_ids
         if model_id.casefold() not in available
@@ -119,6 +126,68 @@ def build_source_package_list(work_dir: Path, model_ids: list[str]) -> list[Path
             + ", ".join(model_ids)
         )
     return [*model_packages, scripts_package]
+
+
+def _clear_output_directory(output_dir: Path) -> None:
+    """Remove stale conversion output before every clean conversion."""
+    if output_dir.is_symlink() or output_dir.is_file():
+        output_dir.unlink()
+    elif output_dir.exists():
+        shutil.rmtree(output_dir)
+
+
+def _run_conversion(
+    packages_dir: Path,
+    model_ids: list[str],
+    extracted_res_root: Path,
+    package_files: list[Path] | None = None,
+    external_packages: list[Path] | None = None,
+) -> tuple[int, dict]:
+    """Run conversion into the stable, script-adjacent output directory."""
+    _clear_output_directory(OUTPUT_DIR)
+    CONVERSION_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CONVERSION_REPORT_PATH.unlink(missing_ok=True)
+
+    kwargs = {
+        "packages_dir": packages_dir,
+        "model_ids": model_ids,
+        "output_dir": OUTPUT_DIR,
+        "extracted_res_root": extracted_res_root,
+        "report_path": CONVERSION_REPORT_PATH,
+    }
+    if package_files is not None:
+        kwargs["package_files"] = package_files
+    if external_packages:
+        kwargs["external_packages"] = external_packages
+
+    previous_new_client = run_legacy_convert.NEW_CLIENT_DIR
+    run_legacy_convert.NEW_CLIENT_DIR = extracted_res_root.parent
+    try:
+        result = run_legacy_convert.main(**kwargs)
+    finally:
+        run_legacy_convert.NEW_CLIENT_DIR = previous_new_client
+
+    conversion_report = (
+        json.loads(CONVERSION_REPORT_PATH.read_text(encoding="utf-8"))
+        if CONVERSION_REPORT_PATH.is_file()
+        else {"summary": {}, "vehicles": []}
+    )
+    return result, conversion_report
+
+
+def convert_from_installed_packages(
+    new_client_dir: Path,
+    model_ids: list[str],
+) -> tuple[int, dict]:
+    """Convert from the real client's res/packages directory, never model ZIP examples."""
+    packages_dir = new_client_dir / "res" / "packages"
+    if not packages_dir.is_dir():
+        raise FileNotFoundError(f"Не найдена папка пакетов нового клиента: {packages_dir}")
+    return _run_conversion(
+        packages_dir=packages_dir,
+        model_ids=model_ids,
+        extracted_res_root=new_client_dir / "res",
+    )
 
 
 def _vehicle_root_for(output_dir: Path, model_id: str) -> tuple[Path, PurePosixPath]:
@@ -466,28 +535,36 @@ def record_external_dependency_warning(report: dict, missing_external: int) -> N
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--validate-only", action="store_true", help="конвертировать и проверить исходники, не изменяя клиент")
+    parser.add_argument("--fixture-source", action="store_true", help="только для CI: использовать ZIP/XML-примеры из репозитория вместо клиента")
     parser.add_argument("--old-client", type=Path, default=Path(r"D:\Tanki0922\Client"), help="путь к оригинальному клиенту 0.9.22")
-    parser.add_argument("--new-client", type=Path, default=run_legacy_convert.NEW_CLIENT_DIR, help="путь к новому клиенту с исходными DDS/track ресурсами")
+    parser.add_argument("--new-client", type=Path, default=run_legacy_convert.NEW_CLIENT_DIR, help="путь к новому клиенту")
     parser.add_argument("--report", type=Path, default=None, help="куда записать JSON-отчёт")
     args = parser.parse_args()
 
-    if not MODEL_ARCHIVES_DIR.is_dir():
-        raise SystemExit(f"Не найдена папка с исходными ZIP моделей: {MODEL_ARCHIVES_DIR}")
-    if not USSR_XML_SOURCE.is_dir():
-        raise SystemExit(f"Не найдены исходные XML: {USSR_XML_SOURCE}")
+    if args.fixture_source and not args.validate_only:
+        raise SystemExit("--fixture-source разрешён только вместе с --validate-only")
+
+    source_packages_dir = (
+        MODEL_ARCHIVES_DIR if args.fixture_source
+        else args.new_client / "res" / "packages"
+    )
+    if not source_packages_dir.is_dir():
+        raise SystemExit(f"Не найдена папка исходных пакетов: {source_packages_dir}")
+    if args.fixture_source and not XML_SOURCE_ROOT.is_dir():
+        raise SystemExit(f"Не найдены тестовые XML: {XML_SOURCE_ROOT}")
 
     selected_ids, missing_requested = discover_requested_models(
         INPUT_CSV,
-        MODEL_ARCHIVES_DIR,
+        source_packages_dir,
     )
 
     report = {
-        "source_archives": str(MODEL_ARCHIVES_DIR),
-        "source_xml": str(USSR_XML_SOURCE),
+        "source_packages_dir": str(source_packages_dir),
+        "source_xml": str(XML_SOURCE_ROOT) if args.fixture_source else None,
         "selected_vehicles": len(selected_ids),
         "selected_model_ids": selected_ids,
-        "missing_requested_archives": missing_requested,
-        "external_packages_indexed": 0,
+        "missing_requested_models": missing_requested,
+        "source_packages_indexed": 0,
         "converted_vehicles": 0,
         "failed_vehicles": 0,
         "collision_models_validated": 0,
@@ -496,94 +573,95 @@ def main() -> int:
     }
     if missing_requested:
         report["warnings"].append(
-            "Для машин из input.csv отсутствуют собственные ZIP исходной геометрии: "
+            "Для машин из input.csv не найдены исходные ресурсы в выбранных пакетах: "
             + ", ".join(missing_requested)
         )
         if not args.validate_only:
             report["errors"].append(
-                "Установка запрещена: отсутствуют обязательные архивы моделей "
+                "Установка запрещена: отсутствуют ресурсы для машин "
                 + ", ".join(missing_requested)
             )
 
-    with tempfile.TemporaryDirectory(prefix="wot-ussr-clean-convert-") as temp_name:
-        workspace = Path(temp_name)
-        packages = build_source_package_list(workspace, selected_ids)
-        new_packages_dir = args.new_client / "res" / "packages"
-        external_packages = sorted(
-            (
-                path for path in new_packages_dir.rglob("*.pkg")
-                if path.is_file()
-            ),
-            key=lambda path: path.as_posix().casefold(),
-        ) if new_packages_dir.is_dir() else []
-        output_dir = workspace / "output"
-        conversion_report_path = workspace / "conversion-report.json"
-        convert_result = run_legacy_convert.main(
-            packages_dir=MODEL_ARCHIVES_DIR,
-            model_ids=selected_ids,
-            output_dir=output_dir,
-            package_files=packages,
-            extracted_res_root=XML_SOURCE_ROOT.parent,
-            report_path=conversion_report_path,
-            external_packages=external_packages,
-        )
-        if conversion_report_path.is_file():
-            conversion_report = json.loads(conversion_report_path.read_text(encoding="utf-8"))
-        else:
-            conversion_report = {"summary": {}, "vehicles": []}
-        failed_ids = [
-            item.get("model_id", "<unknown>")
-            for item in conversion_report.get("vehicles", [])
-            if item.get("status") == "failed"
-        ]
-        report["converted_vehicles"] = sum(
-            item.get("status") in {"complete", "partial"}
-            for item in conversion_report.get("vehicles", [])
-        )
-        report["failed_vehicles"] = len(failed_ids)
-        if convert_result != 0:
-            report["errors"].append(f"run_legacy_convert.main завершился с кодом {convert_result}")
-        if failed_ids:
-            report["errors"].append("Не конвертированы машины: " + ", ".join(failed_ids))
-        if report["converted_vehicles"] != len(selected_ids):
-            report["errors"].append(
-                f"Ожидалось {len(selected_ids)} машин, сконвертировано {report['converted_vehicles']}"
+    if args.fixture_source:
+        with tempfile.TemporaryDirectory(prefix="wot-ussr-clean-fixture-") as temp_name:
+            packages = build_source_package_list(Path(temp_name), selected_ids)
+            new_packages_dir = args.new_client / "res" / "packages"
+            external_packages = sorted(
+                (
+                    path for path in new_packages_dir.rglob("*.pkg")
+                    if path.is_file()
+                ),
+                key=lambda path: path.as_posix().casefold(),
+            ) if new_packages_dir.is_dir() else []
+            convert_result, conversion_report = _run_conversion(
+                packages_dir=MODEL_ARCHIVES_DIR,
+                model_ids=selected_ids,
+                extracted_res_root=XML_SOURCE_ROOT.parent,
+                package_files=packages,
+                external_packages=external_packages,
             )
-        collision_count, collision_errors = audit_collision_outputs(output_dir, selected_ids)
-        report["collision_models_validated"] = collision_count
-        report["errors"].extend(collision_errors)
-        if collision_count == 0:
-            report["errors"].append("Не найдено ни одной проверенной collision-модели")
-        report["conversion_summary"] = conversion_report.get("summary", {})
-        report["external_packages_indexed"] = len(external_packages)
-        missing_external = int(
-            report["conversion_summary"].get("external_dependencies_missing", 0)
+    else:
+        convert_result, conversion_report = convert_from_installed_packages(
+            args.new_client,
+            selected_ids,
         )
-        record_external_dependency_warning(report, missing_external)
+    failed_ids = [
+        item.get("model_id", "<unknown>")
+        for item in conversion_report.get("vehicles", [])
+        if item.get("status") == "failed"
+    ]
+    report["converted_vehicles"] = sum(
+        item.get("status") in {"complete", "partial"}
+        for item in conversion_report.get("vehicles", [])
+    )
+    report["failed_vehicles"] = len(failed_ids)
+    if convert_result != 0:
+        report["errors"].append(f"run_legacy_convert.main завершился с кодом {convert_result}")
+    if failed_ids:
+        report["errors"].append("Не конвертированы машины: " + ", ".join(failed_ids))
+    if report["converted_vehicles"] != len(selected_ids):
+        report["errors"].append(
+            f"Ожидалось {len(selected_ids)} машин, сконвертировано {report['converted_vehicles']}"
+        )
+    output_dir = OUTPUT_DIR
+    collision_count, collision_errors = audit_collision_outputs(output_dir, selected_ids)
+    report["collision_models_validated"] = collision_count
+    report["errors"].extend(collision_errors)
+    if collision_count == 0:
+        report["errors"].append("Не найдено ни одной проверенной collision-модели")
+    report["conversion_summary"] = conversion_report.get("summary", {})
+    report["source_packages_indexed"] = sum(
+        1 for path in source_packages_dir.rglob("*")
+        if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}
+    )
+    missing_external = int(
+        report["conversion_summary"].get("external_dependencies_missing", 0)
+    )
+    record_external_dependency_warning(report, missing_external)
 
-        if args.validate_only:
-            report["installation"] = {
-                "status": "not_run",
-                "reason": "--validate-only checks conversion output but does not modify res_mods",
-            }
-        elif report["errors"]:
-            report["installation"] = {
-                "status": "skipped",
-                "reason": "conversion or collision validation reported errors",
-            }
-        else:
-            try:
-                install_result = install_clean_ussr_baseline(
-                    output_dir,
-                    selected_ids,
-                    old_client_dir=args.old_client,
-                    res_mods_version=args.old_client / "res_mods" / "0.9.22.0.1",
-                )
-                report["installation"] = {"status": "installed", **install_result}
-            except Exception as exc:
-                detail = f"{type(exc).__name__}: {exc}"
-                report["errors"].append("Установка в res_mods не завершена: " + detail)
-                report["installation"] = {"status": "failed", "error": detail}
+    if args.validate_only:
+        report["installation"] = {
+            "status": "not_run",
+            "reason": "--validate-only checks conversion output but does not modify res_mods",
+        }
+    elif report["errors"]:
+        report["installation"] = {
+            "status": "skipped",
+            "reason": "conversion or collision validation reported errors",
+        }
+    else:
+        try:
+            install_result = install_clean_ussr_baseline(
+                output_dir,
+                selected_ids,
+                old_client_dir=args.old_client,
+                res_mods_version=args.old_client / "res_mods" / "0.9.22.0.1",
+            )
+            report["installation"] = {"status": "installed", **install_result}
+        except Exception as exc:
+            detail = f"{type(exc).__name__}: {exc}"
+            report["errors"].append("Установка в res_mods не завершена: " + detail)
+            report["installation"] = {"status": "failed", "error": detail}
 
     if args.report is not None:
         args.report.parent.mkdir(parents=True, exist_ok=True)

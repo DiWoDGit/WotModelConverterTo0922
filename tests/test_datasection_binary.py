@@ -72,7 +72,7 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         self.assertEqual(offsets[1], nested_section_size)
         self.assertEqual(offsets[2], nested_section_size + len(visual_link.encode("utf-8")))
 
-    def test_collision_visual_emits_stock_0922_binary_reference_types(self):
+    def test_collision_visual_emits_legacy_geometry_string_and_boolean_types(self):
         payload = make_collision_visual(
             bounds=((-1.0, -2.0, -3.0), (1.0, 2.0, 3.0)),
             vertex_count=3,
@@ -85,8 +85,9 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         world_space = parsed.find("renderSet/treatAsWorldSpaceObject")
         double_sided = parsed.find(".//Bool")
 
-        self.assertEqual(_leaf_type(vertices), 5)
+        self.assertEqual(_leaf_type(vertices), 1)
         self.assertEqual(_leaf_bytes(vertices)[1], b"vertices")
+        self.assertEqual(vertices.text, "vertices")
         self.assertEqual(_leaf_type(world_space), 4)
         self.assertIsNotNone(double_sided)
         self.assertEqual(_leaf_type(double_sided), 4)

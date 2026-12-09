@@ -590,8 +590,8 @@ class CollisionInitializationTests(unittest.TestCase):
 
             vertices = visual.find("./renderSet/geometry/vertices")
             self.assertIsNotNone(vertices)
-            self.assertEqual(vertices.get("_bw_type"), "5")
-            self.assertEqual(base64.b64decode(vertices.text or "", validate=True), b"vertices")
+            self.assertEqual(vertices.get("_bw_type"), "1")
+            self.assertEqual(vertices.text, "vertices")
 
             world_space = visual.find("./renderSet/treatAsWorldSpaceObject")
             self.assertIsNotNone(world_space)

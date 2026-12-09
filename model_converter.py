@@ -3199,9 +3199,9 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
     make_node(render_set, "treatAsWorldSpaceObject", "0", 4)
     ET.SubElement(render_set, "node").text = "Scene Root"
     geometry = ET.SubElement(render_set, "geometry")
-    # In 0.9.22 the geometry section reference is a binary DataSection value.
-    vertices_reference = base64.b64encode(b"vertices").decode("ascii")
-    make_node(geometry, "vertices", vertices_reference, 5)
+    # Geometry section names are string DataSection values. A BLOB here is
+    # interpreted by the client as a base64-encoded resource name.
+    make_node(geometry, "vertices", "vertices", 1)
     ET.SubElement(geometry, "primitive").text = "indices"
     if not material_ids:
         raise ValueError("Collision visual requires at least one material")
@@ -3241,15 +3241,15 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int,
     payload = encode_datasection(root)
     typed_root, _effects, _props = validate_visual_payload(payload)
 
-    # These are the exact DataSection value types used by the stock 0.9.22
-    # collision visual: vertices is a BLOB (type 5), not the base64 text leaf.
+    # The client resolves this value as a primitive-section name, so it must
+    # remain the literal string "vertices" in the packed DataSection.
     geometry_node = typed_root.find("renderSet/geometry")
     vertices_node = geometry_node.find("vertices") if geometry_node is not None else None
     world_space_node = typed_root.find("renderSet/treatAsWorldSpaceObject")
-    if vertices_node is None or _leaf_type(vertices_node) != 5:
-        raise ValueError("Legacy collision visual geometry/vertices must be a BigWorld BLOB (type 5)")
+    if vertices_node is None or _leaf_type(vertices_node) != 1:
+        raise ValueError("Legacy collision visual geometry/vertices must be a string (type 1)")
     if _leaf_bytes(vertices_node)[1] != b"vertices":
-        raise ValueError("Legacy collision visual geometry/vertices BLOB must contain b'vertices'")
+        raise ValueError("Legacy collision visual geometry/vertices must name the 'vertices' section")
     if world_space_node is None or _leaf_type(world_space_node) != 4:
         raise ValueError("Legacy collision visual treatAsWorldSpaceObject must be a boolean (type 4)")
     if visual_geometry_refs(typed_root) != {"vertices", "indices"}:

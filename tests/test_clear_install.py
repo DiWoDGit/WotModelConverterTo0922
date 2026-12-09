@@ -130,21 +130,76 @@ class CleanInstallSourceTests(unittest.TestCase):
     def test_conversion_allowlist_comes_only_from_input_csv(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
-            archive_dir = root / "models"
-            archive_dir.mkdir()
-            for model_id in ("R144_K_91", "R155_Object_277", "R191_Object_283", "R999_Unrequested"):
-                with zipfile.ZipFile(archive_dir / f"{model_id}.zip", "w") as archive:
-                    archive.writestr("collision_client/Hull.havok", b"fixture")
+            packages_dir = root / "Tanki" / "res" / "packages"
+            packages_dir.mkdir(parents=True)
+            with zipfile.ZipFile(packages_dir / "vehicles.pkg", "w") as archive:
+                for model_id in ("R144_K_91", "R155_Object_277", "R191_Object_283", "R999_Unrequested"):
+                    archive.writestr(
+                        f"vehicles/russian/{model_id}/normal/lod0/Hull.model",
+                        b"fixture",
+                    )
 
             input_csv = root / "input.csv"
             input_csv.write_text(
                 "model_id\nR155_Object_277\nR144_K_91\n",
                 encoding="utf-8",
             )
-            requested, missing = clean_install.discover_requested_models(input_csv, archive_dir)
+            requested, missing = clean_install.discover_requested_models(input_csv, packages_dir)
 
         self.assertEqual(requested, ["R155_Object_277", "R144_K_91"])
         self.assertEqual(missing, [])
+
+    def test_clean_conversion_uses_game_packages_and_clears_neighbor_output(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            new_client = root / "Tanki"
+            packages_dir = new_client / "res" / "packages"
+            packages_dir.mkdir(parents=True)
+            with zipfile.ZipFile(packages_dir / "vehicles.pkg", "w") as archive:
+                archive.writestr(
+                    "vehicles/russian/R144_K_91/normal/lod0/Hull.model",
+                    b"source model",
+                )
+
+            output_dir = root / "converter" / "output"
+            stale_file = output_dir / "stale.bin"
+            stale_file.parent.mkdir(parents=True)
+            stale_file.write_bytes(b"stale")
+            report_path = root / "converter" / "errors" / "conversion.json"
+            captured = {}
+
+            def fake_converter(**kwargs):
+                captured.update(kwargs)
+                self.assertFalse(output_dir.exists())
+                kwargs["output_dir"].mkdir(parents=True)
+                (kwargs["output_dir"] / "converted.bin").write_bytes(b"converted")
+                kwargs["report_path"].parent.mkdir(parents=True, exist_ok=True)
+                kwargs["report_path"].write_text(
+                    '{"summary":{"complete":1},"vehicles":[]}',
+                    encoding="utf-8",
+                )
+                return 0
+
+            with patch.object(clean_install, "OUTPUT_DIR", output_dir), patch.object(
+                clean_install, "CONVERSION_REPORT_PATH", report_path
+            ), patch.object(
+                clean_install.run_legacy_convert, "main", side_effect=fake_converter
+            ):
+                result, conversion_report = clean_install.convert_from_installed_packages(
+                    new_client,
+                    ["R144_K_91"],
+                )
+
+            self.assertEqual(result, 0)
+            self.assertEqual(conversion_report["summary"]["complete"], 1)
+            self.assertEqual(captured["packages_dir"], packages_dir)
+            self.assertEqual(captured["output_dir"], output_dir)
+            self.assertEqual(captured["extracted_res_root"], new_client / "res")
+            self.assertEqual(captured["model_ids"], ["R144_K_91"])
+            self.assertNotIn("package_files", captured)
+            self.assertNotIn("external_packages", captured)
+            self.assertTrue((output_dir / "converted.bin").is_file())
+            self.assertFalse(stale_file.exists())
 
     def test_source_package_list_excludes_every_unrequested_vehicle_zip(self):
         with tempfile.TemporaryDirectory() as temp_dir:
