@@ -2444,19 +2444,132 @@ def make_legacy_index_section(
     return bytes(header) + indices + bytes(groups), index_count
 
 
+def build_bsp2_spatial_tree(
+    triangles: list[tuple[tuple[float, float, float], ...]],
+    max_leaf_triangles: int = 10,
+) -> tuple[list[int], list[tuple]]:
+    """Build a spatial BSP2 tree and return triangle order plus serialized nodes.
+
+    BSP nodes partition space, not armor/material IDs. Triangles crossing a
+    split plane stay on that node; triangles wholly on either side go to the
+    corresponding child. Reordering is tracked separately so each triangle's
+    material index remains attached to its geometry.
+    """
+    if max_leaf_triangles < 1:
+        raise ValueError("BSP2 maximum leaf triangle count must be positive")
+
+    triangle_bounds = []
+    triangle_centers = []
+    for triangle_index, triangle in enumerate(triangles):
+        if len(triangle) != 3:
+            raise ValueError(f"BSP2 triangle {triangle_index} must contain 3 vertices")
+        points = [tuple(float(value) for value in point) for point in triangle]
+        if any(len(point) != 3 for point in points):
+            raise ValueError(f"BSP2 triangle {triangle_index} has an invalid vertex")
+        if not all(math.isfinite(value) for point in points for value in point):
+            raise ValueError(f"BSP2 triangle {triangle_index} has non-finite coordinates")
+        lo = tuple(min(point[axis] for point in points) for axis in range(3))
+        hi = tuple(max(point[axis] for point in points) for axis in range(3))
+        center = tuple((lo[axis] + hi[axis]) * 0.5 for axis in range(3))
+        triangle_bounds.append((lo, hi))
+        triangle_centers.append(center)
+
+    nodes: list[Optional[tuple]] = []
+    triangle_order: list[int] = []
+    sentinel = 0xFFFFFFFF
+    max_depth = 48
+
+    def choose_split(indices: list[int]):
+        if len(indices) <= max_leaf_triangles:
+            return None
+
+        lower = tuple(
+            min(triangle_bounds[index][0][axis] for index in indices)
+            for axis in range(3)
+        )
+        upper = tuple(
+            max(triangle_bounds[index][1][axis] for index in indices)
+            for axis in range(3)
+        )
+        axes = sorted(range(3), key=lambda axis: upper[axis] - lower[axis], reverse=True)
+        best = None
+
+        for axis in axes:
+            span = upper[axis] - lower[axis]
+            if span <= max(1e-8, abs(lower[axis]) * 1e-7, abs(upper[axis]) * 1e-7):
+                continue
+            centers = sorted(triangle_centers[index][axis] for index in indices)
+            epsilon = max(1e-8, span * 1e-7)
+            for quantile in (0.25, 0.5, 0.75):
+                position = max(1, min(len(centers) - 1, int(len(centers) * quantile)))
+                split = (centers[position - 1] + centers[position]) * 0.5
+                if split <= lower[axis] + epsilon or split >= upper[axis] - epsilon:
+                    continue
+
+                front = []
+                back = []
+                crossing = []
+                for index in indices:
+                    lo, hi = triangle_bounds[index]
+                    if lo[axis] >= split + epsilon:
+                        front.append(index)
+                    elif hi[axis] <= split - epsilon:
+                        back.append(index)
+                    else:
+                        crossing.append(index)
+
+                if not front or not back:
+                    continue
+                score = len(crossing) * 3.0 + abs(len(front) - len(back)) * 0.1
+                candidate = (score, axis, split, front, back, crossing)
+                if best is None or candidate[0] < best[0]:
+                    best = candidate
+
+        return best
+
+    def build(indices: list[int], depth: int) -> int:
+        node_index = len(nodes)
+        nodes.append(None)
+
+        split = choose_split(indices) if depth < max_depth else None
+        if split is None:
+            triangle_start = len(triangle_order)
+            triangle_order.extend(indices)
+            nodes[node_index] = (
+                sentinel, sentinel,
+                0.0, 0.0, 0.0, 0.0,
+                triangle_start, len(indices), sentinel, 0,
+            )
+            return node_index
+
+        _score, axis, coordinate, front, back, crossing = split
+        triangle_start = len(triangle_order)
+        triangle_order.extend(crossing)
+        front_child = build(front, depth + 1)
+        back_child = build(back, depth + 1)
+        normal = [0.0, 0.0, 0.0]
+        normal[axis] = 1.0
+        nodes[node_index] = (
+            front_child, back_child,
+            normal[0], normal[1], normal[2], coordinate,
+            triangle_start, len(crossing), sentinel, 0,
+        )
+        return node_index
+
+    if not triangles:
+        raise ValueError("Cannot build BSP2 tree without triangles")
+    build(list(range(len(triangles))), 0)
+    if any(node is None for node in nodes):
+        raise AssertionError("BSP2 tree contains an unfinished node")
+    return triangle_order, nodes
+
+
 def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
                  bounds: tuple[tuple[float, float, float], tuple[float, float, float]],
                  triangle_material_indices: Optional[list[int]] = None) -> bytes:
-    """Write the exact BSP\\x02 layout accepted by the supplied old EXE.
-
-    The serialized v2 node is 40 bytes. A leaf node may own a contiguous range
-    of WorldTriangle records and have both child pointers set to 0xffffffff;
-    this is a valid old-client leaf representation (also present in the old
-    samples). We use one leaf rather than inventing a different BSP topology.
-    """
+    """Write a legacy BSP\\x02 payload with a spatially partitioned tree."""
     if not triangles:
         raise ValueError("Cannot write BSP2 with zero triangles")
-    lo, hi = bounds
     n = len(triangles)
     if triangle_material_indices is None:
         triangle_material_indices = [0] * n
@@ -2464,27 +2577,26 @@ def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
         raise ValueError("BSP2 triangle-material index count does not match triangle count")
     if any(index < 0 or index > 0xFFFF for index in triangle_material_indices):
         raise ValueError("BSP2 material index is outside uint16 range")
-    body = bytearray(struct.pack("<7I", BSP2_MAGIC, 16, 40, 40, n, 1, 0))
+
+    triangle_order, nodes = build_bsp2_spatial_tree(triangles)
+    body = bytearray(struct.pack("<7I", BSP2_MAGIC, 16, 40, 40, n, len(nodes), 0))
+    lo, hi = bounds
     body.extend(struct.pack("<8f", *lo, *hi, 0.0, 0.0))
-    for tri, material_index in zip(triangles, triangle_material_indices):
-        if len(tri) != 3:
-            raise ValueError("WorldTriangle must contain 3 vertices")
-        flat = tuple(float(x) for point in tri for x in point)
-        if not all(math.isfinite(x) for x in flat):
+    for triangle_index in triangle_order:
+        triangle = triangles[triangle_index]
+        material_index = triangle_material_indices[triangle_index]
+        flat = tuple(float(value) for point in triangle for value in point)
+        if not all(math.isfinite(value) for value in flat):
             raise ValueError("Non-finite Havok triangle coordinate")
         body.extend(struct.pack("<9fHH", *flat, material_index, 0))
-    # Serialized node: front, back, plane(4f), triangle start/count,
-    # index-array start/count. The leaf has no children and no index list.
-    body.extend(struct.pack("<II4fIIII",
-                            0xFFFFFFFF, 0xFFFFFFFF,
-                            1.0, 0.0, 0.0, 0.0,
-                            0, n, 0xFFFFFFFF, 0))
-    expected = 60 + n * 40 + 0 + 40
+    for node in nodes:
+        body.extend(struct.pack("<II4fIIII", *node))
+
+    expected = 60 + n * 40 + len(nodes) * 40
     if len(body) != expected:
         raise AssertionError(f"BSP2 v2 writer size mismatch: {len(body)} != {expected}")
     validate_bsp2_v2(bytes(body))
     return bytes(body)
-
 
 def validate_bsp2_v2(data: bytes) -> dict:
     if len(data) < 100:
@@ -2501,19 +2613,60 @@ def validate_bsp2_v2(data: bytes) -> dict:
         _material_index, padding = struct.unpack_from("<HH", data, 60 + i * 40 + 36)
         if padding != 0:
             raise ValueError(f"BSP2 triangle {i}: non-zero material padding")
+
     node_start = 60 + tri_count * 40 + index_count * 4
+    nodes = []
+    triangle_ranges = []
     for i in range(node_count):
         off = node_start + i * 40
-        front, back = struct.unpack_from("<II", data, off)
-        tri_start, tri_len, idx_start, idx_len = struct.unpack_from("<4I", data, off + 24)
+        node = struct.unpack_from("<II4fIIII", data, off)
+        front, back = node[:2]
+        plane = node[2:6]
+        tri_start, tri_len, idx_start, idx_len = node[6:10]
         if front != 0xFFFFFFFF and front >= node_count:
             raise ValueError(f"BSP2 node {i}: invalid front child {front}")
         if back != 0xFFFFFFFF and back >= node_count:
             raise ValueError(f"BSP2 node {i}: invalid back child {back}")
-        if tri_start + tri_len > tri_count:
+        if not all(math.isfinite(value) for value in plane):
+            raise ValueError(f"BSP2 node {i}: non-finite partition plane")
+        if tri_start > tri_count or tri_start + tri_len > tri_count:
             raise ValueError(f"BSP2 node {i}: triangle range out of bounds")
-        if idx_start != 0xFFFFFFFF and idx_start + idx_len > index_count:
+        if tri_len:
+            triangle_ranges.append((tri_start, tri_start + tri_len))
+        if idx_start == 0xFFFFFFFF:
+            if idx_len:
+                raise ValueError(f"BSP2 node {i}: index sentinel has non-zero length")
+        elif idx_start + idx_len > index_count:
             raise ValueError(f"BSP2 node {i}: index range out of bounds")
+        if front != 0xFFFFFFFF or back != 0xFFFFFFFF:
+            normal_length = math.sqrt(sum(value * value for value in plane[:3]))
+            if normal_length <= 1e-8:
+                raise ValueError(f"BSP2 node {i}: branch has a zero partition normal")
+        nodes.append(node)
+
+    triangle_ranges.sort()
+    triangle_cursor = 0
+    for start, end in triangle_ranges:
+        if start != triangle_cursor:
+            raise ValueError("BSP2 node triangle ranges overlap or leave gaps")
+        triangle_cursor = end
+    if triangle_cursor != tri_count:
+        raise ValueError("BSP2 node tree does not reference every triangle exactly once")
+
+    visited = set()
+    pending = [0]
+    while pending:
+        node_index = pending.pop()
+        if node_index in visited:
+            raise ValueError("BSP2 node graph contains a cycle or shared child")
+        visited.add(node_index)
+        node = nodes[node_index]
+        for child in node[:2]:
+            if child != 0xFFFFFFFF:
+                pending.append(child)
+    if len(visited) != node_count:
+        raise ValueError("BSP2 node tree contains unreachable nodes")
+
     return {"triangles": tri_count, "nodes": node_count, "indices": index_count, "bytes": len(data)}
 
 

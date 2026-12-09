@@ -13,6 +13,7 @@ from model_converter import (
     extract_collision_material_properties,
     generate_collision_resources,
     make_collision_model,
+    make_bsp2_v2,
     parse_primitive_file,
     select_legacy_collision_bodies,
     validate_model_payload,
@@ -229,6 +230,52 @@ class CollisionInitializationTests(unittest.TestCase):
                 [struct.unpack_from("<H", bsp2, 60 + index * 40 + 38)[0] for index in range(2)],
                 [0, 0],
             )
+
+    def test_bsp2_builds_spatial_tree_and_keeps_material_ids_attached(self):
+        triangles = []
+        expected_materials = {}
+        for index, x in enumerate((10, 0, 12, 2, 14, 4, 16, 6, 18, 8, 20, 22)):
+            triangle = (
+                (float(x), 0.0, 0.0),
+                (float(x) + 0.5, 0.0, 0.0),
+                (float(x), 0.5, 0.0),
+            )
+            triangles.append(triangle)
+            expected_materials[float(x)] = index % 3
+
+        material_indices = [expected_materials[triangle[0][0]] for triangle in triangles]
+        points = [point for triangle in triangles for point in triangle]
+        bounds = (
+            tuple(min(point[axis] for point in points) for axis in range(3)),
+            tuple(max(point[axis] for point in points) for axis in range(3)),
+        )
+        bsp2 = make_bsp2_v2(triangles, bounds, material_indices)
+        header = struct.unpack_from("<7I", bsp2)
+        self.assertEqual(header[:5], (0x02505342, 16, 40, 40, len(triangles)))
+        self.assertGreater(header[5], 1)
+        self.assertEqual(header[6], 0)
+
+        node_start = 60 + header[4] * 40
+        nodes = [
+            struct.unpack_from("<II4fIIII", bsp2, node_start + index * 40)
+            for index in range(header[5])
+        ]
+        self.assertTrue(any(node[0] != 0xFFFFFFFF or node[1] != 0xFFFFFFFF for node in nodes))
+        ranges = sorted((node[6], node[6] + node[7]) for node in nodes if node[7])
+        cursor = 0
+        for start, end in ranges:
+            self.assertEqual(start, cursor)
+            cursor = end
+        self.assertEqual(cursor, len(triangles))
+
+        material_start = 60 + header[4] * 40
+        output_materials = {}
+        for index in range(header[4]):
+            offset = 60 + index * 40
+            first_x = struct.unpack_from("<f", bsp2, offset)[0]
+            material_index = struct.unpack_from("<H", bsp2, offset + 36)[0]
+            output_materials[first_x] = material_index
+        self.assertEqual(output_materials, expected_materials)
 
     def test_havok_body_flags_are_written_to_visual_collision_materials(self):
         with tempfile.TemporaryDirectory() as temp_dir:
