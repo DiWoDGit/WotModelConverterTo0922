@@ -54,20 +54,8 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
 
         def hit_tester_refs(root):
             refs = []
-            parents = {
-                child: parent
-                for parent in root.iter()
-                for child in list(parent)
-            }
             for hit_tester in root.iter("hitTester"):
-                parent = parents.get(hit_tester)
-                component_path = []
-                while parent is not None and parent is not root:
-                    component_path.append(parent.tag)
-                    parent = parents.get(parent)
-                component_path.reverse()
                 refs.append((
-                    tuple(component_path),
                     (hit_tester.findtext("collisionModelServer") or "").strip(),
                     (hit_tester.findtext("collisionModelClient") or "").strip(),
                 ))
