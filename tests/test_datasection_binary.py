@@ -9,6 +9,7 @@ from model_converter import (
     _leaf_type,
     decode_datasection,
     encode_datasection,
+    make_collision_model,
     make_collision_visual,
     visual_geometry_refs,
 )
@@ -41,6 +42,34 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         self.assertEqual(_leaf_bytes(parsed_vertices)[1], b"vertices")
         self.assertEqual(_leaf_type(parsed_world_space), 4)
         self.assertEqual(visual_geometry_refs(parsed), {"vertices", "indices"})
+
+    def test_nested_sections_advance_parent_child_offsets(self):
+        visual_link = "vehicles/russian/Test/collision_client/Hull"
+        payload = make_collision_model(
+            ((-1.0, -2.0, -3.0), (1.0, 2.0, 3.0)),
+            canonical_root=__import__("pathlib").PurePosixPath("vehicles/russian/Test"),
+            rel_stem=__import__("pathlib").PurePosixPath("collision_client/Hull"),
+            material_names=["metal"],
+        )
+
+        # Parse only the root section header independently of the project reader.
+        string_table_end = payload.index(b"\\0\\0", 5) + 2
+        child_count, _own_descriptor = struct.unpack_from("<HI", payload, string_table_end)
+        child_descriptors = [
+            struct.unpack_from("<HI", payload, string_table_end + 6 + index * 6)[1]
+            for index in range(child_count)
+        ]
+        offsets = [descriptor & 0x0FFFFFFF for descriptor in child_descriptors]
+
+        visibility_box = decode_datasection(payload).find("visibilityBox")
+        min_bytes = (visibility_box.findtext("min") or "").encode("utf-8")
+        max_bytes = (visibility_box.findtext("max") or "").encode("utf-8")
+        nested_section_size = 6 + 2 * 6 + len(min_bytes) + len(max_bytes)
+
+        self.assertEqual(child_count, 3)
+        self.assertEqual(offsets[0], 0)
+        self.assertEqual(offsets[1], nested_section_size)
+        self.assertEqual(offsets[2], nested_section_size + len(visual_link.encode("utf-8")))
 
     def test_collision_visual_emits_stock_0922_binary_reference_types(self):
         payload = make_collision_visual(
