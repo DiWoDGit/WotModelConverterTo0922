@@ -2424,8 +2424,8 @@ def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
         triangle_material_indices = [0] * n
     if len(triangle_material_indices) != n:
         raise ValueError("BSP2 triangle-material index count does not match triangle count")
-    if any(index < 0 or index > 0xFFFFFFFF for index in triangle_material_indices):
-        raise ValueError("BSP2 material index is outside uint32 range")
+    if any(index < 0 or index > 0xFFFF for index in triangle_material_indices):
+        raise ValueError("BSP2 material index is outside uint16 range")
     body = bytearray(struct.pack("<7I", BSP2_MAGIC, 16, 40, 40, n, 1, 0))
     body.extend(struct.pack("<8f", *lo, *hi, 0.0, 0.0))
     for tri, material_index in zip(triangles, triangle_material_indices):
@@ -2434,7 +2434,7 @@ def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
         flat = tuple(float(x) for point in tri for x in point)
         if not all(math.isfinite(x) for x in flat):
             raise ValueError("Non-finite Havok triangle coordinate")
-        body.extend(struct.pack("<9fI", *flat, material_index))
+        body.extend(struct.pack("<9fHH", *flat, material_index, 0))
     # Serialized node: front, back, plane(4f), triangle start/count,
     # index-array start/count. The leaf has no children and no index list.
     body.extend(struct.pack("<II4fIIII",
@@ -2459,6 +2459,10 @@ def validate_bsp2_v2(data: bytes) -> dict:
         raise ValueError(f"BSP2 v2 length mismatch: {len(data)} != {expected}")
     if node_count < 1:
         raise ValueError("BSP2 must contain a root node")
+    for i in range(tri_count):
+        _material_index, padding = struct.unpack_from("<HH", data, 60 + i * 40 + 36)
+        if padding != 0:
+            raise ValueError(f"BSP2 triangle {i}: non-zero material padding")
     node_start = 60 + tri_count * 40 + index_count * 4
     for i in range(node_count):
         off = node_start + i * 40
@@ -2520,7 +2524,62 @@ def make_collision_model(
     return payload
 
 
-def make_collision_visual(bounds, vertex_count: int, index_count: int, material_ids: list[str]) -> bytes:
+def extract_collision_material_properties(collision_graph: dict,
+                                         material_names: list[str]) -> dict[str, dict[str, int]]:
+    """Resolve legacy BSP material IDs to the Havok collision flags and material kinds.
+
+    BSP2 stores a material-table index per triangle. BigWorld then resolves that
+    table entry through the visual material identifier and reads collisionFlags
+    plus materialKind from the matching visual material. Havok's
+    HKBodyFlagsData.normalMatKind is that materialKind for the current,
+    undamaged collision body.
+    """
+    flags_by_name = {}
+    for module in collision_graph.get("modules", []):
+        if str(module.get("resource_type", "")).casefold() != "hkbodyflagsdata":
+            continue
+        for flag in module.get("body_flags", []):
+            name = str(flag.get("name") or "").strip()
+            key = name.casefold()
+            if not key:
+                continue
+            collision_flags = flag.get("collisionFlags")
+            material_kind = flag.get("normalMatKind")
+            if collision_flags is None or material_kind is None:
+                continue
+            try:
+                values = {
+                    "collisionFlags": int(collision_flags),
+                    "materialKind": int(material_kind),
+                }
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Invalid HKBodyFlagsData values for material {name!r}") from exc
+            if any(value < 0 or value > 0xFF for value in values.values()):
+                raise ValueError(f"HKBodyFlagsData values are outside uint8 range for material {name!r}")
+            previous = flags_by_name.get(key)
+            if previous is not None and previous != values:
+                raise ValueError(f"Conflicting HKBodyFlagsData entries for material {name!r}")
+            flags_by_name[key] = values
+
+    result = {}
+    missing = []
+    for name in material_names:
+        values = flags_by_name.get(str(name).strip().casefold())
+        if values is None:
+            missing.append(name)
+        else:
+            result[name] = dict(values)
+    if missing:
+        raise ValueError(
+            "Missing HKBodyFlagsData collisionFlags/normalMatKind for BSP2 materials: "
+            + ", ".join(missing)
+        )
+    return result
+
+
+def make_collision_visual(bounds, vertex_count: int, index_count: int,
+                          material_ids: list[str],
+                          material_properties: dict[str, dict[str, int]]) -> bytes:
     root = ET.Element("root")
     node = ET.SubElement(root, "node")
     ET.SubElement(node, "identifier").text = "Scene Root"
@@ -2542,8 +2601,11 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int, material_
         material = ET.SubElement(group, "material")
         ET.SubElement(material, "identifier").text = material_id
         ET.SubElement(material, "fx").text = "shaders/std_effects/lightonly.fx"
-        make_node(material, "collisionFlags", "0", 2)
-        make_node(material, "materialKind", "0", 2)
+        properties = material_properties.get(material_id)
+        if properties is None:
+            raise ValueError(f"Missing collision properties for visual material {material_id!r}")
+        make_node(material, "collisionFlags", str(properties["collisionFlags"]), 2)
+        make_node(material, "materialKind", str(properties["materialKind"]), 2)
         diffuse = ET.SubElement(material, "property")
         diffuse.text = "diffuseMap"
         ET.SubElement(diffuse, "Texture").text = f"objects/misc/collisions_mat/{material_id}.dds"
@@ -2811,6 +2873,15 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
             "refusing to invent a legacy collision material"
         )
     material_names = normalize_collision_material_names(raw_material_names)
+    if not body_aware:
+        raise ValueError(
+            f"{source_name}: HKBodyFlagsData is unavailable; refusing to emit "
+            "collision materials with guessed collisionFlags/materialKind values"
+        )
+    material_properties = extract_collision_material_properties(
+        collision_inventory, material_names
+    )
+    material_flags_source = "HKBodyFlagsData.collisionFlags/normalMatKind"
 
     triangles: list[tuple[tuple[float, float, float], ...]] = []
     triangle_material_indices: list[int] = []
@@ -2885,7 +2956,9 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
     stem = rel_havok.with_suffix("")
     resources = {
         model_rel: make_collision_model(bounds, canonical_root, stem, material_names),
-        visual_rel: make_collision_visual(bounds, vertex_count, index_count, material_names),
+        visual_rel: make_collision_visual(
+            bounds, vertex_count, index_count, material_names, material_properties
+        ),
         primitive_rel: primitive,
     }
     for rel, payload in resources.items():
@@ -2908,6 +2981,8 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
         "legacy_vertex_layout": "BPVTxyznuvtb / set3/xyznuvtbpc / stride 32",
         "legacy_index_layout": "list / uint16",
         "material_ids": material_names,
+        "material_properties": material_properties,
+        "material_flags_source": material_flags_source,
         "triangle_material_assignment": material_mapping_mode,
         "material_mapping_warning": material_mapping_warning,
         "selected_body_sources": selected_body_sources,
