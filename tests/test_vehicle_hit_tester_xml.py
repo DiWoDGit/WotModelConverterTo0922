@@ -65,7 +65,7 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
         output_refs = hit_tester_refs(output_root)
         self.assertEqual(len(source_refs), 4, source_refs)
         self.assertEqual(output_refs, source_refs)
-        self.assertTrue(all(server and client for _path, server, client in output_refs))
+        self.assertTrue(all(server and client for server, client in output_refs))
 
 
 if __name__ == "__main__":
