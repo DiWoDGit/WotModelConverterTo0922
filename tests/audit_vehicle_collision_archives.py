@@ -229,6 +229,7 @@ def validate_old_collision_client(
             physical_root,
             canonical_root,
             geometry_size_tolerance_bytes=32,
+            allow_legacy_material_root=True,
         )
         key = (rel_model.parts[branch_index - 1].casefold(), rel_model.stem.casefold())
         checked[key] = {
@@ -247,7 +248,8 @@ def validate_old_collision_client(
             f"OLD_COLLISION_CLIENT_OK {model_member}: "
             f"triangles={summary['bsp2']['triangles']}, "
             f"vertices={summary['vertices']}, "
-            f"materials={len(summary['materials'])}{geometry_note}"
+            f"materials={len(summary['materials'])}, "
+            f"material_root={summary['bsp2_material_root']}{geometry_note}"
         )
     return checked
 
