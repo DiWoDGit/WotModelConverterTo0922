@@ -18,11 +18,14 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
             repository_root / "xml_demo" / "new" / source_path
         )
         source_payload = source_file.read_bytes()
-        source_root = ET.fromstring(source_payload)
+        readable_payload, _representation = (
+            xml_converter.unpack_xml_with_namespace_recovery(source_payload)
+        )
+        source_root = ET.fromstring(readable_payload)
 
         schema = xml_converter.load_embedded_legacy_schema()
         transformed = xml_converter.transform_vehicle_xml(
-            source_payload, schema, source_path
+            readable_payload, schema, source_path
         )
         validation = xml_converter.validate_legacy_xml(
             transformed.xml_bytes, schema, source_path
