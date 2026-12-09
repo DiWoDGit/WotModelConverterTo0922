@@ -43,6 +43,65 @@ class CollisionFixtureParser:
         }
 
 
+class CollisionBodyFixtureParser(CollisionFixtureParser):
+    def extract_collision_shape_data_items(self, _payload):
+        return {
+            "collision_shape_data_items": [101],
+            "modules": [
+                {
+                    "resource_type": "HKBodyFlagsData",
+                    "body_flags": [
+                        {
+                            "name": "metal",
+                            "collisionFlags": 5,
+                            "normalMatKind": 17,
+                            "destroyedMatKind": 18,
+                        }
+                    ],
+                },
+                {
+                    "resource_type": "hknpPhysicsSystemData",
+                    "resource_name": "Collision Physics Data",
+                    "systems": [
+                        {
+                            "bodies": [
+                                {
+                                    "name": "s_metal",
+                                    "shape_graph": [
+                                        {
+                                            "type": "hknpCompressedMeshShape",
+                                            "item": 22,
+                                            "first_entry": {"data": {"item_ref": 101}},
+                                            "instances": [],
+                                        }
+                                    ],
+                                }
+                            ]
+                        }
+                    ],
+                },
+            ],
+        }
+
+    def extract_compressed_mesh_pieces(self, _payload, selected_data_items=None):
+        piece = ConvexPiece(
+            vertices=[
+                (0.0, 0.0, 0.0),
+                (1.0, 0.0, 0.0),
+                (0.0, 1.0, 0.0),
+            ],
+            triangles=[(0, 1, 2)],
+            source_item=101,
+        )
+        return [piece], {
+            "compressed_mesh_errors": [],
+            "legacy_material_names": ["metal"],
+            "compressed_mesh_data_objects": 1,
+            "compressed_mesh_sections": 1,
+            "compressed_mesh_custom_primitives": 0,
+        }
+
+
 class CollisionInitializationTests(unittest.TestCase):
     def generate(self, output_dir, material_names):
         return generate_collision_resources(
@@ -119,6 +178,57 @@ class CollisionInitializationTests(unittest.TestCase):
             self.assertEqual(
                 [group.findtext("material/identifier") for group in visual_groups],
                 model_materials,
+            )
+
+    def test_bsp2_root_leaf_uses_the_legacy_client_record_layout(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_dir = Path(temp_dir)
+            self.generate(output_dir, ["metal", "armor_1"])
+            primitive_path = output_dir / "collision_client" / "Chassis.primitives_processed"
+            sections = {
+                section.name: section.data
+                for section in parse_primitive_file(primitive_path.read_bytes())
+            }
+            bsp2 = sections["bsp2"]
+            header = struct.unpack_from("<7I", bsp2)
+            self.assertEqual(header, (0x02505342, 16, 40, 40, 2, 1, 0))
+
+            node = struct.unpack_from("<II4fIIII", bsp2, 60 + 2 * 40)
+            self.assertEqual(node[:2], (0xFFFFFFFF, 0xFFFFFFFF))
+            self.assertEqual(node[6:10], (0, 2, 0xFFFFFFFF, 0))
+            self.assertEqual(
+                [struct.unpack_from("<H", bsp2, 60 + index * 40 + 36)[0] for index in range(2)],
+                [0, 1],
+            )
+            self.assertEqual(
+                [struct.unpack_from("<H", bsp2, 60 + index * 40 + 38)[0] for index in range(2)],
+                [0, 0],
+            )
+
+    def test_havok_body_flags_are_written_to_visual_collision_materials(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_dir = Path(temp_dir)
+            report = generate_collision_resources(
+                b"test-havok-payload",
+                "fixture::vehicles/russian/Test/collision_client/Chassis.havok",
+                PurePosixPath("collision_client/Chassis.havok"),
+                output_dir,
+                PurePosixPath("vehicles/russian/Test"),
+                CollisionBodyFixtureParser(["metal"]),
+            )
+            visual_path = output_dir / "collision_client" / "Chassis.visual_processed"
+            visual = decode_datasection(visual_path.read_bytes())
+            material = visual.find("./renderSet/geometry/primitiveGroup/material")
+            self.assertIsNotNone(material)
+            self.assertEqual(material.findtext("collisionFlags"), "5")
+            self.assertEqual(material.findtext("materialKind"), "17")
+            self.assertEqual(
+                report["material_properties"],
+                {"metal": {"collisionFlags": 5, "materialKind": 17}},
+            )
+            self.assertEqual(
+                report["material_flags_source"],
+                "HKBodyFlagsData.collisionFlags/normalMatKind",
             )
 
     def test_collision_generation_rejects_missing_havok_material_names(self):
