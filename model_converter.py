@@ -3920,6 +3920,7 @@ def validate_collision_model_resource_chain(
     *,
     geometry_size_tolerance_bytes: int = 0,
     allow_legacy_material_root: bool = False,
+    validate_geometry_size: bool = True,
 ) -> dict:
     """Validate the exact Model -> visual_processed -> primitives_processed -> BSP2 chain.
 
@@ -4050,7 +4051,9 @@ def validate_collision_model_resource_chain(
     except ValueError:
         geometry_size = -1
     geometry_size_delta = geometry_size - expected_geometry_size
-    if abs(geometry_size_delta) > geometry_size_tolerance_bytes:
+    if geometry_size <= 0:
+        raise ValueError("collision visual geometrySize is missing or non-positive")
+    if validate_geometry_size and abs(geometry_size_delta) > geometry_size_tolerance_bytes:
         raise ValueError(
             f"collision visual geometrySize mismatch: {geometry_size} != "
             f"{expected_geometry_size} (tolerance "
