@@ -234,37 +234,32 @@ class CollisionInitializationTests(unittest.TestCase):
     def test_bsp2_builds_native_shared_triangle_tree_and_keeps_material_ids(self):
         triangles = []
         expected_materials = {}
-        # Fifteen flat faces form front/back sets. The final large triangle
-        # straddles their shared partition plane and must be referenced by
-        # both child nodes through the shared-triangle-pointer array.
-        for index in range(7):
-            x = float(index * 10)
-            z = -2.0
-            triangle = (
-                (x, 0.0, z),
-                (x + 1.0, 0.0, z),
-                (x, 1.0, z),
-            )
-            triangles.append(triangle)
-            expected_materials[x] = index % 3
-        for index in range(8):
-            x = float(100 + index * 10)
-            z = 2.0
-            triangle = (
-                (x, 0.0, z),
-                (x + 1.0, 0.0, z),
-                (x, 1.0, z),
-            )
-            triangles.append(triangle)
-            expected_materials[x] = (index + 1) % 3
 
-        straddler = (
+        def add_horizontal_face(x, z, material):
+            triangles.append((
+                (float(x), 0.0, float(z)),
+                (float(x) + 1.0, 0.0, float(z)),
+                (float(x), 1.0, float(z)),
+            ))
+            expected_materials[float(x)] = material
+
+        # The candidate sampler for the root node omits position 2. Put the
+        # straddling face there so every sampled split candidate is one of
+        # these horizontal faces, and the straddler must be shared by both
+        # child nodes.
+        add_horizontal_face(0, -2.0, 0)
+        add_horizontal_face(10, -2.0, 1)
+        triangles.append((
             (1000.0, 0.0, -10.0),
             (1000.0, 100.0, 10.0),
             (1100.0, 0.0, 10.0),
-        )
-        triangles.append(straddler)
+        ))
         expected_materials[1000.0] = 2
+
+        for index in range(2, 7):
+            add_horizontal_face(index * 10, -2.0, index % 3)
+        for index in range(8):
+            add_horizontal_face(100 + index * 10, 2.0, (index + 1) % 3)
 
         material_indices = [
             expected_materials[triangle[0][0]]
@@ -287,6 +282,14 @@ class CollisionInitializationTests(unittest.TestCase):
         )
         self.assertTrue(shared_triangles)
         self.assertTrue(all(index < header[4] for index in shared_triangles))
+
+        # The straddling triangle at source position 2 must be shared, and
+        # its serialized material must remain attached to its geometry.
+        serialized_straddler = next(
+            index for index in range(header[4])
+            if struct.unpack_from("<f", bsp2, 60 + index * 40)[0] == 1000.0
+        )
+        self.assertIn(serialized_straddler, shared_triangles)
 
         node_start = shared_start + header[6] * 4
         nodes = [
