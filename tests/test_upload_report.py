@@ -48,19 +48,45 @@ class UploadReportTests(unittest.TestCase):
             self.assertFalse((root / "visible-client.log").exists())
             self.assertFalse((root / "nested" / "merge.LOG").exists())
 
-    def test_rename_log_files_to_txt_does_not_overwrite_existing_txt(self):
+    def test_rename_log_files_to_txt_silently_overwrites_existing_txt(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             source = root / "merge.log"
             target = root / "merge.txt"
-            source.write_text("original log", encoding="utf-8")
-            target.write_text("existing report", encoding="utf-8")
+            source.write_text("new log", encoding="utf-8")
+            target.write_text("old report", encoding="utf-8")
 
-            with self.assertRaisesRegex(RuntimeError, "destination already exists"):
-                upload_report.rename_log_files_to_txt(root)
+            renamed = upload_report.rename_log_files_to_txt(root)
 
-            self.assertEqual(source.read_text(encoding="utf-8"), "original log")
-            self.assertEqual(target.read_text(encoding="utf-8"), "existing report")
+            self.assertEqual(renamed, 1)
+            self.assertFalse(source.exists())
+            self.assertEqual(target.read_text(encoding="utf-8"), "new log")
+
+    def test_extract_zip_extracts_nested_archives_and_overwrites_conflicts(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            archive_path = root / "report.zip"
+            errors = root / "errors"
+            errors.mkdir()
+            (errors / "same.txt").write_text("old local file", encoding="utf-8")
+
+            nested_bytes = b"nested archive bytes"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("same.txt", "zip replacement")
+                archive.writestr("nested/archive.zip", nested_bytes)
+                archive.writestr("logs/visible-client.log", "client log")
+                archive.writestr("same.txt", "last duplicate wins")
+
+            previous = upload_report.ERRORS_DIR
+            upload_report.ERRORS_DIR = errors
+            try:
+                upload_report.extract_zip(archive_path)
+            finally:
+                upload_report.ERRORS_DIR = previous
+
+            self.assertEqual((errors / "same.txt").read_text(encoding="utf-8"), "last duplicate wins")
+            self.assertEqual((errors / "nested" / "archive.zip").read_bytes(), nested_bytes)
+            self.assertEqual((errors / "logs" / "visible-client.log").read_text(encoding="utf-8"), "client log")
 
     def test_extract_zip_renames_all_log_members_to_txt(self):
         with tempfile.TemporaryDirectory() as temp_dir:
