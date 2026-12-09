@@ -2598,9 +2598,8 @@ def build_bsp2_spatial_tree(
             continue
 
         # The native constructor evaluates up to fifteen triangle planes.
-        # Use a deterministic spread of candidate triangles for reproducible
-        # assets; unlike the previous axis-aligned builder, every candidate
-        # remains a real triangle plane from this node.
+        # Candidate indices are sampled deterministically from the full
+        # node so each conversion is reproducible and avoids input-order bias.
         candidate_count = min(15, len(refs))
         if candidate_count == len(refs):
             candidate_positions = list(range(len(refs)))
@@ -2702,7 +2701,6 @@ def build_bsp2_spatial_tree(
                 "back": sentinel,
                 "plane": dummy_plane,
                 "triangles": [],
-                "depth": node["depth"] + 1,
             })
         current_node += 1
 
