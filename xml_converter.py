@@ -3256,7 +3256,11 @@ def write_vehicle_component_fragments(group: dict, component_index: dict,
                 print(f"[COMPONENT ERROR] {model_id}/{category}: {failure}", file=sys.stderr)
 
         if unresolved:
-            for missing in sorted(set(unresolved), key=str.casefold):
+            missing_items = sorted(set(unresolved), key=str.casefold)
+            group.setdefault("component_resolution_errors", []).extend(
+                f"{model_id}: no definition found for {missing}" for missing in missing_items
+            )
+            for missing in missing_items:
                 print(f"[COMPONENT MISSING] {model_id}: no definition found for {missing}", file=sys.stderr)
     return written
 

@@ -2,6 +2,7 @@ import base64
 import struct
 import sys
 import tempfile
+import zipfile
 import unittest
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
@@ -21,6 +22,9 @@ from model_converter import (
     validate_collision_model_resource_chain,
     validate_model_payload,
     encode_datasection,
+    load_groups_from_package_files,
+    output_vehicle_resource_root,
+    remove_hit_testers_without_source_collision,
 )
 
 
@@ -96,6 +100,84 @@ class CollisionFixtureParser:
             "compressed_mesh_sections": len(pieces),
             "compressed_mesh_custom_primitives": 0,
         }
+
+
+class PackageVehicleRootDiscoveryTests(unittest.TestCase):
+    def test_vehicle_zip_with_root_relative_members_is_scanned_under_its_archive_id(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            archive_path = Path(temp_dir) / "R144_K_91.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("collision_client/Chassis.havok", b"havok")
+                archive.writestr("normal/lod0/Hull.model", b"model")
+                archive.writestr("normal/lod0/Hull.visual_processed", b"visual")
+
+            groups = load_groups_from_package_files([archive_path], {"R144_K_91"})
+
+        self.assertEqual(len(groups), 1)
+        group = next(iter(groups.values()))
+        self.assertEqual(group["model_id"], "R144_K_91")
+        self.assertEqual(
+            group["raw_root"].as_posix(),
+            "vehicles/russian/R144_K_91",
+        )
+        self.assertEqual(
+            {resource[0].as_posix() for resource in group["resources"].values()},
+            {
+                "collision_client/Chassis.havok",
+                "normal/lod0/Hull.model",
+                "normal/lod0/Hull.visual_processed",
+            },
+        )
+
+    def test_shared_model_link_does_not_redirect_variant_output_directory(self):
+        group = {
+            "model_id": "R95_Object_907A",
+            "raw_root": PurePosixPath("vehicles/russian/R95_Object_907A"),
+        }
+        self.assertEqual(
+            output_vehicle_resource_root(group),
+            PurePosixPath("vehicles/russian/R95_Object_907A"),
+        )
+
+    def test_hit_tester_without_own_havok_is_removed_but_external_link_is_preserved(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "vehicle.xml"
+            config_path.write_text(
+                "<root>"
+                "<hull><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Hull.model</collisionModelClient></hitTester></hull>"
+                "<chassis><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Chassis.model</collisionModelClient></hitTester></chassis>"
+                "<turret><hitTester><collisionModelClient>vehicles/russian/Base/collision_client/Turret_01.model</collisionModelClient></hitTester></turret>"
+                "</root>",
+                encoding="utf-8",
+            )
+            group = {
+                "resources": {
+                    "hull": (PurePosixPath("collision_client/Hull.havok"), b"havok", "fixture"),
+                }
+            }
+            report = {"warnings": []}
+            removed = remove_hit_testers_without_source_collision(
+                config_path, group, PurePosixPath("vehicles/russian/Test"), report
+            )
+            root = ET.fromstring(config_path.read_bytes())
+
+        self.assertEqual(
+            removed,
+            ["vehicles/russian/Test/collision_client/Chassis.model"],
+        )
+        self.assertIsNotNone(root.find("hull/hitTester"))
+        self.assertIsNone(root.find("chassis/hitTester"))
+        self.assertIsNotNone(root.find("turret/hitTester"))
+        self.assertEqual(len(report["warnings"]), 1)
+
+
+    def test_non_vehicle_shared_zip_is_not_assigned_an_invented_vehicle_id(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            archive_path = Path(temp_dir) / "tracks.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("track/track.model", b"track")
+            groups = load_groups_from_package_files([archive_path], {"R144_K_91"})
+        self.assertEqual(groups, {})
 
 
 class CollisionInitializationTests(unittest.TestCase):

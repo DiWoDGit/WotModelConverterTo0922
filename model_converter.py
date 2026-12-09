@@ -1185,13 +1185,49 @@ def read_model_ids(path: Path) -> list[str]:
     return result
 
 
+def _package_member_parts(package: Path, parts: tuple[str, ...]) -> tuple[str, ...]:
+    """Normalize vehicle ZIPs whose member paths are relative to the tank root.
+
+    Model example archives are often named after the vehicle and contain
+    entries such as collision_client/Hull.havok or normal/lod0/Hull.model.
+    Their paths must be rooted at vehicles/russian/<archive stem> before the
+    regular vehicle-resource discovery logic is applied.
+    """
+    if find_vehicle_root(parts) is not None:
+        return parts
+    model_id = canonical_vehicle_id(package.stem)
+    if model_id is None or not parts:
+        return parts
+    first_branch = next(
+        (index for index, part in enumerate(parts) if part.casefold() in VEHICLE_BRANCHES),
+        None,
+    )
+    if first_branch != 0:
+        return parts
+    return ("vehicles", "russian", model_id, *parts)
+
+
 def load_groups_from_packages(packages_dir: Path, selected_ids: set[str]) -> dict[str, dict]:
+    """Discover vehicle resources in a directory of .pkg/.zip source archives."""
     packages = sorted(
-        (p for p in packages_dir.rglob("*") if p.is_file() and p.suffix.casefold() == ".pkg"),
-        key=lambda p: p.as_posix().casefold(),
+        (path for path in packages_dir.rglob("*")
+         if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    return load_groups_from_package_files(packages, selected_ids)
+
+
+def load_groups_from_package_files(
+    packages: list[Path], selected_ids: set[str]
+) -> dict[str, dict]:
+    """Discover vehicle resources in an explicit collection of source archives."""
+    packages = sorted(
+        (Path(path) for path in packages if Path(path).is_file()
+         and Path(path).suffix.casefold() in {".pkg", ".zip"}),
+        key=lambda path: path.as_posix().casefold(),
     )
     if not packages:
-        raise FileNotFoundError(f"В папке не найдены *.pkg: {packages_dir}")
+        raise FileNotFoundError("Не найдены исходные архивы .pkg/.zip.")
     selected_low = {x.casefold() for x in selected_ids}
     roots: dict[str, tuple[str, tuple[str, ...]]] = {}
 
@@ -1202,7 +1238,7 @@ def load_groups_from_packages(packages_dir: Path, selected_ids: set[str]) -> dic
                 for info in archive.infolist():
                     if info.is_dir():
                         continue
-                    parts = clean_parts(info.filename)
+                    parts = _package_member_parts(package, clean_parts(info.filename))
                     found = find_vehicle_root(parts)
                     if not found:
                         continue
@@ -1225,8 +1261,9 @@ def load_groups_from_packages(packages_dir: Path, selected_ids: set[str]) -> dic
                 for info in archive.infolist():
                     if info.is_dir():
                         continue
-                    member = info.filename.replace("\\", "/").lstrip("/")
-                    parts = clean_parts(member)
+                    member_parts = _package_member_parts(package, clean_parts(info.filename))
+                    member = "/".join(member_parts)
+                    parts = member_parts
                     if is_excluded_path(member):
                         continue
                     suffix = PurePosixPath(member).suffix.casefold()
@@ -3381,7 +3418,7 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
                                  rel_havok: PurePosixPath, output_vehicle: Path,
                                  canonical_root: PurePosixPath, havok_parser) -> dict:
     # Convert new Havok collision bodies into the legacy BSP2 static collision.
-    # The old archive is only a comparison reference; it is never a conversion source.
+    # All geometry and material data comes only from this vehicle's own Havok payload.
     _convex_shapes, convex_metadata = havok_parser.extract_convex_pieces(havok_payload)
     collision_inventory = (
         havok_parser.extract_collision_shape_data_items(havok_payload)
@@ -3554,6 +3591,22 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
         "selected_body_sources": selected_body_sources,
         "note": "New Havok collision bodies are converted to legacy BSP2; body transforms and selected gun proxy geometry are preserved.",
     }
+
+def output_vehicle_resource_root(group: dict) -> PurePosixPath:
+    """Return the physical output directory belonging to this source archive.
+
+    A vehicle variant may intentionally point its model descriptors at another
+    vehicle's shared visual/collision resource root. That must not redirect
+    its own output directory or allow it to erase the referenced base vehicle.
+    """
+    raw_root = group.get("raw_root")
+    if raw_root is None:
+        raise ValueError(f"{group.get('model_id', '<unknown>')}: source archive has no raw vehicle root")
+    root = PurePosixPath(str(raw_root).replace("\\", "/"))
+    if not root.parts or any(part in {"", ".", ".."} for part in root.parts):
+        raise ValueError(f"{group.get('model_id', '<unknown>')}: invalid source vehicle root {root}")
+    return root
+
 
 def infer_canonical_root(group: dict) -> PurePosixPath:
     for rel, payload, _source in group["resources"].values():
@@ -3799,10 +3852,78 @@ def validate_collision_model_resource_chain(
     }
 
 
+def remove_hit_testers_without_source_collision(
+    config_path: Path,
+    group: dict,
+    raw_root: PurePosixPath,
+    report: dict,
+) -> list[str]:
+    """Remove only hitTester blocks whose same-vehicle collision source is absent.
+
+    No geometry is synthesized. Links to an explicitly different canonical
+    vehicle root are left untouched and are validated later against that
+    selected vehicle's actual output.
+    """
+    if not config_path.is_file():
+        return []
+    try:
+        root = ET.fromstring(config_path.read_bytes())
+    except ET.ParseError as exc:
+        raise ValueError(f"cannot inspect hitTester entries in {config_path}: {exc}") from exc
+
+    source_paths = {
+        rel.as_posix().casefold()
+        for rel, _payload, _source in group.get("resources", {}).values()
+    }
+    parents = {child: parent for parent in root.iter() for child in list(parent)}
+    removed = []
+    for hit_tester in list(root.iter()):
+        tag = str(hit_tester.tag).rsplit("}", 1)[-1].casefold()
+        if tag != "hittester":
+            continue
+        client_refs = [
+            (node.text or "").strip()
+            for node in hit_tester.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "collisionmodelclient"
+        ]
+        if not client_refs:
+            continue
+        missing_local_refs = []
+        for reference in client_refs:
+            normalized = reference.replace("\\", "/").strip()
+            relative = resource_link_relative(normalized, raw_root)
+            if relative is None or relative.suffix.casefold() != ".model":
+                continue
+            if "collision_client" not in {part.casefold() for part in relative.parts}:
+                continue
+            havok_relative = relative.with_suffix(".havok").as_posix().casefold()
+            model_relative = relative.as_posix().casefold()
+            if havok_relative not in source_paths and model_relative not in source_paths:
+                missing_local_refs.append(normalized)
+        if not missing_local_refs:
+            continue
+        parent = parents.get(hit_tester)
+        if parent is None:
+            continue
+        parent.remove(hit_tester)
+        removed.extend(missing_local_refs)
+        report.setdefault("warnings", []).append({
+            "warning": "removed hitTester with no collision source in this vehicle archive; no fallback geometry was generated",
+            "references": missing_local_refs,
+        })
+
+    if removed:
+        config_path.write_bytes(ET.tostring(root, encoding="utf-8", xml_declaration=True))
+    return removed
+
+
 def validate_collision_model_client_references(
     config_payload: bytes,
     vehicle_root: Path,
     canonical_root: PurePosixPath,
+    *,
+    require_local: bool = False,
+    allowed_vehicle_roots: Optional[dict[str, tuple[Path, PurePosixPath]]] = None,
 ) -> tuple[list[dict], list[str]]:
     """Check all local hitTester/collisionModelClient resources in a vehicle XML."""
     try:
@@ -3818,6 +3939,8 @@ def validate_collision_model_client_references(
         if str(node.tag).rsplit("}", 1)[-1].casefold() == "collisionmodelclient"
     ]
     seen = set()
+    if require_local and not references:
+        errors.append("vehicle config has no hitTester/collisionModelClient reference")
     for reference in references:
         if not reference:
             errors.append("hitTester/collisionModelClient is empty")
@@ -3829,26 +3952,46 @@ def validate_collision_model_client_references(
         if key in seen:
             continue
         seen.add(key)
+        target_vehicle_root = vehicle_root
+        target_canonical_root = canonical_root
         relative = resource_link_relative(normalized, canonical_root)
+        if relative is None and allowed_vehicle_roots:
+            for _root_key, (candidate_path, candidate_canonical_root) in sorted(
+                allowed_vehicle_roots.items(), key=lambda item: item[0].casefold()
+            ):
+                candidate_relative = resource_link_relative(normalized, candidate_canonical_root)
+                if candidate_relative is not None:
+                    relative = candidate_relative
+                    target_vehicle_root = candidate_path
+                    target_canonical_root = candidate_canonical_root
+                    break
         if relative is None:
-            records.append({"resource": normalized, "status": "external-not-copied-by-this-vehicle"})
+            if require_local:
+                errors.append(
+                    "collisionModelClient does not resolve inside this or another explicitly selected "
+                    "vehicle resource root: " + normalized
+                )
+                records.append({"resource": normalized, "status": "external-not-self-contained"})
+            else:
+                records.append({"resource": normalized, "status": "external-not-copied-by-this-vehicle"})
             continue
         if relative.suffix.casefold() != ".model":
             errors.append(f"collisionModelClient must reference a .model file: {normalized}")
             continue
-        model_path = vehicle_root.joinpath(*relative.parts)
+        model_path = target_vehicle_root.joinpath(*relative.parts)
         if not model_path.is_file():
             errors.append(f"collisionModelClient model is missing: {relative.as_posix()}")
             records.append({"resource": normalized, "status": "missing"})
             continue
         try:
             chain = validate_collision_model_resource_chain(
-                model_path.read_bytes(), vehicle_root, canonical_root
+                model_path.read_bytes(), target_vehicle_root, target_canonical_root
             )
             records.append({
                 "resource": normalized,
                 "status": "ok",
                 "model": relative.as_posix(),
+                "model_root": target_canonical_root.as_posix(),
                 **chain,
             })
         except Exception as exc:
@@ -4109,7 +4252,8 @@ def write_vehicle(
 ) -> dict:
     model_id = group["model_id"]
     canonical_root = infer_canonical_root(group)
-    output_vehicle = output_dir.joinpath(*canonical_root.parts)
+    raw_root = output_vehicle_resource_root(group)
+    output_vehicle = output_dir.joinpath(*raw_root.parts)
     if output_vehicle.exists():
         # This folder is the converter's exact target resource root.
         import shutil
@@ -4380,8 +4524,18 @@ def write_vehicle(
         try:
             if not config_path.is_file():
                 raise FileNotFoundError("converted vehicle config is missing: " + config_relative.as_posix())
+            if canonical_root != raw_root:
+                report["warnings"].append({
+                    "warning": "collisionModelClient uses an explicitly linked shared vehicle root; final validation resolves the link against selected vehicle outputs",
+                    "canonical_root": canonical_root.as_posix(),
+                })
+                continue
+            remove_hit_testers_without_source_collision(
+                config_path, group, raw_root, report
+            )
             records, errors = validate_collision_model_client_references(
-                config_path.read_bytes(), output_vehicle, canonical_root
+                config_path.read_bytes(), output_vehicle, canonical_root,
+                require_local=True,
             )
             report["collision_model_client_resources"].extend(records)
             for detail in errors:

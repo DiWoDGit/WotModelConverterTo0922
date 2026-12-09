@@ -1,4 +1,4 @@
-name: Collision archive audit (legacy BSP2 tree)
+name: USSR clean-install conversion and collision validation
 
 on:
   push:
@@ -13,51 +13,40 @@ permissions:
   contents: read
 
 jobs:
-  compare:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Run all unit tests
+      - name: Run unit tests
         run: python -m unittest discover -s tests -v
-      - name: Install 7z for archive parsing
+      - name: Convert the supplied USSR tier-X source archives from scratch
         run: |
-          sudo apt-get update
-          sudo apt-get install -y p7zip-full
-      - name: Compare legacy and new collision archives
-        run: |
-          set -o pipefail
-          python tests/audit_collision_archives.py \
-            --old model_examples/old.7z \
-            --new model_examples/new.7z | tee collision-audit.log
-      - name: Publish collision tree metrics
+          python test_clear_install.py --validate-only --report "$RUNNER_TEMP/ussr-conversion-report.json"
+      - name: Publish conversion summary
         if: always()
         run: |
-          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json
+          if [ -f "$RUNNER_TEMP/ussr-conversion-report.json" ]; then
+            python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
           from pathlib import Path
-          lines = Path("collision-audit.log").read_text(encoding="utf-8").splitlines()
-          rows = []
-          for line in lines:
-              if not line.startswith("COLLISION_COMPARE "):
-                  continue
-              item = json.loads(line[len("COLLISION_COMPARE "):])
-              tree = item.get("bsp2_tree", {}).get(".primitives_processed", {})
-              old, new = tree.get("old", {}), tree.get("new", {})
-              rows.append((item.get("vehicle"), item.get("havok"),
-                           old.get("node_count"), new.get("node_count"),
-                           old.get("shared_triangle_pointer_count"), new.get("shared_triangle_pointer_count"),
-                           old.get("invalid_children"), new.get("invalid_children")))
-          print("## Legacy BSP2 tree comparison")
-          print("| Vehicle / resource | Old nodes | New nodes | Old shared pointers | New shared pointers | Old invalid refs | New invalid refs |")
-          print("|---|---:|---:|---:|---:|---:|---:|")
-          for row in rows:
-              print("| " + " | ".join(str(value) for value in row) + " |")
+          report = json.loads(Path(os.environ["RUNNER_TEMP"] + "/ussr-conversion-report.json").read_text(encoding="utf-8"))
+          print("## USSR source conversion")
+          print("| Metric | Count |")
+          print("|---|---:|")
+          for key in ("selected_vehicles", "converted_vehicles", "failed_vehicles", "collision_models_validated", "missing_requested_archives"):
+              value = report.get(key, 0)
+              print(f"| {key} | {value} |")
+          for warning in report.get("warnings", []):
+              print(f"- WARNING: {warning}")
+          for issue in report.get("errors", []):
+              print(f"- ERROR: {issue}")
           PY
-      - name: Upload full audit log
+          fi
+      - name: Upload conversion report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: collision-audit-log
-          path: collision-audit.log
+          name: ussr-conversion-report
+          path: ${{ runner.temp }}/ussr-conversion-report.json
           if-no-files-found: warn

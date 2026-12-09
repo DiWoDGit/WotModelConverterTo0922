@@ -88,10 +88,7 @@ Do not add a README or unrelated documentation unless the user explicitly asks f
 
 ## Collision conversion reference fixtures
 
-The repository includes collision/model reference data for debugging and regression tests:
+Collision resources must be generated only from the selected vehicle's own new-format Havok/model inputs. Never borrow or substitute a collision model, geometry, material table, or resource link from a stock vehicle or another vehicle. Do not compare a converted vehicle's collision geometry with another vehicle or with a stock collision archive.
 
-- `xml_demo/new/` and `xml_demo/old/` contain XML-side examples for the new and legacy resource layouts.
-- `model_examples/new.7z` and `model_examples/old.7z` contain corresponding model examples.
-
-Treat these directories and archives as test/reference fixtures only. Production converter code must derive collision resources from the selected new-format input and must not read, copy, inspect, or branch on the legacy/old-format examples or the old converter implementation. Tests may compare generated output with the examples, including directory/tree shape and resource relationships, to detect structural regressions. Keep such comparisons in tests; do not make runtime conversion behavior depend on the old examples.
+Validate collision output structurally instead: each configured `collisionModelClient` path must resolve, the BigWorld model must point to its own visual, the visual must resolve its primitive sections, and the primitive file must contain valid indexed geometry, material references, and a decomposable BSP2 tree. A missing source collision is an error to report, not a reason to synthesize geometry from another vehicle.
 
