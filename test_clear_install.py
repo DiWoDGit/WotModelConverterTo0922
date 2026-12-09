@@ -106,7 +106,7 @@ def make_source_scripts_package(work_dir: Path, source_root: Path = XML_SOURCE_R
 
 def build_source_package_list(work_dir: Path, model_ids: list[str]) -> list[Path]:
     """Pass only model ZIPs explicitly named in input.csv to the converter."""
-    scripts_package = make_source_scripts_package(work_dir)
+    scripts_package = make_source_scripts_package(work_dir, XML_SOURCE_ROOT)
     available = _model_archive_index(MODEL_ARCHIVES_DIR)
     model_packages = [
         available[model_id.casefold()]
