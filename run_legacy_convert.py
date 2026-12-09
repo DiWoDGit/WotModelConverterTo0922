@@ -41,6 +41,7 @@ def main(
     package_files: list[Path] | None = None,
     extracted_res_root: Path | None = None,
     report_path: Path | None = None,
+    external_packages: list[Path] | None = None,
 ) -> int:
     active_packages_dir = Path(packages_dir) if packages_dir is not None else NEW_PACKAGES_DIR
     active_output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
@@ -159,7 +160,14 @@ def main(
     logger.info("OUTPUT_READY directory=%s", active_output_dir)
 
     reports = []
-    external_resource_index = models.build_external_resource_index(packages)
+    external_index_packages = list(packages)
+    if external_packages:
+        external_index_packages.extend(Path(path) for path in external_packages)
+    external_resource_index = models.build_external_resource_index(external_index_packages)
+    logger.info(
+        "EXTERNAL_RESOURCE_PACKAGE_COUNT count=%d",
+        len(external_index_packages),
+    )
     localization_catalog_index = xml.build_localization_catalog_index(
         packages, groups,
         extracted_res_root=extracted_res_root if extracted_res_root is not None else NEW_CLIENT_DIR / "res",

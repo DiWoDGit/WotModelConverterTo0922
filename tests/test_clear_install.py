@@ -1,0 +1,104 @@
+import shutil
+import sys
+import tempfile
+import zipfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import merge_files
+import test_clear_install as clean_install
+
+
+class CleanInstallSourceTests(unittest.TestCase):
+    def make_scripts_package(self, packages_dir: Path) -> Path:
+        packages_dir.mkdir(parents=True, exist_ok=True)
+        package = packages_dir / "scripts.pkg"
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr(
+                "scripts/item_defs/vehicles/ussr/list.xml",
+                "<root><R001><id>1</id></R001></root>",
+            )
+            archive.writestr(
+                "scripts/item_defs/vehicles/ussr/components/chassis.xml",
+                "<root><ids><StockChassis/></ids><shared/></root>",
+            )
+            archive.writestr(
+                "scripts/item_defs/vehicles/usa/list.xml",
+                "<root><US01><id>2</id></US01></root>",
+            )
+        return package
+
+    def test_reads_only_original_ussr_list_and_component_catalogues(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            package = self.make_scripts_package(Path(temp_dir) / "res" / "packages")
+            list_xml, components = clean_install.read_original_ussr_baseline(package)
+
+        root = ET.fromstring(list_xml)
+        self.assertEqual([child.tag for child in list(root)], ["R001"])
+        self.assertEqual(list(components), ["chassis.xml"])
+        self.assertIsNotNone(ET.fromstring(components["chassis.xml"]).find("ids/StockChassis"))
+
+    def test_clean_install_replaces_only_vehicles_and_ussr_catalogues(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            old_client = root / "Client"
+            packages_dir = old_client / "res" / "packages"
+            self.make_scripts_package(packages_dir)
+            version_root = old_client / "res_mods" / "0.9.22.0.1"
+            target_vehicles = version_root / "vehicles"
+            target_components = version_root / "scripts/item_defs/vehicles/ussr/components"
+            target_ussr = target_components.parent
+            target_vehicles.mkdir(parents=True)
+            (target_vehicles / "old-resource.bin").write_bytes(b"old")
+            target_components.mkdir(parents=True)
+            (target_components / "stale.xml").write_text("<root/>", encoding="utf-8")
+            (target_ussr / "list.xml").write_text("<root><Stale/></root>", encoding="utf-8")
+            techtree = version_root / "gui/flash/techtree/ussr-tree.xml"
+            techtree.parent.mkdir(parents=True)
+            techtree.write_bytes(b"must remain unchanged")
+
+            output_dir = root / "output"
+            new_vehicle = output_dir / "vehicles/russian/TestVehicle"
+            new_vehicle.mkdir(parents=True)
+            (new_vehicle / "vehicle.model").write_bytes(b"converted")
+            fragment_dir = output_dir / "_chassis"
+            fragment_dir.mkdir()
+            (fragment_dir / "TestVehicle.xml").write_text("<root/>", encoding="utf-8")
+
+            def fake_merge():
+                installed_list = target_ussr / "list.xml"
+                list_root = ET.fromstring(installed_list.read_bytes())
+                ET.SubElement(list_root, "TestVehicle")
+                installed_list.write_bytes(ET.tostring(list_root, encoding="utf-8"))
+                installed_vehicle = target_vehicles / "russian" / "TestVehicle"
+                installed_vehicle.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(new_vehicle, installed_vehicle)
+                return 0
+
+            with patch.object(merge_files, "run", side_effect=fake_merge), patch.object(
+                clean_install, "audit_collision_outputs", return_value=(1, [])
+            ):
+                result = clean_install.install_clean_ussr_baseline(
+                    output_dir,
+                    ["TestVehicle"],
+                    old_client_dir=old_client,
+                    res_mods_version=version_root,
+                )
+
+            self.assertFalse((target_vehicles / "old-resource.bin").exists())
+            self.assertTrue((target_vehicles / "russian/TestVehicle/vehicle.model").is_file())
+            self.assertFalse((target_components / "stale.xml").exists())
+            self.assertTrue((target_components / "chassis.xml").is_file())
+            installed_root = ET.fromstring((target_ussr / "list.xml").read_bytes())
+            self.assertIsNotNone(installed_root.find("R001"))
+            self.assertIsNotNone(installed_root.find("TestVehicle"))
+            self.assertEqual(techtree.read_bytes(), b"must remain unchanged")
+            self.assertTrue(result["tech_tree_unchanged"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -365,11 +365,21 @@ def install_clean_ussr_baseline(
         (target_components / name).write_bytes(payload)
 
     import merge_files
-    merge_files.OLD_CLIENT_DIR = old_client_dir
-    merge_files.OLD_PACKAGES_DIR = old_packages_dir
-    merge_files.RES_MODS_VERSION = version_root
-    merge_files.OUTPUT_DIR = output_dir
-    merge_result = merge_files.run()
+    previous_settings = {
+        "OLD_CLIENT_DIR": merge_files.OLD_CLIENT_DIR,
+        "OLD_PACKAGES_DIR": merge_files.OLD_PACKAGES_DIR,
+        "RES_MODS_VERSION": merge_files.RES_MODS_VERSION,
+        "OUTPUT_DIR": merge_files.OUTPUT_DIR,
+    }
+    try:
+        merge_files.OLD_CLIENT_DIR = old_client_dir
+        merge_files.OLD_PACKAGES_DIR = old_packages_dir
+        merge_files.RES_MODS_VERSION = version_root
+        merge_files.OUTPUT_DIR = output_dir
+        merge_result = merge_files.run()
+    finally:
+        for setting, value in previous_settings.items():
+            setattr(merge_files, setting, value)
     if merge_result != 0:
         raise RuntimeError(f"merge_files.run() завершился с кодом {merge_result}")
 
@@ -423,6 +433,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--validate-only", action="store_true", help="конвертировать и проверить исходники, не изменяя клиент")
     parser.add_argument("--old-client", type=Path, default=Path(r"D:\Tanki0922\Client"), help="путь к оригинальному клиенту 0.9.22")
+    parser.add_argument("--new-client", type=Path, default=run_legacy_convert.NEW_CLIENT_DIR, help="путь к новому клиенту с исходными DDS/track ресурсами")
     parser.add_argument("--report", type=Path, default=None, help="куда записать JSON-отчёт")
     args = parser.parse_args()
 
@@ -445,6 +456,7 @@ def main() -> int:
         "selected_model_ids": selected_ids,
         "skipped_archive_ids_not_selected": skipped_archive_ids,
         "missing_requested_archives": missing_requested,
+        "external_packages_indexed": 0,
         "converted_vehicles": 0,
         "failed_vehicles": 0,
         "collision_models_validated": 0,
@@ -465,6 +477,14 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="wot-ussr-clean-convert-") as temp_name:
         workspace = Path(temp_name)
         packages = build_source_package_list(workspace)
+        new_packages_dir = args.new_client / "res" / "packages"
+        external_packages = sorted(
+            (
+                path for path in new_packages_dir.rglob("*.pkg")
+                if path.is_file()
+            ),
+            key=lambda path: path.as_posix().casefold(),
+        ) if new_packages_dir.is_dir() else []
         output_dir = workspace / "output"
         conversion_report_path = workspace / "conversion-report.json"
         convert_result = run_legacy_convert.main(
@@ -474,6 +494,7 @@ def main() -> int:
             package_files=packages,
             extracted_res_root=XML_SOURCE_ROOT.parent,
             report_path=conversion_report_path,
+            external_packages=external_packages,
         )
         if conversion_report_path.is_file():
             conversion_report = json.loads(conversion_report_path.read_text(encoding="utf-8"))
@@ -503,6 +524,19 @@ def main() -> int:
         if collision_count == 0:
             report["errors"].append("Не найдено ни одной проверенной collision-модели")
         report["conversion_summary"] = conversion_report.get("summary", {})
+        report["external_packages_indexed"] = len(external_packages)
+        missing_external = int(
+            report["conversion_summary"].get("external_dependencies_missing", 0)
+        )
+        if missing_external:
+            detail = (
+                f"Не найдены внешние DDS/track ресурсы: {missing_external}; "
+                "проверь путь --new-client и наличие соответствующих .pkg"
+            )
+            if external_packages:
+                report["errors"].append(detail)
+            else:
+                report["warnings"].append(detail)
 
         if not args.validate_only and not report["errors"]:
             install_result = install_clean_ussr_baseline(
