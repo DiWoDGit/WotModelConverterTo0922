@@ -42,8 +42,8 @@ def main(
     extracted_res_root: Path | None = None,
     report_path: Path | None = None,
 ) -> int:
-    active_packages_dir = Path(packages_dir) if packages_dir is not None else active_packages_dir
-    active_output_dir = Path(output_dir) if output_dir is not None else active_output_dir
+    active_packages_dir = Path(packages_dir) if packages_dir is not None else NEW_PACKAGES_DIR
+    active_output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     active_model_ids = list(model_ids) if model_ids is not None else None
     logger = configure_file_logger(SCRIPT_DIR / "errors" / "convert.log", "wot-convert")
     restore_console = install_console_tee(logger)
