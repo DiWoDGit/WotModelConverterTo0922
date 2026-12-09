@@ -83,25 +83,32 @@ def normalized_xml(node: ET.Element):
 def parse_bsp2(data: bytes) -> dict:
     if len(data) < 60:
         raise ValueError("BSP2 payload is shorter than its 60-byte header")
-    magic, tri_size, node_size, node_size2, tri_count, node_count, index_count = struct.unpack_from("<7I", data)
+    magic, plane_size, triangle_size, node_size, triangle_count, node_count, shared_count = struct.unpack_from(
+        "<7I", data
+    )
     if magic != 0x02505342:
         raise ValueError(f"Unexpected BSP2 magic: 0x{magic:08x}")
-    if (tri_size, node_size, node_size2) != (16, 40, 40):
+    if (plane_size, triangle_size, node_size) != (16, 40, 40):
         raise ValueError(
-            f"Unsupported BSP2 record sizes: {(tri_size, node_size, node_size2)!r}"
+            f"Unsupported BSP2 record sizes: {(plane_size, triangle_size, node_size)!r}"
         )
     if node_count == 0:
         raise ValueError("BSP2 payload has no root node")
-    if tri_count > 20_000_000 or node_count > 20_000_000 or index_count > 100_000_000:
+    if (
+        triangle_count > 20_000_000
+        or node_count > 20_000_000
+        or shared_count > 100_000_000
+    ):
         raise ValueError("BSP2 record counts are unreasonable")
-    expected = 60 + tri_count * 40 + index_count * 4 + node_count * 40
+    expected = 60 + triangle_count * 40 + shared_count * 4 + node_count * 40
     if expected != len(data):
         raise ValueError(
             f"BSP2 record payload length mismatch: actual={len(data)}, expected={expected}, "
-            f"triangles={tri_count}, indices={index_count}, nodes={node_count}"
+            f"triangles={triangle_count}, shared_triangle_pointers={shared_count}, nodes={node_count}"
         )
+
     triangles = []
-    for index in range(tri_count):
+    for index in range(triangle_count):
         values = struct.unpack_from("<9fHH", data, 60 + index * 40)
         if values[10] != 0:
             raise ValueError(f"BSP2 triangle {index} has non-zero material padding")
@@ -110,32 +117,37 @@ def parse_bsp2(data: bytes) -> dict:
             for vertex in range(3)
         )
         triangles.append((coords, int(values[9])))
+
     bounds_values = struct.unpack_from("<8f", data, 28)
-    node_start = 60 + tri_count * 40 + index_count * 4
+    shared_start = 60 + triangle_count * 40
+    shared_triangles = (
+        list(struct.unpack_from("<" + "I" * shared_count, data, shared_start))
+        if shared_count else []
+    )
+    node_start = shared_start + shared_count * 4
     nodes = [
         struct.unpack_from("<II4fIIII", data, node_start + index * 40)
         for index in range(node_count)
     ]
-    indices = list(struct.unpack_from("<" + "I" * index_count, data, 60 + tri_count * 40)) if index_count else []
     return {
         "triangles": triangles,
         "nodes": nodes,
-        "indices": indices,
+        "shared_triangle_pointers": shared_triangles,
         "bounds": (tuple(bounds_values[:3]), tuple(bounds_values[3:6])),
         "header": {
-            "triangle_record_size": tri_size,
+            "plane_record_size": plane_size,
+            "triangle_record_size": triangle_size,
             "node_record_size": node_size,
-            "node_record_size_2": node_size2,
-            "triangles": tri_count,
+            "triangles": triangle_count,
             "nodes": node_count,
-            "indices": index_count,
+            "shared_triangle_pointers": shared_count,
         },
     }
 
 
 def bsp2_tree_summary(mesh: dict) -> dict:
     nodes = mesh["nodes"]
-    indices = mesh["indices"]
+    shared_triangles = mesh["shared_triangle_pointers"]
     leaves = [node for node in nodes if node[0] == 0xFFFFFFFF and node[1] == 0xFFFFFFFF]
     branches = [node for node in nodes if node[0] != 0xFFFFFFFF or node[1] != 0xFFFFFFFF]
     invalid_children = sum(
@@ -144,16 +156,27 @@ def bsp2_tree_summary(mesh: dict) -> dict:
     )
     invalid_triangle_ranges = sum(
         1 for node in nodes
-        if node[7] and (
-            node[6] == 0xFFFFFFFF or node[6] + node[7] > len(mesh["triangles"])
+        if (
+            (node[6] == 0xFFFFFFFF and node[7] != 0)
+            or (
+                node[6] != 0xFFFFFFFF
+                and (node[7] == 0 or node[6] + node[7] > len(mesh["triangles"]))
+            )
         )
     )
-    invalid_index_ranges = sum(
+    invalid_shared_ranges = sum(
         1 for node in nodes
-        if node[8] != 0xFFFFFFFF and node[8] + node[9] > len(indices)
+        if (
+            (node[8] == 0xFFFFFFFF and node[9] != 0)
+            or (
+                node[8] != 0xFFFFFFFF
+                and (node[9] == 0 or node[8] + node[9] > len(shared_triangles))
+            )
+        )
     )
-    invalid_index_sentinels = sum(
-        1 for node in nodes if node[8] == 0xFFFFFFFF and node[9] != 0
+    invalid_shared_targets = sum(
+        1 for triangle_index in shared_triangles
+        if triangle_index >= len(mesh["triangles"])
     )
     leaf_triangle_counts = [node[7] + node[9] for node in leaves]
     root = nodes[0] if nodes else None
@@ -161,18 +184,18 @@ def bsp2_tree_summary(mesh: dict) -> dict:
         "node_count": len(nodes),
         "leaf_count": len(leaves),
         "branch_count": len(branches),
-        "index_count": len(indices),
+        "shared_triangle_pointer_count": len(shared_triangles),
         "root": root,
         "first_nodes": nodes[:5],
         "max_leaf_triangles": max(leaf_triangle_counts, default=0),
         "total_leaf_triangles": sum(leaf_triangle_counts),
-        "leaves_with_indices": sum(
+        "leaves_with_shared_triangles": sum(
             1 for node in leaves if node[8] != 0xFFFFFFFF and node[9]
         ),
         "invalid_children": invalid_children,
         "invalid_triangle_ranges": invalid_triangle_ranges,
-        "invalid_index_ranges": invalid_index_ranges,
-        "invalid_index_sentinels": invalid_index_sentinels,
+        "invalid_shared_ranges": invalid_shared_ranges,
+        "invalid_shared_targets": invalid_shared_targets,
     }
 
 
