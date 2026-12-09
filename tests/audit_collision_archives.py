@@ -1135,6 +1135,13 @@ def main() -> int:
         print(f"COMMON_HAVOK_COMPONENTS={len(comparisons)}")
         for item in comparisons:
             print("COLLISION_COMPARE " + json.dumps(item, ensure_ascii=False, sort_keys=True))
+            tree = item.get("bsp2_tree", {}).get(".primitives_processed", {})
+            print("BSP2_TREE " + json.dumps({
+                "vehicle": item.get("vehicle"),
+                "havok": item.get("havok"),
+                "old": tree.get("old"),
+                "new": tree.get("new"),
+            }, ensure_ascii=False, sort_keys=True))
         converted = sum(1 for item in comparisons if "resources" in item and not item.get("error"))
         failed = len(comparisons) - converted
         print(f"COMPARE_SUMMARY converted={converted} failed={failed}")
