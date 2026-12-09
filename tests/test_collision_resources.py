@@ -17,87 +17,75 @@ from model_converter import (
 
 
 class CollisionFixtureParser:
-    def __init__(self, material_names):
+    def __init__(self, material_names, material_properties=None):
         self.material_names = material_names
+        self.material_properties = material_properties or {
+            name: {"collisionFlags": 0, "materialKind": index + 1}
+            for index, name in enumerate(material_names)
+        }
 
     def extract_convex_pieces(self, _payload):
         return [], {}
 
-    def extract_compressed_mesh_pieces(self, _payload):
-        pieces = [
-            ConvexPiece(
-                vertices=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
-                triangles=[(0, 1, 2)],
-            ),
-            ConvexPiece(
-                vertices=[(0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (0.0, 1.0, 1.0)],
-                triangles=[(0, 1, 2)],
-            ),
-        ]
-        return pieces, {
-            "compressed_mesh_errors": [],
-            "legacy_material_names": self.material_names,
-            "compressed_mesh_data_objects": len(pieces),
-            "compressed_mesh_sections": len(pieces),
-            "compressed_mesh_custom_primitives": 0,
-        }
-
-
-class CollisionBodyFixtureParser(CollisionFixtureParser):
     def extract_collision_shape_data_items(self, _payload):
+        data_items = [101 + index for index in range(len(self.material_names))]
+        flags = [
+            {
+                "name": name,
+                "collisionFlags": self.material_properties[name]["collisionFlags"],
+                "normalMatKind": self.material_properties[name]["materialKind"],
+            }
+            for name in self.material_names
+        ]
+        bodies = [
+            {
+                "name": f"s_{name}",
+                "shape_graph": [
+                    {
+                        "type": "hknpCompressedMeshShape",
+                        "item": 22 + index,
+                        "first_entry": {"data": {"item_ref": data_items[index]}},
+                        "instances": [],
+                    }
+                ],
+            }
+            for index, name in enumerate(self.material_names)
+        ]
         return {
-            "collision_shape_data_items": [101],
+            "collision_shape_data_items": data_items,
             "modules": [
-                {
-                    "resource_type": "HKBodyFlagsData",
-                    "body_flags": [
-                        {
-                            "name": "metal",
-                            "collisionFlags": 5,
-                            "normalMatKind": 17,
-                            "destroyedMatKind": 18,
-                        }
-                    ],
-                },
+                {"resource_type": "HKBodyFlagsData", "body_flags": flags},
                 {
                     "resource_type": "hknpPhysicsSystemData",
                     "resource_name": "Collision Physics Data",
-                    "systems": [
-                        {
-                            "bodies": [
-                                {
-                                    "name": "s_metal",
-                                    "shape_graph": [
-                                        {
-                                            "type": "hknpCompressedMeshShape",
-                                            "item": 22,
-                                            "first_entry": {"data": {"item_ref": 101}},
-                                            "instances": [],
-                                        }
-                                    ],
-                                }
-                            ]
-                        }
-                    ],
+                    "systems": [{"bodies": bodies}],
                 },
             ],
         }
 
     def extract_compressed_mesh_pieces(self, _payload, selected_data_items=None):
-        piece = ConvexPiece(
-            vertices=[
-                (0.0, 0.0, 0.0),
-                (1.0, 0.0, 0.0),
-                (0.0, 1.0, 0.0),
-            ],
-            triangles=[(0, 1, 2)],
-            source_item=101,
-        )
-        return [piece], {
+        pieces = []
+        for index, name in enumerate(self.material_names):
+            source_item = 101 + index
+            if selected_data_items is not None and source_item not in selected_data_items:
+                continue
+            z = float(index)
+            pieces.append(
+                ConvexPiece(
+                    vertices=[
+                        (0.0, 0.0, z),
+                        (1.0, 0.0, z),
+                        (0.0, 1.0, z),
+                    ],
+                    triangles=[(0, 1, 2)],
+                    source_item=source_item,
+                )
+            )
+        return pieces, {
             "compressed_mesh_errors": [],
-            "legacy_material_names": ["metal"],
-            "compressed_mesh_data_objects": 1,
-            "compressed_mesh_sections": 1,
+            "legacy_material_names": self.material_names,
+            "compressed_mesh_data_objects": len(pieces),
+            "compressed_mesh_sections": len(pieces),
             "compressed_mesh_custom_primitives": 0,
         }
 
@@ -179,6 +167,14 @@ class CollisionInitializationTests(unittest.TestCase):
                 [group.findtext("material/identifier") for group in visual_groups],
                 model_materials,
             )
+            self.assertEqual(
+                [group.findtext("material/materialKind") for group in visual_groups],
+                ["1", "2"],
+            )
+            self.assertEqual(
+                [group.findtext("material/collisionFlags") for group in visual_groups],
+                ["0", "0"],
+            )
 
     def test_bsp2_root_leaf_uses_the_legacy_client_record_layout(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -214,7 +210,9 @@ class CollisionInitializationTests(unittest.TestCase):
                 PurePosixPath("collision_client/Chassis.havok"),
                 output_dir,
                 PurePosixPath("vehicles/russian/Test"),
-                CollisionBodyFixtureParser(["metal"]),
+                CollisionFixtureParser(
+                ["metal"], {"metal": {"collisionFlags": 5, "materialKind": 17}}
+            ),
             )
             visual_path = output_dir / "collision_client" / "Chassis.visual_processed"
             visual = decode_datasection(visual_path.read_bytes())
