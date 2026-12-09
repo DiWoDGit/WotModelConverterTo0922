@@ -1,23 +1,23 @@
 == launcher
-bundled payload: version=0.7.7 build=local-20261209T175459Z-e9d184a42878
-installed payload: version=0.7.7 build=local-20261209T175459Z-e9d184a42878
+bundled payload: version=0.7.7 build=local-20261209T190236Z-a1274ea7b354
+installed payload: version=0.7.7 build=local-20261209T190236Z-a1274ea7b354
 python: 3.11.9
-session: 20261209T180359Z-850286d878f9
-started: 2026-12-09T18:03:59.691859+00:00
+session: 20261209T190406Z-bcf780ca5d10
+started: 2026-12-09T19:04:06.792876+00:00
 == machine
 platform: Windows-10-10.0.26300-SP0
 machine: AMD64 processor=Intel64 Family 6 Model 151 Stepping 2, GenuineIntel
 python arch: 64-bit
 cpu count: 12
 wine: not detected
-memory: load=64% phys=5712 MB/16244 MB pagefile=15835 MB/35700 MB (available/total)
-virtual (this launcher process): 132116274 MB/134217728 MB
+memory: load=70% phys=4807 MB/16244 MB pagefile=14110 MB/35700 MB (available/total)
+virtual (this launcher process): 132116273 MB/134217728 MB
 == game
 root: D:\Tanki0922\Client
 version.xml: v.0.9.22.0.1 #788
 paths.xml: 8167 bytes
 WorldOfTanks.exe: 26858304 bytes
 client address space: 4 GB on 64-bit Windows (LARGE_ADDRESS_AWARE, characteristics 0x0123)
-free disk on the game drive: 531609 MB
+free disk on the game drive: 531608 MB
 == hidden worker resources
 resource list: client paths.xml
