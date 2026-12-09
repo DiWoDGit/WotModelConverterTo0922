@@ -1257,8 +1257,9 @@ def load_groups_from_packages(packages_dir: Path, selected_ids: set[str]) -> dic
 
 
 class BigWorldDataSectionReader:
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes, preserve_types: bool = False):
         self.data = data
+        self.preserve_types = preserve_types
         self.pos = 0
         self.strings: list[str] = []
 
@@ -1302,6 +1303,8 @@ class BigWorldDataSectionReader:
             self._section(node, depth + 1)
             return
         raw = self._read(length)
+        if self.preserve_types:
+            node.set("_bw_type", str(kind))
         if kind == 1:
             node.text = raw.decode("utf-8", errors="replace")
         elif kind == 2:
@@ -1353,8 +1356,8 @@ class BigWorldDataSectionReader:
         return root
 
 
-def decode_datasection(payload: bytes) -> ET.Element:
-    return BigWorldDataSectionReader(payload).decode()
+def decode_datasection(payload: bytes, preserve_types: bool = False) -> ET.Element:
+    return BigWorldDataSectionReader(payload, preserve_types=preserve_types).decode()
 
 
 def _leaf_type(node: ET.Element) -> int:
@@ -1461,10 +1464,35 @@ def make_node(parent: ET.Element, tag: str, text: Optional[str] = None,
 
 
 def validate_model_payload(payload: bytes) -> ET.Element:
-    root = decode_datasection(payload)
+    root = decode_datasection(payload, preserve_types=True)
     unknown = sorted({n.tag for n in list(root)} - LEGACY_MODEL_ROOT_TAGS)
     if unknown:
         raise ValueError("model root fields not present in legacy client: " + ", ".join(unknown))
+
+    visibility_box = root.find("visibilityBox")
+    if visibility_box is None:
+        raise ValueError("collision model is missing visibilityBox")
+    bounds = {}
+    for name in ("min", "max"):
+        node = visibility_box.find(name)
+        if node is None:
+            raise ValueError(f"collision model visibilityBox is missing {name}")
+        if _leaf_type(node) != 3:
+            raise ValueError(
+                f"collision model visibilityBox/{name} must be a float3 DataSection value"
+            )
+        try:
+            values = [float(value) for value in (node.text or "").split()]
+        except ValueError as exc:
+            raise ValueError(f"collision model visibilityBox/{name} is not a float3") from exc
+        if len(values) != 3 or not all(math.isfinite(value) for value in values):
+            raise ValueError(f"collision model visibilityBox/{name} must contain three finite floats")
+        bounds[name] = values
+    if any(bounds["min"][axis] > bounds["max"][axis] for axis in range(3)):
+        raise ValueError("collision model visibilityBox minimum exceeds maximum")
+
+    if not (root.findtext("nodelessVisual") or "").strip():
+        raise ValueError("collision model is missing nodelessVisual")
     return root
 
 
@@ -2514,9 +2542,9 @@ def make_collision_model(
     append_collision_material_ids(material_table, material_names)
     box = ET.SubElement(root, "visibilityBox")
     lo, hi = bounds
-    # Legacy .model visibilityBox vectors are textual DataSection strings.
-    make_node(box, "min", " ".join(format(x, ".9g") for x in lo), 1)
-    make_node(box, "max", " ".join(format(x, ".9g") for x in hi), 1)
+    # BigWorld expects visibilityBox bounds as three-float DataSection values.
+    make_node(box, "min", " ".join(format(x, ".9g") for x in lo), 3)
+    make_node(box, "max", " ".join(format(x, ".9g") for x in hi), 3)
     visual_path = (canonical_root / rel_stem).as_posix()
     ET.SubElement(root, "nodelessVisual").text = visual_path
     payload = encode_datasection(root)
