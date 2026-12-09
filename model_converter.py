@@ -2768,7 +2768,13 @@ def build_bsp2_spatial_tree(
 def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
                  bounds: tuple[tuple[float, float, float], tuple[float, float, float]],
                  triangle_material_indices: Optional[list[int]] = None) -> bytes:
-    """Write the native BigWorld BSP v2 record layout used by WoT 0.9.22."""
+    """Write the native BigWorld BSP v2 record layout used by WoT 0.9.22.
+
+    On disk, each WorldTriangle.flags field is a material-table index, not
+    the final packed collisionFlags/materialKind value. BigWorld resolves
+    that index through bsp2_materials and the matching visual material when
+    WGBspCollisionModel loads the BSP2 tree.
+    """
     if not triangles:
         raise ValueError("Cannot write BSP2 with zero triangles")
     triangle_count = len(triangles)
