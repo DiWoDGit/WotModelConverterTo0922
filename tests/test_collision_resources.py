@@ -12,6 +12,7 @@ from model_converter import (
     decode_datasection,
     generate_collision_resources,
     parse_primitive_file,
+    select_legacy_collision_bodies,
 )
 
 
@@ -125,6 +126,41 @@ class CollisionInitializationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "material-name table is empty"):
                 self.generate(Path(temp_dir), [])
             self.assertEqual(list(Path(temp_dir).rglob("*")), [])
+
+
+class CollisionBodySelectionTests(unittest.TestCase):
+    def candidate(self, resource, body, material_name, triangles):
+        return {
+            "key": f"{resource}/{body}",
+            "resource": resource,
+            "body": body,
+            "material_name": material_name,
+            "triangles": triangles,
+        }
+
+    def test_selects_simpler_gun_proxy_when_bounds_match(self):
+        triangle = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+        primary = self.candidate("Collision Physics Data", "s_gun", "gun", [triangle] * 900)
+        proxy = self.candidate("Physics Physics Data", "s_gun", "gun", [triangle] * 200)
+
+        selected = select_legacy_collision_bodies([primary, proxy], ["gun"])
+
+        self.assertEqual(len(selected), 1)
+        self.assertIs(selected[0]["candidate"], proxy)
+
+    def test_rejects_simpler_gun_proxy_when_bounds_do_not_match(self):
+        primary_triangle = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+        shifted_triangle = ((1.0, 0.0, 0.0), (2.0, 0.0, 0.0), (1.0, 1.0, 0.0))
+        primary = self.candidate(
+            "Collision Physics Data", "s_gun", "gun", [primary_triangle] * 900
+        )
+        proxy = self.candidate(
+            "Physics Physics Data", "s_gun", "gun", [shifted_triangle] * 100
+        )
+
+        selected = select_legacy_collision_bodies([primary, proxy], ["gun"])
+
+        self.assertIs(selected[0]["candidate"], primary)
 
 
 if __name__ == "__main__":

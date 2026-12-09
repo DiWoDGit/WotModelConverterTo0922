@@ -298,7 +298,10 @@ def extract_convex_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]:
                         break
 
             if valid and vertices and triangles:
-                pieces.append(ConvexPiece(vertices, triangles))
+                pieces.append(ConvexPiece(
+                    vertices, triangles, kind="convex_hull",
+                    source_item=i, label=f"convex_hull_item_{i}",
+                ))
             else:
                 invalid += 1
             i += 4
@@ -314,12 +317,14 @@ def extract_convex_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]:
         if "hkcdStaticMeshTree" in name or "CompressedMeshShape" in name:
             static_mesh_items[name] = static_mesh_items.get(name, 0) + item.count
     material_names = extract_material_names(buf, data, items, type_names)
+    item_type_counts = Counter(item_name(item) for item in items)
     metadata = {
         "file_bytes": len(buf),
         "havok_version": "2020.2.0",
         "tag_sections": {k.decode("ascii", errors="replace"): len(v) for k, v in by_tag.items()},
         "type_table_entries": len(type_names),
         "item_records": len(items),
+        "item_type_counts": dict(sorted(item_type_counts.items())),
         "convex_signature_runs": signatures,
         "convex_pieces_decoded": len(pieces),
         "invalid_convex_runs": invalid,
@@ -330,7 +335,454 @@ def extract_convex_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]:
         "decoded_triangles": sum(len(p.triangles) for p in pieces),
     }
     return pieces, metadata
-def extract_compressed_mesh_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]:
+
+def read_havok_packed_integer(buf: bytes, pos: int, end: int) -> tuple[int, int]:
+    if pos >= end:
+        raise ValueError("Packed integer exceeds Havok section")
+    first = buf[pos]
+    if first < 0x80:
+        size, mask, skip = 1, 0x7F, 0
+    elif first < 0xC0:
+        size, mask, skip = 2, 0x3FFF, 0
+    elif first < 0xE0:
+        size, mask, skip = 3, 0x1FFFFF, 0
+    elif first < 0xE8:
+        size, mask, skip = 4, 0x0FFFFFFF, 0
+    elif first < 0xF0:
+        size, mask, skip = 5, 0x07FFFFFFFF, 0
+    elif first < 0xF8:
+        size, mask, skip = 8, 0x7FFFFFFFFFFFFFF, 0
+    else:
+        size, mask, skip = 9, 0xFFFFFFFFFFFFFFFF, 1
+    if pos + size > end:
+        raise ValueError("Truncated Havok packed integer")
+    value = int.from_bytes(buf[pos + skip:pos + size], "big") & mask
+    return value, pos + size
+
+
+class HavokTag0Graph:
+    """Small reflection-driven reader for WoT 2020.2 ITEM references."""
+
+    def __init__(self, buf: bytes):
+        self.buf = buf
+        by_tag: dict[bytes, list[Section]] = defaultdict(list)
+        for section in walk_sections(buf):
+            by_tag[section.tag].append(section)
+        required = (b"DATA", b"TST1", b"TNA1", b"FST1", b"TBDY", b"ITEM")
+        missing = [tag.decode("ascii") for tag in required if tag not in by_tag]
+        if missing:
+            raise ValueError("Missing Havok graph section(s): " + ", ".join(missing))
+        self.data = by_tag[b"DATA"][0]
+        self.types = self._parse_types(by_tag)
+        item_section = by_tag[b"ITEM"][0]
+        if (item_section.end - item_section.start) % 12:
+            raise ValueError("Invalid Havok ITEM table size")
+        self.items = []
+        for off in range(item_section.start, item_section.end, 12):
+            type_flags, data_offset, count = struct.unpack_from("<III", buf, off)
+            type_index = type_flags & 0x00FFFFFF
+            if type_index >= len(self.types):
+                raise ValueError("Havok ITEM references invalid TYPE index")
+            type_info = self.types[type_index]
+            stride = type_info.get("resolved_size")
+            estimated = stride * count if isinstance(stride, int) else None
+            self.items.append({
+                "index": len(self.items),
+                "type_index": type_index,
+                "type": type_info["name"],
+                "offset": data_offset,
+                "count": count,
+                "stride": stride,
+                "estimated_bytes": estimated,
+                "within_data": (
+                    data_offset <= self.data.end - self.data.start
+                    and (estimated is None or data_offset + estimated <= self.data.end - self.data.start)
+                ),
+            })
+        self._cache: dict[int, list[Any]] = {}
+
+    def _parse_types(self, by_tag: dict[bytes, list[Section]]) -> list[dict]:
+        tst = self.buf[by_tag[b"TST1"][0].start:by_tag[b"TST1"][0].end]
+        fst = self.buf[by_tag[b"FST1"][0].start:by_tag[b"FST1"][0].end]
+        type_strings = [x.decode("utf-8", "replace") for x in tst.split(b"\0")[:-1]]
+        field_strings = [x.decode("utf-8", "replace") for x in fst.split(b"\0")[:-1]]
+        tna = by_tag[b"TNA1"][0]
+        count, pos = read_havok_packed_integer(self.buf, tna.start, tna.end)
+        if count < 1 or count > 1_000_000:
+            raise ValueError("Invalid Havok type count")
+        types: list[dict] = [{"index": 0, "name": "<void>", "members": [], "templates": []}]
+        for index in range(1, count):
+            name_index, pos = read_havok_packed_integer(self.buf, pos, tna.end)
+            template_count, pos = read_havok_packed_integer(self.buf, pos, tna.end)
+            if name_index >= len(type_strings) or template_count > 200:
+                raise ValueError("Invalid Havok TNA1 entry")
+            templates = []
+            for _ in range(template_count):
+                template_name, pos = read_havok_packed_integer(self.buf, pos, tna.end)
+                template_value, pos = read_havok_packed_integer(self.buf, pos, tna.end)
+                if template_name >= len(type_strings):
+                    raise ValueError("Invalid Havok template name")
+                templates.append({"name": type_strings[template_name], "value": template_value})
+            types.append({
+                "index": index,
+                "name": type_strings[name_index],
+                "members": [],
+                "templates": templates,
+            })
+
+        tbdy = by_tag[b"TBDY"][0]
+        pos = tbdy.start
+        while pos < tbdy.end:
+            type_index, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+            if type_index == 0:
+                continue
+            if type_index >= len(types):
+                raise ValueError("Havok TBDY references invalid type")
+            parent, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+            options, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+            if parent >= len(types):
+                raise ValueError("Havok type parent is out of range")
+            type_info = types[type_index]
+            type_info["parent"] = parent
+            if options & 1:
+                type_info["format"], pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+            if options & 2:
+                type_info["subtype"], pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+            if options & 4:
+                type_info["version"], pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+            if options & 8:
+                type_info["size"], pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+                type_info["align"], pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+            if options & 16:
+                type_info["flags"], pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+            if options & 32:
+                raw_member_count, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+                member_count = raw_member_count & 0xFFFF
+                if member_count > 10000:
+                    raise ValueError("Unreasonable Havok member count")
+                for _ in range(member_count):
+                    name_index, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+                    flags, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+                    if flags & 0x80:
+                        _, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+                    offset, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+                    member_type, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+                    if name_index >= len(field_strings) or member_type >= len(types):
+                        raise ValueError("Invalid Havok class member")
+                    type_info["members"].append({
+                        "name": field_strings[name_index],
+                        "offset": offset,
+                        "type_index": member_type,
+                    })
+            if options & 64:
+                interface_count, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+                if interface_count > 10000:
+                    raise ValueError("Unreasonable Havok interface count")
+                for _ in range(interface_count):
+                    _, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+                    _, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+            if options & 128:
+                _, pos = read_havok_packed_integer(self.buf, pos, tbdy.end)
+
+        def inherited(type_info: dict, key: str):
+            current = type_info
+            visited = set()
+            while current is not None and current["index"] not in visited:
+                visited.add(current["index"])
+                if key in current and (key != "format" or current[key]):
+                    return current[key]
+                parent_index = current.get("parent", 0)
+                current = types[parent_index] if parent_index and parent_index < len(types) else None
+            return None
+
+        for type_info in types[1:]:
+            type_info["resolved_format"] = inherited(type_info, "format") or 0
+            type_info["resolved_size"] = inherited(type_info, "size")
+        return types
+
+    def type_name(self, item_index: int) -> str:
+        if not 0 <= item_index < len(self.items):
+            return "<out-of-range>"
+        return self.items[item_index]["type"]
+
+    def item(self, item_index: int) -> dict:
+        if not isinstance(item_index, int) or item_index <= 0 or item_index >= len(self.items):
+            raise ValueError(f"Invalid Havok ITEM reference: {item_index!r}")
+        item = self.items[item_index]
+        if not item["within_data"]:
+            raise ValueError(f"Havok ITEM {item_index} lies outside DATA")
+        return item
+
+    def _all_members(self, type_info: dict) -> list[dict]:
+        chain = []
+        visited = set()
+        current = type_info
+        while current is not None and current["index"] not in visited:
+            visited.add(current["index"])
+            chain.append(current)
+            parent = current.get("parent", 0)
+            current = self.types[parent] if parent and parent < len(self.types) else None
+        members = []
+        for row in reversed(chain):
+            members.extend(row["members"])
+        return members
+
+    def _decode(self, offset: int, type_index: int, depth: int = 0):
+        if depth > 8 or not 0 < type_index < len(self.types):
+            return {}
+        type_info = self.types[type_index]
+        size = type_info.get("resolved_size")
+        if not isinstance(size, int) or size <= 0 or size > 65536:
+            return {}
+        if offset < self.data.start or offset + size > self.data.end:
+            raise ValueError("Havok field lies outside DATA")
+        fmt = type_info.get("resolved_format", 0)
+        kind = fmt & 0x1F
+        name = type_info["name"]
+        if name == "hkHalf16" and size == 2:
+            raw = struct.unpack_from("<H", self.buf, offset)[0]
+            return struct.unpack("<f", struct.pack("<I", raw << 16))[0]
+        if kind == 2 and size == 1:
+            return bool(self.buf[offset])
+        if kind == 4 and size in (1, 2, 4, 8):
+            return int.from_bytes(self.buf[offset:offset + size], "little", signed=bool(fmt & 0x200))
+        if kind == 5 and size in (4, 8):
+            value = struct.unpack_from("<f" if size == 4 else "<d", self.buf, offset)[0]
+            return value if math.isfinite(value) else None
+        if kind in (3, 6) or (kind == 8 and not (fmt & 0x20)):
+            if size == 4:
+                return {"item_ref": struct.unpack_from("<I", self.buf, offset)[0]}
+        if kind in (8, 9) and (kind == 9 or (fmt & 0x20)):
+            subtype = type_info.get("subtype")
+            element_count = fmt >> 8
+            if isinstance(subtype, int) and 0 < subtype < len(self.types) and 0 < element_count <= 32:
+                element_size = self.types[subtype].get("resolved_size")
+                if isinstance(element_size, int) and element_size > 0 and element_size * element_count <= size:
+                    return [
+                        self._decode(offset + i * element_size, subtype, depth + 1)
+                        for i in range(element_count)
+                    ]
+        if kind == 7:
+            fields = {}
+            for member in self._all_members(type_info):
+                member_type = member["type_index"]
+                rel = member["offset"]
+                if 0 < member_type < len(self.types):
+                    member_size = self.types[member_type].get("resolved_size")
+                    if isinstance(member_size, int) and 0 <= rel and rel + member_size <= size:
+                        fields[member["name"]] = self._decode(offset + rel, member_type, depth + 1)
+            if fields:
+                return fields
+        return {"raw_hex": self.buf[offset:offset + min(size, 48)].hex(), "undecoded": True}
+
+    def read(self, item_index: int) -> list[Any]:
+        if not item_index:
+            return []
+        if item_index not in self._cache:
+            item = self.item(item_index)
+            stride = item["stride"]
+            if not isinstance(stride, int) or stride <= 0 or item["count"] > 100000:
+                raise ValueError(f"Invalid Havok ITEM {item_index} array layout")
+            start = self.data.start + item["offset"]
+            end = start + stride * item["count"]
+            if start < self.data.start or end > self.data.end:
+                raise ValueError(f"Havok ITEM {item_index} exceeds DATA")
+            self._cache[item_index] = [
+                self._decode(start + index * stride, item["type_index"])
+                for index in range(item["count"])
+            ]
+        return self._cache[item_index]
+
+    @staticmethod
+    def ref(obj: Any, field: str) -> int:
+        value = obj.get(field) if isinstance(obj, dict) else None
+        return value.get("item_ref", 0) if isinstance(value, dict) else 0
+
+    def string(self, item_index: int) -> str:
+        if not item_index:
+            return ""
+        item = self.item(item_index)
+        stride = item["stride"] or 1
+        start = self.data.start + item["offset"]
+        raw = self.buf[start:start + item["count"] * stride].split(b"\0", 1)[0]
+        return raw.decode("utf-8", "replace")
+
+    def collision_inventory(self) -> dict:
+        roots = [item["index"] for item in self.items if item["type"] == "hkRootLevelContainer"]
+        if not roots:
+            raise ValueError("No hkRootLevelContainer in Havok file")
+        modules = []
+        selected_data: set[int] = set()
+
+        def reference_paths(value: Any, prefix: str = "") -> list[dict]:
+            found = []
+            if isinstance(value, dict):
+                if "item_ref" in value:
+                    found.append({"path": prefix, "item": value["item_ref"]})
+                else:
+                    for key, child in value.items():
+                        found.extend(reference_paths(child, f"{prefix}.{key}" if prefix else key))
+            elif isinstance(value, list):
+                for index, child in enumerate(value):
+                    found.extend(reference_paths(child, f"{prefix}[{index}]"))
+            return found
+
+        def walk_shape(shape_ref: int, body: dict, visited: set[int], out: set[int], shape_rows: list[dict]):
+            if not shape_ref or shape_ref in visited or len(visited) > 48:
+                return
+            visited = visited | {shape_ref}
+            shape_item = self.item(shape_ref)
+            entries = self.read(shape_ref)
+            shape_row = {
+                "item": shape_ref,
+                "type": shape_item["type"],
+                "item_refs": reference_paths(entries[:4]),
+                "first_entry": entries[0] if entries else {},
+            }
+            shape_rows.append(shape_row)
+            if shape_item["type"] == "hknpCompressedMeshShape":
+                for entry in entries:
+                    data_ref = self.ref(entry, "data")
+                    if data_ref:
+                        out.add(data_ref)
+                    interior = entry.get("triangleIsInterior", {})
+                    words_ref = self.ref(interior, "words")
+                    num_bits = int(interior.get("numBits", 0) or 0)
+                    words = self.read(words_ref) if words_ref else []
+                    masked_words = []
+                    remaining = num_bits
+                    set_bits = 0
+                    first_triangle_set_bits = 0
+                    triangle_count = int(entry.get("numTriangles", 0) or 0)
+                    triangle_bits_remaining = min(triangle_count, num_bits)
+                    for word in words:
+                        width = min(32, max(0, remaining))
+                        mask = (1 << width) - 1 if width else 0
+                        value = int(word) & mask
+                        masked_words.append(value)
+                        set_bits += value.bit_count()
+                        triangle_width = min(32, max(0, triangle_bits_remaining))
+                        triangle_mask = (1 << triangle_width) - 1 if triangle_width else 0
+                        first_triangle_set_bits += (int(word) & triangle_mask).bit_count()
+                        triangle_bits_remaining -= triangle_width
+                        remaining -= width
+                    shape_row["triangle_interior"] = {
+                        "num_bits": num_bits,
+                        "triangle_count": triangle_count,
+                        "word_item": words_ref,
+                        "word_count": len(words),
+                        "set_bits": set_bits,
+                        "clear_bits": max(num_bits - set_bits, 0),
+                        "first_triangle_set_bits": first_triangle_set_bits,
+                        "first_triangle_clear_bits": max(min(triangle_count, num_bits) - first_triangle_set_bits, 0),
+                        "tail_set_bits": set_bits - first_triangle_set_bits,
+                        "first_words": masked_words[:16],
+                    }
+            elif shape_item["type"] == "hknpCompoundShape":
+                shape_row["instances"] = []
+                for entry in entries:
+                    instances = self.ref(entry.get("instances", {}), "elements")
+                    if not instances:
+                        continue
+                    for instance_index, instance in enumerate(self.read(instances)):
+                        child_shape = self.ref(instance, "shape")
+                        shape_row["instances"].append({
+                            "element": instance_index,
+                            "shape_item": child_shape,
+                            "shape_type": self.type_name(child_shape) if child_shape else "",
+                            "fields": instance,
+                        })
+                        walk_shape(child_shape, body, visited, out, shape_rows)
+
+        for root_index in roots:
+            for variant in self.read(root_index)[0:1]:
+                variants_ref = self.ref(variant, "namedVariants")
+                for named_variant in self.read(variants_ref):
+                    container_ref = self.ref(named_variant, "variant")
+                    if not container_ref:
+                        continue
+                    container_rows = self.read(container_ref)
+                    if not container_rows:
+                        continue
+                    container = container_rows[0]
+                    handle_array = self.ref(container, "resourceHandles")
+                    for handle_ptr in self.read(handle_array):
+                        handle_index = handle_ptr.get("item_ref", 0) if isinstance(handle_ptr, dict) else 0
+                        if not handle_index and isinstance(handle_ptr, dict):
+                            handle_index = self.ref(handle_ptr, "$")
+                        if not handle_index:
+                            continue
+                        handle_rows = self.read(handle_index)
+                        if not handle_rows:
+                            continue
+                        handle = handle_rows[0]
+                        resource_name = self.string(self.ref(handle, "name"))
+                        resource_index = self.ref(handle, "variant")
+                        resource_type = self.type_name(resource_index) if resource_index else ""
+                        systems = []
+                        if resource_type == "hknpPhysicsSystemData":
+                            for system in self.read(resource_index):
+                                body_array = self.ref(system, "bodyCinfos")
+                                body_details = []
+                                for body_index, body in enumerate(self.read(body_array)):
+                                    body_shape = self.ref(body, "shape")
+                                    body_data: set[int] = set()
+                                    shape_rows: list[dict] = []
+                                    walk_shape(body_shape, body, set(), body_data, shape_rows)
+                                    body_details.append({
+                                        "element": body_index,
+                                        "name": self.string(self.ref(body, "name")),
+                                        "motion_type": body.get("motionType"),
+                                        "material_id": body.get("materialId"),
+                                        "motion_properties_id": body.get("motionPropertiesId"),
+                                        "field_names": sorted(body.keys()),
+                                        "pose_fields": {
+                                            name: body[name] for name in body
+                                            if name.casefold() in {
+                                                "position", "orientation", "rotation",
+                                                "translation", "transform"
+                                            }
+                                        },
+                                        "shape_item": body_shape,
+                                        "shape_type": self.type_name(body_shape) if body_shape else "",
+                                        "shape_graph": shape_rows,
+                                        "shape_data_items": sorted(body_data),
+                                    })
+                                    if resource_name.casefold() == "collision physics data":
+                                        selected_data.update(body_data)
+                                systems.append({
+                                    "item": resource_index,
+                                    "body_array": body_array,
+                                    "bodies": body_details,
+                                })
+                        resource_preview = []
+                        body_flags = []
+                        if resource_type != "hknpPhysicsSystemData" and resource_index:
+                            resource_preview = self.read(resource_index)[:8]
+                            if resource_type == "HKBodyFlagsData" and resource_preview:
+                                flags_ref = self.ref(resource_preview[0], "flags_")
+                                for flag in self.read(flags_ref):
+                                    body_flags.append({
+                                        "name": self.string(self.ref(flag, "name")),
+                                        "collisionFlags": flag.get("collisionFlags"),
+                                        "normalMatKind": flag.get("normalMatKind"),
+                                        "destroyedMatKind": flag.get("destroyedMatKind"),
+                                    })
+                        modules.append({
+                            "variant_name": self.string(self.ref(named_variant, "name")),
+                            "resource_name": resource_name,
+                            "resource_item": resource_index,
+                            "resource_type": resource_type,
+                            "resource_preview": resource_preview,
+                            "body_flags": body_flags,
+                            "systems": systems,
+                        })
+        return {
+            "modules": modules,
+            "collision_shape_data_items": sorted(selected_data),
+        }
+
+def extract_compressed_mesh_pieces(buf: bytes, selected_data_items: Optional[Set[int]] = None) -> tuple[list[ConvexPiece], dict]:
     """Decode WoT Havok 2020.2 hkcd compressed static-mesh shape data.
 
     This is based on the 2020.2 item-reference layout observed in WoT samples:
@@ -386,9 +838,13 @@ def extract_compressed_mesh_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]
     dead_total = 0
     errors: list[dict] = []
     runs_summary: list[dict] = []
+    section_layout_summary: list[dict] = []
+    shape_data_summary: list[dict] = []
 
     for data_item_index, shape_item in enumerate(items):
         if type_name(data_item_index) != "hknpCompressedMeshShapeData":
+            continue
+        if selected_data_items is not None and data_item_index not in selected_data_items:
             continue
         data_objects += 1
         try:
@@ -422,6 +878,22 @@ def extract_compressed_mesh_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]
             packed_vertex_item = items[packed_vertex_item_index]
             shared_vertex_item = items[shared_vertex_item_index]
             run_item = items[run_item_index]
+            shape_data_summary.append({
+                "shape_data_item": data_item_index,
+                "shape_data_offset": shape_item.offset,
+                "section_item": section_item_index,
+                "section_count": section_item.count,
+                "primitive_item": primitive_item_index,
+                "primitive_count": primitive_item.count,
+                "shared_index_item": shared_index_item_index,
+                "shared_index_count": shared_index_item.count,
+                "packed_vertex_item": packed_vertex_item_index,
+                "packed_vertex_count": packed_vertex_item.count,
+                "shared_vertex_item": shared_vertex_item_index,
+                "shared_vertex_count": shared_vertex_item.count,
+                "run_item": run_item_index,
+                "run_count": run_item.count,
+            })
             if section_item.count * 0x60 > data.end - (data.start + section_item.offset):
                 raise ValueError("section array exceeds DATA")
             if primitive_item.count * 4 > data.end - (data.start + primitive_item.offset):
@@ -483,6 +955,19 @@ def extract_compressed_mesh_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]
                     if section_index + 1 < section_item.count else shared_index_item.count
                 )
                 shared_count = next_shared - first_shared
+                section_layout_summary.append({
+                    "shape_data_item": data_item_index,
+                    "section": section_index,
+                    "raw_first_packed": first_packed,
+                    "raw_first_shared": first_shared,
+                    "raw_first_primitive": first_primitive,
+                    "raw_first_run": first_run,
+                    "num_packed": num_packed,
+                    "num_primitives": num_primitives,
+                    "next_shared": next_shared,
+                    "shared_count": shared_count,
+                    "page": page,
+                })
                 if shared_count < 0:
                     raise ValueError(f"section {section_index} has decreasing shared-vertex offsets")
                 if first_packed + num_packed > len(packed_vertices):
@@ -572,9 +1057,12 @@ def extract_compressed_mesh_pieces(buf: bytes) -> tuple[list[ConvexPiece], dict]
         "compressed_mesh_decoded_objects": len(pieces),
         "compressed_mesh_errors": errors,
         "compressed_mesh_primitive_data_runs": runs_summary,
+        "compressed_mesh_section_layout": section_layout_summary,
+        "compressed_mesh_shape_data": shape_data_summary,
         "compressed_mesh_status": "decoded" if not errors else "partial",
     }
     return pieces, metadata
+
 def extract_material_names(buf: bytes, data: Section, items: list[Item],
                            type_names: list[str]) -> list[str]:
     """Recover the material ID order used by legacy bsp2_materials XML.
@@ -618,15 +1106,18 @@ def extract_material_names(buf: bytes, data: Section, items: list[Item],
     return result
 
 
+def extract_collision_shape_data_items(buf: bytes) -> dict:
+    return HavokTag0Graph(buf).collision_inventory()
+
+
 def load_havok_parser():
     """Return the bundled Havok parser API (no external sidecar required)."""
     return SimpleNamespace(
         extract_convex_pieces=extract_convex_pieces,
         extract_compressed_mesh_pieces=extract_compressed_mesh_pieces,
         extract_material_names=extract_material_names,
+        extract_collision_shape_data_items=extract_collision_shape_data_items,
     )
-
-
 
 def clean_parts(name: str) -> tuple[str, ...]:
     return tuple(p for p in name.replace("\\", "/").split("/") if p not in ("", "."))
@@ -2074,65 +2565,307 @@ def make_collision_visual(bounds, vertex_count: int, index_count: int, material_
     return payload
 
 
+def _transform_havok_point(point, fields):
+    scale = fields.get("scale") or {}
+    translation = fields.get("translation") or {}
+    rotation = fields.get("rotation") or {}
+    x, y, z = (float(point[i]) for i in range(3))
+    sx, sy, sz = (float(scale.get(k, 1.0)) for k in ("x", "y", "z"))
+    x, y, z = x * sx, y * sy, z * sz
+    raw_hex = rotation.get("raw_hex") if isinstance(rotation, dict) else None
+    if raw_hex:
+        qx, qy, qz, qw = struct.unpack("<4f", bytes.fromhex(raw_hex))
+        tx = 2.0 * (qy * z - qz * y)
+        ty = 2.0 * (qz * x - qx * z)
+        tz = 2.0 * (qx * y - qy * x)
+        x = x + qw * tx + (qy * tz - qz * ty)
+        y = y + qw * ty + (qz * tx - qx * tz)
+        z = z + qw * tz + (qx * ty - qy * tx)
+    x += float(translation.get("x", 0.0))
+    y += float(translation.get("y", 0.0))
+    z += float(translation.get("z", 0.0))
+    return (x, y, z)
+
+
+def _havok_body_pose_transform(body: dict) -> dict:
+    pose = body.get("pose_fields") or {}
+    transform = {"scale": {"x": 1.0, "y": 1.0, "z": 1.0}}
+    position = pose.get("position") if isinstance(pose, dict) else None
+    if isinstance(position, dict) and position.get("raw_hex"):
+        raw = bytes.fromhex(position["raw_hex"])
+        if len(raw) >= 12:
+            x, y, z = struct.unpack_from("<3f", raw)
+            if all(math.isfinite(value) for value in (x, y, z)):
+                transform["translation"] = {"x": x, "y": y, "z": z}
+    orientation = pose.get("orientation") if isinstance(pose, dict) else None
+    if isinstance(orientation, dict) and orientation.get("raw_hex"):
+        raw = bytes.fromhex(orientation["raw_hex"])
+        if len(raw) >= 16:
+            quaternion = struct.unpack_from("<4f", raw)
+            if all(math.isfinite(value) for value in quaternion):
+                transform["rotation"] = {"raw_hex": raw[:16].hex()}
+    return transform
+
+
+def collision_body_geometry_candidates(collision_graph, compressed_pieces, convex_pieces):
+    """Build world-space triangle candidates from Havok rigid-body shapes."""
+    compressed_by_item = {piece.source_item: piece for piece in compressed_pieces}
+    convex_by_vertices = {piece.source_item: piece for piece in convex_pieces}
+    flags_by_name = {}
+    for module in collision_graph.get("modules", []):
+        if module.get("resource_type") == "HKBodyFlagsData":
+            for flag in module.get("body_flags", []):
+                flags_by_name[flag.get("name", "").casefold()] = flag
+
+    candidates = []
+    for module in collision_graph.get("modules", []):
+        if module.get("resource_type") != "hknpPhysicsSystemData":
+            continue
+        for system in module.get("systems", []):
+            for body in system.get("bodies", []):
+                body_name = body.get("name", "")
+                flag_name = body_name[2:] if body_name.startswith("s_") else body_name
+                flag = flags_by_name.get(flag_name.casefold(), {})
+                transforms = {}
+                body_transform = _havok_body_pose_transform(body)
+                for shape in body.get("shape_graph", []):
+                    for instance in shape.get("instances", []):
+                        child_id = instance.get("shape_item")
+                        if child_id:
+                            transforms[child_id] = instance.get("fields", {})
+                triangles = []
+                source_pieces = []
+                for shape in body.get("shape_graph", []):
+                    shape_type = shape.get("type", "")
+                    first = shape.get("first_entry", {})
+                    piece = None
+                    if shape_type == "hknpCompressedMeshShape":
+                        data_id = first.get("data", {}).get("item_ref", 0)
+                        piece = compressed_by_item.get(data_id)
+                    elif shape_type in ("hknpConvexShape", "hknpTriangleShape"):
+                        vertices_id = first.get("hull", {}).get("vertices", {}).get("item_ref", 0)
+                        piece = convex_by_vertices.get(vertices_id)
+                    if piece is None or not piece.triangles:
+                        continue
+                    fields = transforms.get(shape.get("item"), {})
+                    for face in piece.triangles:
+                        points = [_transform_havok_point(piece.vertices[index], fields) for index in face]
+                        points = [_transform_havok_point(point, body_transform) for point in points]
+                        triangles.append(tuple(points))
+                    source_pieces.append({
+                        "shape_item": shape.get("item"),
+                        "shape_type": shape_type,
+                        "source_item": piece.source_item,
+                        "triangles": len(piece.triangles),
+                    })
+                if not triangles:
+                    continue
+                candidates.append({
+                    "key": f'{module.get("resource_name")}/{body_name}',
+                    "resource": module.get("resource_name"),
+                    "body": body_name,
+                    "normalMatKind": flag.get("normalMatKind"),
+                    "material_name": flag.get("name") or flag_name,
+                    "collisionFlags": flag.get("collisionFlags"),
+                    "source_pieces": source_pieces,
+                    "triangles": triangles,
+                })
+    return candidates
+
+
+def _collision_candidate_material_index(candidate: dict, material_names: list[str]) -> Optional[int]:
+    """Resolve a Havok body to the legacy BSP material by its semantic name."""
+    lookup = {name.casefold(): index for index, name in enumerate(material_names)}
+    values = [
+        str(candidate.get("material_name") or ""),
+        str(candidate.get("body") or ""),
+    ]
+    for value in values:
+        key = value.strip().casefold()
+        if key.startswith("s_"):
+            key = key[2:]
+        if key in lookup:
+            return lookup[key]
+        # Some Havok versions name the physical gun body gun_01/gun_02,
+        # while the legacy collision material is simply "gun".
+        if key.startswith("gun_") and "gun" in lookup:
+            return lookup["gun"]
+    return None
+
+
+def _collision_candidate_bounds(candidate: dict):
+    points = [point for triangle in candidate.get("triangles", []) for point in triangle]
+    if not points:
+        return None
+    return (
+        tuple(min(point[axis] for point in points) for axis in range(3)),
+        tuple(max(point[axis] for point in points) for axis in range(3)),
+    )
+
+
+def _collision_candidate_bounds_delta(left: dict, right: dict) -> float:
+    left_bounds = _collision_candidate_bounds(left)
+    right_bounds = _collision_candidate_bounds(right)
+    if left_bounds is None or right_bounds is None:
+        return float("inf")
+    return max(
+        abs(left_bounds[corner][axis] - right_bounds[corner][axis])
+        for corner in range(2) for axis in range(3)
+    )
+
+
+def select_legacy_collision_bodies(candidates: list[dict],
+                                   material_names: list[str]) -> list[dict]:
+    """Select new-Havok body geometry that represents the legacy collision.
+
+    Collision Physics Data is the primary source. For the gun material only,
+    prefer a matching Physics Physics Data body when it is at least 3x simpler;
+    audit fixtures show that this is the legacy gun proxy in several vehicles.
+    """
+    primary = [
+        item for item in candidates
+        if str(item.get("resource", "")).casefold() == "collision physics data"
+        and item.get("triangles")
+    ]
+    physics = [
+        item for item in candidates
+        if str(item.get("resource", "")).casefold() == "physics physics data"
+        and item.get("triangles")
+    ]
+    selected = []
+    for source in primary:
+        material_index = _collision_candidate_material_index(source, material_names)
+        if material_index is None:
+            raise ValueError(
+                f"Cannot map Havok collision body {source.get('key')} "
+                f"to legacy materials {material_names}"
+            )
+        chosen = source
+        if material_names[material_index].casefold() == "gun":
+            alternatives = [
+                item for item in physics
+                if _collision_candidate_material_index(item, material_names) == material_index
+            ]
+            if alternatives:
+                alternative = min(alternatives, key=lambda item: len(item["triangles"]))
+                if (
+                    len(alternative["triangles"]) * 3 <= len(source["triangles"])
+                    and _collision_candidate_bounds_delta(source, alternative) <= 0.05
+                ):
+                    chosen = alternative
+        selected.append({
+            "candidate": chosen,
+            "material_index": material_index,
+            "material_name": material_names[material_index],
+        })
+    return selected
+
+
 def generate_collision_resources(havok_payload: bytes, source_name: str,
                                  rel_havok: PurePosixPath, output_vehicle: Path,
                                  canonical_root: PurePosixPath, havok_parser) -> dict:
-    # Old collision_client BSP2 is the static triangle mesh. Convex hull items
-    # in Havok describe physics shapes and are not mixed into this render/BSP mesh.
-    # The type/material name table is exposed by the convex-shape metadata path;
-    # convex geometry itself is intentionally not mixed into the static BSP mesh.
+    # Convert new Havok collision bodies into the legacy BSP2 static collision.
+    # The old archive is only a comparison reference; it is never a conversion source.
     _convex_shapes, convex_metadata = havok_parser.extract_convex_pieces(havok_payload)
-    pieces, metadata = havok_parser.extract_compressed_mesh_pieces(havok_payload)
+    collision_inventory = (
+        havok_parser.extract_collision_shape_data_items(havok_payload)
+        if hasattr(havok_parser, "extract_collision_shape_data_items") else {}
+    )
+    selected_data_items = set(collision_inventory.get("collision_shape_data_items", []))
+    body_aware = bool(collision_inventory.get("modules"))
+    if hasattr(havok_parser, "extract_collision_shape_data_items") and not selected_data_items and not body_aware:
+        raise ValueError(f"{source_name}: Collision Physics Data has no reachable compressed-mesh shapes")
+
+    # Decode the Collision Physics Data bodies plus any possible lower-detail
+    # gun proxy in Physics Physics Data. Compound-shape transforms are applied
+    # by body_geometry_candidates() before writing the legacy BSP2.
+    if body_aware:
+        for module in collision_inventory.get("modules", []):
+            if str(module.get("resource_name", "")).casefold() != "physics physics data":
+                continue
+            for system in module.get("systems", []):
+                for body in system.get("bodies", []):
+                    body_name = str(body.get("name", "")).casefold()
+                    if body_name.startswith("s_"):
+                        body_name = body_name[2:]
+                    if body_name == "gun" or body_name.startswith("gun_"):
+                        selected_data_items.update(body.get("shape_data_items", []))
+        pieces, metadata = havok_parser.extract_compressed_mesh_pieces(
+            havok_payload, selected_data_items=selected_data_items
+        )
+    else:
+        pieces, metadata = havok_parser.extract_compressed_mesh_pieces(havok_payload)
+
+    metadata["collision_graph"] = collision_inventory
     if metadata.get("compressed_mesh_errors"):
         raise ValueError(
             "Havok compressed static-mesh decode was partial; refusing to emit an incomplete collision: "
             + json.dumps(metadata["compressed_mesh_errors"], ensure_ascii=False)
         )
-    if convex_metadata.get("legacy_material_names"):
-        metadata["legacy_material_names"] = convex_metadata["legacy_material_names"]
-    triangles: list[tuple[tuple[float, float, float], ...]] = []
-    triangle_piece_indices: list[int] = []
-    all_points: list[tuple[float, float, float]] = []
-    for piece_index, piece in enumerate(pieces):
-        for face in piece.triangles:
-            if len(face) != 3 or min(face) < 0 or max(face) >= len(piece.vertices):
-                raise ValueError(f"{source_name}: compressed-mesh triangle index is invalid")
-            tri = tuple(tuple(float(x) for x in piece.vertices[i]) for i in face)
-            triangles.append(tri)
-            triangle_piece_indices.append(piece_index)
-            all_points.extend(tri)
-    if not triangles:
-        raise ValueError(f"{source_name}: no hkcd compressed static-mesh triangles were decoded")
 
-    bounds = calculate_bounds(all_points)
-    raw_material_names = metadata.get("legacy_material_names") or []
+    raw_material_names = metadata.get("legacy_material_names") or convex_metadata.get("legacy_material_names") or []
     raw_material_names = [str(x).strip() for x in raw_material_names if str(x).strip()]
     if not raw_material_names:
         raise ValueError(
-            f"{source_name}: Havok material-name table was not decoded; "
+            f"{source_name}: Havok material-name table is empty or was not decoded; "
             "refusing to invent a legacy collision material"
         )
     material_names = normalize_collision_material_names(raw_material_names)
-    raw_to_normalized = {
-        index: material_names.index(name)
-        for index, name in enumerate(raw_material_names)
-    }
-    # In the provided old/new vehicle pairs, compressed-mesh object order
-    # corresponds to bsp2_materials order. Do not guess when cardinalities differ.
-    if len(pieces) == len(raw_material_names):
-        triangle_material_indices = [
-            raw_to_normalized[piece_index] for piece_index in triangle_piece_indices
-        ]
-        material_mapping_mode = "compressed_mesh_object_order_matches_bsp2_material_table"
-        material_mapping_warning = ""
-    else:
-        triangle_material_indices = [0] * len(triangles)
-        material_mapping_mode = "single_material_index_0_due_to_unmatched_shape_and_material_counts"
-        material_mapping_warning = (
-            f"Decoded compressed-mesh objects ({len(pieces)}) do not match material-name entries "
-            f"({len(raw_material_names)}); per-triangle Havok PrimitiveDataRun mapping is not decoded. "
-            "All BSP triangles use material index 0, so armour/penetration material semantics may differ."
+
+    triangles: list[tuple[tuple[float, float, float], ...]] = []
+    triangle_material_indices: list[int] = []
+    selected_body_sources = []
+    material_mapping_mode = "compressed_mesh_object_order_matches_bsp2_material_table"
+    material_mapping_warning = ""
+
+    if body_aware:
+        candidates = collision_body_geometry_candidates(
+            collision_inventory, pieces, _convex_shapes
         )
+        selected_bodies = select_legacy_collision_bodies(candidates, material_names)
+        if not selected_bodies:
+            raise ValueError(f"{source_name}: no Collision Physics Data body geometry was decoded")
+        for selected in selected_bodies:
+            candidate = selected["candidate"]
+            material_index = selected["material_index"]
+            triangles.extend(
+                tuple(tuple(float(value) for value in point) for point in tri)
+                for tri in candidate["triangles"]
+            )
+            triangle_material_indices.extend([material_index] * len(candidate["triangles"]))
+            selected_body_sources.append({
+                "body": candidate.get("key"),
+                "material": selected["material_name"],
+                "triangles": len(candidate["triangles"]),
+                "source_pieces": candidate.get("source_pieces", []),
+            })
+        material_mapping_mode = "Havok body material names; simplified Physics Physics Data gun proxy when available"
+    else:
+        if len(pieces) == len(material_names):
+            for piece_index, piece in enumerate(pieces):
+                for face in piece.triangles:
+                    if len(face) != 3 or min(face) < 0 or max(face) >= len(piece.vertices):
+                        raise ValueError(f"{source_name}: compressed-mesh triangle index is invalid")
+                    triangles.append(tuple(tuple(float(x) for x in piece.vertices[i]) for i in face))
+                    triangle_material_indices.append(piece_index)
+        else:
+            for piece in pieces:
+                for face in piece.triangles:
+                    if len(face) != 3 or min(face) < 0 or max(face) >= len(piece.vertices):
+                        raise ValueError(f"{source_name}: compressed-mesh triangle index is invalid")
+                    triangles.append(tuple(tuple(float(x) for x in piece.vertices[i]) for i in face))
+                    triangle_material_indices.append(0)
+            material_mapping_mode = "single_material_fallback_due_to_unmatched_shape_and_material_counts"
+            material_mapping_warning = (
+                f"Decoded compressed-mesh objects ({len(pieces)}) do not match material-name entries "
+                f"({len(material_names)}); fallback material assignment was used."
+            )
+
+    if not triangles:
+        raise ValueError(f"{source_name}: no Havok collision triangles were decoded")
+
+    all_points = [point for triangle in triangles for point in triangle]
+    bounds = calculate_bounds(all_points)
     vertices_section, vertex_count = make_legacy_vertex_section(triangles)
     indices_section, index_count = make_legacy_index_section(
         vertex_count, triangle_material_indices, len(material_names)
@@ -2166,6 +2899,7 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
         "compressed_mesh_objects": metadata.get("compressed_mesh_data_objects", 0),
         "compressed_mesh_sections": metadata.get("compressed_mesh_sections", 0),
         "compressed_mesh_triangles": len(triangles),
+        "decoded_compressed_mesh_triangles": metadata.get("compressed_mesh_triangles", 0),
         "compressed_mesh_decode_errors": metadata.get("compressed_mesh_errors", []),
         "compressed_mesh_custom_primitives_not_emitted": metadata.get("compressed_mesh_custom_primitives", 0),
         "bounds_min": bounds[0],
@@ -2176,9 +2910,9 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
         "material_ids": material_names,
         "triangle_material_assignment": material_mapping_mode,
         "material_mapping_warning": material_mapping_warning,
-        "note": "Only hkcd compressed static-mesh triangles are emitted; convex physics hulls are deliberately not mixed into the old BSP2 static mesh.",
+        "selected_body_sources": selected_body_sources,
+        "note": "New Havok collision bodies are converted to legacy BSP2; body transforms and selected gun proxy geometry are preserved.",
     }
-
 
 def infer_canonical_root(group: dict) -> PurePosixPath:
     for rel, payload, _source in group["resources"].values():
