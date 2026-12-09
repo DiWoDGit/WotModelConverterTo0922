@@ -3921,6 +3921,7 @@ def validate_collision_model_resource_chain(
     geometry_size_tolerance_bytes: int = 0,
     allow_legacy_material_root: bool = False,
     validate_geometry_size: bool = True,
+    validate_visual_bsp2_bounds_match: bool = True,
 ) -> dict:
     """Validate the exact Model -> visual_processed -> primitives_processed -> BSP2 chain.
 
@@ -4095,9 +4096,13 @@ def validate_collision_model_resource_chain(
             )
 
     bsp_bounds = struct.unpack_from("<6f", bsp_data, 28)
-    for axis in range(3):
-        if abs(bsp_bounds[axis] - visual_min[axis]) > 1e-3 or abs(bsp_bounds[axis + 3] - visual_max[axis]) > 1e-3:
-            raise ValueError("collision visual bounds differ from the BSP2 bounds")
+    bounds_delta = tuple(
+        bsp_bounds[index] - (visual_min[index] if index < 3 else visual_max[index - 3])
+        for index in range(6)
+    )
+    bounds_match = all(abs(delta) <= 1e-3 for delta in bounds_delta)
+    if validate_visual_bsp2_bounds_match and not bounds_match:
+        raise ValueError("collision visual bounds differ from the BSP2 bounds")
 
     return {
         "visual": visual_relative.as_posix(),
@@ -4112,6 +4117,8 @@ def validate_collision_model_resource_chain(
         "geometry_size_delta": geometry_size_delta,
         "materials": bsp_material_ids,
         "bsp2_material_root": bsp_material_root.tag,
+        "bounds_match": bounds_match,
+        "bounds_delta": bounds_delta,
         "bsp2": bsp_summary,
     }
 
