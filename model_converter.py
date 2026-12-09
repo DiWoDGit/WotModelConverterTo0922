@@ -4722,6 +4722,14 @@ def write_vehicle(
     files = [p for p in output_vehicle.rglob("*") if p.is_file()]
     report["output_files"] = len(files)
     report["output_bytes"] = sum(p.stat().st_size for p in files)
+    module_summary, module_errors = validate_vehicle_resource_module_completeness(
+        resources, output_vehicle
+    )
+    report["resource_module_validation"] = module_summary
+    for detail in module_errors:
+        report["errors"].append({
+            "error": "model/visual/primitives completeness validation failed: " + detail
+        })
     report["output_contains_skins"] = any(is_excluded_path(p.relative_to(output_vehicle).as_posix()) for p in files)
     report["output_contains_havok_or_vt"] = any(p.suffix.casefold() in {".havok", ".vt", ".texformat"} for p in files)
     report["legacy_collision_resources"] = [
