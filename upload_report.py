@@ -32,7 +32,8 @@ def clean_errors_directory():
 
     for item in list(ERRORS_DIR.rglob("*")):
         if item.is_symlink():
-            item.unlink()
+            if item.suffix.casefold() != ".log":
+                item.unlink()
         elif item.is_file() and item.suffix.casefold() != ".log":
             item.unlink()
 
