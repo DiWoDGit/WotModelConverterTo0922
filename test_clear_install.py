@@ -27,6 +27,7 @@ MODEL_ARCHIVES_DIR = ROOT / "model_examples" / "all_ussr_actual_new"
 INPUT_CSV = ROOT / "input.csv"
 OUTPUT_DIR = ROOT / "output"
 CONVERSION_REPORT_PATH = ROOT / "errors" / "clean-install-conversion.json"
+DEFAULT_REPORT_PATH = ROOT / "errors" / "ussr-conversion-report.log"
 
 OLD_CLIENT_DIR = Path(r"D:\Tanki0922\Client")
 RES_MODS_VERSION = OLD_CLIENT_DIR / "res_mods" / "0.9.22.0.1"
@@ -532,13 +533,19 @@ def record_external_dependency_warning(report: dict, missing_external: int) -> N
     )
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--validate-only", action="store_true", help="конвертировать и проверить исходники, не изменяя клиент")
-    parser.add_argument("--fixture-source", action="store_true", help="только для CI: использовать ZIP/XML-примеры из репозитория вместо клиента")
-    parser.add_argument("--old-client", type=Path, default=Path(r"D:\Tanki0922\Client"), help="путь к оригинальному клиенту 0.9.22")
-    parser.add_argument("--new-client", type=Path, default=run_legacy_convert.NEW_CLIENT_DIR, help="путь к новому клиенту")
-    parser.add_argument("--report", type=Path, default=None, help="куда записать JSON-отчёт")
+def write_report(report_path: Path, report: dict) -> None:
+    """Write JSON reports for CI and readable .log reports for normal local runs."""
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    json_report = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
+    if report_path.suffix.casefold() != ".log":
+        report_path.write_text(json_report, encoding="utf-8")
+        return
+
+    installation = report.get("installation", {})
+    lines = [
+        "USSR clean-install report",
+        f"Source packages: {report.get('source_packages_dir', '<unknown>')}",
+        f"Selected vehicles ({report.get('selected_vehicles', 0)}): {
     args = parser.parse_args()
 
     if args.fixture_source and not args.validate_only:
@@ -664,11 +671,7 @@ def main() -> int:
             report["installation"] = {"status": "failed", "error": detail}
 
     if args.report is not None:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(
-            json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True),
-            encoding="utf-8",
-        )
+        write_report(args.report, report)
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
     return 1 if report["errors"] else 0
 
