@@ -1,1 +1,1 @@
-EXC session time=2026-12-09T21:26:22.011Z pid=22120 image=0x00400000 modules=120 limit=512
+EXC session time=2026-12-09T22:47:24.682Z pid=28564 image=0x00400000 modules=122 limit=512
