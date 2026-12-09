@@ -124,6 +124,16 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
                 all(server and client for server, client in output_refs),
                 vehicle_id,
             )
+            self.assertTrue(
+                all("/collision/" in server and "/collision_client/" not in server
+                    for server, _client in output_refs),
+                (vehicle_id, output_refs),
+            )
+            self.assertTrue(
+                all("/collision_client/" in client
+                    for _server, client in output_refs),
+                (vehicle_id, output_refs),
+            )
 
 
 if __name__ == "__main__":
