@@ -2551,7 +2551,7 @@ def build_bsp2_spatial_tree(
         normal[axis] = 1.0
         nodes[node_index] = (
             front_child, back_child,
-            normal[0], normal[1], normal[2], -coordinate,
+            normal[0], normal[1], normal[2], coordinate,
             triangle_start, len(crossing), sentinel, 0,
         )
         return node_index
