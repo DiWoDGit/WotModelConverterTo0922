@@ -586,6 +586,28 @@ class CollisionInitializationTests(unittest.TestCase):
                 )
 
 
+    def test_collision_model_client_validation_rejects_tester_without_client_reference(self):
+        config = (
+            b"<root>"
+            b"<hull><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Chassis.model</collisionModelClient></hitTester></hull>"
+            b"<turret><hitTester /></turret>"
+            b"</root>"
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            vehicle_root = Path(temp_dir)
+            self.generate(vehicle_root, ["metal", "armor_1"])
+            records, errors = validate_collision_model_client_references(
+                config,
+                vehicle_root,
+                PurePosixPath("vehicles/russian/Test"),
+                require_local=True,
+            )
+        self.assertEqual(records[0]["status"], "ok")
+        self.assertTrue(
+            any("hitTester[2] has no collisionModelClient reference" in item for item in errors),
+            errors,
+        )
+
     def test_collision_model_client_reference_fails_when_model_is_missing(self):
         config = b"""<root><hull><hitTester><collisionModelClient>vehicles/russian/Test/collision_client/Chassis.model</collisionModelClient></hitTester></hull></root>"""
         with tempfile.TemporaryDirectory() as temp_dir:
