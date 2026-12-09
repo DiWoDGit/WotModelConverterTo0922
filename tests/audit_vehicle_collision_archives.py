@@ -5,12 +5,15 @@ from __future__ import annotations
 import subprocess
 import sys
 import tempfile
+import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import model_converter
+import xml_converter
 
 
 REQUIRED_LEGACY = (".model", ".visual_processed", ".primitives_processed")
@@ -254,6 +257,137 @@ def validate_old_collision_client(
     return checked
 
 
+
+
+def audit_new_vehicle_hit_tester_refs(
+    converted: dict[tuple[str, str], dict], temp_root: Path
+) -> int:
+    """Run the converter's XML + hitTester cleanup/validation on real new Havok IDs."""
+    repository_root = Path(__file__).resolve().parents[1]
+    vehicles_root = (
+        repository_root / "xml_demo" / "new" / "scripts.pkg" /
+        "scripts" / "item_defs" / "vehicles"
+    )
+    package_root = repository_root / "xml_demo" / "new" / "scripts.pkg"
+    component_package = temp_root / "component-catalogs.zip"
+    with zipfile.ZipFile(component_package, "w", zipfile.ZIP_DEFLATED) as archive:
+        for component_file in vehicles_root.rglob("*.xml"):
+            if component_file.parent.name != "components":
+                continue
+            relative = component_file.relative_to(package_root)
+            archive.write(component_file, relative.as_posix())
+
+    weight_index = xml_converter.build_component_weight_index([component_package])
+    schema = xml_converter.load_embedded_legacy_schema()
+    vehicle_ids = sorted({vehicle_id for vehicle_id, _component in converted})
+    checked = 0
+
+    for vehicle_id_key in vehicle_ids:
+        config_file = vehicles_root / "china" / (vehicle_id_key + ".xml")
+        if not config_file.is_file():
+            raise RuntimeError(
+                f"new.7z collision inputs have no matching vehicle XML: {vehicle_id_key}"
+            )
+        payload, _representation = (
+            xml_converter.unpack_xml_with_namespace_recovery(config_file.read_bytes())
+        )
+        source_path = (
+            "scripts.pkg/scripts/item_defs/vehicles/china/"
+            + vehicle_id_key + ".xml"
+        )
+        transformed = xml_converter.transform_vehicle_xml(
+            payload, schema, source_path,
+            component_weight_index=weight_index,
+        )
+        validation = xml_converter.validate_legacy_xml(
+            transformed.xml_bytes, schema, source_path
+        )
+        if not validation.get("valid"):
+            raise RuntimeError(
+                f"{vehicle_id_key}: converted vehicle XML is invalid: {validation}"
+            )
+
+        canonical_root = PurePosixPath("vehicles/chinese", vehicle_id_key)
+        output_vehicle = temp_root / "first" / vehicle_id_key
+        config_path = (
+            temp_root / "configs" / vehicle_id_key / "scripts" /
+            "item_defs" / "vehicles" / "china" / (vehicle_id_key + ".xml")
+        )
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        config_path.write_bytes(transformed.xml_bytes)
+
+        vehicle_resources = {}
+        for (resource_vehicle, component), record in converted.items():
+            if resource_vehicle != vehicle_id_key:
+                continue
+            source_relative = PurePosixPath(
+                "collision_client", component + ".havok"
+            )
+            vehicle_resources[source_relative.as_posix()] = (
+                source_relative, b"", record["source"]
+            )
+        if len(vehicle_resources) != 4:
+            raise RuntimeError(
+                f"{vehicle_id_key}: expected 4 same-vehicle Havok sources, "
+                f"found {len(vehicle_resources)}"
+            )
+
+        source_root = ET.fromstring(transformed.xml_bytes)
+        source_hit_testers = [
+            node for node in source_root.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
+        ]
+        if len(source_hit_testers) != 4:
+            raise RuntimeError(
+                f"{vehicle_id_key}: expected 4 hitTester blocks before source check, "
+                f"found {len(source_hit_testers)}"
+            )
+
+        report = {"warnings": []}
+        removed = model_converter.remove_hit_testers_without_source_collision(
+            config_path,
+            {"resources": vehicle_resources},
+            canonical_root,
+            report,
+        )
+        if removed:
+            raise RuntimeError(
+                f"{vehicle_id_key}: converter removed hitTester references even "
+                f"though the matching Havok components exist: {removed}"
+            )
+
+        final_root = ET.fromstring(config_path.read_bytes())
+        final_hit_testers = [
+            node for node in final_root.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
+        ]
+        if len(final_hit_testers) != len(source_hit_testers):
+            raise RuntimeError(
+                f"{vehicle_id_key}: hitTester count changed after collision cleanup "
+                f"({len(source_hit_testers)} -> {len(final_hit_testers)})"
+            )
+
+        records, errors = model_converter.validate_collision_model_client_references(
+            config_path.read_bytes(),
+            output_vehicle,
+            canonical_root,
+            require_local=True,
+        )
+        if errors or len(records) != len(final_hit_testers):
+            raise RuntimeError(
+                f"{vehicle_id_key}: converted hitTester client chain is incomplete; "
+                f"records={len(records)}, hit_testers={len(final_hit_testers)}, "
+                f"errors={errors}"
+            )
+        print(
+            f"VEHICLE_HIT_TESTER_OK {vehicle_id_key}: "
+            f"hit_testers={len(final_hit_testers)}, "
+            f"client_chains={len(records)}, removed=0"
+        )
+        checked += 1
+    return checked
+
+
 def main() -> int:
     if len(sys.argv) != 4:
         raise SystemExit(
@@ -291,6 +425,9 @@ def main() -> int:
         old_checked = validate_old_collision_client(
             tool, old_archive, old_members, temp_root
         )
+        hit_testers_checked = audit_new_vehicle_hit_tester_refs(
+            converted, temp_root
+        )
 
     shared = sorted(set(converted) & set(old_checked))
     if not shared:
@@ -308,7 +445,8 @@ def main() -> int:
     print(
         f"ARCHIVE_AUDIT_OK new_havok_converted={len(converted)} "
         f"old_collision_chains_validated={len(old_checked)} "
-        f"matched_vehicle_components={len(shared)}"
+        f"matched_vehicle_components={len(shared)} "
+        f"new_vehicle_hit_testers={hit_testers_checked}"
     )
     return 0
 
