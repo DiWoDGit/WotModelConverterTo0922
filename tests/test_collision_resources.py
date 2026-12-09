@@ -169,6 +169,20 @@ class CollisionInitializationTests(unittest.TestCase):
                 for section in parse_primitive_file(primitive_path.read_bytes())
             }
             self.assertEqual(set(sections), {"indices", "vertices", "bsp2", "bsp2_materials"})
+            bsp2 = sections["bsp2"]
+            bsp2_header = struct.unpack_from("<7I", bsp2)
+            self.assertEqual(bsp2_header[4], 2)
+            triangle_materials_by_z = {}
+            for triangle_index in range(bsp2_header[4]):
+                triangle_offset = 60 + triangle_index * 40
+                triangle = struct.unpack_from("<9fHH", bsp2, triangle_offset)
+                triangle_z = triangle[2]
+                triangle_materials_by_z[triangle_z] = triangle[9]
+            # BSP2 stores a material table index; BigWorld's VisualLoader
+            # later remaps it to the collisionFlags/materialKind in the
+            # matching visual material.
+            self.assertEqual(triangle_materials_by_z, {0.0: 0, 1.0: 1})
+
             bsp2_materials = ET.fromstring(sections["bsp2_materials"])
             self.assertEqual(bsp2_materials.tag, "temp_bsp_materials")
             primitive_materials = [
