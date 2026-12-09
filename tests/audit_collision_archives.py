@@ -422,7 +422,30 @@ def compare_geometry(old_sections, new_sections) -> dict:
 
 
 def compare_data_section(old_payload: bytes, new_payload: bytes) -> bool:
-    return normalized_xml(decode_datasection(old_payload)) == normalized_xml(decode_datasection(new_payload))
+    return (
+        normalized_xml(decode_datasection(old_payload, preserve_types=True))
+        == normalized_xml(decode_datasection(new_payload, preserve_types=True))
+    )
+
+
+def data_section_leaf_types(payload: bytes) -> dict[str, int]:
+    root = decode_datasection(payload, preserve_types=True)
+    result = {}
+
+    def visit(node: ET.Element, prefix: str = "") -> None:
+        totals = Counter(child.tag for child in list(node))
+        seen = Counter()
+        for child in list(node):
+            seen[child.tag] += 1
+            suffix = f"[{seen[child.tag]}]" if totals[child.tag] > 1 else ""
+            path = f"{prefix}/{child.tag}{suffix}"
+            if list(child):
+                visit(child, path)
+            else:
+                result[path] = int(child.get("_bw_type", "1"))
+
+    visit(root)
+    return result
 
 
 def type_member_inventory(payload: bytes) -> dict:
@@ -974,6 +997,9 @@ def audit_vehicle(key, new_root, old_root, parser, work_dir):
                         "old_bytes": len(old_payload),
                         "new_bytes": len(new_payload),
                     }
+                    if suffix == ".model":
+                        comparisons[suffix]["old_leaf_types"] = data_section_leaf_types(old_payload)
+                        comparisons[suffix]["new_leaf_types"] = data_section_leaf_types(new_payload)
                 else:
                     old_sections = parse_primitive_file(old_payload)
                     new_sections = parse_primitive_file(new_payload)
