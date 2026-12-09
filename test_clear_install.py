@@ -91,6 +91,7 @@ def make_source_scripts_package(work_dir: Path, source_root: Path = XML_SOURCE_R
     """Pack the supplied unpacked scripts.pkg tree for the normal converter pipeline."""
     if not source_root.is_dir():
         raise FileNotFoundError(f"Не найдена папка исходных XML: {source_root}")
+    work_dir.mkdir(parents=True, exist_ok=True)
     destination = work_dir / "scripts.pkg"
     count = 0
     with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:

@@ -48,7 +48,7 @@ class CleanInstallSourceTests(unittest.TestCase):
 
             input_csv = root / "input.csv"
             input_csv.write_text(
-                "model_id\\nR155_Object_277\\nR144_K_91\\n",
+                "model_id\nR155_Object_277\nR144_K_91\n",
                 encoding="utf-8",
             )
             requested, missing = clean_install.discover_requested_models(input_csv, archive_dir)
