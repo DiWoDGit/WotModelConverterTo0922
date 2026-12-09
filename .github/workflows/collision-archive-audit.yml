@@ -43,10 +43,10 @@ jobs:
               old, new = tree.get("old", {}), tree.get("new", {})
               rows.append((item.get("vehicle"), item.get("havok"),
                            old.get("node_count"), new.get("node_count"),
-                           old.get("index_count"), new.get("index_count"),
+                           old.get("shared_triangle_pointer_count"), new.get("shared_triangle_pointer_count"),
                            old.get("invalid_children"), new.get("invalid_children")))
           print("## Legacy BSP2 tree comparison")
-          print("| Vehicle / resource | Old nodes | New nodes | Old indices | New indices | Old invalid refs | New invalid refs |")
+          print("| Vehicle / resource | Old nodes | New nodes | Old shared pointers | New shared pointers | Old invalid refs | New invalid refs |")
           print("|---|---:|---:|---:|---:|---:|---:|")
           for row in rows:
               print("| " + " | ".join(str(value) for value in row) + " |")

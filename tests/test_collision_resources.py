@@ -169,6 +169,20 @@ class CollisionInitializationTests(unittest.TestCase):
                 for section in parse_primitive_file(primitive_path.read_bytes())
             }
             self.assertEqual(set(sections), {"indices", "vertices", "bsp2", "bsp2_materials"})
+            bsp2 = sections["bsp2"]
+            bsp2_header = struct.unpack_from("<7I", bsp2)
+            self.assertEqual(bsp2_header[4], 2)
+            triangle_materials_by_z = {}
+            for triangle_index in range(bsp2_header[4]):
+                triangle_offset = 60 + triangle_index * 40
+                triangle = struct.unpack_from("<9fHH", bsp2, triangle_offset)
+                triangle_z = triangle[2]
+                triangle_materials_by_z[triangle_z] = triangle[9]
+            # BSP2 stores a material table index; BigWorld's VisualLoader
+            # later remaps it to the collisionFlags/materialKind in the
+            # matching visual material.
+            self.assertEqual(triangle_materials_by_z, {0.0: 0, 1.0: 1})
+
             bsp2_materials = ET.fromstring(sections["bsp2_materials"])
             self.assertEqual(bsp2_materials.tag, "temp_bsp_materials")
             primitive_materials = [
@@ -231,19 +245,40 @@ class CollisionInitializationTests(unittest.TestCase):
                 [0, 0],
             )
 
-    def test_bsp2_builds_spatial_tree_and_keeps_material_ids_attached(self):
+    def test_bsp2_builds_native_shared_triangle_tree_and_keeps_material_ids(self):
         triangles = []
         expected_materials = {}
-        for index, x in enumerate((10, 0, 12, 2, 14, 4, 16, 6, 18, 8, 20, 22)):
-            triangle = (
-                (float(x), 0.0, 0.0),
-                (float(x) + 0.5, 0.0, 0.0),
-                (float(x), 0.5, 0.0),
-            )
-            triangles.append(triangle)
-            expected_materials[float(x)] = index % 3
 
-        material_indices = [expected_materials[triangle[0][0]] for triangle in triangles]
+        def add_horizontal_face(x, z, material):
+            triangles.append((
+                (float(x), 0.0, float(z)),
+                (float(x) + 1.0, 0.0, float(z)),
+                (float(x), 1.0, float(z)),
+            ))
+            expected_materials[float(x)] = material
+
+        # The candidate sampler for the root node omits position 2. Put the
+        # straddling face there so every sampled split candidate is one of
+        # these horizontal faces, and the straddler must be shared by both
+        # child nodes.
+        add_horizontal_face(0, -2.0, 0)
+        add_horizontal_face(10, -2.0, 1)
+        triangles.append((
+            (1000.0, 0.0, -10.0),
+            (1000.0, 100.0, 10.0),
+            (1100.0, 0.0, 10.0),
+        ))
+        expected_materials[1000.0] = 2
+
+        for index in range(2, 7):
+            add_horizontal_face(index * 10, -2.0, index % 3)
+        for index in range(8):
+            add_horizontal_face(100 + index * 10, 2.0, (index + 1) % 3)
+
+        material_indices = [
+            expected_materials[triangle[0][0]]
+            for triangle in triangles
+        ]
         points = [point for triangle in triangles for point in triangle]
         bounds = (
             tuple(min(point[axis] for point in points) for axis in range(3)),
@@ -253,22 +288,67 @@ class CollisionInitializationTests(unittest.TestCase):
         header = struct.unpack_from("<7I", bsp2)
         self.assertEqual(header[:5], (0x02505342, 16, 40, 40, len(triangles)))
         self.assertGreater(header[5], 1)
-        self.assertEqual(header[6], 0)
+        self.assertGreater(header[6], 0)
 
-        node_start = 60 + header[4] * 40
+        shared_start = 60 + header[4] * 40
+        shared_triangles = list(
+            struct.unpack_from("<" + "I" * header[6], bsp2, shared_start)
+        )
+        self.assertTrue(shared_triangles)
+        self.assertTrue(all(index < header[4] for index in shared_triangles))
+
+        # The straddling triangle at source position 2 must be shared, and
+        # its serialized material must remain attached to its geometry.
+        serialized_straddler = next(
+            index for index in range(header[4])
+            if struct.unpack_from("<f", bsp2, 60 + index * 40)[0] == 1000.0
+        )
+        self.assertIn(serialized_straddler, shared_triangles)
+
+        node_start = shared_start + header[6] * 4
         nodes = [
             struct.unpack_from("<II4fIIII", bsp2, node_start + index * 40)
             for index in range(header[5])
         ]
         self.assertTrue(any(node[0] != 0xFFFFFFFF or node[1] != 0xFFFFFFFF for node in nodes))
-        ranges = sorted((node[6], node[6] + node[7]) for node in nodes if node[7])
+
+        direct_ranges = sorted(
+            (node[6], node[6] + node[7])
+            for node in nodes if node[7]
+        )
         cursor = 0
-        for start, end in ranges:
+        for start, end in direct_ranges:
             self.assertEqual(start, cursor)
             cursor = end
         self.assertEqual(cursor, len(triangles))
 
-        material_start = 60 + header[4] * 40
+        shared_ranges = sorted(
+            (node[8], node[8] + node[9])
+            for node in nodes if node[9]
+        )
+        cursor = 0
+        for start, end in shared_ranges:
+            self.assertEqual(start, cursor)
+            cursor = end
+        self.assertEqual(cursor, len(shared_triangles))
+
+        root = nodes[0]
+        self.assertGreater(root[7], 0)
+        plane = root[2:6]
+        root_triangles = range(root[6], root[6] + root[7])
+        has_plane_triangle = False
+        for triangle_index in root_triangles:
+            values = struct.unpack_from("<9f", bsp2, 60 + triangle_index * 40)
+            vertices = (values[0:3], values[3:6], values[6:9])
+            distances = [
+                sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
+                for point in vertices
+            ]
+            if max(abs(distance) for distance in distances) <= 1e-3:
+                has_plane_triangle = True
+                break
+        self.assertTrue(has_plane_triangle)
+
         output_materials = {}
         for index in range(header[4]):
             offset = 60 + index * 40
