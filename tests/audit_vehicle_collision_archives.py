@@ -100,53 +100,66 @@ def extract(tool: str, archive: str, member: str) -> bytes:
     ).stdout
 
 
-def inspect_new_havok(tool: str, archive: str, members: list[str]) -> int:
+def convert_new_havok(
+    tool: str, archive: str, members: list[str], temp_root: Path
+) -> dict[tuple[str, str], dict]:
     parser = model_converter.load_havok_parser()
-    sources = [
+    sources = sorted(
         path for path in members
         if collision_branch(path) == "collision_client"
         and PurePosixPath(path).suffix.casefold() == ".havok"
-    ]
+    )
     if not sources:
         raise RuntimeError("new.7z contains no collision_client .havok source")
 
-    inspected = 0
+    converted = {}
     for member in sources:
+        member_path = PurePosixPath(member)
+        branch_index = next(
+            i for i, part in enumerate(member_path.parts)
+            if part.casefold() == "collision_client"
+        )
+        vehicle_id = member_path.parts[branch_index - 1]
+        rel_havok = PurePosixPath(*member_path.parts[branch_index:])
+        canonical_root = PurePosixPath("vehicles/chinese", vehicle_id)
+        output_vehicle = temp_root / "converted" / vehicle_id
         payload = extract(tool, archive, member)
-        graph = parser.extract_collision_shape_data_items(payload)
-        modules = graph.get("modules", [])
-        body_flags = [
-            row for module in modules
-            if str(module.get("resource_type", "")).casefold() == "hkbodyflagsdata"
-            for row in module.get("body_flags", [])
-        ]
-        shape_items = graph.get("collision_shape_data_items", [])
-        pieces, metadata = parser.extract_compressed_mesh_pieces(
+        result = model_converter.generate_collision_resources(
             payload,
-            selected_data_items=set(shape_items) if shape_items else None,
+            member,
+            rel_havok,
+            output_vehicle,
+            canonical_root,
+            parser,
         )
-        errors = metadata.get("compressed_mesh_errors", [])
-        if errors:
-            raise RuntimeError(f"{member}: compressed-mesh errors: {errors[:5]}")
-        if not modules or not pieces or not body_flags:
+        if len(result.get("generated", [])) != 3:
             raise RuntimeError(
-                f"{member}: incomplete Havok collision input "
-                f"(modules={len(modules)}, shapes={len(shape_items)}, "
-                f"pieces={len(pieces)}, body_flags={len(body_flags)})"
+                f"{member}: converter did not generate model/visual/primitives"
             )
+        chain = result.get("collision_model_validation", {})
+        if not chain.get("bsp2", {}).get("triangles"):
+            raise RuntimeError(f"{member}: converted BSP2 collision tree is empty")
+        key = (vehicle_id.casefold(), member_path.stem.casefold())
+        converted[key] = {
+            "source": member,
+            "triangles": chain["bsp2"]["triangles"],
+            "vertices": chain["vertices"],
+            "materials": chain["materials"],
+            "model_root": canonical_root.as_posix(),
+        }
         print(
-            f"NEW_HAVOK_OK {member}: modules={len(modules)}, "
-            f"shape_items={len(shape_items)}, pieces={len(pieces)}, "
-            f"materials={len(body_flags)}, "
-            f"triangles={metadata.get('compressed_mesh_triangles', 0)}"
+            f"NEW_CONVERTED_OK {member}: "
+            f"triangles={chain['bsp2']['triangles']}, "
+            f"vertices={chain['vertices']}, "
+            f"materials={len(chain['materials'])}, "
+            f"files={len(result['generated'])}"
         )
-        inspected += 1
-    return inspected
+    return converted
 
 
 def validate_old_collision_client(
     tool: str, archive: str, members: list[str], temp_root: Path
-) -> int:
+) -> dict[tuple[str, str], dict]:
     models = sorted(
         path for path in members
         if collision_branch(path) == "collision_client"
@@ -155,13 +168,13 @@ def validate_old_collision_client(
     if not models:
         raise RuntimeError("old.7z contains no collision_client .model files")
 
-    checked = 0
+    member_set = {value.casefold() for value in members}
+    checked = {}
     for model_member in models:
         rel_model = PurePosixPath(model_member)
         base = rel_model.with_suffix("")
         visual_member = base.with_suffix(".visual_processed").as_posix()
         primitive_member = base.with_suffix(".primitives_processed").as_posix()
-        member_set = {value.casefold() for value in members}
         if visual_member.casefold() not in member_set:
             raise RuntimeError(f"old collision model has no visual: {model_member}")
         if primitive_member.casefold() not in member_set:
@@ -173,7 +186,11 @@ def validate_old_collision_client(
         if not visual_link:
             raise RuntimeError(f"{model_member}: nodelessVisual is missing")
         visual_parts = PurePosixPath(visual_link).parts
-        rel_parts = base.parts
+        branch_index = next(
+            i for i, part in enumerate(rel_model.parts)
+            if part.casefold() == "collision_client"
+        )
+        rel_parts = base.parts[branch_index:]
         if len(visual_parts) <= len(rel_parts):
             raise RuntimeError(f"{model_member}: invalid nodelessVisual {visual_link}")
         prefix = visual_parts[:-len(rel_parts)]
@@ -181,14 +198,7 @@ def validate_old_collision_client(
             raise RuntimeError(f"{model_member}: cannot infer canonical vehicle root")
         canonical_root = PurePosixPath(*prefix)
 
-        # The archive's physical folder can be old/<ID> while the DataSection
-        # refers to vehicles/<nation>/<ID>; validate against both namespaces.
-        branch_index = next(
-            i for i, part in enumerate(rel_model.parts)
-            if part.casefold() == "collision_client"
-        )
         vehicle_parts = rel_model.parts[:branch_index]
-        vehicle_root = PurePosixPath(*vehicle_parts)
         physical_root = temp_root.joinpath(*vehicle_parts)
         for member in (model_member, visual_member, primitive_member):
             destination = temp_root.joinpath(*PurePosixPath(member).parts)
@@ -199,12 +209,20 @@ def validate_old_collision_client(
             physical_root,
             canonical_root,
         )
+        key = (rel_model.parts[branch_index - 1].casefold(), rel_model.stem.casefold())
+        checked[key] = {
+            "source": model_member,
+            "triangles": summary["bsp2"]["triangles"],
+            "vertices": summary["vertices"],
+            "materials": summary["materials"],
+            "model_root": canonical_root.as_posix(),
+        }
         print(
             f"OLD_COLLISION_CLIENT_OK {model_member}: "
             f"triangles={summary['bsp2']['triangles']}, "
-            f"vertices={summary['vertices']}, materials={len(summary['materials'])}"
+            f"vertices={summary['vertices']}, "
+            f"materials={len(summary['materials'])}"
         )
-        checked += 1
     return checked
 
 
@@ -216,8 +234,8 @@ def main() -> int:
     tool, new_archive, old_archive = sys.argv[1:4]
     new_members = list_members(tool, new_archive)
     old_members = list_members(tool, old_archive)
-    new_summary = summarize("new.7z", new_members)
-    old_summary = summarize("old.7z", old_members)
+    summarize("new.7z", new_members)
+    summarize("old.7z", old_members)
 
     new_havok = sum(
         1 for path in new_members
@@ -237,14 +255,32 @@ def main() -> int:
 
     print(f"NEW collision_client Havok files: {new_havok}")
     print(f"OLD collision_client model files: {old_models}")
-    new_inspected = inspect_new_havok(tool, new_archive, new_members)
     with tempfile.TemporaryDirectory() as temp_dir:
+        temp_root = Path(temp_dir)
+        converted = convert_new_havok(
+            tool, new_archive, new_members, temp_root
+        )
         old_checked = validate_old_collision_client(
-            tool, old_archive, old_members, Path(temp_dir)
+            tool, old_archive, old_members, temp_root
+        )
+
+    shared = sorted(set(converted) & set(old_checked))
+    if not shared:
+        raise RuntimeError("new.7z and old.7z have no matching vehicle/component pairs")
+    for vehicle_id, component in shared:
+        new_record = converted[(vehicle_id, component)]
+        old_record = old_checked[(vehicle_id, component)]
+        print(
+            f"NEW_OLD_MATCH {vehicle_id}/{component}: "
+            f"new_triangles={new_record['triangles']}, "
+            f"old_triangles={old_record['triangles']}, "
+            f"new_materials={len(new_record['materials'])}, "
+            f"old_materials={len(old_record['materials'])}"
         )
     print(
-        f"ARCHIVE_AUDIT_OK new_havok_parsed={new_inspected} "
-        f"old_collision_chains_validated={old_checked}"
+        f"ARCHIVE_AUDIT_OK new_havok_converted={len(converted)} "
+        f"old_collision_chains_validated={len(old_checked)} "
+        f"matched_vehicle_components={len(shared)}"
     )
     return 0
 
