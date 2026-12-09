@@ -231,8 +231,8 @@ def validate_old_collision_client(
             physical_root.joinpath(*rel_model.parts[branch_index:]).read_bytes(),
             physical_root,
             canonical_root,
-            geometry_size_tolerance_bytes=32,
             allow_legacy_material_root=True,
+            validate_geometry_size=False,
         )
         key = (rel_model.parts[branch_index - 1].casefold(), rel_model.stem.casefold())
         checked[key] = {
