@@ -112,5 +112,30 @@ class CollisionProbeTests(unittest.TestCase):
             )
 
 
+    def test_dry_run_skips_regular_merge_and_does_not_write(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / "output"
+            res_mods = root / "res_mods"
+            (output / "vehicles" / "germany" / "cx123").mkdir(parents=True)
+            res_mods.mkdir()
+
+            donor = probe.StockDonor("usa", "st123", {
+                "hull.model": probe.StockCollisionModel("Hull.model", None, b"stock-model")
+            })
+
+            with patch.object(probe.merge_files, "OUTPUT_DIR", output), \
+                 patch.object(probe.merge_files, "RES_MODS_VERSION", res_mods), \
+                 patch.object(probe.merge_files, "OLD_PACKAGES_DIR", root / "packages"), \
+                 patch.object(probe.merge_files, "run") as regular_merge, \
+                 patch.object(probe, "index_stock_collision_models", return_value=[donor]):
+                result = probe.run(seed=1, dry_run=True)
+
+            regular_merge.assert_not_called()
+            self.assertEqual(result, 0)
+            self.assertFalse((output / "vehicles" / "germany" / "cx123" / "collision_client" / "Hull.model").exists())
+            self.assertFalse((res_mods / "vehicles" / "germany" / "cx123" / "collision_client" / "Hull.model").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
