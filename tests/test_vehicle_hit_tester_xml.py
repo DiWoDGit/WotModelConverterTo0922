@@ -11,29 +11,51 @@ import xml_converter
 
 
 class VehicleHitTesterXmlTests(unittest.TestCase):
-    def test_new_vehicle_xml_preserves_every_legacy_hit_tester_reference(self):
+    def test_new_vehicle_xml_preserves_old_hit_tester_links_for_archive_pairs(self):
         repository_root = Path(__file__).resolve().parents[1]
-        source_path = (
-            "scripts.pkg/scripts/item_defs/vehicles/ussr/R155_Object_277.xml"
+        new_xml_root = (
+            repository_root / "xml_demo" / "new" / "scripts.pkg" /
+            "scripts" / "item_defs" / "vehicles" / "china"
         )
-        source_file = (
-            repository_root / "xml_demo" / "new" / source_path
+        old_xml_root = (
+            repository_root / "xml_demo" / "old" / "scripts.pkg" /
+            "scripts" / "item_defs" / "vehicles" / "china"
         )
-        source_payload = source_file.read_bytes()
-        readable_payload, _representation = (
-            xml_converter.unpack_xml_with_namespace_recovery(source_payload)
-        )
-        source_root = ET.fromstring(readable_payload)
-
-        schema = xml_converter.load_embedded_legacy_schema()
-        component_root = (
+        package_root = (
             repository_root / "xml_demo" / "new" /
             "scripts.pkg" / "scripts" / "item_defs" / "vehicles"
         )
+        vehicle_ids = (
+            "Ch19_121",
+            "Ch22_113",
+            "Ch22_113_Beijing_Opera",
+            "Ch25_121_mod_1971B",
+            "Ch29_Type_62C_prot",
+            "Ch41_WZ_111_5A",
+        )
+
+        def read_xml(path):
+            payload = path.read_bytes()
+            readable, _representation = (
+                xml_converter.unpack_xml_with_namespace_recovery(payload)
+            )
+            return readable
+
+        def hit_tester_refs(payload):
+            root = ET.fromstring(payload)
+            return sorted(
+                (
+                    (node.findtext("collisionModelServer") or "").strip(),
+                    (node.findtext("collisionModelClient") or "").strip(),
+                )
+                for node in root.iter("hitTester")
+            )
+
+        schema = xml_converter.load_embedded_legacy_schema()
         with tempfile.TemporaryDirectory() as temp_dir:
             package = Path(temp_dir) / "components.zip"
             with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
-                for component_file in component_root.rglob("*.xml"):
+                for component_file in package_root.rglob("*.xml"):
                     if component_file.parent.name != "components":
                         continue
                     relative = component_file.relative_to(
@@ -41,31 +63,34 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
                     )
                     archive.write(component_file, relative.as_posix())
             weight_index = xml_converter.build_component_weight_index([package])
-        transformed = xml_converter.transform_vehicle_xml(
-            readable_payload, schema, source_path,
-            component_weight_index=weight_index,
-        )
-        validation = xml_converter.validate_legacy_xml(
-            transformed.xml_bytes, schema, source_path
-        )
-        self.assertTrue(validation.get("valid"), validation)
 
-        output_root = ET.fromstring(transformed.xml_bytes)
+        for vehicle_id in vehicle_ids:
+            source_path = (
+                "scripts.pkg/scripts/item_defs/vehicles/china/"
+                + vehicle_id + ".xml"
+            )
+            source_payload = read_xml(new_xml_root / (vehicle_id + ".xml"))
+            legacy_payload = read_xml(old_xml_root / (vehicle_id + ".xml"))
+            source_refs = hit_tester_refs(source_payload)
+            old_refs = hit_tester_refs(legacy_payload)
 
-        def hit_tester_refs(root):
-            refs = []
-            for hit_tester in root.iter("hitTester"):
-                refs.append((
-                    (hit_tester.findtext("collisionModelServer") or "").strip(),
-                    (hit_tester.findtext("collisionModelClient") or "").strip(),
-                ))
-            return sorted(refs)
+            transformed = xml_converter.transform_vehicle_xml(
+                source_payload, schema, source_path,
+                component_weight_index=weight_index,
+            )
+            validation = xml_converter.validate_legacy_xml(
+                transformed.xml_bytes, schema, source_path
+            )
+            self.assertTrue(validation.get("valid"), (vehicle_id, validation))
 
-        source_refs = hit_tester_refs(source_root)
-        output_refs = hit_tester_refs(output_root)
-        self.assertEqual(len(source_refs), 4, source_refs)
-        self.assertEqual(output_refs, source_refs)
-        self.assertTrue(all(server and client for server, client in output_refs))
+            output_refs = hit_tester_refs(transformed.xml_bytes)
+            self.assertEqual(len(source_refs), 4, vehicle_id)
+            self.assertEqual(output_refs, source_refs, vehicle_id)
+            self.assertEqual(output_refs, old_refs, vehicle_id)
+            self.assertTrue(
+                all(server and client for server, client in output_refs),
+                vehicle_id,
+            )
 
 
 if __name__ == "__main__":
