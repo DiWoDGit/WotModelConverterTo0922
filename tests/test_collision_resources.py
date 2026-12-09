@@ -29,6 +29,7 @@ from model_converter import (
     load_groups_from_package_files,
     output_vehicle_resource_root,
     remove_hit_testers_without_source_collision,
+    resource_link_relative,
     select_referenced_sections,
     validate_legacy_model_payload,
     validate_vehicle_resource_module_completeness,
@@ -218,6 +219,18 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
 
 
 class PrimitiveSourcePathTests(unittest.TestCase):
+    def test_resource_link_keeps_base64_looking_filename_literal(self):
+        canonical_root = PurePosixPath("vehicles/russian/Test")
+        resource = (
+            "vehicles/russian/Test/collision_client/"
+            "dmVydGljZXM=.model"
+        )
+
+        self.assertEqual(
+            PurePosixPath("collision_client/dmVydGljZXM=.model"),
+            resource_link_relative(resource, canonical_root),
+        )
+
     @staticmethod
     def make_resource(path, marker, section_names=("vertices", "indices")):
         rel = PurePosixPath(path)
