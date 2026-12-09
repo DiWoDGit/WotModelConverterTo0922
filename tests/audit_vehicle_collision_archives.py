@@ -456,12 +456,16 @@ def main() -> int:
     for vehicle_id, component in shared:
         new_record = converted[(vehicle_id, component)]
         old_record = old_checked[(vehicle_id, component)]
+        new_materials = set(new_record["materials"])
+        old_materials = set(old_record["materials"])
         print(
             f"NEW_OLD_MATCH {vehicle_id}/{component}: "
             f"new_triangles={new_record['triangles']}, "
             f"old_triangles={old_record['triangles']}, "
-            f"new_materials={len(new_record['materials'])}, "
-            f"old_materials={len(old_record['materials'])}"
+            f"new_materials={sorted(new_materials)}, "
+            f"old_materials={sorted(old_materials)}, "
+            f"new_only={sorted(new_materials - old_materials)}, "
+            f"old_only={sorted(old_materials - new_materials)}"
         )
     print(
         f"ARCHIVE_AUDIT_OK new_havok_converted={len(converted)} "
