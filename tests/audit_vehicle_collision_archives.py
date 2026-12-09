@@ -8,6 +8,8 @@ import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import model_converter
 
 
