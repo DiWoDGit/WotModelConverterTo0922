@@ -102,7 +102,9 @@ def parse_bsp2(data: bytes) -> dict:
         )
     triangles = []
     for index in range(tri_count):
-        values = struct.unpack_from("<9fI", data, 60 + index * 40)
+        values = struct.unpack_from("<9fHH", data, 60 + index * 40)
+        if values[10] != 0:
+            raise ValueError(f"BSP2 triangle {index} has non-zero material padding")
         coords = tuple(
             tuple(float(values[vertex * 3 + axis]) for axis in range(3))
             for vertex in range(3)
