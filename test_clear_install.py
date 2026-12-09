@@ -425,8 +425,19 @@ def main() -> int:
         "converted_vehicles": 0,
         "failed_vehicles": 0,
         "collision_models_validated": 0,
+        "warnings": [],
         "errors": [],
     }
+    if missing_requested:
+        report["warnings"].append(
+            "Для машин из input.csv отсутствуют собственные ZIP исходной геометрии: "
+            + ", ".join(missing_requested)
+        )
+        if not args.validate_only:
+            report["errors"].append(
+                "Установка запрещена: отсутствуют обязательные архивы моделей "
+                + ", ".join(missing_requested)
+            )
 
     with tempfile.TemporaryDirectory(prefix="wot-ussr-clean-convert-") as temp_name:
         workspace = Path(temp_name)
