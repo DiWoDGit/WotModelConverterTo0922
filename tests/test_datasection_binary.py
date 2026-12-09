@@ -54,7 +54,7 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         )
 
         # Parse only the root section header independently of the project reader.
-        string_table_end = payload.index(b"\\0\\0", 5) + 2
+        string_table_end = payload.index(b"\0\0", 5) + 2
         child_count, _own_descriptor = struct.unpack_from("<HI", payload, string_table_end)
         child_descriptors = [
             struct.unpack_from("<HI", payload, string_table_end + 6 + index * 6)[1]
