@@ -1774,11 +1774,25 @@ def section_suffix(name: str) -> Optional[tuple[str, str]]:
     return None
 
 
-def select_referenced_sections(source_sections: list[PrimitiveSection], required_refs: set[str]) -> tuple[list[PrimitiveSection], list[str]]:
+def select_referenced_sections(
+    source_sections: list[PrimitiveSection],
+    required_refs: Optional[set[str]],
+) -> tuple[list[PrimitiveSection], list[str]]:
     by_name = {s.name: s for s in source_sections}
     selected: list[PrimitiveSection] = []
     errors: list[str] = []
     vertex_counts: dict[str, int] = {}
+
+    if required_refs is None:
+        # Opaque visual BLOBs do not expose section names. Retain every geometry
+        # pair from this exact sibling primitive file, never another module.
+        required_refs = {
+            section.name for section in source_sections
+            if (info := section_suffix(section.name)) is not None
+            and info[1] in {"vertices", "indices"}
+        }
+        if not required_refs:
+            return [], ["sibling primitive resource contains no vertex/index geometry sections"]
 
     by_fold = {k.casefold(): v for k, v in by_name.items()}
     for ref in sorted(required_refs):
