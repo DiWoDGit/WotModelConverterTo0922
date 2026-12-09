@@ -77,10 +77,6 @@ jobs:
               key = (path.parent.as_posix().casefold(), path.stem.casefold())
               modules[key].add(path.suffix.casefold())
 
-          file_records = [
-              record for record in records
-              if record.get("Folder") != "+" and record.get("Path") != archive
-          ]
           complete = [
               key for key, suffixes in modules.items()
               if required.issubset(suffixes)
