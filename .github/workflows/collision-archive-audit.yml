@@ -72,7 +72,7 @@ jobs:
           required = {".model", ".visual_processed", ".primitives_processed"}
           modules = defaultdict(set)
           for record in records:
-              if record.get("Folder") != "-":
+              if record.get("Folder") == "+":
                   continue
               raw_path = record.get("Path", "").replace("\\", "/")
               path = PurePosixPath(raw_path)
@@ -81,7 +81,7 @@ jobs:
               key = (path.parent.as_posix().casefold(), path.stem.casefold())
               modules[key].add(path.suffix.casefold())
 
-          file_records = [record for record in records if record.get("Folder") == "-"]
+          file_records = [record for record in records if record.get("Folder") != "+"]
           suffix_counts = {}
           for record in file_records:
               suffix = PurePosixPath(record.get("Path", "")).suffix.casefold() or "<no suffix>"
@@ -100,6 +100,8 @@ jobs:
               if not required.issubset(suffixes)
           ]
 
+          if not modules:
+              raise RuntimeError("old.7z listing did not expose any model/visual/primitives files")
           print(f"old.7z module groups: {len(modules)}")
           print(f"complete model/visual/primitives trios: {len(complete)}")
           print(f"incomplete module groups: {len(incomplete)}")
