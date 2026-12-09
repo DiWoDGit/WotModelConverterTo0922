@@ -2485,7 +2485,6 @@ def build_bsp2_spatial_tree(
     sentinel = 0xFFFFFFFF
     dummy_plane = (1.0, 0.0, 0.0, 0.0)
     tolerance = 0.01
-    max_depth = 64
     max_nodes = max(100_000, len(triangles) * 256)
 
     def plane_from_triangle(triangle_index: int):
@@ -2586,14 +2585,13 @@ def build_bsp2_spatial_tree(
         "back": sentinel,
         "plane": dummy_plane,
         "triangles": [],
-        "depth": 0,
     }]
     current_node = 0
 
     while current_node < len(nodes):
         node = nodes[current_node]
         refs = node.pop("refs")
-        if len(refs) <= max_leaf_triangles or node["depth"] >= max_depth:
+        if len(refs) <= max_leaf_triangles:
             node["triangles"] = refs
             node["plane"] = dummy_plane
             current_node += 1
@@ -2607,10 +2605,20 @@ def build_bsp2_spatial_tree(
         if candidate_count == len(refs):
             candidate_positions = list(range(len(refs)))
         else:
-            candidate_positions = [
-                (position * len(refs)) // candidate_count
-                for position in range(candidate_count)
-            ]
+            # BigWorld samples fifteen candidate triangles from the whole
+            # current node. Use a node-specific deterministic PRNG so the
+            # spatial tree is reproducible without biasing every node toward
+            # the same positions in the incoming triangle sequence.
+            state = (
+                0x9E3779B9
+                ^ ((current_node + 1) * 0x85EBCA6B)
+                ^ (len(refs) * 0xC2B2AE35)
+            ) & 0xFFFFFFFF
+            selected_positions = set()
+            while len(selected_positions) < candidate_count:
+                state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+                selected_positions.add(state % len(refs))
+            candidate_positions = sorted(selected_positions)
 
         best_plane = None
         best_both = len(refs)
@@ -2683,7 +2691,6 @@ def build_bsp2_spatial_tree(
                 "back": sentinel,
                 "plane": dummy_plane,
                 "triangles": [],
-                "depth": node["depth"] + 1,
             })
         if back_refs:
             if len(nodes) >= max_nodes:
