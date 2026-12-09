@@ -1,108 +1,45 @@
-Server session: version=0.7.7 build=local-20261209T162832Z-f95bd46eacc0 role=server
+Server session: version=0.7.7 build=local-20261209T175459Z-e9d184a42878 role=server
 Starting the 0.9.22 LAN server from D:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
 WoT 0.9.22 Offline LAN Server
-Session identity: version=0.7.7 build=local-20261209T162832Z-f95bd46eacc0 role=server
+Session identity: version=0.7.7 build=local-20261209T175459Z-e9d184a42878 role=server
 Listening on 127.0.0.1, port 28782.
 Press Ctrl+C to stop the server.
 
-[22:13:38] VEHICLE OVERLAY none; the room runs stock data
-[22:13:38] LAN battle server listening on 127.0.0.1:28782 (map=86_himmelsdorf_winter, max_players=30, team_sizes=15:15)
-[22:13:38] Ready: clients click Battle! to join, choose a map, then click START BATTLE
-[22:13:38] TCP connection from 127.0.0.1:58741
-[22:13:38] PROBE OK 127.0.0.1:58741
-[22:13:51] TCP connection from 127.0.0.1:57943
-[22:13:51] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:57943
-[22:14:57] TCP connection from 127.0.0.1:50976
-[22:14:58] JOIN id=1 name=DWD build=wot-0.9.22.0.1-ru-788 vehicle=ussr:R144_K_91 max_hp=1950 team=0 address=127.0.0.1:50976 phase=waiting players=1
-[22:14:58] DESCRIPTOR CATALOG stored id=1 rows=583
-[22:15:10] BOT TIER MODE id=1 mode=same
-[22:15:10] BOT TIER MODE id=1 mode=minus1_0
-[22:15:11] BOT TIER MODE id=1 mode=0_plus1
-[22:15:11] BOT TIER MODE id=1 mode=minus1_plus1
-[22:15:11] BOT TIER MODE id=1 mode=random
-[22:15:13] BOT TIER MODE id=1 mode=same
-[22:15:14] BOT SKILL MODE id=1 mode=hard
-[22:15:14] BOT SKILL MODE id=1 mode=brutal
-[22:15:15] BOT SKILL MODE id=1 mode=easy
-[22:15:16] BOT SKILL MODE id=1 mode=brutal
-[22:15:33] BATTLE LOADING round=1 map=100_thepit players=1 requested_by=DWD
-[22:15:56] CREW NAMES loaded nation=usa first=554 surnames=1829 source=D:\Tanki0922\Client\res\text\lc_messages\usa_tankmen.mo
-[22:15:56] CREW NAMES loaded nation=ussr first=179 surnames=1256 source=D:\Tanki0922\Client\res\text\lc_messages\ussr_tankmen.mo
-[22:15:56] CREW NAMES loaded nation=china first=60 surnames=78 source=D:\Tanki0922\Client\res\text\lc_messages\china_tankmen.mo
-[22:15:56] CREW NAMES loaded nation=germany first=316 surnames=1046 source=D:\Tanki0922\Client\res\text\lc_messages\germany_tankmen.mo
-[22:15:56] BOT MANIFEST authority=-1 bots=29
-[22:16:14] BATTLE LIVE round=1 countdown=10.0s players=1
-[22:16:45] SHOT attacker=1 seq=1 shell=0 input=873 id=1:p:1:1 launch_ms=30433 origin=(-18.70,1.79,12.94) direction=(0.21384,-0.02521,0.97654)
-[22:16:45] PROJECTILE TERMINAL id=1:p:1:1 outcome=impact elapsed_ms=11
-[22:16:45] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=30 target_team=2 damage=307 health=1193 dead=False
-[22:16:47] BOT COMBAT kind=bot_human_hit source=shot attacker=16 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:16:50] BOT COMBAT kind=bot_bot_hit source=shot attacker=14 attacker_team=1 target=30 target_team=2 damage=311 health=0 dead=True
-[22:16:54] SHOT attacker=1 seq=2 shell=0 input=1248 id=1:p:1:2 launch_ms=39743 origin=(-3.94,1.86,84.04) direction=(0.66654,-0.00810,0.74542)
-[22:16:54] PROJECTILE TERMINAL id=1:p:1:2 outcome=impact elapsed_ms=7
-[22:16:54] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=27 target_team=2 damage=297 health=1803 dead=False
-[22:16:59] BOT COMBAT kind=bot_human_hit source=shot attacker=18 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:17:00] BOT COMBAT kind=bot_human_hit source=shot attacker=28 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:17:00] SHOT attacker=1 seq=3 shell=0 input=1506 id=1:p:1:3 launch_ms=45865 origin=(-7.57,1.81,100.25) direction=(0.83945,-0.06765,-0.53921)
-[22:17:00] PROJECTILE TERMINAL id=1:p:1:3 outcome=impact elapsed_ms=9
-[22:17:00] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=27 target_team=2 damage=315 health=1488 dead=False
-[22:17:03] BOT COMBAT kind=bot_human_hit source=shot attacker=27 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:17:04] BOT COMBAT kind=bot_human_hit source=shot attacker=16 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:17:05] BOT COMBAT kind=bot_human_hit source=shot attacker=26 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:17:06] SHOT attacker=1 seq=4 shell=0 input=1729 id=1:p:1:4 launch_ms=51925 origin=(-7.95,1.81,99.83) direction=(0.60546,-0.03891,-0.79493)
-[22:17:06] PROJECTILE TERMINAL id=1:p:1:4 outcome=impact elapsed_ms=13
-[22:17:06] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=18 target_team=2 damage=288 health=2162 dead=False
-[22:17:11] BOT COMBAT kind=bot_human_hit source=shot attacker=19 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:17:13] SHOT attacker=1 seq=5 shell=0 input=1977 id=1:p:1:5 launch_ms=58167 origin=(-7.65,1.81,100.14) direction=(0.79235,-0.06380,-0.60672)
-[22:17:13] PROJECTILE TERMINAL id=1:p:1:5 outcome=impact elapsed_ms=8
-[22:17:13] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=27 target_team=2 damage=0 health=1488 dead=False
-[22:17:17] BOT COMBAT kind=bot_human_hit source=shot attacker=18 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:17:19] BOT COMBAT kind=bot_bot_hit source=shot attacker=2 attacker_team=1 target=29 target_team=2 damage=398 health=0 dead=True
-[22:17:19] SHOT attacker=1 seq=6 shell=0 input=2241 id=1:p:1:6 launch_ms=64833 origin=(-8.17,1.81,99.69) direction=(0.47703,-0.02935,-0.87840)
-[22:17:19] PROJECTILE TERMINAL id=1:p:1:6 outcome=impact elapsed_ms=17
-[22:17:19] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=27 target_team=2 damage=0 health=1488 dead=False
-[22:17:27] SHOT attacker=1 seq=7 shell=0 input=2538 id=1:p:1:7 launch_ms=72400 origin=(-8.08,1.81,99.74) direction=(0.52959,-0.02863,-0.84777)
-[22:17:27] PROJECTILE TERMINAL id=1:p:1:7 outcome=impact elapsed_ms=20
-[22:17:27] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=27 target_team=2 damage=280 health=1208 dead=False
-[22:17:28] BOT COMBAT kind=bot_bot_hit source=shot attacker=20 attacker_team=2 target=21 target_team=2 damage=0 health=1263 dead=False
-[22:17:28] BOT COMBAT kind=bot_bot_hit source=shot attacker=20 attacker_team=2 target=21 target_team=2 damage=0 health=1263 dead=False
-[22:17:35] SHOT attacker=1 seq=8 shell=0 input=2837 id=1:p:1:8 launch_ms=80167 origin=(-7.74,1.81,100.02) direction=(0.73682,-0.03827,-0.67500)
-[22:17:35] PROJECTILE TERMINAL id=1:p:1:8 outcome=impact elapsed_ms=12
-[22:17:35] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=18 target_team=2 damage=321 health=1841 dead=False
-[22:17:42] BOT COMBAT kind=bot_human_hit source=shot attacker=18 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:17:42] SHOT attacker=1 seq=9 shell=0 input=3137 id=1:p:1:9 launch_ms=87750 origin=(-7.87,1.81,99.90) direction=(0.65817,-0.04178,-0.75171)
-[22:17:42] PROJECTILE TERMINAL id=1:p:1:9 outcome=impact elapsed_ms=12
-[22:17:42] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=18 target_team=2 damage=0 health=1841 dead=False
-[22:17:49] SHOT attacker=1 seq=10 shell=0 input=3392 id=1:p:1:10 launch_ms=94567 origin=(-10.60,1.81,100.94) direction=(-0.99311,-0.03366,-0.11225)
-[22:17:49] PROJECTILE TERMINAL id=1:p:1:10 outcome=impact elapsed_ms=12
-[22:17:49] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=28 target_team=2 damage=333 health=1167 dead=False
-[22:17:55] SHOT attacker=1 seq=11 shell=0 input=3638 id=1:p:1:11 launch_ms=100784 origin=(-10.59,1.81,100.91) direction=(-0.98999,-0.05039,-0.13180)
-[22:17:55] PROJECTILE TERMINAL id=1:p:1:11 outcome=impact elapsed_ms=11
-[22:17:55] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=28 target_team=2 damage=377 health=790 dead=False
-[22:18:00] BOT COMBAT kind=bot_human_hit source=shot attacker=26 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:18:01] BOT COMBAT kind=bot_human_hit source=shot attacker=28 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:18:01] BOT COMBAT kind=bot_human_hit source=shot attacker=27 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:18:03] SHOT attacker=1 seq=12 shell=0 input=3928 id=1:p:1:12 launch_ms=108418 origin=(-10.56,1.81,100.73) direction=(-0.97058,-0.03911,-0.23760)
-[22:18:03] PROJECTILE TERMINAL id=1:p:1:12 outcome=impact elapsed_ms=10
-[22:18:03] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=18 target_team=2 damage=0 health=1841 dead=False
-[22:18:09] SHOT attacker=1 seq=13 shell=0 input=4154 id=1:p:1:13 launch_ms=114256 origin=(-10.54,1.81,100.64) direction=(-0.95667,-0.01922,-0.29055)
-[22:18:09] PROJECTILE TERMINAL id=1:p:1:13 outcome=impact elapsed_ms=18
-[22:18:09] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=28 target_team=2 damage=338 health=452 dead=False
-[22:18:13] BOT COMBAT kind=bot_human_hit source=shot attacker=18 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:18:15] SHOT attacker=1 seq=14 shell=0 input=4395 id=1:p:1:14 launch_ms=120309 origin=(-10.58,1.81,100.82) direction=(-0.98310,-0.02767,-0.18097)
-[22:18:15] PROJECTILE TERMINAL id=1:p:1:14 outcome=impact elapsed_ms=17
-[22:18:15] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=28 target_team=2 damage=316 health=136 dead=False
-[22:18:20] BOT COMBAT kind=bot_human_hit source=shot attacker=28 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:18:21] SHOT attacker=1 seq=15 shell=0 input=4662 id=1:p:1:15 launch_ms=127020 origin=(-10.61,1.81,101.19) direction=(-0.99918,-0.02028,0.03497)
-[22:18:22] PROJECTILE TERMINAL id=1:p:1:15 outcome=impact elapsed_ms=17
-[22:18:22] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=28 target_team=2 damage=136 health=0 dead=True
-[22:18:26] BOT COMBAT kind=bot_bot_hit source=shot attacker=22 attacker_team=2 target=6 target_team=1 damage=401 health=0 dead=True
-[22:18:29] SHOT attacker=1 seq=16 shell=0 input=4965 id=1:p:1:16 launch_ms=134800 origin=(-7.39,1.81,101.62) direction=(0.95808,-0.01607,0.28605)
-[22:18:29] PROJECTILE TERMINAL id=1:p:1:16 outcome=impact elapsed_ms=43
-[22:18:29] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=1 target=26 target_team=2 damage=269 health=0 dead=True
-[22:18:32] BOT COMBAT kind=bot_human_hit source=shot attacker=18 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:18:32] BOT COMBAT kind=bot_human_hit source=shot attacker=27 attacker_team=2 target=1 target_team=1 damage=0 health=1950 dead=False
-[22:18:32] BATTLE RESULT winner=1 reason=base captured base_team=2
-[22:18:59] WORKER LEAVE id=-1 players=1
-[22:18:59] Connection closed by 127.0.0.1:57943
-[22:18:59] Connection closed by 127.0.0.1:50976
-[22:18:59] LEAVE id=1 name=DWD remaining=0
+[23:04:02] VEHICLE OVERLAY none; the room runs stock data
+[23:04:02] LAN battle server listening on 127.0.0.1:28782 (map=83_kharkiv, max_players=30, team_sizes=15:15)
+[23:04:02] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[23:04:02] TCP connection from 127.0.0.1:64363
+[23:04:02] PROBE OK 127.0.0.1:64363
+[23:04:15] TCP connection from 127.0.0.1:64380
+[23:04:15] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:64380
+[23:04:34] TCP connection from 127.0.0.1:64409
+[23:04:35] JOIN id=1 name=DWD build=wot-0.9.22.0.1-ru-788 vehicle=ussr:R144_K_91 max_hp=1950 team=0 address=127.0.0.1:64409 phase=waiting players=1
+[23:04:36] DESCRIPTOR CATALOG stored id=1 rows=583
+[23:04:37] BATTLE LOADING round=1 map=100_thepit players=1 requested_by=DWD
+[23:05:05] CREW NAMES loaded nation=china first=60 surnames=78 source=D:\Tanki0922\Client\res\text\lc_messages\china_tankmen.mo
+[23:05:06] CREW NAMES loaded nation=ussr first=179 surnames=1256 source=D:\Tanki0922\Client\res\text\lc_messages\ussr_tankmen.mo
+[23:05:06] CREW NAMES loaded nation=usa first=554 surnames=1829 source=D:\Tanki0922\Client\res\text\lc_messages\usa_tankmen.mo
+[23:05:06] CREW NAMES loaded nation=germany first=316 surnames=1046 source=D:\Tanki0922\Client\res\text\lc_messages\germany_tankmen.mo
+[23:05:06] CREW NAMES loaded nation=japan first=229 surnames=274 source=D:\Tanki0922\Client\res\text\lc_messages\japan_tankmen.mo
+[23:05:06] CREW NAMES loaded nation=sweden first=185 surnames=148 source=D:\Tanki0922\Client\res\text\lc_messages\sweden_tankmen.mo
+[23:05:06] CREW NAMES loaded nation=france first=467 surnames=1078 source=D:\Tanki0922\Client\res\text\lc_messages\france_tankmen.mo
+[23:05:06] BOT MANIFEST authority=-1 bots=29
+[23:05:29] BATTLE LIVE round=1 countdown=10.0s players=1
+[23:05:56] BOT COMBAT kind=bot_human_hit source=shot attacker=7 attacker_team=1 target=1 target_team=2 damage=0 health=1950 dead=False
+[23:05:59] BOT COMBAT kind=bot_human_hit source=shot attacker=3 attacker_team=1 target=1 target_team=2 damage=0 health=1950 dead=False
+[23:06:04] BOT COMBAT kind=bot_human_hit source=shot attacker=7 attacker_team=1 target=1 target_team=2 damage=0 health=1950 dead=False
+[23:06:08] BOT COMBAT kind=bot_human_hit source=shot attacker=4 attacker_team=1 target=1 target_team=2 damage=0 health=1950 dead=False
+[23:06:11] SHOT attacker=1 seq=1 shell=0 input=1311 id=1:p:1:1 launch_ms=42200 origin=(-52.83,1.79,-82.71) direction=(-0.63684,0.05680,-0.76890)
+[23:06:11] PROJECTILE TERMINAL id=1:p:1:1 outcome=impact elapsed_ms=13
+[23:06:11] BOT COMBAT kind=bot_hit source=shot attacker=1 attacker_team=2 target=3 target_team=1 damage=315 health=1585 dead=False
+[23:06:14] BOT COMBAT kind=bot_human_hit source=shot attacker=3 attacker_team=1 target=1 target_team=2 damage=0 health=1950 dead=False
+[23:06:14] BOT COMBAT kind=bot_bot_hit source=shot attacker=21 attacker_team=2 target=5 target_team=1 damage=245 health=0 dead=True
+[23:06:14] BOT COMBAT kind=bot_bot_hit source=shot attacker=27 attacker_team=2 target=5 target_team=1 damage=0 health=0 dead=True
+[23:06:20] BOT COMBAT kind=bot_bot_hit source=shot attacker=2 attacker_team=1 target=30 target_team=2 damage=171 health=0 dead=True
+[23:06:22] BATTLE LEAVE id=1 round=1
+[23:06:22] HEALTH target=1 damage=1950 health=0 dead=True source=player_left
+[23:06:22] BATTLE RESULT winner=1 reason=team_eliminated base_team=0
+[23:06:59] Connection closed by 127.0.0.1:64409
+[23:06:59] LEAVE id=1 name=DWD remaining=0
+[23:06:59] WORKER LEAVE id=-1 players=0
+[23:06:59] Connection closed by 127.0.0.1:64380

@@ -10,7 +10,7 @@
          540  .git/config
           73  .git/description
        41636  .git/index
-         462  .git/sourcetreeconfig.json
+         579  .git/sourcetreeconfig.json
          478  .git/hooks/applypatch-msg.sample
         1972  .git/hooks/commit-msg.sample
         4611  .git/hooks/fsmonitor-watchman.sample
