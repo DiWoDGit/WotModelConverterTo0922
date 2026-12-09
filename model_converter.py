@@ -3917,6 +3917,8 @@ def validate_collision_model_resource_chain(
     model_payload: bytes,
     vehicle_root: Path,
     canonical_root: PurePosixPath,
+    *,
+    allow_geometry_size_mismatch: bool = False,
 ) -> dict:
     """Validate the exact Model -> visual_processed -> primitives_processed -> BSP2 chain.
 
@@ -4046,7 +4048,8 @@ def validate_collision_model_resource_chain(
         geometry_size = int((geometry_size_node.text or "").strip()) if geometry_size_node is not None else -1
     except ValueError:
         geometry_size = -1
-    if geometry_size != expected_geometry_size:
+    geometry_size_matches = geometry_size == expected_geometry_size
+    if not geometry_size_matches and not allow_geometry_size_mismatch:
         raise ValueError(
             f"collision visual geometrySize mismatch: {geometry_size} != {expected_geometry_size}"
         )
@@ -4097,6 +4100,9 @@ def validate_collision_model_resource_chain(
         "primitive_blob_aliases": [alias for alias, _target in blob_aliases],
         "vertices": vertex_count,
         "indices": index_count,
+        "geometry_size": geometry_size,
+        "expected_geometry_size": expected_geometry_size,
+        "geometry_size_matches": geometry_size_matches,
         "materials": bsp_material_ids,
         "bsp2": bsp_summary,
     }
