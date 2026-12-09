@@ -1,3 +1,4 @@
+import base64
 import struct
 import sys
 import tempfile
@@ -219,6 +220,41 @@ class CollisionInitializationTests(unittest.TestCase):
                 [group.findtext("material/collisionFlags") for group in visual_groups],
                 ["0", "0"],
             )
+
+    def test_collision_visual_matches_legacy_0922_data_section_types(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_dir = Path(temp_dir)
+            self.generate(output_dir, ["leftTrack", "gun", "armor_1"])
+
+            visual_path = output_dir / "collision_client" / "Chassis.visual_processed"
+            visual = decode_datasection(visual_path.read_bytes(), preserve_types=True)
+
+            vertices = visual.find("./renderSet/geometry/vertices")
+            self.assertIsNotNone(vertices)
+            self.assertEqual(vertices.get("_bw_type"), "5")
+            self.assertEqual(base64.b64decode(vertices.text or "", validate=True), b"vertices")
+
+            world_space = visual.find("./renderSet/treatAsWorldSpaceObject")
+            self.assertIsNotNone(world_space)
+            self.assertEqual(world_space.get("_bw_type"), "4")
+            self.assertEqual(world_space.text, "0")
+
+            groups = visual.findall("./renderSet/geometry/primitiveGroup")
+            self.assertEqual([group.findtext("material/identifier") for group in groups],
+                             ["leftTrack", "gun", "armor_1"])
+            for group, material_id in zip(groups, ("leftTrack", "gun", "armor_1")):
+                properties = group.findall("./material/property")
+                double_sided = [
+                    prop for prop in properties if (prop.text or "").strip() == "doubleSided"
+                ]
+                if material_id in {"leftTrack", "gun"}:
+                    self.assertEqual(double_sided, [])
+                else:
+                    self.assertEqual(len(double_sided), 1)
+                    flag = double_sided[0].find("Bool")
+                    self.assertIsNotNone(flag)
+                    self.assertEqual(flag.get("_bw_type"), "4")
+                    self.assertEqual(flag.text, "1")
 
     def test_bsp2_root_leaf_uses_the_legacy_client_record_layout(self):
         with tempfile.TemporaryDirectory() as temp_dir:
