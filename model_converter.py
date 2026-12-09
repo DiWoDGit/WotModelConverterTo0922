@@ -3922,6 +3922,7 @@ def validate_collision_model_resource_chain(
     allow_legacy_material_root: bool = False,
     validate_geometry_size: bool = True,
     validate_visual_bsp2_bounds_match: bool = True,
+    validate_bsp2_index_triangle_count: bool = True,
 ) -> dict:
     """Validate the exact Model -> visual_processed -> primitives_processed -> BSP2 chain.
 
@@ -4082,10 +4083,12 @@ def validate_collision_model_resource_chain(
     bsp_summary = validate_bsp2_v2(bsp_data)
     if bsp_summary["triangles"] == 0 or bsp_summary["nodes"] == 0:
         raise ValueError("collision BSP2 does not contain a decomposable triangle tree")
-    if index_count // 3 != bsp_summary["triangles"]:
+    index_triangles = index_count // 3
+    triangle_count_matches = index_triangles == bsp_summary["triangles"]
+    if validate_bsp2_index_triangle_count and not triangle_count_matches:
         raise ValueError(
             "collision BSP2 and render index triangle counts differ: "
-            f"bsp2={bsp_summary['triangles']} indices={index_count // 3}"
+            f"bsp2={bsp_summary['triangles']} indices={index_triangles}"
         )
     for triangle_index in range(bsp_summary["triangles"]):
         material_index = struct.unpack_from("<H", bsp_data, 60 + triangle_index * 40 + 36)[0]
@@ -4119,6 +4122,8 @@ def validate_collision_model_resource_chain(
         "bsp2_material_root": bsp_material_root.tag,
         "bounds_match": bounds_match,
         "bounds_delta": bounds_delta,
+        "index_triangles": index_triangles,
+        "triangle_count_matches": triangle_count_matches,
         "bsp2": bsp_summary,
     }
 
