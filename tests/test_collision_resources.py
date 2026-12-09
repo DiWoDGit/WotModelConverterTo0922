@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from model_converter import (
     ConvexPiece,
+    PrimitiveSection,
     decode_datasection,
     extract_collision_material_properties,
     generate_collision_resources,
@@ -22,6 +23,8 @@ from model_converter import (
     validate_collision_model_resource_chain,
     validate_model_payload,
     encode_datasection,
+    find_primitive_source,
+    write_primitive_file,
     load_groups_from_package_files,
     output_vehicle_resource_root,
     remove_hit_testers_without_source_collision,
@@ -200,6 +203,83 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
                 archive.writestr("track/track.model", b"track")
             groups = load_groups_from_package_files([archive_path], {"R144_K_91"})
         self.assertEqual(groups, {})
+
+
+class PrimitiveSourcePathTests(unittest.TestCase):
+    @staticmethod
+    def make_resource(path, marker, section_names=("vertices", "indices")):
+        rel = PurePosixPath(path)
+        payload = write_primitive_file([
+            PrimitiveSection(name, f"{marker}:{name}".encode("ascii"))
+            for name in section_names
+        ])
+        return rel.as_posix().casefold(), (rel, payload, "fixture")
+
+    def test_selects_sibling_primitives_for_nested_normal_crash_and_collision_modules(self):
+        visual_paths = [
+            "normal/lod0/hull/Chassis.visual_processed",
+            "normal/lod1/turret/Chassis.visual_processed",
+            "crash/lod0/hull/Chassis.visual_processed",
+            "crash/lod1/turret/Chassis.visual_processed",
+            "collision/lod0/hull/Chassis.visual_processed",
+            "collision_client/lod0/hull/Chassis.visual_processed",
+            "collision_client/lod0/turret/Chassis.visual_processed",
+        ]
+        resources = {}
+        for visual_path in visual_paths:
+            primitive_path = PurePosixPath(visual_path).with_suffix(".primitives_processed")
+            key, resource = self.make_resource(primitive_path.as_posix(), visual_path)
+            resources[key] = resource
+
+        # These decoys have the same stem and branch but belong to another
+        # nested module or LOD. They must never be used for a sibling visual.
+        for path, marker in (
+            ("normal/lod0/turret/Chassis.primitives_processed", "wrong-normal-turret"),
+            ("crash/lod0/hull/other/Chassis.primitives_processed", "wrong-crash-child"),
+            ("collision_client/lod1/hull/Chassis.primitives_processed", "wrong-collision-lod"),
+        ):
+            key, resource = self.make_resource(path, marker)
+            resources[key] = resource
+
+        for visual_path in visual_paths:
+            visual = PurePosixPath(visual_path)
+            expected = visual.with_suffix(".primitives_processed")
+            source, sections = find_primitive_source(resources, visual, {"vertices", "indices"})
+
+            self.assertEqual(source, expected)
+            self.assertIsNotNone(sections)
+            self.assertEqual(sections[0].data, f"{visual_path}:vertices".encode("ascii"))
+
+    def test_does_not_fall_back_to_another_nested_module_when_sibling_is_missing(self):
+        visual = PurePosixPath("normal/lod0/turret/Chassis.visual_processed")
+        decoy_path = PurePosixPath("normal/lod0/hull/Chassis.primitives_processed")
+        key, resource = self.make_resource(decoy_path.as_posix(), "wrong-module")
+        source, sections = find_primitive_source(
+            {key: resource}, visual, {"vertices", "indices"}
+        )
+
+        self.assertIsNone(source)
+        self.assertIsNone(sections)
+
+    def test_does_not_fall_back_when_exact_sibling_lacks_a_required_section(self):
+        visual = PurePosixPath("crash/lod2/turret/Chassis.visual_processed")
+        exact_path = visual.with_suffix(".primitives_processed")
+        decoy_path = PurePosixPath("crash/lod2/hull/Chassis.primitives_processed")
+        exact_key, exact_resource = self.make_resource(
+            exact_path.as_posix(), "incomplete", section_names=("vertices",)
+        )
+        decoy_key, decoy_resource = self.make_resource(
+            decoy_path.as_posix(), "other-module"
+        )
+
+        source, sections = find_primitive_source(
+            {exact_key: exact_resource, decoy_key: decoy_resource},
+            visual,
+            {"vertices", "indices"},
+        )
+
+        self.assertIsNone(source)
+        self.assertIsNone(sections)
 
 
 class CollisionInitializationTests(unittest.TestCase):

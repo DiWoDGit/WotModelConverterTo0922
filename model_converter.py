@@ -3638,30 +3638,27 @@ def lod_number(path: PurePosixPath) -> int:
 
 def find_primitive_source(resources: dict, visual_rel: PurePosixPath,
                           required_refs: set[str]) -> tuple[Optional[PurePosixPath], Optional[list[PrimitiveSection]]]:
+    # BigWorld resolves a visual's geometry from the sibling primitive resource.
+    # Do not search another LOD/module/folder: nested modules often reuse stems
+    # such as Hull or Chassis, but their vertex/index streams are not interchangeable.
     target = visual_rel.with_suffix(".primitives_processed")
-    exact = resources.get(target.as_posix().casefold())
-    candidates = []
-    for rel_key, (rel, payload, source) in resources.items():
-        if rel.suffix.casefold() != ".primitives_processed":
-            continue
-        # Never borrow geometry from a different vehicle branch or component.
-        if rel.stem.casefold() != visual_rel.stem.casefold():
-            continue
-        if not rel.parts or not visual_rel.parts or rel.parts[0].casefold() != visual_rel.parts[0].casefold():
-            continue
-        try:
-            sections = parse_primitive_file(payload)
-        except Exception:
-            continue
-        names = {s.name.casefold() for s in sections}
-        if not {r.casefold() for r in required_refs}.issubset(names):
-            continue
-        candidates.append((0 if rel.as_posix().casefold() == target.as_posix().casefold() else 1,
-                           abs(lod_number(rel) - lod_number(visual_rel)), rel.as_posix().casefold(), rel, sections))
-    if not candidates:
+    resource = resources.get(target.as_posix().casefold())
+    if resource is None:
         return None, None
-    candidates.sort(key=lambda x: (x[0], x[1], x[2]))
-    return candidates[0][3], candidates[0][4]
+
+    rel, payload, _source = resource
+    if rel.as_posix().casefold() != target.as_posix().casefold():
+        return None, None
+    try:
+        sections = parse_primitive_file(payload)
+    except Exception:
+        return None, None
+
+    names = {section.name.casefold() for section in sections}
+    required = {reference.casefold() for reference in required_refs}
+    if not required.issubset(names):
+        return None, None
+    return rel, sections
 
 
 def resource_link_relative(value: str, canonical_root: PurePosixPath) -> Optional[PurePosixPath]:
