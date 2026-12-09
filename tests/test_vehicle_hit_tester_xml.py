@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -24,8 +26,24 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
         source_root = ET.fromstring(readable_payload)
 
         schema = xml_converter.load_embedded_legacy_schema()
+        component_root = (
+            repository_root / "xml_demo" / "new" /
+            "scripts.pkg" / "scripts" / "item_defs" / "vehicles"
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            package = Path(temp_dir) / "components.zip"
+            with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
+                for component_file in component_root.rglob("*.xml"):
+                    if component_file.parent.name != "components":
+                        continue
+                    relative = component_file.relative_to(
+                        repository_root / "xml_demo" / "new" / "scripts.pkg"
+                    )
+                    archive.write(component_file, relative.as_posix())
+            weight_index = xml_converter.build_component_weight_index([package])
         transformed = xml_converter.transform_vehicle_xml(
-            readable_payload, schema, source_path
+            readable_payload, schema, source_path,
+            component_weight_index=weight_index,
         )
         validation = xml_converter.validate_legacy_xml(
             transformed.xml_bytes, schema, source_path
