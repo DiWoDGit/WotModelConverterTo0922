@@ -31,6 +31,37 @@ class UploadReportTests(unittest.TestCase):
             self.assertFalse((root / "old.txt").exists())
             self.assertFalse((root / "nested" / "old.json").exists())
 
+    def test_rename_log_files_to_txt_recursively(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "nested").mkdir()
+            (root / "visible-client.log").write_text("client", encoding="utf-8")
+            (root / "nested" / "merge.LOG").write_text("merge", encoding="utf-8")
+            (root / "keep.txt").write_text("report", encoding="utf-8")
+
+            renamed = upload_report.rename_log_files_to_txt(root)
+
+            self.assertEqual(renamed, 2)
+            self.assertEqual((root / "visible-client.txt").read_text(encoding="utf-8"), "client")
+            self.assertEqual((root / "nested" / "merge.txt").read_text(encoding="utf-8"), "merge")
+            self.assertTrue((root / "keep.txt").is_file())
+            self.assertFalse((root / "visible-client.log").exists())
+            self.assertFalse((root / "nested" / "merge.LOG").exists())
+
+    def test_rename_log_files_to_txt_does_not_overwrite_existing_txt(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "merge.log"
+            target = root / "merge.txt"
+            source.write_text("original log", encoding="utf-8")
+            target.write_text("existing report", encoding="utf-8")
+
+            with self.assertRaisesRegex(RuntimeError, "destination already exists"):
+                upload_report.rename_log_files_to_txt(root)
+
+            self.assertEqual(source.read_text(encoding="utf-8"), "original log")
+            self.assertEqual(target.read_text(encoding="utf-8"), "existing report")
+
     def test_extract_zip_renames_all_log_members_to_txt(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
