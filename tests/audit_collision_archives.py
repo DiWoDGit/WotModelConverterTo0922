@@ -1023,9 +1023,24 @@ def audit_vehicle(key, new_root, old_root, parser, work_dir):
                         "old_bytes": len(old_payload),
                         "new_bytes": len(new_payload),
                     }
+                    old_fields = data_section_leaf_fields(old_payload)
+                    new_fields = data_section_leaf_fields(new_payload)
+                    old_schema = {path: value["type"] for path, value in old_fields.items()}
+                    new_schema = {path: value["type"] for path, value in new_fields.items()}
+                    comparisons[suffix].update({
+                        "old_leaf_schema": old_schema,
+                        "new_leaf_schema": new_schema,
+                        "missing_leaf_paths": sorted(set(old_schema) - set(new_schema)),
+                        "extra_leaf_paths": sorted(set(new_schema) - set(old_schema)),
+                        "changed_leaf_types": {
+                            path: {"old": old_schema[path], "new": new_schema[path]}
+                            for path in sorted(set(old_schema) & set(new_schema))
+                            if old_schema[path] != new_schema[path]
+                        },
+                    })
                     if suffix == ".model":
-                        comparisons[suffix]["old_leaf_fields"] = data_section_leaf_fields(old_payload)
-                        comparisons[suffix]["new_leaf_fields"] = data_section_leaf_fields(new_payload)
+                        comparisons[suffix]["old_leaf_fields"] = old_fields
+                        comparisons[suffix]["new_leaf_fields"] = new_fields
                 else:
                     old_sections = parse_primitive_file(old_payload)
                     new_sections = parse_primitive_file(new_payload)
