@@ -4304,6 +4304,49 @@ def validate_collision_model_client_references(
     return records, errors
 
 
+def collect_collision_model_server_references(config_payload: bytes) -> list[dict]:
+    """Record original server-side links without treating them as client assets.
+
+    Legacy vehicle XML has two independent hit-tester links:
+    collisionModelServer -> collision/ and collisionModelClient -> collision_client/.
+    This converter generates client-readable BSP resources from the new
+    collision_client Havok source. It preserves the server link verbatim, but
+    does not require or fabricate the separate server collision tree.
+    """
+    try:
+        config_root = ET.fromstring(config_payload)
+    except ET.ParseError as exc:
+        raise ValueError(
+            "vehicle config XML cannot be parsed for collisionModelServer "
+            "reporting: %s" % exc
+        ) from exc
+
+    records = []
+    hit_testers = [
+        node for node in config_root.iter()
+        if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
+    ]
+    for index, hit_tester in enumerate(hit_testers, start=1):
+        server_refs = [
+            (node.text or "").strip()
+            for node in hit_tester.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "collisionmodelserver"
+        ]
+        client_refs = [
+            (node.text or "").strip()
+            for node in hit_tester.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "collisionmodelclient"
+        ]
+        for server_ref in server_refs:
+            records.append({
+                "hit_tester": index,
+                "resource": server_ref,
+                "status": "preserved_server_reference_not_generated_by_client_converter",
+                "paired_client_resources": list(client_refs),
+            })
+    return records
+
+
 def _resource_lookup_keys(member_name: str) -> set[str]:
     """Index packaged resources by full vehicles path and tracks-relative alias."""
     parts = tuple(p for p in member_name.replace("\\", "/").lstrip("/").split("/") if p)
@@ -4582,6 +4625,11 @@ def write_vehicle(
         "warnings": [],
         "errors": [],
         "havok_conversions": [],
+        "collision_model_server_references": [],
+        "collision_model_reference_policy": {
+            "server": "preserve collisionModelServer links; collision/ is not generated or required by this client-resource conversion",
+            "client": "generate and validate collisionModelClient links under collision_client",
+        },
         "visual_primitive_links": [],
         "vehicle_icons": [],
     }
@@ -4858,6 +4906,9 @@ def write_vehicle(
         try:
             if not config_path.is_file():
                 raise FileNotFoundError("converted vehicle config is missing: " + config_relative.as_posix())
+            report["collision_model_server_references"].extend(
+                collect_collision_model_server_references(config_path.read_bytes())
+            )
             if canonical_root != raw_root:
                 report["warnings"].append({
                     "warning": "collisionModelClient uses an explicitly linked shared vehicle root; final validation resolves the link against selected vehicle outputs",
