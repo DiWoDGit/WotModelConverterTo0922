@@ -2,6 +2,7 @@ import base64
 import struct
 import unittest
 import xml.etree.ElementTree as ET
+from pathlib import PurePosixPath
 
 from model_converter import (
     BIGWORLD_PACKED_MAGIC,
@@ -47,8 +48,8 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         visual_link = "vehicles/russian/Test/collision_client/Hull"
         payload = make_collision_model(
             ((-1.0, -2.0, -3.0), (1.0, 2.0, 3.0)),
-            canonical_root=__import__("pathlib").PurePosixPath("vehicles/russian/Test"),
-            rel_stem=__import__("pathlib").PurePosixPath("collision_client/Hull"),
+            canonical_root=PurePosixPath("vehicles/russian/Test"),
+            rel_stem=PurePosixPath("collision_client/Hull"),
             material_names=["metal"],
         )
 
