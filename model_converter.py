@@ -1602,15 +1602,16 @@ def validate_visual_payload(payload: bytes) -> tuple[ET.Element, list[str], list
     return root, effects, sorted(props)
 
 
-def visual_geometry_refs(root: ET.Element) -> set[str]:
-    """Read geometry references from string leaves or BigWorld binary leaves.
+def visual_geometry_refs(root: ET.Element, *, allow_opaque: bool = False) -> Optional[set[str]]:
+    """Read named geometry references or report that a reference is opaque.
 
-    In packed DataSection resources, the 0.9.22 collision visual stores the
-    vertices reference as a type-5 BLOB containing the bytes "vertices".
-    The base64 text exposed by the reader is only a representation of that
-    BLOB; it is not the primitive section name.
+    Some vehicle visuals store the geometry reference in a type-5 BLOB that is
+    not a UTF-8 section name. The caller can then resolve geometry only through
+    the exact sibling .primitives_processed file. Returning None distinguishes
+    this case from a visual that has no geometry references.
     """
     result: set[str] = set()
+    opaque_reference = False
     for geometry in root.findall(".//geometry"):
         for tag in ("vertices", "primitive"):
             node = geometry.find(tag)
@@ -1622,14 +1623,19 @@ def visual_geometry_refs(root: ET.Element) -> set[str]:
                 try:
                     value = raw.decode("utf-8").strip()
                 except UnicodeDecodeError as exc:
-                    raise ValueError(f"geometry/{tag} BLOB is not a UTF-8 resource reference") from exc
+                    if not allow_opaque:
+                        raise ValueError(
+                            f"geometry/{tag} BLOB is not a UTF-8 resource reference"
+                        ) from exc
+                    opaque_reference = True
+                    continue
             elif kind == 6:
                 raise ValueError(f"geometry/{tag} uses an encrypted DataSection value")
             else:
                 value = (node.text or "").strip()
             if value:
                 result.add(value)
-    return result
+    return None if opaque_reference else result
 
 
 def visual_material_ids(root: ET.Element) -> list[str]:
