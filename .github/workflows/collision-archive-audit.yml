@@ -44,6 +44,11 @@ jobs:
               errors="replace",
           )
 
+          print("7z listing sample:")
+          for line in result.stdout.splitlines():
+              if line.startswith(("Path = ", "Folder = ", "Size = ")):
+                  print(line)
+
           records = []
           current = {}
 
@@ -75,6 +80,15 @@ jobs:
                   continue
               key = (path.parent.as_posix().casefold(), path.stem.casefold())
               modules[key].add(path.suffix.casefold())
+
+          file_records = [record for record in records if record.get("Folder") == "-"]
+          suffix_counts = {}
+          for record in file_records:
+              suffix = PurePosixPath(record.get("Path", "")).suffix.casefold() or "<no suffix>"
+              suffix_counts[suffix] = suffix_counts.get(suffix, 0) + 1
+          print(f"old.7z parsed records: {len(records)}")
+          print(f"old.7z file records: {len(file_records)}")
+          print(f"old.7z suffix inventory: {dict(sorted(suffix_counts.items()))}")
 
           complete = [
               key for key, suffixes in modules.items()
