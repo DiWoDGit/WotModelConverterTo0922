@@ -1,16 +1,16 @@
-Server session: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=server
+Server session: version=0.7.7 build=local-20261209T131605Z-b431f4d80a0d role=server
 Starting the 0.9.22 LAN server from D:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
 WoT 0.9.22 Offline LAN Server
-Session identity: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=server
+Session identity: version=0.7.7 build=local-20261209T131605Z-b431f4d80a0d role=server
 Listening on 127.0.0.1, port 28782.
 Press Ctrl+C to stop the server.
 
-[16:05:43] VEHICLE OVERLAY none; the room runs stock data
-[16:05:43] LAN battle server listening on 127.0.0.1:28782 (map=10_hills, max_players=30, team_sizes=15:15)
-[16:05:43] Ready: clients click Battle! to join, choose a map, then click START BATTLE
-[16:05:43] TCP connection from 127.0.0.1:63127
-[16:05:43] PROBE OK 127.0.0.1:63127
-[16:05:57] TCP connection from 127.0.0.1:51510
-[16:05:57] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:51510
-[16:06:24] WORKER LEAVE id=-1 players=0
-[16:06:24] Connection closed by 127.0.0.1:51510
+[18:18:10] VEHICLE OVERLAY none; the room runs stock data
+[18:18:10] LAN battle server listening on 127.0.0.1:28782 (map=100_thepit, max_players=30, team_sizes=15:15)
+[18:18:10] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[18:18:10] TCP connection from 127.0.0.1:58702
+[18:18:10] PROBE OK 127.0.0.1:58702
+[18:18:56] TCP connection from 127.0.0.1:54690
+[18:18:56] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:54690
+[18:19:26] WORKER LEAVE id=-1 players=0
+[18:19:26] Connection closed by 127.0.0.1:54690
