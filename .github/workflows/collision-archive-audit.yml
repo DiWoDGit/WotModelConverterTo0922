@@ -1,9 +1,9 @@
 name: Collision archive audit (legacy BSP2 tree)
 
 on:
-  push:
+  pull_request:
     branches:
-      - fix/legacy-bsp2-collision-20261209
+      - main
   workflow_dispatch:
 
 permissions:
