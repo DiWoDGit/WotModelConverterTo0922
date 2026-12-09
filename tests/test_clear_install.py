@@ -19,6 +19,96 @@ SPEC.loader.exec_module(clean_install)
 
 
 class CleanInstallSourceTests(unittest.TestCase):
+    def test_missing_external_assets_are_a_warning_not_an_installation_blocker(self):
+        report = {"warnings": [], "errors": []}
+
+        clean_install.record_external_dependency_warning(report, 72)
+
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(len(report["warnings"]), 1)
+        self.assertIn("72", report["warnings"][0])
+        self.assertIn("не отменяет установку", report["warnings"][0])
+
+    def test_merge_copies_all_collision_client_model_visual_and_primitive_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output_dir = root / "output"
+            vehicle_root = output_dir / "vehicles" / "russian" / "R144_K_91"
+            source_collision = vehicle_root / "collision_client"
+            expected = set()
+            for module in ("Chassis", "Gun_01", "Hull", "Turret_01"):
+                for suffix in (".model", ".visual_processed", ".primitives_processed"):
+                    relative = Path("vehicles/russian/R144_K_91/collision_client") / f"{module}{suffix}"
+                    source_path = output_dir / relative
+                    source_path.parent.mkdir(parents=True, exist_ok=True)
+                    source_path.write_bytes(f"{module}{suffix}".encode("ascii"))
+                    expected.add(relative.as_posix())
+
+            res_mods_version = root / "res_mods" / "0.9.22.0.1"
+            created, replaced, unchanged = merge_files._copy_vehicle_resources(
+                output_dir, res_mods_version
+            )
+
+            installed = {
+                path.relative_to(res_mods_version).as_posix()
+                for path in (res_mods_version / "vehicles").rglob("*")
+                if path.is_file()
+            }
+
+        self.assertEqual((created, replaced, unchanged), (12, 0, 0))
+        self.assertEqual(installed, expected)
+
+    def test_clean_install_reports_collision_client_files_written_to_res_mods(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            old_client = root / "Client"
+            packages_dir = old_client / "res" / "packages"
+            self.make_scripts_package(packages_dir)
+            version_root = old_client / "res_mods" / "0.9.22.0.1"
+            target_vehicles = version_root / "vehicles"
+            target_ussr = version_root / "scripts/item_defs/vehicles/ussr"
+            techtree = version_root / "gui/flash/techtree/ussr-tree.xml"
+            techtree.parent.mkdir(parents=True)
+            techtree.write_bytes(b"must remain unchanged")
+
+            output_dir = root / "output"
+            vehicle_root = output_dir / "vehicles/russian/R144_K_91"
+            collision_root = vehicle_root / "collision_client"
+            expected = set()
+            for module in ("Chassis", "Gun_01", "Hull", "Turret_01"):
+                for suffix in (".model", ".visual_processed", ".primitives_processed"):
+                    path = collision_root / f"{module}{suffix}"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(f"{module}{suffix}".encode("ascii"))
+                    expected.add(
+                        (Path("vehicles/russian/R144_K_91/collision_client") / path.name).as_posix()
+                    )
+
+            def fake_merge():
+                list_path = target_ussr / "list.xml"
+                list_root = ET.fromstring(list_path.read_bytes())
+                ET.SubElement(list_root, "R144_K_91")
+                list_path.write_bytes(ET.tostring(list_root, encoding="utf-8"))
+                target_vehicle = target_vehicles / "russian" / "R144_K_91"
+                target_vehicle.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(vehicle_root, target_vehicle)
+                return 0
+
+            with patch.object(merge_files, "run", side_effect=fake_merge), patch.object(
+                clean_install, "audit_collision_outputs", return_value=(4, [])
+            ):
+                result = clean_install.install_clean_ussr_baseline(
+                    output_dir,
+                    ["R144_K_91"],
+                    old_client_dir=old_client,
+                    res_mods_version=version_root,
+                )
+
+            self.assertEqual(result["installed_collision_models_validated"], 4)
+            self.assertEqual(set(result["installed_collision_resources"]), expected)
+            self.assertEqual(len(result["installed_collision_resources"]), 12)
+
+
     def make_scripts_package(self, packages_dir: Path) -> Path:
         packages_dir.mkdir(parents=True, exist_ok=True)
         package = packages_dir / "scripts.pkg"

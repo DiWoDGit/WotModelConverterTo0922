@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
-      - name: Convert the supplied USSR tier-X source archives from scratch
+      - name: Validate conversion output from the supplied USSR tier-X source archives (no client installation)
         run: |
           python test_clear_install.py --validate-only --report "$RUNNER_TEMP/ussr-conversion-report.json"
       - name: Publish conversion summary
@@ -32,6 +32,12 @@ jobs:
           from pathlib import Path
           report = json.loads(Path(os.environ["RUNNER_TEMP"] + "/ussr-conversion-report.json").read_text(encoding="utf-8"))
           print("## USSR source conversion")
+          installation = report.get("installation", {})
+          print(f"Installation: **{installation.get('status', 'not_run')}**")
+          if installation.get("status") == "not_run":
+              print("This workflow validates temporary conversion output only; it does not install files into a game client.")
+          if installation.get("installed_collision_resources") is not None:
+              print(f"Installed collision resource files: {len(installation['installed_collision_resources'])}")
           print("| Metric | Count |")
           print("|---|---:|")
           for key in ("selected_vehicles", "converted_vehicles", "failed_vehicles", "collision_models_validated", "missing_requested_archives"):

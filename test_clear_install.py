@@ -422,14 +422,45 @@ def install_clean_ussr_baseline(
     collision_count, collision_errors = audit_collision_outputs(version_root, selected_ids)
     if collision_errors:
         raise RuntimeError("После установки найдены ошибки collision: " + "; ".join(collision_errors))
+    installed_collision_resources = []
+    collision_extensions = {".model", ".visual_processed", ".primitives_processed"}
+    for model_id in selected_ids:
+        candidates = sorted(
+            (path for path in target_vehicles.glob(f"*/{model_id}") if path.is_dir()),
+            key=lambda path: path.as_posix().casefold(),
+        )
+        for vehicle_root in candidates:
+            for path in vehicle_root.rglob("*"):
+                if (
+                    path.is_file()
+                    and path.suffix.casefold() in collision_extensions
+                    and "collision_client" in {part.casefold() for part in path.parts}
+                ):
+                    installed_collision_resources.append(
+                        path.relative_to(version_root).as_posix()
+                    )
+
+    installed_collision_resources.sort(key=str.casefold)
     return {
         "cleaned_vehicle_dir": str(target_vehicles),
         "restored_list": str(target_list),
         "restored_component_catalogues": sorted(baseline_components),
         "installed_list_entries": len(_direct_entry_names(installed_root)),
         "installed_collision_models_validated": collision_count,
+        "installed_collision_resources": installed_collision_resources,
         "tech_tree_unchanged": True,
     }
+
+
+def record_external_dependency_warning(report: dict, missing_external: int) -> None:
+    if missing_external <= 0:
+        return
+    report.setdefault("warnings", []).append(
+        f"Не найдены внешние DDS/track ресурсы: {missing_external}; "
+        "проверь путь --new-client и наличие соответствующих .pkg. "
+        "Отсутствие этих дополнительных ресурсов не отменяет установку "
+        "проверенных vehicle/collision ресурсов."
+    )
 
 
 def main() -> int:
@@ -528,24 +559,31 @@ def main() -> int:
         missing_external = int(
             report["conversion_summary"].get("external_dependencies_missing", 0)
         )
-        if missing_external:
-            detail = (
-                f"Не найдены внешние DDS/track ресурсы: {missing_external}; "
-                "проверь путь --new-client и наличие соответствующих .pkg"
-            )
-            if external_packages:
-                report["errors"].append(detail)
-            else:
-                report["warnings"].append(detail)
+        record_external_dependency_warning(report, missing_external)
 
-        if not args.validate_only and not report["errors"]:
-            install_result = install_clean_ussr_baseline(
-                output_dir,
-                selected_ids,
-                old_client_dir=args.old_client,
-                res_mods_version=args.old_client / "res_mods" / "0.9.22.0.1",
-            )
-            report["installation"] = install_result
+        if args.validate_only:
+            report["installation"] = {
+                "status": "not_run",
+                "reason": "--validate-only checks conversion output but does not modify res_mods",
+            }
+        elif report["errors"]:
+            report["installation"] = {
+                "status": "skipped",
+                "reason": "conversion or collision validation reported errors",
+            }
+        else:
+            try:
+                install_result = install_clean_ussr_baseline(
+                    output_dir,
+                    selected_ids,
+                    old_client_dir=args.old_client,
+                    res_mods_version=args.old_client / "res_mods" / "0.9.22.0.1",
+                )
+                report["installation"] = {"status": "installed", **install_result}
+            except Exception as exc:
+                detail = f"{type(exc).__name__}: {exc}"
+                report["errors"].append("Установка в res_mods не завершена: " + detail)
+                report["installation"] = {"status": "failed", "error": detail}
 
     if args.report is not None:
         args.report.parent.mkdir(parents=True, exist_ok=True)
