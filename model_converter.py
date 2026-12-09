@@ -3525,6 +3525,12 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(payload)
 
+    # Validate what the old client's Model::decompose() will actually follow,
+    # even when the vehicle XML has no collisionModelClient entry to check.
+    collision_model_validation = validate_collision_model_resource_chain(
+        resources[model_rel], output_vehicle, canonical_root
+    )
+
     return {
         "havok_source": rel_havok.as_posix(),
         "generated": [x.as_posix() for x in resources],
@@ -3537,6 +3543,7 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
         "bounds_min": bounds[0],
         "bounds_max": bounds[1],
         "bsp2_v2": validate_bsp2_v2(bsp2),
+        "collision_model_validation": collision_model_validation,
         "legacy_vertex_layout": "BPVTxyznuvtb / set3/xyznuvtbpc / stride 32",
         "legacy_index_layout": "list / uint16",
         "material_ids": material_names,
