@@ -4352,7 +4352,7 @@ def write_vehicle(
             continue
         try:
             root, effects, properties = validate_visual_payload(payload)
-            refs = visual_geometry_refs(root)
+            refs = visual_geometry_refs(root, allow_opaque=True)
             visual_records.append((rel, payload, source_name, root, refs))
         except Exception as exc:
             report["omitted"].append({"resource": rel.as_posix(), "reason": f"visual not supported by old client: {type(exc).__name__}: {exc}"})
@@ -4360,13 +4360,13 @@ def write_vehicle(
     for rel, visual_payload, source_name, visual_root, refs in visual_records:
         selected_sections: list[PrimitiveSection] = []
         source_primitive_rel = None
-        if refs:
+        if refs is None or refs:
             source_primitive_rel, candidates = find_primitive_source(resources, rel, refs)
             if candidates is None:
                 report["omitted"].append({
                     "resource": rel.as_posix(),
-                    "reason": "no sibling .primitives_processed contains all referenced legacy geometry sections",
-                    "required_sections": sorted(refs),
+                    "reason": "no exact sibling .primitives_processed contains the visual geometry",
+                    "required_sections": sorted(refs) if refs is not None else "all sibling geometry sections",
                 })
                 continue
             selected_sections, section_errors = select_referenced_sections(candidates, refs)
@@ -4374,6 +4374,13 @@ def write_vehicle(
                 report["omitted"].append({
                     "resource": rel.as_posix(), "reason": "new primitive sections failed old-client validation",
                     "primitive_source": source_primitive_rel.as_posix(), "details": section_errors,
+                })
+                continue
+            if not selected_sections:
+                report["omitted"].append({
+                    "resource": rel.as_posix(),
+                    "reason": "sibling .primitives_processed has no validated geometry sections",
+                    "primitive_source": source_primitive_rel.as_posix(),
                 })
                 continue
             primitive_rel = rel.with_suffix(".primitives_processed")
@@ -4409,7 +4416,7 @@ def write_vehicle(
         if rel.suffix.casefold() != ".model":
             continue
         try:
-            model_root = validate_model_payload(payload)
+            model_root = validate_legacy_model_payload(payload)
             missing_links = []
             for field in ("nodefullVisual", "nodelessVisual"):
                 link = (model_root.findtext(field) or "").strip()
@@ -4606,15 +4613,17 @@ def write_vehicle(
         rel = PurePosixPath(visual_path.relative_to(output_vehicle).as_posix())
         try:
             root, _effects, _props = validate_visual_payload(visual_path.read_bytes())
-            refs = visual_geometry_refs(root)
-            if refs:
+            refs = visual_geometry_refs(root, allow_opaque=True)
+            if refs is None or refs:
                 prim_path = visual_path.with_suffix(".primitives_processed")
                 if not prim_path.is_file():
                     raise ValueError("matching .primitives_processed is missing")
-                names = {s.name.casefold() for s in parse_primitive_file(prim_path.read_bytes())}
-                missing = sorted(x for x in refs if x.casefold() not in names)
-                if missing:
-                    raise ValueError("missing primitive sections: " + ", ".join(missing))
+                sections = parse_primitive_file(prim_path.read_bytes())
+                selected, section_errors = select_referenced_sections(sections, refs)
+                if section_errors:
+                    raise ValueError("invalid sibling primitive geometry: " + "; ".join(section_errors))
+                if not selected:
+                    raise ValueError("matching .primitives_processed has no validated geometry sections")
         except Exception as exc:
             validation_errors.append({"visual": rel.as_posix(), "error": f"{type(exc).__name__}: {exc}"})
     report["visual_primitive_validation_errors"] = validation_errors
