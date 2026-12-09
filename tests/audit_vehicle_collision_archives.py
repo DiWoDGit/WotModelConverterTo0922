@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tempfile
 from collections import Counter, defaultdict
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 import model_converter
 
@@ -141,7 +142,9 @@ def inspect_new_havok(tool: str, archive: str, members: list[str]) -> int:
     return inspected
 
 
-def validate_old_collision_client(tool: str, archive: str, members: list[str]) -> int:
+def validate_old_collision_client(
+    tool: str, archive: str, members: list[str], temp_root: Path
+) -> int:
     models = sorted(
         path for path in members
         if collision_branch(path) == "collision_client"
@@ -184,14 +187,13 @@ def validate_old_collision_client(tool: str, archive: str, members: list[str]) -
         )
         vehicle_parts = rel_model.parts[:branch_index]
         vehicle_root = PurePosixPath(*vehicle_parts)
-        temp_root = __import__("pathlib").Path(sys.argv[4])
         physical_root = temp_root.joinpath(*vehicle_parts)
         for member in (model_member, visual_member, primitive_member):
             destination = temp_root.joinpath(*PurePosixPath(member).parts)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(extract(tool, archive, member))
         summary = model_converter.validate_collision_model_resource_chain(
-            physical_root.joinpath(*base.parts[branch_index:]).read_bytes(),
+            physical_root.joinpath(*rel_model.parts[branch_index:]).read_bytes(),
             physical_root,
             canonical_root,
         )
@@ -234,9 +236,10 @@ def main() -> int:
     print(f"NEW collision_client Havok files: {new_havok}")
     print(f"OLD collision_client model files: {old_models}")
     new_inspected = inspect_new_havok(tool, new_archive, new_members)
-    old_checked = validate_old_collision_client(
-        tool, old_archive, old_members
-    )
+    with tempfile.TemporaryDirectory() as temp_dir:
+        old_checked = validate_old_collision_client(
+            tool, old_archive, old_members, Path(temp_dir)
+        )
     print(
         f"ARCHIVE_AUDIT_OK new_havok_parsed={new_inspected} "
         f"old_collision_chains_validated={old_checked}"
