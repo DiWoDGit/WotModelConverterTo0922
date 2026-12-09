@@ -1,21 +1,17 @@
 
 
 /------------------------------------------------------------------------------------------\
-WorldOfTanks 0.9.22.0 (compiled at 11:34:21 Jan 29 2018) starting on Wed Dec  9 09:37:29 2026
+WorldOfTanks 0.9.22.0 (compiled at 11:34:21 Jan 29 2018) starting on Wed Dec  9 11:16:28 2026
 
-2026-12-09 09:37:29.503: INFO: [Config] Command line: D:/Tanki0922/Client/WorldOfTanks.exe --config engine_config.offline-worker.xml --logFilePrefix offline-worker-
-2026-12-09 09:37:31.221: INFO: [Config] Default encoding set to utf-8
-2026-12-09 09:37:31.235: INFO: [PY_DEBUG] Release Client - Content Type: hd
+2026-12-09 11:16:28.874: INFO: [Config] Command line: D:/Tanki0922/Client/WorldOfTanks.exe --config engine_config.offline-worker.xml --logFilePrefix offline-worker-
+2026-12-09 11:16:33.412: INFO: [Config] Default encoding set to utf-8
+2026-12-09 11:16:33.659: INFO: [PY_DEBUG] Release Client - Content Type: hd
 
-2026-12-09 09:37:31.235: INFO: [PY_DEBUG] Checking ./res_mods/0.9.22.0.1: mods found
-2026-12-09 09:37:31.235: INFO: [PY_DEBUG] Mod file 'mods/0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod' loaded
-2026-12-09 09:37:34.884: NOTICE: [NOTE] (scripts/client/post_processing/__init__.py, 271): The quality = 0 was selected.
-2026-12-09 09:37:34.885: NOTICE: [NOTE] (scripts/client/post_processing/__init__.py, 271): The quality = 0 was selected.
-2026-12-09 09:37:35.191: INFO: [Offline LAN 0.9.22] session version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=hidden-worker launcher_version=0.7.7 launcher_build=local-20261207T031115Z-fa037a0205ff
-2026-12-09 09:37:35.195: INFO: [Offline LAN 0.9.22] installed #1513 exception trail
-2026-12-09 09:37:35.195: INFO: [Offline LAN 0.9.22] installed #1513 atmosphere owner guard
-2026-12-09 09:37:35.195: INFO: [Offline LAN 0.9.22] released wot_client_mutex for another offline client
-2026-12-09 09:37:35.566: ERROR: [EXCEPTION] (scripts/client/predefined_hosts.py, 173):
+2026-12-09 11:16:33.659: INFO: [PY_DEBUG] Checking ./res_mods/0.9.22.0.1: mods found
+2026-12-09 11:16:33.659: INFO: [PY_DEBUG] Mod file 'mods/0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod' loaded
+2026-12-09 11:16:41.702: NOTICE: [NOTE] (scripts/client/post_processing/__init__.py, 271): The quality = 0 was selected.
+2026-12-09 11:16:41.702: NOTICE: [NOTE] (scripts/client/post_processing/__init__.py, 271): The quality = 0 was selected.
+2026-12-09 11:16:42.382: ERROR: [EXCEPTION] (scripts/client/predefined_hosts.py, 173):
 Traceback (most recent call last):
   File "scripts/client/predefined_hosts.py", line 164, in run
   File "scripts/common/Lib/urllib2.py", line 127, in urlopen
@@ -26,21 +22,25 @@ Traceback (most recent call last):
   File "scripts/common/BWAutoImport.py", line 78, in do_open
 URLError: <urlopen error [Errno 11001] getaddrinfo failed>
 
-2026-12-09 09:37:37.551: INFO: [Offline LAN 0.9.22] vehicle dossier cache scoped to career 'default.worker.'
-2026-12-09 09:37:39.102: NOTICE: [NOTE] (scripts/client/connection_mgr.py, 241): User authentication method: basic
-2026-12-09 09:37:39.117: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: CONNECTED - 9.61600017548
-2026-12-09 09:37:40.043: WARNING: [WARNING] (scripts/client/messenger/proto/bw_chat2/VOIPChatController.py, 207): Initialize. Vivox is not supported
-2026-12-09 09:37:40.045: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SHOW GUI - 10.5439996719
-2026-12-09 09:37:43.135: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: QUESTS SYNC - 13.6339998245
-2026-12-09 09:37:43.151: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: USS SYNC - 13.6499996185
-2026-12-09 09:37:43.192: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SPACE LOADING START - 13.6909999847
-2026-12-09 09:37:43.691: NOTICE: [NOTE] (scripts/client/game.py, 468): [SPACE] Loading space: spaces/hangar_v2
-2026-12-09 09:37:43.692: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: VEHICLE LOADING START - 14.1909999847
-2026-12-09 09:37:46.577: WARNING: [WARNING] (scripts/client/gui/Scaleform/framework/managers/containers.py, 1255): Loading of view Hangar[0x3f594910]=[key=ViewKey[alias=hangar, name=hangar], scope=SimpleScope[0x24b6c610]=[scopeType=subView, parentScope=SimpleScope[0x24b6c590]=[scopeType=view, parentScope=GlobalScope[0x24b6c550]=[scopeType=global, parentScope=None]]], state=0] is requested but the container subView is still not exist!
-2026-12-09 09:37:46.586: WARNING: [WARNING] (scripts/client/account_helpers/settings_core/options.py, 868): GameplaySetting is disabled ('ctf30x30',)
-2026-12-09 09:37:46.586: WARNING: [WARNING] (scripts/client/account_helpers/settings_core/options.py, 868): GameplaySetting is disabled ('domination30x30',)
-2026-12-09 09:37:54.312: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: VEHICLE LOADING END - 24.811000824
-2026-12-09 09:37:54.559: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SPACE LOADING END - 25.0580005646
-2026-12-09 09:37:54.559: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: HANGAR READY - 25.0580005646
-2026-12-09 09:37:54.559: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 259): HANGAR LOADING STATE: SUMMARY TOTAL = 25.0580005646
-2026-12-09 09:37:54.830: INFO: [Offline LAN 0.9.22] simulation worker connected to 127.0.0.1:28782
+2026-12-09 11:16:42.418: INFO: [Offline LAN 0.9.22] session version=0.7.7 build=local-20261207T031115Z-fa037a0205ff role=hidden-worker launcher_version=0.7.7 launcher_build=local-20261207T031115Z-fa037a0205ff
+2026-12-09 11:16:42.441: INFO: [Offline LAN 0.9.22] installed #1513 exception trail
+2026-12-09 11:16:42.441: INFO: [Offline LAN 0.9.22] installed #1513 atmosphere owner guard
+2026-12-09 11:16:42.441: INFO: [Offline LAN 0.9.22] released wot_client_mutex for another offline client
+2026-12-09 11:16:45.797: INFO: [Offline LAN 0.9.22] vehicle dossier cache scoped to career 'default.worker.'
+2026-12-09 11:16:45.977: NOTICE: [NOTE] (scripts/client/connection_mgr.py, 241): User authentication method: basic
+2026-12-09 11:16:46.016: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: CONNECTED - 17.1760005951
+2026-12-09 11:16:52.564: WARNING: [WARNING] (scripts/client/messenger/proto/bw_chat2/VOIPChatController.py, 207): Initialize. Vivox is not supported
+2026-12-09 11:16:52.582: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SHOW GUI - 23.7420005798
+2026-12-09 11:16:55.936: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: QUESTS SYNC - 27.0960006714
+2026-12-09 11:16:55.955: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: USS SYNC - 27.1149997711
+2026-12-09 11:16:56.051: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SPACE LOADING START - 27.2110004425
+2026-12-09 11:16:56.704: NOTICE: [NOTE] (scripts/client/game.py, 468): [SPACE] Loading space: spaces/hangar_v2
+2026-12-09 11:16:56.797: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: VEHICLE LOADING START - 27.9570007324
+2026-12-09 11:16:59.287: WARNING: [WARNING] (scripts/client/gui/Scaleform/framework/managers/containers.py, 1255): Loading of view Hangar[0x40218910]=[key=ViewKey[alias=hangar, name=hangar], scope=SimpleScope[0x24a84610]=[scopeType=subView, parentScope=SimpleScope[0x24a84590]=[scopeType=view, parentScope=GlobalScope[0x24a84550]=[scopeType=global, parentScope=None]]], state=0] is requested but the container subView is still not exist!
+2026-12-09 11:16:59.295: WARNING: [WARNING] (scripts/client/account_helpers/settings_core/options.py, 868): GameplaySetting is disabled ('ctf30x30',)
+2026-12-09 11:16:59.296: WARNING: [WARNING] (scripts/client/account_helpers/settings_core/options.py, 868): GameplaySetting is disabled ('domination30x30',)
+2026-12-09 11:17:07.545: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: VEHICLE LOADING END - 38.7050018311
+2026-12-09 11:17:07.782: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: SPACE LOADING END - 38.9420013428
+2026-12-09 11:17:07.782: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 232): HANGAR LOADING STATE: HANGAR READY - 38.9420013428
+2026-12-09 11:17:07.782: NOTICE: [NOTE] (scripts/client/helpers/statistics.py, 259): HANGAR LOADING STATE: SUMMARY TOTAL = 38.9420013428
+2026-12-09 11:17:08.050: INFO: [Offline LAN 0.9.22] simulation worker connected to 127.0.0.1:28782

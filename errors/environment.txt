@@ -2,16 +2,16 @@
 bundled payload: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff
 installed payload: version=0.7.7 build=local-20261207T031115Z-fa037a0205ff
 python: 3.11.9
-session: 20261209T043725Z-e45b0f95c0e9
-started: 2026-12-09T04:37:25.709653+00:00
+session: 20261209T061622Z-e4fd70daa9c7
+started: 2026-12-09T06:16:22.511187+00:00
 == machine
 platform: Windows-10-10.0.26300-SP0
 machine: AMD64 processor=Intel64 Family 6 Model 151 Stepping 2, GenuineIntel
 python arch: 64-bit
 cpu count: 12
 wine: not detected
-memory: load=82% phys=2810 MB/16244 MB pagefile=8993 MB/35700 MB (available/total)
-virtual (this launcher process): 132116205 MB/134217728 MB
+memory: load=70% phys=4712 MB/16244 MB pagefile=11916 MB/35700 MB (available/total)
+virtual (this launcher process): 132116209 MB/134217728 MB
 == game
 root: D:\Tanki0922\Client
 version.xml: v.0.9.22.0.1 #788
