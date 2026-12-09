@@ -1,0 +1,60 @@
+name: Collision archive audit (legacy BSP2 tree)
+
+on:
+  push:
+    branches:
+      - fix/legacy-bsp2-collision-20261209
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run collision conversion unit tests
+        run: python -m unittest discover -s tests -p 'test_collision_resources.py' -v
+      - name: Install 7z for archive parsing
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+      - name: Compare legacy and new collision archives
+        run: |
+          set -o pipefail
+          python tests/audit_collision_archives.py \
+            --old model_examples/old.7z \
+            --new model_examples/new.7z | tee collision-audit.log
+      - name: Publish collision tree metrics
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          lines = Path("collision-audit.log").read_text(encoding="utf-8").splitlines()
+          rows = []
+          for line in lines:
+              if not line.startswith("COLLISION_COMPARE "):
+                  continue
+              item = json.loads(line[len("COLLISION_COMPARE "):])
+              tree = item.get("bsp2_tree", {}).get(".primitives_processed", {})
+              old, new = tree.get("old", {}), tree.get("new", {})
+              rows.append((item.get("vehicle"), item.get("havok"),
+                           old.get("node_count"), new.get("node_count"),
+                           old.get("index_count"), new.get("index_count"),
+                           old.get("invalid_children"), new.get("invalid_children")))
+          print("## Legacy BSP2 tree comparison")
+          print("| Vehicle / resource | Old nodes | New nodes | Old indices | New indices | Old invalid refs | New invalid refs |")
+          print("|---|---:|---:|---:|---:|---:|---:|")
+          for row in rows:
+              print("| " + " | ".join(str(value) for value in row) + " |")
+          PY
+      - name: Upload full audit log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: collision-audit-log
+          path: collision-audit.log
+          if-no-files-found: warn
