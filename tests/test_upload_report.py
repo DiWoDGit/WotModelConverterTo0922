@@ -88,7 +88,7 @@ class UploadReportTests(unittest.TestCase):
             self.assertEqual((errors / "nested" / "archive.zip").read_bytes(), nested_bytes)
             self.assertEqual((errors / "logs" / "visible-client.log").read_text(encoding="utf-8"), "client log")
 
-    def test_extract_zip_renames_all_log_members_to_txt(self):
+    def test_extract_zip_keeps_logs_until_recursive_rename_step(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             archive_path = root / "client-report.zip"
@@ -98,20 +98,26 @@ class UploadReportTests(unittest.TestCase):
                 archive.writestr("logs/visible-client.log", "client log")
                 archive.writestr("logs/hidden-worker.LOG", "worker log")
                 archive.writestr("environment.txt", "environment")
-                archive.writestr("nested/archive.zip", b"not extracted")
+                archive.writestr("nested/archive.zip", b"nested zip")
 
             previous = upload_report.ERRORS_DIR
             upload_report.ERRORS_DIR = errors
             try:
                 upload_report.extract_zip(archive_path)
+                self.assertEqual(
+                    (errors / "logs" / "visible-client.log").read_text(encoding="utf-8"),
+                    "client log",
+                )
+                renamed = upload_report.rename_log_files_to_txt(errors)
             finally:
                 upload_report.ERRORS_DIR = previous
 
+            self.assertEqual(renamed, 2)
             self.assertEqual((errors / "logs" / "visible-client.txt").read_text(encoding="utf-8"), "client log")
             self.assertEqual((errors / "logs" / "hidden-worker.txt").read_text(encoding="utf-8"), "worker log")
             self.assertFalse((errors / "logs" / "visible-client.log").exists())
             self.assertTrue((errors / "environment.txt").is_file())
-            self.assertFalse((errors / "nested" / "archive.zip").exists())
+            self.assertEqual((errors / "nested" / "archive.zip").read_bytes(), b"nested zip")
 
 
 if __name__ == "__main__":
