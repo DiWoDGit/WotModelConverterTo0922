@@ -108,8 +108,19 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
             archive_path = Path(temp_dir) / "R144_K_91.zip"
             with zipfile.ZipFile(archive_path, "w") as archive:
                 archive.writestr("collision_client/Chassis.havok", b"havok")
+                archive.writestr("collision_client/lod0/turret/Hull.havok", b"nested havok")
                 archive.writestr("normal/lod0/Hull.model", b"model")
                 archive.writestr("normal/lod0/Hull.visual_processed", b"visual")
+                archive.writestr("normal/lod0/Hull.primitives_processed", b"primitives")
+                archive.writestr("normal/lod0/turret/Chassis.model", b"nested model")
+                archive.writestr("normal/lod0/turret/Chassis.visual_processed", b"nested visual")
+                archive.writestr("normal/lod0/turret/Chassis.primitives_processed", b"nested primitives")
+                archive.writestr("crash/lod1/turret/Chassis.model", b"crash model")
+                archive.writestr("crash/lod1/turret/Chassis.visual_processed", b"crash visual")
+                archive.writestr("crash/lod1/turret/Chassis.primitives_processed", b"crash primitives")
+                archive.writestr("collision/lod0/hull/Hull.model", b"collision model")
+                archive.writestr("collision/lod0/hull/Hull.visual_processed", b"collision visual")
+                archive.writestr("collision/lod0/hull/Hull.primitives_processed", b"collision primitives")
 
             groups = load_groups_from_package_files([archive_path], {"R144_K_91"})
 
@@ -124,8 +135,19 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
             {resource[0].as_posix() for resource in group["resources"].values()},
             {
                 "collision_client/Chassis.havok",
+                "collision_client/lod0/turret/Hull.havok",
                 "normal/lod0/Hull.model",
                 "normal/lod0/Hull.visual_processed",
+                "normal/lod0/Hull.primitives_processed",
+                "normal/lod0/turret/Chassis.model",
+                "normal/lod0/turret/Chassis.visual_processed",
+                "normal/lod0/turret/Chassis.primitives_processed",
+                "crash/lod1/turret/Chassis.model",
+                "crash/lod1/turret/Chassis.visual_processed",
+                "crash/lod1/turret/Chassis.primitives_processed",
+                "collision/lod0/hull/Hull.model",
+                "collision/lod0/hull/Hull.visual_processed",
+                "collision/lod0/hull/Hull.primitives_processed",
             },
         )
 

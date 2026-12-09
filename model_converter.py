@@ -4317,7 +4317,7 @@ def write_vehicle(
             if candidates is None:
                 report["omitted"].append({
                     "resource": rel.as_posix(),
-                    "reason": "no same-branch, same-component new .primitives_processed contains all referenced legacy geometry sections",
+                    "reason": "no sibling .primitives_processed contains all referenced legacy geometry sections",
                     "required_sections": sorted(refs),
                 })
                 continue
