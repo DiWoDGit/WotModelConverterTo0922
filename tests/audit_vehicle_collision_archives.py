@@ -279,11 +279,18 @@ def audit_new_vehicle_hit_tester_refs(
 
     weight_index = xml_converter.build_component_weight_index([component_package])
     schema = xml_converter.load_embedded_legacy_schema()
-    vehicle_ids = sorted({vehicle_id for vehicle_id, _component in converted})
+    vehicle_ids = {}
+    for (vehicle_id_key, _component), record in converted.items():
+        parts = PurePosixPath(record["source"]).parts
+        branch_index = next(
+            i for i, part in enumerate(parts)
+            if part.casefold() == "collision_client"
+        )
+        vehicle_ids.setdefault(vehicle_id_key, parts[branch_index - 1])
     checked = 0
 
-    for vehicle_id_key in vehicle_ids:
-        config_file = vehicles_root / "china" / (vehicle_id_key + ".xml")
+    for vehicle_id_key, vehicle_id in sorted(vehicle_ids.items()):
+        config_file = vehicles_root / "china" / (vehicle_id + ".xml")
         if not config_file.is_file():
             raise RuntimeError(
                 f"new.7z collision inputs have no matching vehicle XML: {vehicle_id_key}"
@@ -293,7 +300,7 @@ def audit_new_vehicle_hit_tester_refs(
         )
         source_path = (
             "scripts.pkg/scripts/item_defs/vehicles/china/"
-            + vehicle_id_key + ".xml"
+            + vehicle_id + ".xml"
         )
         transformed = xml_converter.transform_vehicle_xml(
             payload, schema, source_path,
@@ -307,11 +314,11 @@ def audit_new_vehicle_hit_tester_refs(
                 f"{vehicle_id_key}: converted vehicle XML is invalid: {validation}"
             )
 
-        canonical_root = PurePosixPath("vehicles/chinese", vehicle_id_key)
-        output_vehicle = temp_root / "first" / vehicle_id_key
+        canonical_root = PurePosixPath("vehicles/chinese", vehicle_id)
+        output_vehicle = temp_root / "first" / vehicle_id
         config_path = (
-            temp_root / "configs" / vehicle_id_key / "scripts" /
-            "item_defs" / "vehicles" / "china" / (vehicle_id_key + ".xml")
+            temp_root / "configs" / vehicle_id / "scripts" /
+            "item_defs" / "vehicles" / "china" / (vehicle_id + ".xml")
         )
         config_path.parent.mkdir(parents=True, exist_ok=True)
         config_path.write_bytes(transformed.xml_bytes)
@@ -320,9 +327,12 @@ def audit_new_vehicle_hit_tester_refs(
         for (resource_vehicle, component), record in converted.items():
             if resource_vehicle != vehicle_id_key:
                 continue
-            source_relative = PurePosixPath(
-                "collision_client", component + ".havok"
+            source_parts = PurePosixPath(record["source"]).parts
+            branch_index = next(
+                i for i, part in enumerate(source_parts)
+                if part.casefold() == "collision_client"
             )
+            source_relative = PurePosixPath(*source_parts[branch_index:])
             vehicle_resources[source_relative.as_posix()] = (
                 source_relative, b"", record["source"]
             )
