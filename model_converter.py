@@ -1455,12 +1455,13 @@ def _encode_ds_section(parent: ET.Element, name_ids: dict[str, int]) -> bytes:
     for child in children:
         if list(child):
             child_kind = 0
-            child_raw = b""
             payload = _encode_ds_section(child, name_ids)
         else:
-            child_kind, child_raw = _leaf_bytes(child)
-            payload = child_raw
-            offset += len(child_raw)
+            child_kind, payload = _leaf_bytes(child)
+        # Parent descriptors store the cumulative end offset of each child.
+        # Nested sections occupy bytes in the parent's body too; omitting their
+        # size leaves subsequent descriptors pointing into the wrong location.
+        offset += len(payload)
         desc = ((child_kind & 0xF) << 28) | offset
         descriptors.append((name_ids[child.tag], desc, payload))
         body.extend(payload)
