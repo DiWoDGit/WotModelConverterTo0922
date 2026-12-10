@@ -4414,6 +4414,10 @@ def build_vehicle_icon_index(
                     rel_name = PurePosixPath(*rel_parts).as_posix()
                     kind_parts = [part.casefold() for part in rel_parts]
                     if 'contour' in kind_parts:
+                        # Battle contour icons are requested by the 0.9.22
+                        # client with a hard-coded .png extension.
+                        if suffix != '.png':
+                            continue
                         kind = 'contour'
                     elif 'small' in kind_parts:
                         kind = 'small'
@@ -4446,6 +4450,10 @@ def write_vehicle_icons(
             parts = list(clean_parts(member))
             if parts and parts[0].casefold() == 'res':
                 parts = parts[1:]
+            if kind == 'contour':
+                # Normalize the extension to the only format requested by
+                # the legacy battle UI.
+                parts[-1] = PurePosixPath(parts[-1]).stem + '.png'
             destination = output_dir.joinpath(*parts)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(payload)
@@ -4463,6 +4471,8 @@ def write_vehicle_icons(
         report.setdefault('warnings', []).append({
             'warning': f'no separately named GUI vehicle icons found for {model_id}'
         })
+
+
 
 
 def write_vehicle(

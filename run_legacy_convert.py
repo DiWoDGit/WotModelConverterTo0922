@@ -175,7 +175,7 @@ def main(
     print(f"Каталогов локализации найдено: {len(localization_catalog_index)}")
     localization_cache: dict[str, dict[str, str]] = {}
     written_localization_domains: set[str] = set()
-    vehicle_icon_index = models.build_vehicle_icon_index(packages, model_ids)
+    vehicle_icon_index = models.build_vehicle_icon_index(external_index_packages, model_ids)
     written_external_dependencies: set[str] = set()
 
     found_ids = {
