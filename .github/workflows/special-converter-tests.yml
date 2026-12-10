@@ -1,0 +1,24 @@
+name: SPECIAL converter tests
+
+on:
+  push:
+    paths:
+      - "SPECIAL/special_converter.py"
+      - "SPECIAL/test_special_converter.py"
+      - ".github/workflows/special-converter-tests.yml"
+  pull_request:
+    paths:
+      - "SPECIAL/special_converter.py"
+      - "SPECIAL/test_special_converter.py"
+      - ".github/workflows/special-converter-tests.yml"
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run SPECIAL converter tests
+        run: python -m unittest discover -s SPECIAL -p "test_special_converter.py" -v
