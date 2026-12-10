@@ -1951,45 +1951,351 @@ def _write_activation_state(state_path: Path, state: dict) -> None:
     atomic_write(state_path, json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
-def _tracked_write(
-    target: Path,
-    payload: bytes,
-    client_dir: Path,
-    state_root: Path,
-    state_path: Path,
-    state: dict,
-) -> None:
-    """Overwrite a game override while keeping its exact previous state for uninstall."""
-    relative = target.relative_to(client_dir).as_posix()
-    record = state["files"].get(relative)
-    if record is None:
-        existed = target.is_file()
-        backup_relative = None
-        if existed:
-            backup_relative = (PurePosixPath("backups") / relative).as_posix()
-            backup_path = state_root.joinpath(*PurePosixPath(backup_relative).parts)
-            backup_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(target, backup_path)
-        record = {"existed": existed, "backup": backup_relative}
-        state["files"][relative] = record
-        _write_activation_state(state_path, state)
+def _safe_version(version: str) -> str:
+    value = normalize_path(version)
+    if not value or "/" in value:
+        raise ValueError(f"Invalid target version: {version}")
+    return value
 
-    atomic_write(target, payload)
-    record["installed_sha256"] = sha256(payload)
-    _write_activation_state(state_path, state)
+
+def _load_vehicle_bundle(data_root: Path, vehicle_id: str) -> tuple[Path, dict]:
+    wanted = normalize_key(vehicle_id)
+    matches = []
+    for bundle_dir in data_root.iterdir() if data_root.is_dir() else ():
+        if not bundle_dir.is_dir():
+            continue
+        metadata_path = bundle_dir / "bundle.json"
+        if not metadata_path.is_file():
+            continue
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if normalize_key(str(metadata.get("vehicle_id", bundle_dir.name))) == wanted:
+            matches.append((bundle_dir, metadata))
+    if len(matches) != 1:
+        raise FileNotFoundError(
+            f"Expected one isolated SPECIAL bundle for {vehicle_id}, found {len(matches)}"
+        )
+    bundle_dir, metadata = matches[0]
+    files_root = bundle_dir / "files"
+    overlay_files = metadata.get("overlay_files")
+    if not isinstance(overlay_files, list):
+        raise ValueError(f"Vehicle bundle has no per-vehicle file manifest: {bundle_dir}")
+    for relative in overlay_files:
+        safe = normalize_path(str(relative))
+        source = files_root.joinpath(*PurePosixPath(safe).parts)
+        if not source.is_file():
+            raise FileNotFoundError(f"Vehicle file listed in manifest is missing: {source}")
+    return bundle_dir, metadata
+
+
+def _bundle_catalogue_requests(bundle_dir: Path, metadata: dict) -> list[dict]:
+    requests = []
+    list_relative = normalize_path(str(metadata["list_relative"]))
+    list_entry_path = bundle_dir / "list_entry.xml"
+    if list_entry_path.is_file():
+        requests.append({
+            "kind": "list",
+            "relative": list_relative,
+            "source": list_entry_path,
+        })
+
+    components_dir = bundle_dir / "components"
+    if components_dir.is_dir():
+        nation = str(metadata["nation"])
+        for component_path in sorted(components_dir.glob("*.xml"), key=lambda path: path.name.casefold()):
+            category = component_path.stem.casefold()
+            if category not in COMPONENT_FILES:
+                continue
+            relative = (
+                VEHICLE_XML_ROOT / nation / "components" / COMPONENT_FILES[category]
+            ).as_posix()
+            requests.append({
+                "kind": "component",
+                "category": category,
+                "relative": relative,
+                "source": component_path,
+            })
+    return requests
+
+
+def _component_nodes_from_isolated(category: str, payload: bytes) -> list[ET.Element]:
+    isolated = decode_vehicle_xml(payload)
+    if category == "shells":
+        return [
+            deepcopy(node) for node in list(isolated)
+            if node.tag.casefold() != "icons"
+        ]
+    if category in ID_ONLY_COMPONENTS:
+        nodes = []
+        ids_section = isolated.find("ids")
+        if ids_section is not None:
+            for id_node in list(ids_section):
+                node = ET.Element(id_node.tag)
+                ET.SubElement(node, "id").text = (id_node.text or "").strip()
+                nodes.append(node)
+        return nodes
+
+    ids_section = isolated.find("ids")
+    source_ids = {
+        node.tag.casefold(): (node.text or "").strip()
+        for node in list(ids_section)
+    } if ids_section is not None else {}
+    shared_section = isolated.find("shared")
+    nodes = []
+    if shared_section is not None:
+        for item in list(shared_section):
+            node = deepcopy(item)
+            source_id = source_ids.get(node.tag.casefold())
+            if source_id:
+                ET.SubElement(node, "id").text = source_id
+            nodes.append(node)
+    return nodes
+
+
+def _ensure_asset_base(
+    relative: str,
+    target: Path,
+    state_root: Path,
+    state: dict,
+) -> dict:
+    record = state["asset_files"].get(relative)
+    if record is not None:
+        return record
+    existed = target.is_file()
+    backup_relative = None
+    if existed:
+        backup_relative = (PurePosixPath("asset_bases") / relative).as_posix()
+        backup = state_root.joinpath(*PurePosixPath(backup_relative).parts)
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(backup, target.read_bytes())
+    record = {
+        "existed": existed,
+        "backup": backup_relative,
+        "installed_sha256": None,
+    }
+    state["asset_files"][relative] = record
+    return record
+
+
+def _restore_asset_base(
+    relative: str,
+    target: Path,
+    state_root: Path,
+    record: dict,
+) -> None:
+    if record.get("existed"):
+        backup_relative = record.get("backup")
+        if not backup_relative:
+            raise FileNotFoundError(f"Asset backup path missing for {relative}")
+        backup = state_root.joinpath(*PurePosixPath(normalize_path(backup_relative)).parts)
+        if not backup.is_file():
+            raise FileNotFoundError(f"Asset backup file missing: {backup}")
+        atomic_write(target, backup.read_bytes())
+    elif target.is_file():
+        target.unlink()
+
+
+def _ensure_catalogue_base(
+    relative: str,
+    target: Path,
+    package_index: "PackageIndex",
+    state_root: Path,
+    state: dict,
+) -> dict:
+    record = state["catalogues"].get(relative)
+    if record is not None:
+        return record
+
+    existed_override = target.is_file()
+    payload = target.read_bytes() if existed_override else package_index.read(relative)
+    if payload is None:
+        raise FileNotFoundError(f"Target 0.9.22 catalogue not found: {relative}")
+
+    backup_relative = (PurePosixPath("catalogue_bases") / relative).as_posix()
+    backup = state_root.joinpath(*PurePosixPath(backup_relative).parts)
+    atomic_write(backup, payload)
+    record = {
+        "existed_override": existed_override,
+        "base_backup": backup_relative,
+        "installed_sha256": None,
+    }
+    state["catalogues"][relative] = record
+    return record
+
+
+def _catalogue_base_payload(relative: str, state_root: Path, record: dict) -> bytes:
+    backup_relative = record.get("base_backup")
+    if not backup_relative:
+        raise FileNotFoundError(f"Base catalogue backup path missing for {relative}")
+    backup = state_root.joinpath(*PurePosixPath(normalize_path(backup_relative)).parts)
+    if not backup.is_file():
+        raise FileNotFoundError(f"Base catalogue backup missing: {backup}")
+    return backup.read_bytes()
+
+
+def _rebuild_vehicle_assets(
+    active_bundles: dict[str, tuple[Path, dict]],
+    game_root: Path,
+    state_root: Path,
+    state: dict,
+) -> tuple[int, list[str]]:
+    owners_by_path: dict[str, dict[str, Path]] = defaultdict(dict)
+    for vehicle_id, (bundle_dir, metadata) in active_bundles.items():
+        files_root = bundle_dir / "files"
+        for item in metadata["overlay_files"]:
+            relative = normalize_path(str(item))
+            owners_by_path[relative][vehicle_id] = (
+                files_root.joinpath(*PurePosixPath(relative).parts)
+            )
+
+    copied = 0
+    errors = []
+    for relative in sorted(set(state["asset_files"]) | set(owners_by_path), key=str.casefold):
+        target = game_root.joinpath(*PurePosixPath(relative).parts)
+        record = _ensure_asset_base(relative, target, state_root, state)
+        owners = owners_by_path.get(relative, {})
+
+        if not owners:
+            try:
+                if (
+                    target.is_file()
+                    and record.get("installed_sha256")
+                    and sha256(target.read_bytes()) != record["installed_sha256"]
+                ):
+                    errors.append(
+                        f"{relative}: changed after SPECIAL activation; left untouched"
+                    )
+                else:
+                    _restore_asset_base(relative, target, state_root, record)
+                state["asset_files"].pop(relative, None)
+            except Exception as exc:
+                errors.append(f"{relative}: cannot restore original asset: {exc}")
+            continue
+
+        if (
+            target.is_file()
+            and record.get("installed_sha256")
+            and sha256(target.read_bytes()) != record["installed_sha256"]
+        ):
+            errors.append(f"{relative}: changed after SPECIAL activation; left untouched")
+            continue
+
+        # Collisions are deterministic: the case-insensitively last active
+        # vehicle owns the resulting override. Removing it reveals the next.
+        owner = sorted(owners, key=str.casefold)[-1]
+        source = owners[owner]
+        if not source.is_file():
+            errors.append(f"{relative}: source asset for {owner} is missing: {source}")
+            continue
+        payload = source.read_bytes()
+        atomic_write(target, payload)
+        record["installed_sha256"] = sha256(payload)
+        copied += 1
+    return copied, errors
+
+
+def _rebuild_vehicle_catalogues(
+    active_bundles: dict[str, tuple[Path, dict]],
+    client_dir: Path,
+    game_root: Path,
+    package_index: "PackageIndex",
+    state_root: Path,
+    state: dict,
+) -> tuple[int, int, list[str]]:
+    requests_by_path: dict[str, list[tuple[str, dict]]] = defaultdict(list)
+    for vehicle_id, (bundle_dir, metadata) in active_bundles.items():
+        for request in _bundle_catalogue_requests(bundle_dir, metadata):
+            requests_by_path[request["relative"]].append((vehicle_id, request))
+
+    lists_written = 0
+    modules_written = 0
+    errors = []
+
+    for relative in sorted(set(state["catalogues"]) | set(requests_by_path), key=str.casefold):
+        target = game_root.joinpath(*PurePosixPath(relative).parts)
+        requests = requests_by_path.get(relative, [])
+        record = state["catalogues"].get(relative)
+
+        if not requests:
+            if record is None:
+                continue
+            try:
+                if (
+                    target.is_file()
+                    and record.get("installed_sha256")
+                    and sha256(target.read_bytes()) != record["installed_sha256"]
+                ):
+                    errors.append(
+                        f"{relative}: changed after SPECIAL activation; left untouched"
+                    )
+                elif record.get("existed_override"):
+                    atomic_write(
+                        target,
+                        _catalogue_base_payload(relative, state_root, record),
+                    )
+                elif target.is_file():
+                    target.unlink()
+                state["catalogues"].pop(relative, None)
+            except Exception as exc:
+                errors.append(f"{relative}: cannot restore original catalogue: {exc}")
+            continue
+
+        try:
+            record = _ensure_catalogue_base(relative, target, package_index, state_root, state)
+            if (
+                target.is_file()
+                and record.get("installed_sha256")
+                and sha256(target.read_bytes()) != record["installed_sha256"]
+            ):
+                errors.append(f"{relative}: changed after SPECIAL activation; left untouched")
+                continue
+
+            catalogue = decode_vehicle_xml(
+                _catalogue_base_payload(relative, state_root, record)
+            )
+            for vehicle_id, request in sorted(
+                requests, key=lambda item: item[0].casefold()
+            ):
+                if request["kind"] == "list":
+                    incoming = ET.fromstring(request["source"].read_bytes())
+                    merge_list_entry(catalogue, deepcopy(incoming))
+                    lists_written += 1
+                else:
+                    nodes = _component_nodes_from_isolated(
+                        request["category"], request["source"].read_bytes()
+                    )
+                    if nodes:
+                        _merge_component_records(catalogue, request["category"], nodes)
+                        modules_written += len(nodes)
+
+            payload = xml_bytes(catalogue)
+            atomic_write(target, payload)
+            record["installed_sha256"] = sha256(payload)
+        except Exception as exc:
+            errors.append(f"{relative}: {type(exc).__name__}: {exc}")
+
+    return lists_written, modules_written, errors
 
 
 def activate_res_mods(
     client_dir: Path = CLIENT_DIR,
     special_dir: Path = SCRIPT_DIR,
     version: str = TARGET_VERSION,
+    vehicle_id: Optional[str] = None,
 ) -> int:
-    """Copy the SPECIAL overlay and merge isolated per-vehicle list/module entries."""
+    """Enable exactly one vehicle and preserve every other active SPECIAL vehicle."""
     client_dir = Path(client_dir).resolve()
     special_dir = Path(special_dir).resolve()
-    source_root = special_dir / "res_mods" / version
-    data_root = special_dir / "res_mods" / "_special_data"
-    state_root = special_dir / "res_mods" / "_special_state"
+    version = _safe_version(version)
+    if not vehicle_id:
+        print("Specify exactly one vehicle with --vehicle VEHICLE_ID.")
+        return 2
+
+    res_mods_root = special_dir / "res_mods"
+    data_root = res_mods_root / "_special_data"
+    state_root = res_mods_root / "_special_state" / version
     state_path = state_root / "activation.json"
     game_root = client_dir / "res_mods" / version
 
@@ -1998,9 +2304,12 @@ def activate_res_mods(
     logger.handlers.clear()
     logger.addHandler(logging.StreamHandler())
 
-    if not source_root.is_dir():
-        logger.error("SPECIAL res_mods folder not found: %s", source_root)
+    try:
+        bundle_dir, metadata = _load_vehicle_bundle(data_root, vehicle_id)
+    except Exception as exc:
+        logger.error("SPECIAL_ENABLE_FAILED vehicle=%s error=%s", vehicle_id, exc)
         return 2
+    canonical_id = str(metadata.get("vehicle_id", bundle_dir.name))
 
     if state_path.is_file():
         try:
@@ -2008,153 +2317,58 @@ def activate_res_mods(
         except (OSError, json.JSONDecodeError) as exc:
             logger.error("Activation state is unreadable: %s", exc)
             return 2
+        if state.get("schema") != 2:
+            logger.error("Unsupported activation state schema. Disable old SPECIAL installation first.")
+            return 2
+        if Path(state.get("client_dir", "")).resolve() != client_dir:
+            logger.error("Activation state belongs to another client directory.")
+            return 2
     else:
-        state = {"version": version, "files": {}, "vehicles": []}
-    state.setdefault("files", {})
-    state.setdefault("vehicles", [])
+        state = {
+            "schema": 2,
+            "version": version,
+            "client_dir": str(client_dir),
+            "active_vehicles": [],
+            "asset_files": {},
+            "catalogues": {},
+        }
+
+    state.setdefault("active_vehicles", [])
+    state.setdefault("asset_files", {})
+    state.setdefault("catalogues", {})
     state_root.mkdir(parents=True, exist_ok=True)
+
+    active_ids = {
+        str(item) for item in state["active_vehicles"]
+    }
+    active_ids.add(canonical_id)
+    active_bundles: dict[str, tuple[Path, dict]] = {}
+    try:
+        for active_id in sorted(active_ids, key=str.casefold):
+            active_bundles[active_id] = _load_vehicle_bundle(data_root, active_id)
+    except Exception as exc:
+        logger.error("Cannot load active SPECIAL vehicle bundle: %s", exc)
+        return 2
+
+    package_index = PackageIndex((client_dir / "res" / "packages",), logger)
+    state["active_vehicles"] = sorted(active_ids, key=str.casefold)
     _write_activation_state(state_path, state)
 
-    copied = 0
-    for source in sorted(
-        (path for path in source_root.rglob("*") if path.is_file()),
-        key=lambda path: path.as_posix().casefold(),
-    ):
-        relative = source.relative_to(source_root)
-        target = game_root.joinpath(*relative.parts)
-        _tracked_write(target, source.read_bytes(), client_dir, state_root, state_path, state)
-        copied += 1
-
-    package_index = PackageIndex(
-        (client_dir / "res" / "packages",), logger
+    copied, asset_errors = _rebuild_vehicle_assets(
+        active_bundles, game_root, state_root, state
     )
-    merged_lists = 0
-    merged_modules = 0
-    errors = 0
-
-    if data_root.is_dir():
-        for bundle_dir in sorted(
-            (path for path in data_root.iterdir() if path.is_dir()),
-            key=lambda path: path.name.casefold(),
-        ):
-            metadata_path = bundle_dir / "bundle.json"
-            if not metadata_path.is_file():
-                continue
-            try:
-                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-                nation = metadata["nation"]
-                vehicle_id = metadata["vehicle_id"]
-                list_relative = normalize_path(metadata["list_relative"])
-            except (OSError, KeyError, ValueError, json.JSONDecodeError) as exc:
-                logger.error("Invalid vehicle bundle %s: %s", bundle_dir, exc)
-                errors += 1
-                continue
-
-            list_entry_path = bundle_dir / "list_entry.xml"
-            if list_entry_path.is_file():
-                try:
-                    target_list_path = game_root.joinpath(*PurePosixPath(list_relative).parts)
-                    target_payload = (
-                        target_list_path.read_bytes()
-                        if target_list_path.is_file()
-                        else package_index.read(list_relative)
-                    )
-                    if target_payload is None:
-                        raise FileNotFoundError(f"0.9.22 list not found: {list_relative}")
-                    target_list = decode_vehicle_xml(target_payload)
-                    incoming_entry = ET.fromstring(list_entry_path.read_bytes())
-                    action, assigned_id = merge_list_entry(target_list, deepcopy(incoming_entry))
-                    _tracked_write(
-                        target_list_path, xml_bytes(target_list), client_dir,
-                        state_root, state_path, state,
-                    )
-                    merged_lists += 1
-                    state_vehicle = {
-                        "vehicle_id": vehicle_id,
-                        "list_action": action,
-                        "list_id": assigned_id,
-                    }
-                    state["vehicles"] = [
-                        item for item in state["vehicles"]
-                        if item.get("vehicle_id") != vehicle_id
-                    ]
-                    state["vehicles"].append(state_vehicle)
-                    _write_activation_state(state_path, state)
-                except Exception as exc:
-                    logger.error("LIST_ENABLE_FAILED vehicle=%s error=%s", vehicle_id, exc)
-                    errors += 1
-
-            components_dir = bundle_dir / "components"
-            if not components_dir.is_dir():
-                continue
-            for source_component in sorted(components_dir.glob("*.xml"), key=lambda path: path.name.casefold()):
-                category = source_component.stem.casefold()
-                if category not in COMPONENT_FILES:
-                    continue
-                filename = COMPONENT_FILES[category]
-                relative = (
-                    VEHICLE_XML_ROOT / nation / "components" / filename
-                ).as_posix()
-                try:
-                    target_component_path = game_root.joinpath(*PurePosixPath(relative).parts)
-                    target_payload = (
-                        target_component_path.read_bytes()
-                        if target_component_path.is_file()
-                        else package_index.read(relative)
-                    )
-                    if target_payload is None:
-                        raise FileNotFoundError(f"0.9.22 component catalogue not found: {relative}")
-
-                    isolated = decode_vehicle_xml(source_component.read_bytes())
-                    if category == "shells":
-                        source_nodes = [
-                            deepcopy(node) for node in list(isolated)
-                            if node.tag.casefold() != "icons"
-                        ]
-                    elif category in ID_ONLY_COMPONENTS:
-                        source_nodes = []
-                        ids_section = isolated.find("ids")
-                        if ids_section is not None:
-                            for id_node in list(ids_section):
-                                node = ET.Element(id_node.tag)
-                                ET.SubElement(node, "id").text = (id_node.text or "").strip()
-                                source_nodes.append(node)
-                    else:
-                        source_nodes = []
-                        id_section = isolated.find("ids")
-                        source_ids = {
-                            node.tag.casefold(): (node.text or "").strip()
-                            for node in list(id_section)
-                        } if id_section is not None else {}
-                        shared_section = isolated.find("shared")
-                        if shared_section is not None:
-                            for item in list(shared_section):
-                                node = deepcopy(item)
-                                source_id = source_ids.get(node.tag.casefold())
-                                if source_id:
-                                    ET.SubElement(node, "id").text = source_id
-                                source_nodes.append(node)
-
-                    if not source_nodes:
-                        continue
-                    target_catalogue = decode_vehicle_xml(target_payload)
-                    _merge_component_records(target_catalogue, category, source_nodes)
-                    _tracked_write(
-                        target_component_path, xml_bytes(target_catalogue), client_dir,
-                        state_root, state_path, state,
-                    )
-                    merged_modules += len(source_nodes)
-                except Exception as exc:
-                    logger.error(
-                        "COMPONENT_ENABLE_FAILED vehicle=%s category=%s error=%s",
-                        vehicle_id, category, exc,
-                    )
-                    errors += 1
+    lists_written, modules_written, catalogue_errors = _rebuild_vehicle_catalogues(
+        active_bundles, client_dir, game_root, package_index, state_root, state
+    )
+    errors = asset_errors + catalogue_errors
+    _write_activation_state(state_path, state)
 
     logger.info(
-        "SPECIAL_ENABLE_END copied=%d lists=%d modules=%d errors=%d",
-        copied, merged_lists, merged_modules, errors,
+        "SPECIAL_ENABLE_END vehicle=%s active_vehicles=%d files=%d lists=%d modules=%d errors=%d",
+        canonical_id, len(active_ids), copied, lists_written, modules_written, len(errors),
     )
+    for error in errors:
+        logger.error("SPECIAL_ENABLE_CONFLICT %s", error)
     return 1 if errors else 0
 
 
@@ -2162,75 +2376,81 @@ def deactivate_res_mods(
     client_dir: Path = CLIENT_DIR,
     special_dir: Path = SCRIPT_DIR,
     version: str = TARGET_VERSION,
+    vehicle_id: Optional[str] = None,
 ) -> int:
-    """Restore files overwritten during enable and remove only files created by it."""
+    """Disable exactly one vehicle, then rebuild shared catalogues from remaining vehicles."""
     client_dir = Path(client_dir).resolve()
     special_dir = Path(special_dir).resolve()
-    state_root = special_dir / "res_mods" / "_special_state"
+    version = _safe_version(version)
+    if not vehicle_id:
+        print("Specify exactly one vehicle with --vehicle VEHICLE_ID.")
+        return 2
+
+    res_mods_root = special_dir / "res_mods"
+    data_root = res_mods_root / "_special_data"
+    state_root = res_mods_root / "_special_state" / version
     state_path = state_root / "activation.json"
-    if not state_path.is_file():
-        print("SPECIAL is not enabled: no activation state was found.")
-        return 0
+    game_root = client_dir / "res_mods" / version
 
     logger = logging.getLogger("special-res-mods-disable")
     logger.setLevel(logging.INFO)
     logger.handlers.clear()
     logger.addHandler(logging.StreamHandler())
 
+    if not state_path.is_file():
+        print("SPECIAL is not enabled for this client/version.")
+        return 0
     try:
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         logger.error("Activation state is unreadable: %s", exc)
         return 2
+    if state.get("schema") != 2:
+        logger.error("Unsupported activation state schema.")
+        return 2
+    if Path(state.get("client_dir", "")).resolve() != client_dir:
+        logger.error("Activation state belongs to another client directory.")
+        return 2
 
-    restored = 0
-    removed = 0
-    skipped = []
-    errors = []
-    for relative, record in sorted(state.get("files", {}).items(), reverse=True):
-        try:
-            safe_relative = normalize_path(relative)
-            target = client_dir.joinpath(*PurePosixPath(safe_relative).parts)
-            installed_hash = record.get("installed_sha256")
-            if target.is_file() and installed_hash and sha256(target.read_bytes()) != installed_hash:
-                skipped.append(relative)
-                continue
+    active_ids = {str(item) for item in state.get("active_vehicles", [])}
+    matched = next(
+        (item for item in active_ids if normalize_key(item) == normalize_key(vehicle_id)),
+        None,
+    )
+    if matched is None:
+        print(f"SPECIAL vehicle is not enabled: {vehicle_id}")
+        return 0
 
-            if record.get("existed"):
-                backup_relative = record.get("backup")
-                if not backup_relative:
-                    raise FileNotFoundError(f"Backup path is missing for {relative}")
-                backup_path = state_root.joinpath(*PurePosixPath(normalize_path(backup_relative)).parts)
-                if not backup_path.is_file():
-                    raise FileNotFoundError(f"Backup file is missing: {backup_path}")
-                atomic_write(target, backup_path.read_bytes())
-                restored += 1
-            else:
-                if target.is_file():
-                    target.unlink()
-                    removed += 1
-        except Exception as exc:
-            errors.append(f"{relative}: {exc}")
+    active_ids.remove(matched)
+    active_bundles: dict[str, tuple[Path, dict]] = {}
+    try:
+        for active_id in sorted(active_ids, key=str.casefold):
+            active_bundles[active_id] = _load_vehicle_bundle(data_root, active_id)
+    except Exception as exc:
+        logger.error("Cannot load remaining active SPECIAL vehicle bundle: %s", exc)
+        return 2
 
-    if skipped or errors:
-        state["files"] = {
-            key: value for key, value in state.get("files", {}).items()
-            if key in skipped or any(error.startswith(key + ":") for error in errors)
-        }
-        _write_activation_state(state_path, state)
-        logger.warning(
-            "SPECIAL_DISABLE_PARTIAL restored=%d removed=%d skipped_modified=%d errors=%d",
-            restored, removed, len(skipped), len(errors),
-        )
-        for relative in skipped:
-            logger.warning("UNRESTORED_MODIFIED_FILE path=%s", relative)
-        for error in errors:
-            logger.error("RESTORE_FAILED %s", error)
-        return 1
+    package_index = PackageIndex((client_dir / "res" / "packages",), logger)
+    state["active_vehicles"] = sorted(active_ids, key=str.casefold)
+    copied, asset_errors = _rebuild_vehicle_assets(
+        active_bundles, game_root, state_root, state
+    )
+    lists_written, modules_written, catalogue_errors = _rebuild_vehicle_catalogues(
+        active_bundles, client_dir, game_root, package_index, state_root, state
+    )
+    errors = asset_errors + catalogue_errors
+    _write_activation_state(state_path, state)
 
-    shutil.rmtree(state_root)
-    logger.info("SPECIAL_DISABLE_END restored=%d removed=%d", restored, removed)
-    return 0
+    logger.info(
+        "SPECIAL_DISABLE_END vehicle=%s remaining=%d files_refreshed=%d lists=%d modules=%d errors=%d",
+        matched, len(active_ids), copied, lists_written, modules_written, len(errors),
+    )
+    for error in errors:
+        logger.error("SPECIAL_DISABLE_CONFLICT %s", error)
+
+    if not active_ids and not state["asset_files"] and not state["catalogues"]:
+        shutil.rmtree(state_root, ignore_errors=True)
+    return 1 if errors else 0
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Convert SPECIAL event tanks to isolated WoT 0.9.22 res_mods data")
