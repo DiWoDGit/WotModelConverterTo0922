@@ -3921,7 +3921,7 @@ def validate_collision_model_resource_chain(
         bsp_material_root = ET.fromstring(by_name["bsp2_materials"].data.split(b"\0", 1)[0])
     except ET.ParseError as exc:
         raise ValueError("collision BSP2 material table is not valid XML") from exc
-    if bsp_material_root.tag != "temp_bsp_materials" and not allow_legacy_material_root:
+    if bsp_material_root.tag != "temp_bsp_materials.xml" and not allow_legacy_material_root:
         raise ValueError("collision BSP2 material table has an unexpected root")
     bsp_material_ids = [
         (node.text or "").strip() for node in bsp_material_root.findall("id")
