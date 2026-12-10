@@ -342,15 +342,21 @@ def overlay_tree(target: ET.Element, incoming: ET.Element) -> ET.Element:
     if not list(incoming):
         result.text = incoming.text
         return result
-    for new_child in list(incoming):
-        candidates = [child for child in list(result) if child.tag == new_child.tag]
+    incoming_children = list(incoming)
+    occurrence_by_tag: dict[str, int] = defaultdict(int)
+    for new_child in incoming_children:
+        tag_key = new_child.tag.casefold()
+        candidates = [child for child in list(result) if child.tag.casefold() == tag_key]
         identity = _node_identity(new_child)
         match = next(
             (child for child in candidates if identity and _node_identity(child) == identity),
             None,
         )
-        if match is None and len(candidates) == 1:
-            match = candidates[0]
+        if match is None:
+            occurrence = occurrence_by_tag[tag_key]
+            if occurrence < len(candidates):
+                match = candidates[occurrence]
+        occurrence_by_tag[tag_key] += 1
         if match is None:
             result.append(deepcopy(new_child))
         elif list(new_child):
@@ -373,7 +379,10 @@ def direct_text(node: ET.Element, name: str) -> Optional[str]:
 
 def merge_list_entry(target: ET.Element, incoming: ET.Element) -> tuple[str, Optional[int]]:
     key = incoming.tag
-    existing = target.find(key)
+    existing = next(
+        (node for node in list(target) if node.tag.casefold() == key.casefold()),
+        None,
+    )
     used: set[int] = set()
     maximum = -1
     for entry in list(target):
@@ -728,7 +737,11 @@ class PackageIndex:
                         for info in archive.infolist():
                             if info.is_dir():
                                 continue
-                            member = normalize_path(info.filename)
+                            try:
+                                member = normalize_path(info.filename)
+                            except ValueError as exc:
+                                self.logger.warning("PACKAGE_MEMBER_SKIPPED package=%s member=%s error=%s", package, info.filename, exc)
+                                continue
                             if member.casefold().startswith("res/"):
                                 member = member[4:]
                             low = member.casefold()
@@ -838,7 +851,10 @@ def infer_resource_root(vehicle_dir: Path) -> PurePosixPath:
             value = direct_text(model, field)
             if not value:
                 continue
-            linked_parts = PurePosixPath(value.replace("\\", "/")).parts
+            linked_path = PurePosixPath(value.replace("\\", "/"))
+            if linked_path.suffix.casefold() in {".visual", ".visual_processed"}:
+                linked_path = linked_path.with_suffix("")
+            linked_parts = linked_path.parts
             tail = tuple(part.casefold() for part in linked_parts[-len(relative_stem.parts):])
             expected = tuple(part.casefold() for part in relative_stem.parts)
             if tail != expected:
