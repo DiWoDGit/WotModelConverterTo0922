@@ -3,7 +3,7 @@ import sys
 import tempfile
 import zipfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import importlib.util
 import merge_files
+import collision_builder
+import model_converter
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "test_clear_install.py"
 SPEC = importlib.util.spec_from_file_location("clean_install_script", SCRIPT_PATH)
@@ -19,6 +21,35 @@ SPEC.loader.exec_module(clean_install)
 
 
 class CleanInstallSourceTests(unittest.TestCase):
+    def test_collision_conversion_is_delegated_to_collision_builder(self):
+        relative_havok = PurePosixPath("collision_client/Hull.havok")
+        output_vehicle = Path("output/vehicles/russian/TestVehicle")
+        canonical_root = PurePosixPath("vehicles/russian/TestVehicle")
+        expected = {"builder": "collision_builder.py/v1"}
+
+        with patch.object(
+            collision_builder,
+            "build_collision_resources",
+            return_value=expected,
+        ) as builder:
+            result = model_converter.generate_collision_resources(
+                b"TAG0 fixture",
+                "TestVehicle/Hull.havok",
+                relative_havok,
+                output_vehicle,
+                canonical_root,
+            )
+
+        self.assertIs(result, expected)
+        builder.assert_called_once_with(
+            b"TAG0 fixture",
+            "TestVehicle/Hull.havok",
+            relative_havok,
+            output_vehicle,
+            canonical_root,
+            havok_parser=None,
+        )
+
     def test_missing_external_assets_are_a_warning_not_an_installation_blocker(self):
         report = {"warnings": [], "errors": []}
 
