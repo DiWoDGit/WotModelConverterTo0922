@@ -1,9 +1,9 @@
 == mods
        22528  0.9.22.0.1/offline_instance_guard_native.pyd
-     8722086  0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod
+     8725122  0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod
            -  configs/offline_lan_0922/  (131 files, installed by this launcher)
 == res_mods
-           7  .git/COMMIT_EDITMSG
+           4  .git/COMMIT_EDITMSG
          252  .git/FETCH_HEAD
           21  .git/HEAD
           41  .git/ORIG_HEAD
@@ -31,10 +31,10 @@
         3650  .git/hooks/update.sample
          240  .git/info/exclude
           24  .git/lfs/cache/locks/refs/heads/main/verifiable
-        1315  .git/logs/HEAD
-         828  .git/logs/refs/heads/main
+        1465  .git/logs/HEAD
+         978  .git/logs/refs/heads/main
          144  .git/logs/refs/remotes/origin/HEAD
-         825  .git/logs/refs/remotes/origin/main
+         978  .git/logs/refs/remotes/origin/main
          183  .git/logs/refs/remotes/origin/fix/collision-client-server-fallback-20261210
          878  .git/objects/00/2bbcc57323a6c28e4abcf6cad287d2aa05721f
       152858  .git/objects/00/2fbdb7aa8c0334a9fce906de8de1013e5c64e7
@@ -42,6 +42,7 @@
          783  .git/objects/00/96eb3c0a53790f9e6601b552975f9dc79387a4
          177  .git/objects/01/3696c4012a454ca91267a2a5e1c6eb60603196
          442  .git/objects/01/5596241d1de48882f602ff88a6ec148587b742
+         221  .git/objects/01/5b183b86974ebfe2df14e79e35a73a09209f83
          708  .git/objects/01/f646cc3b7c84fb6901061a55e469992ba83099
        83762  .git/objects/02/88871409cb8947985c9d582e5ad3751444182f
        18388  .git/objects/03/e214c22e46e7a9930e73bb2800f2cf031a61ce
@@ -88,6 +89,7 @@
         2595  .git/objects/10/5d05633fe5096268754cd398011a3dc66e3a93
      1352758  .git/objects/10/727b208737245dc66a66dfd59ddc0b28c261fd
          198  .git/objects/11/44e83c216c5a754716b42bc14049bdaa0cdc7e
+       58892  .git/objects/11/b9ad1bc7f8857d59780a3032f343c930df3512
        30672  .git/objects/12/261c73c75bccd12fe47bb556f17abe9f66a1a4
          211  .git/objects/12/7eb6ac5cf4ba239829b6a18ecd845b93a4c2f7
          756  .git/objects/12/b601c79023a0a855aae3ed220f5ed312a15004
@@ -104,6 +106,7 @@
         7193  .git/objects/15/dd33085819cc32aba11f75542212f36bcd37e9
         6186  .git/objects/17/351c42197cb5ed6bf1b78120010c57664dcd9f
          106  .git/objects/17/70dea59784d6d88860b155ee8ffa3f443e04c1
+       10976  .git/objects/17/8b6ac5dc0076c29181dad339c4e9771ce271ae
         4943  .git/objects/18/6a3fcd70ed2013230fc13c28abbbad1056cdab
       127388  .git/objects/18/d616f0f339947b5380d89e76dbc50651a836ef
          210  .git/objects/19/4a13b3f05f7aa68178472215bd25895294ee4e
@@ -136,6 +139,7 @@
       120260  .git/objects/1f/739373b65e586122f61c4220fa39d94cdf6d14
        34765  .git/objects/1f/98a82e92731b36391f7f6f1c730b3c4b70ef96
       119505  .git/objects/1f/c6235977799383fbdc690bfedfde3f358a2bc2
+         784  .git/objects/20/7a6bb4fa4ed0837449d5bcb9c27501e1e458d5
          220  .git/objects/20/809d880e13004345784ff74d78d65853a5681d
         3907  .git/objects/20/db124b162160691690dc04f4caf4970bba971f
          231  .git/objects/20/f59cb2a4ba982f6203cee591097709c1a25810
@@ -272,6 +276,7 @@
        32423  .git/objects/4d/686e2d9d4edd44fe320e2272c4cca8ade03a47
         3195  .git/objects/4d/8d73ffcf0b948ec568d44fd09c24e9c582053a
          161  .git/objects/4d/dc5f98e778fd3954f250e8d480ef6ce6264c32
+         251  .git/objects/4e/8c7eed1dc4e9daaf3c8ef78d67d8d6e678a866
          195  .git/objects/4f/1c19fda1bfd1cf3f38eda95daa81be05a5d3a4
          207  .git/objects/4f/2554d73415dc30ce512a94f7c5fbc98b2a6b39
        44306  .git/objects/4f/5810ca7e25bfb9adc5a0fc77dc2603f823c757
@@ -358,6 +363,7 @@
          185  .git/objects/67/89802d744db9eff116c4401c9cb423e9d8ca3c
        28468  .git/objects/67/8b6e79c36516a4c6a397cf5725b25e510dd739
        17632  .git/objects/68/0615e0fa5c82ba8a74f9bd92f1b16629aa6708
+         206  .git/objects/68/ce7d9e02b5ed46ed80d92cda56f020362a5e75
          209  .git/objects/6a/44eb5a4ee4b12f831ca65fbcc8e77d546fd4f9
        14838  .git/objects/6a/ff4f5de3025fb2e5c2b133752908f42c486f06
         3368  .git/objects/6b/3cb36b373a4f2aa8c338800a646cfdb13e572e
@@ -397,10 +403,4 @@
         1088  .git/objects/76/1339b092e4b9aa2d8961209de0e017d1a169ef
          208  .git/objects/76/5055954a45c62905245a7e9d7d46c6e8f6e798
          227  .git/objects/76/696f9a543100d591f722b1319d1832d05884cb
-          75  .git/objects/76/bf78c8796d633d4c4f6f1ccb43bb6f3be61c89
-      135712  .git/objects/76/e38ded603c46d83653dda9cfc7b4e48bf837d4
-        6807  .git/objects/76/e3e98a2d3afee2d349e6e949c035d43c65946b
-      619909  .git/objects/77/79c46b98e8181ef6a4183eb94201d72cb56f6b
-        2899  .git/objects/77/d00f65843804c75e713733fa52e46d70a85651
-         203  .git/objects/78/47d523a3de35a8ad286c7561bdaf10683fdaa8
 ... more than 400 files; listing truncated

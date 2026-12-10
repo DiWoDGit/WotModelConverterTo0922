@@ -1,0 +1,137 @@
+USSR clean-install report
+Source packages: C:\Games\Tanki\res\packages
+Selected vehicles (2): R144_K_91, R155_Object_277
+Converted vehicles: 2
+Failed vehicles: 0
+Collision models validated: 8
+Installation: installed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Chassis.model
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Chassis.primitives_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Chassis.visual_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Gun_01.model
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Gun_01.primitives_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Gun_01.visual_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Hull.model
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Hull.primitives_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Hull.visual_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Turret_01.model
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Turret_01.primitives_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R144_K_91/collision_client/Turret_01.visual_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Chassis.model
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Chassis.primitives_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Chassis.visual_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Gun_01.model
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Gun_01.visual_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Hull.model
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Hull.primitives_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Hull.visual_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Turret_01.model
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives_processed
+INSTALLED_COLLISION_RESOURCE vehicles/russian/R155_Object_277/collision_client/Turret_01.visual_processed
+
+Full report (JSON):
+{
+  "collision_models_validated": 8,
+  "conversion_summary": {
+    "complete": 2,
+    "component_definitions_exported": 18,
+    "component_xml_fragment_files_written": 14,
+    "config_only_models": [],
+    "dds_files_recompressed": 1,
+    "external_dependencies_copied": 69,
+    "external_dependencies_missing": 0,
+    "failed": 0,
+    "found_models": 2,
+    "havok_files_converted": 8,
+    "input_csv": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\input.csv",
+    "legacy_binary_formats": {
+      "bigworld_datasection_magic": "0x62A14E45",
+      "bsp2_signature": "BSP\\x02",
+      "bsp2_version_header": [
+        16,
+        40,
+        40
+      ],
+      "collision_index_layout": "list / uint16",
+      "collision_vertex_layout": "BPVTxyznuvtb / set3/xyznuvtbpc / stride 32",
+      "primitives_magic": "0x42A14E65"
+    },
+    "legacy_xml_removed_elements": 4117,
+    "legacy_xml_removed_tag_values": 10,
+    "legacy_xml_tag_value_aliases": 2,
+    "missing_models": [],
+    "new_client": "C:\\Games\\Tanki",
+    "no_fallback": true,
+    "old_client": "D:\\Tanki0922\\Client",
+    "output_dir": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\output",
+    "packages_path": "C:\\Games\\Tanki\\res\\packages",
+    "partial": 0,
+    "per_vehicle_mo_catalogs_written": 2,
+    "requested_models": 2,
+    "static_mesh_triangles_written": 5824,
+    "track_files_converted": 4,
+    "track_files_found": 4,
+    "vehicle_config_xml_files_written": 2,
+    "vehicle_icons_extracted": 8,
+    "vehicle_icons_missing": [],
+    "vehicle_list_xml_entries_written": 2,
+    "vehicles_without_track_files": []
+  },
+  "converted_vehicles": 2,
+  "errors": [],
+  "failed_vehicles": 0,
+  "installation": {
+    "cleaned_vehicle_dir": "D:\\Tanki0922\\Client\\res_mods\\0.9.22.0.1\\vehicles",
+    "installed_collision_models_validated": 8,
+    "installed_collision_resources": [
+      "vehicles/russian/R144_K_91/collision_client/Chassis.model",
+      "vehicles/russian/R144_K_91/collision_client/Chassis.primitives_processed",
+      "vehicles/russian/R144_K_91/collision_client/Chassis.visual_processed",
+      "vehicles/russian/R144_K_91/collision_client/Gun_01.model",
+      "vehicles/russian/R144_K_91/collision_client/Gun_01.primitives_processed",
+      "vehicles/russian/R144_K_91/collision_client/Gun_01.visual_processed",
+      "vehicles/russian/R144_K_91/collision_client/Hull.model",
+      "vehicles/russian/R144_K_91/collision_client/Hull.primitives_processed",
+      "vehicles/russian/R144_K_91/collision_client/Hull.visual_processed",
+      "vehicles/russian/R144_K_91/collision_client/Turret_01.model",
+      "vehicles/russian/R144_K_91/collision_client/Turret_01.primitives_processed",
+      "vehicles/russian/R144_K_91/collision_client/Turret_01.visual_processed",
+      "vehicles/russian/R155_Object_277/collision_client/Chassis.model",
+      "vehicles/russian/R155_Object_277/collision_client/Chassis.primitives_processed",
+      "vehicles/russian/R155_Object_277/collision_client/Chassis.visual_processed",
+      "vehicles/russian/R155_Object_277/collision_client/Gun_01.model",
+      "vehicles/russian/R155_Object_277/collision_client/Gun_01.primitives_processed",
+      "vehicles/russian/R155_Object_277/collision_client/Gun_01.visual_processed",
+      "vehicles/russian/R155_Object_277/collision_client/Hull.model",
+      "vehicles/russian/R155_Object_277/collision_client/Hull.primitives_processed",
+      "vehicles/russian/R155_Object_277/collision_client/Hull.visual_processed",
+      "vehicles/russian/R155_Object_277/collision_client/Turret_01.model",
+      "vehicles/russian/R155_Object_277/collision_client/Turret_01.primitives_processed",
+      "vehicles/russian/R155_Object_277/collision_client/Turret_01.visual_processed"
+    ],
+    "installed_list_entries": 2,
+    "restored_component_catalogues": [
+      "chassis.xml",
+      "engines.xml",
+      "fuelTanks.xml",
+      "guns.xml",
+      "radios.xml",
+      "shells.xml",
+      "turrets.xml"
+    ],
+    "restored_list": "D:\\Tanki0922\\Client\\res_mods\\0.9.22.0.1\\scripts\\item_defs\\vehicles\\ussr\\list.xml",
+    "status": "installed",
+    "tech_tree_unchanged": true
+  },
+  "missing_requested_models": [],
+  "selected_model_ids": [
+    "R144_K_91",
+    "R155_Object_277"
+  ],
+  "selected_vehicles": 2,
+  "source_packages_dir": "C:\\Games\\Tanki\\res\\packages",
+  "source_packages_indexed": 200,
+  "source_xml": null,
+  "warnings": []
+}
