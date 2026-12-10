@@ -180,6 +180,30 @@ class ResourceTests(unittest.TestCase):
                 ["vehicles/american/TestTank/model.model"],
             )
 
+    def test_collision_resource_paths_use_collision_client(self):
+        self.assertEqual(
+            converter.normalize_collision_client_path(
+                "vehicles/american/TestTank/collision/Chassis.model"
+            ),
+            "vehicles/american/TestTank/collision_client/Chassis.model",
+        )
+
+    def test_model_links_are_rewritten_to_collision_client(self):
+        model = ET.Element("root")
+        ET.SubElement(model, "nodelessVisual").text = (
+            "vehicles/american/TestTank/collision/Chassis"
+        )
+        converted, method = converter.convert_resource(
+            converter.encode_datasection(model),
+            "vehicles/american/TestTank/collision_client/Chassis.model",
+        )
+        self.assertEqual(method, "datasection-repacked")
+        decoded = converter.decode_datasection(converted)
+        self.assertEqual(
+            decoded.findtext("nodelessVisual"),
+            "vehicles/american/TestTank/collision_client/Chassis",
+        )
+
     def test_convert_vehicle_preserves_original_model_directory_and_filename_case(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -213,15 +237,24 @@ class ResourceTests(unittest.TestCase):
             )
 
             self.assertEqual(report["status"], "complete")
-            for resource_stem, _ in model_specs:
-                self.assertTrue(
-                    (target_root / "vehicles" / "american" / "A00_T110E5"
-                     / (resource_stem + ".model")).is_file()
+            for resource_stem, link_tag in model_specs:
+                output_stem = resource_stem.replace("collision/", "collision_client/")
+                model_output = (
+                    target_root / "vehicles" / "american" / "A00_T110E5"
+                    / (output_stem + ".model")
                 )
-                self.assertTrue(
-                    (target_root / "vehicles" / "american" / "A00_T110E5"
-                     / (resource_stem + ".visual")).is_file()
+                visual_output = (
+                    target_root / "vehicles" / "american" / "A00_T110E5"
+                    / (output_stem + ".visual")
                 )
+                self.assertTrue(model_output.is_file())
+                self.assertTrue(visual_output.is_file())
+                if link_tag == "nodelessVisual":
+                    converted_model = converter.decode_datasection(model_output.read_bytes())
+                    self.assertEqual(
+                        converted_model.findtext(link_tag),
+                        "vehicles/american/A00_T110E5/" + output_stem,
+                    )
 
     def test_package_index_uses_only_top_level_pkg_files(self):
         with tempfile.TemporaryDirectory() as temporary:

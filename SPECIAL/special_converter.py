@@ -70,6 +70,15 @@ def normalize_path(value: str) -> str:
     return "/".join(parts)
 
 
+def normalize_collision_client_path(value: str) -> str:
+    """Map legacy vehicle collision resources to the client's collision_client path."""
+    parts = normalize_path(value).split("/")
+    return "/".join(
+        "collision_client" if part.casefold() == "collision" else part
+        for part in parts
+    )
+
+
 def normalize_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value.casefold())
 
@@ -1223,6 +1232,16 @@ def convert_resource(payload: bytes, relative_path: str) -> tuple[bytes, str]:
     suffix = PurePosixPath(relative_path).suffix.casefold()
     if suffix in {".model", ".visual"}:
         root = decode_datasection(payload, preserve_types=True)
+        if suffix == ".model":
+            for field in ("nodefullVisual", "nodelessVisual"):
+                link = root.find(field)
+                if link is None or not link.text:
+                    continue
+                parts = link.text.replace("\\", "/").split("/")
+                link.text = "/".join(
+                    "collision_client" if part.casefold() == "collision" else part
+                    for part in parts
+                )
         return encode_datasection(root), "datasection-repacked"
     if suffix == ".primitives":
         sections = parse_primitive_file(payload)
@@ -1347,17 +1366,20 @@ def convert_vehicle(
     # Checked-in SPECIAL files take precedence. packages0950 is searched before
     # packages0900, so later archives fill only resources absent from SPECIAL.
     for path in sorted((item for item in vehicle_dir.rglob("*") if item.is_file()), key=lambda p: p.as_posix().casefold()):
-        relative = normalize_path(f"{prefix}/{path.relative_to(vehicle_dir).as_posix()}")
+        relative = normalize_collision_client_path(
+            f"{prefix}/{path.relative_to(vehicle_dir).as_posix()}"
+        )
         resource_payloads[relative] = path.read_bytes()
     existing_resource_keys = {
         normalize_path(path).casefold() for path in resource_payloads
     }
     for member in source_index.members_with_prefix(prefix):
-        member_key = normalize_path(member).casefold()
+        relative = normalize_collision_client_path(member)
+        member_key = normalize_path(relative).casefold()
         if member_key not in existing_resource_keys:
             payload = source_index.read(member)
             if payload is not None:
-                resource_payloads[member] = payload
+                resource_payloads[relative] = payload
                 existing_resource_keys.add(member_key)
     report["source_resources"] = len(resource_payloads)
 
