@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Convert the archived SPECIAL vehicles from 0.9.0/0.9.5 data to WoT 0.9.22.
+"""Convert archived SPECIAL vehicles and extract their historical GUI/localization data.
 
 This tool is intentionally standalone. It does not import or modify the main
-new-to-legacy converter and installs only into res_mods2/0.9.22.0.1.
+new-to-legacy converter and installs only into res_mods2/0.9.22.0.1. It also
+extracts vehicle PNG icons and combines historical gettext catalogs into pixel.mo.
 """
 from __future__ import annotations
 
