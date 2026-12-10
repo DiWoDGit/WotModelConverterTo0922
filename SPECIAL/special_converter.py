@@ -709,11 +709,11 @@ def merge_component_catalogues(
     vehicle_config: ET.Element,
     source_index: "PackageIndex",
     target_index: "PackageIndex",
-    target_root: Path,
+    bundle_root: Path,
     logger: logging.Logger,
     dry_run: bool = False,
 ) -> dict:
-    """Store only this vehicle's referenced modules for later catalogue merging."""
+    """Store only this vehicle's referenced modules inside its isolated bundle."""
     nation = discovered["nation"]
     version = discovered["version"]
     source_components = special_dir / version / nation / "components"
@@ -775,7 +775,7 @@ def merge_component_catalogues(
                 if key in shell_map
             }
 
-    bundle_root = special_dir / "res_mods" / "_special_data" / discovered.get("vehicle_id", discovered["stem"])
+    bundle_root = Path(bundle_root)
     result = {
         "nation": nation,
         "source_version": version,
@@ -804,8 +804,8 @@ def merge_component_catalogues(
                         incoming.remove(id_node)
                     shared_section.append(incoming)
 
-        relative_storage = PurePosixPath("_special_data") / discovered["stem"] / "components" / f"{category}.xml"
-        destination = target_root.parent.joinpath(*relative_storage.parts)
+        relative_storage = PurePosixPath("components") / f"{category}.xml"
+        destination = bundle_root.joinpath(*relative_storage.parts)
         if not dry_run:
             atomic_write(destination, xml_bytes(isolated))
         result["catalogues"][category] = {
@@ -826,6 +826,7 @@ class PackageIndex:
         top_level_pkg_only: bool = False,
     ):
         self.entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
+        self.member_names: dict[str, str] = {}
         self.logger = logger
         for directory in directories:
             if not directory.is_dir():
@@ -861,6 +862,7 @@ class PackageIndex:
                             low = member.casefold()
                             if low.startswith("vehicles/") or low.startswith("scripts/item_defs/vehicles/"):
                                 self.entries[low].append((package, info.filename))
+                                self.member_names.setdefault(low, member)
                 except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
                     self.logger.warning("PACKAGE_SCAN_FAILED package=%s error=%s", package, exc)
 
@@ -877,7 +879,11 @@ class PackageIndex:
     def members_with_prefix(self, prefix: str) -> list[str]:
         key = normalize_path(prefix).casefold().rstrip("/") + "/"
         return sorted(
-            (member for member in self.entries if member.startswith(key)),
+            (
+                self.member_names.get(member, member)
+                for member in self.entries
+                if member.startswith(key)
+            ),
             key=str.casefold,
         )
 
@@ -1343,11 +1349,16 @@ def convert_vehicle(
     for path in sorted((item for item in vehicle_dir.rglob("*") if item.is_file()), key=lambda p: p.as_posix().casefold()):
         relative = normalize_path(f"{prefix}/{path.relative_to(vehicle_dir).as_posix()}")
         resource_payloads[relative] = path.read_bytes()
+    existing_resource_keys = {
+        normalize_path(path).casefold() for path in resource_payloads
+    }
     for member in source_index.members_with_prefix(prefix):
-        if member not in resource_payloads:
+        member_key = normalize_path(member).casefold()
+        if member_key not in existing_resource_keys:
             payload = source_index.read(member)
             if payload is not None:
                 resource_payloads[member] = payload
+                existing_resource_keys.add(member_key)
     report["source_resources"] = len(resource_payloads)
 
     converted_payloads: dict[str, bytes] = {}
@@ -1410,11 +1421,11 @@ def install_vehicle_config_and_list(
 
     discovered = dict(discovered)
     discovered["vehicle_id"] = vehicle_id
+    bundle_root = special_dir / "res_mods" / "_special_data" / vehicle_id
     component_report = merge_component_catalogues(
         special_dir, discovered, incoming_config, source_index, target_index,
-        target_root, logger, dry_run=dry_run
+        bundle_root, logger, dry_run=dry_run
     )
-    bundle_root = special_dir / "res_mods" / "_special_data" / vehicle_id
     metadata = {
         "vehicle_id": vehicle_id,
         "nation": nation,
