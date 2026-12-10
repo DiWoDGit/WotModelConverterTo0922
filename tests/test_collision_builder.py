@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import random
 import struct
 import unittest
 
@@ -121,6 +122,32 @@ class CollisionBuilderTests(unittest.TestCase):
         self.assertEqual(groups, [(0, 2, 0, 6), (6, 1, 6, 3)])
         with self.assertRaisesRegex(ValueError, "grouped contiguously"):
             collision_builder._write_index_section(9, [0, 1, 0], 2)
+
+    def test_visual_geometry_is_grouped_by_material_before_index_section(self):
+        triangles = [
+            ((0.0, 0.0, float(z)), (1.0, 0.0, float(z)), (0.0, 1.0, float(z)))
+            for z in range(4)
+        ]
+        visual_triangles, visual_materials = (
+            collision_builder._group_visual_triangles_by_material(
+                triangles, [1, 0, 1, 0]
+            )
+        )
+        self.assertEqual([1, 3, 0, 2], [int(triangle[0][2]) for triangle in visual_triangles])
+        self.assertEqual([0, 0, 1, 1], visual_materials)
+
+        payload, index_count = collision_builder._write_index_section(
+            vertex_count=12,
+            triangle_material_indices=visual_materials,
+            material_count=2,
+        )
+        self.assertEqual(12, index_count)
+        group_table = 72 + index_count * 2
+        groups = [
+            struct.unpack_from("<4I", payload, group_table + index * 16)
+            for index in range(2)
+        ]
+        self.assertEqual(groups, [(0, 2, 0, 6), (6, 2, 6, 6)])
 
     def test_bsp_tree_shares_crossing_triangles_between_both_children(self):
         triangles = []
@@ -259,20 +286,38 @@ class CollisionBuilderTests(unittest.TestCase):
             ]
             return sorted(hits)
 
-        start = (-1.0, 0.0, 0.5)
-        stop = (1.0, 0.0, 0.5)
-        all_hits = sorted(
-            (fraction, index)
-            for index, triangle in enumerate(triangles)
-            for fraction in [line_triangle_fraction(start, stop, triangle)]
-            if fraction is not None
-        )
-        self.assertTrue(all_hits)
-        visited_hits = visited_triangles(start, stop)
-        self.assertEqual(visited_hits[0][0], all_hits[0][0])
-        self.assertAlmostEqual(
-            serialized_triangles[visited_hits[0][1]][0][0], 0.0, places=5
-        )
+        rng = random.Random(922)
+        segments = [
+            ((-1.0, 0.0, z), (1.0, 0.0, z))
+            for z in (0.5, 0.98, 0.995, 1.02, -5.0, 5.0)
+        ]
+        for _ in range(64):
+            z = rng.uniform(-11.5, 11.5)
+            half_width = (z + 12.0) / 24.0
+            y = rng.uniform(-half_width, half_width)
+            segments.append(((-1.0, y, z), (1.0, y, z)))
+        for _ in range(64):
+            x = rng.uniform(-0.95, 0.3)
+            y_max = min(0.95, -x - 0.01)
+            y = rng.uniform(-0.95, y_max)
+            segments.append(((x, y, 14.0), (x, y, -14.0)))
+
+        for ray_index, (start, stop) in enumerate(segments):
+            all_hits = sorted(
+                (fraction, index)
+                for index, triangle in enumerate(triangles)
+                for fraction in [line_triangle_fraction(start, stop, triangle)]
+                if fraction is not None
+            )
+            self.assertTrue(all_hits, msg="reference ray %d missed all triangles" % ray_index)
+            visited_hits = visited_triangles(start, stop)
+            self.assertTrue(visited_hits, msg="BSP traversal ray %d missed all triangles" % ray_index)
+            self.assertAlmostEqual(
+                visited_hits[0][0],
+                all_hits[0][0],
+                places=5,
+                msg="BSP traversal ray %d did not return the nearest hit" % ray_index,
+            )
 
     def test_raw_transform_matrix_is_rejected_when_layout_is_ambiguous(self):
         raw = struct.pack("<12f", *[float(i) for i in range(12)]).hex()
