@@ -500,9 +500,9 @@ def main() -> int:
         )
         print(
             f"MATERIAL_KIND_MAP {vehicle_id}/{component}: "
-            f"old={comparison["old_material_kind_mapping"]} "
-            f"new={comparison["new_material_kind_mapping"]} "
-            f"mismatches={comparison["material_kind_mapping_mismatches"]}"
+            f"old={comparison['old_material_kind_mapping']} "
+            f"new={comparison['new_material_kind_mapping']} "
+            f"mismatches={comparison['material_kind_mapping_mismatches']}"
         )
     print(
         f"ARCHIVE_AUDIT_OK new_havok_converted={len(converted)} "
