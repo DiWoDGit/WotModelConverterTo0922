@@ -863,6 +863,19 @@ def _write_vertex_section(triangles):
     return bytes(output), count
 
 
+
+def _group_visual_triangles_by_material(triangles, triangle_material_indices):
+    """Order visual faces by material so each primitive group has one vertex range."""
+    if len(triangles) != len(triangle_material_indices):
+        raise ValueError("Collision material count does not match the triangle list")
+    order = sorted(
+        range(len(triangles)),
+        key=lambda index: (triangle_material_indices[index], index),
+    )
+    return (
+        [triangles[index] for index in order],
+        [triangle_material_indices[index] for index in order],
+    )
 def _write_index_section(vertex_count, triangle_material_indices, material_count):
     if vertex_count != len(triangle_material_indices) * 3:
         raise ValueError("Collision index count does not match the triangle list")
@@ -1028,12 +1041,9 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
     bounds = legacy.calculate_bounds(
         point for triangle in triangles for point in triangle
     )
-    visual_order = sorted(
-        range(len(triangles)),
-        key=lambda index: (triangle_material_indices[index], index),
+    visual_triangles, visual_material_indices = _group_visual_triangles_by_material(
+        triangles, triangle_material_indices
     )
-    visual_triangles = [triangles[index] for index in visual_order]
-    visual_material_indices = [triangle_material_indices[index] for index in visual_order]
     vertices_payload, vertex_count = _write_vertex_section(visual_triangles)
     indices_payload, index_count = _write_index_section(
         vertex_count, visual_material_indices, len(material_names)
@@ -1071,7 +1081,7 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
     model_validation = legacy.validate_collision_model_resource_chain(
         resources[model_rel], output_vehicle, canonical_root
     )
-    stats = legacy.validate_bsp2_v2(bsp_payload)
+    stats = legacy.validate_bsp2_v2(bsp_payload, strict_partition_planes=True)
     report = {
         "builder": builder_name,
         "havok_source": rel_havok.as_posix(),
@@ -1090,7 +1100,7 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
         "selected_body_sources": body_sources or [],
         "body_material_assignments": body_sources or [],
         "material_flags_source": "HKBodyFlagsData.collisionFlags/normalMatKind",
-        "bsp_strategy": "conservative BSP; source triangles stored once; no triangle clipping or shared pointers",
+        "bsp_strategy": "BigWorld-compatible BSP2; source triangles are serialized once and cross-plane triangles are shared into both child branches; internal-node triangles stay within 1 cm of their partition plane",
     }
     report.update(extra_report or {})
     return report
@@ -1178,9 +1188,12 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
     bounds = legacy.calculate_bounds(
         point for triangle in triangles for point in triangle
     )
-    vertices_payload, vertex_count = _write_vertex_section(triangles)
+    visual_triangles, visual_material_indices = _group_visual_triangles_by_material(
+        triangles, triangle_material_indices
+    )
+    vertices_payload, vertex_count = _write_vertex_section(visual_triangles)
     indices_payload, index_count = _write_index_section(
-        vertex_count, triangle_material_indices, len(material_names)
+        vertex_count, visual_material_indices, len(material_names)
     )
     bsp_payload = write_bsp2_v2(triangles, bounds, triangle_material_indices)
     material_payload = legacy.make_bsp2_materials(material_names)
@@ -1222,7 +1235,7 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
     model_validation = legacy.validate_collision_model_resource_chain(
         resources[model_rel], output_vehicle, canonical_root
     )
-    bsp_stats = legacy.validate_bsp2_v2(bsp_payload)
+    bsp_stats = legacy.validate_bsp2_v2(bsp_payload, strict_partition_planes=True)
     return {
         "builder": "collision_builder.py/v1",
         "havok_source": rel_havok.as_posix(),
@@ -1259,5 +1272,5 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
             "convex_signature_runs": convex_metadata.get("convex_signature_runs", 0),
             "convex_pieces_decoded": convex_metadata.get("convex_pieces_decoded", 0),
         },
-        "bsp_strategy": "conservative BSP; source triangles stored once; no triangle clipping or shared pointers",
+        "bsp_strategy": "BigWorld-compatible BSP2; source triangles are serialized once and cross-plane triangles are shared into both child branches; internal-node triangles stay within 1 cm of their partition plane",
     }
