@@ -1654,6 +1654,91 @@ def run(
     )
     return 1 if summary["resource_errors"] or summary["vehicle_xml_errors"] else 0
 
+def _run_audio_command(command: list[str], cwd: Path) -> tuple[int, str]:
+    try:
+        process = subprocess.run(
+            command,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return process.returncode, (process.stderr or process.stdout or "").strip()[:1000]
+    except OSError as exc:
+        return 127, str(exc)
+
+
+def _extract_fsb_samples(
+    source: Path,
+    samples_dir: Path,
+    audscan: Optional[Path],
+    fsbext: Optional[Path],
+) -> tuple[int, str]:
+    """Prefer audscan, then retry with fsbext when the FSB version is unsupported."""
+    attempts = []
+    if audscan:
+        attempts.append((
+            [str(audscan), "extract", str(source), "-d", str(samples_dir), "--split"],
+            "audscan",
+        ))
+    if fsbext:
+        attempts.append((
+            [str(fsbext), "-d", str(samples_dir), str(source)],
+            "fsbext",
+        ))
+
+    last_error = "no FSB extractor is installed"
+    for command, tool_name in attempts:
+        if samples_dir.exists():
+            shutil.rmtree(samples_dir)
+        samples_dir.mkdir(parents=True, exist_ok=True)
+        return_code, error = _run_audio_command(command, samples_dir)
+        if return_code == 0:
+            count = sum(1 for path in samples_dir.rglob("*") if path.is_file())
+            if count or tool_name == attempts[-1][1]:
+                return count, f"complete:{tool_name}"
+        last_error = f"{tool_name} exit {return_code}: {error}"
+    return 0, f"failed: {last_error}"
+
+
+def _extract_wwise_media(
+    source: Path,
+    extraction_root: Path,
+    audscan: Optional[Path],
+    bnkextr: Optional[Path],
+) -> tuple[int, str, str]:
+    """Prefer audscan and fall back to bnkextr if a bank/package is rejected."""
+    attempts = []
+    if audscan:
+        attempts.append((
+            [
+                str(audscan), "extract", str(source),
+                "-d", str(extraction_root), "--split",
+            ],
+            "audscan",
+        ))
+    if bnkextr:
+        attempts.append((
+            [str(bnkextr), str(source), "/obj"],
+            "bnkextr",
+        ))
+
+    last_error = "no Wwise extractor is installed"
+    for command, tool_name in attempts:
+        if extraction_root.exists():
+            shutil.rmtree(extraction_root)
+        extraction_root.mkdir(parents=True, exist_ok=True)
+        return_code, error = _run_audio_command(command, extraction_root)
+        if return_code == 0:
+            count = sum(
+                1 for path in extraction_root.rglob("*.wem") if path.is_file()
+            )
+            if count or tool_name == attempts[-1][1]:
+                return count, f"complete:{tool_name}", ""
+        last_error = f"{tool_name} exit {return_code}: {error}"
+    return 0, f"failed: {last_error}", last_error
+
+
 def extract_legacy_audio_sources(
     package_dirs: tuple[Path, ...],
     special_dir: Path,
@@ -1729,37 +1814,15 @@ def extract_legacy_audio_sources(
                 if destination.suffix.casefold() == ".fsb":
                     if audscan or fsbext:
                         samples_dir = destination.parent / (destination.stem + "_samples")
-                        if samples_dir.exists():
-                            shutil.rmtree(samples_dir)
-                        samples_dir.mkdir(parents=True, exist_ok=True)
-                        if audscan:
-                            command = [
-                                str(audscan), "extract", str(destination),
-                                "-d", str(samples_dir), "--split",
-                            ]
-                        else:
-                            command = [
-                                str(fsbext), "-d", str(samples_dir), "-a", str(destination),
-                            ]
-                        process = subprocess.run(
-                            command,
-                            cwd=samples_dir,
-                            capture_output=True,
-                            text=True,
-                            check=False,
+                        sample_count, extract_status = _extract_fsb_samples(
+                            destination, samples_dir, audscan, fsbext
                         )
-                        item["sample_count"] = sum(
-                            1 for path in samples_dir.rglob("*")
-                            if path.is_file() and path.suffix.casefold() != ".fsb"
-                        )
-                        item["sample_extract_status"] = (
-                            "complete" if process.returncode == 0
-                            else f"failed: exit {process.returncode}"
-                        )
-                        if process.returncode != 0:
+                        item["sample_count"] = sample_count
+                        item["sample_extract_status"] = extract_status
+                        if extract_status.startswith("failed:"):
                             logger.warning(
-                                "FSB_SPLIT_FAILED file=%s stderr=%s",
-                                destination, (process.stderr or process.stdout or "").strip()[:500],
+                                "FSB_SPLIT_FAILED file=%s error=%s",
+                                destination, extract_status,
                             )
                     else:
                         item["sample_extract_status"] = "extractor-not-installed"
@@ -1816,28 +1879,20 @@ def extract_legacy_audio_sources(
                         if not dry_run:
                             atomic_write(destination, payload)
                             if destination.suffix.casefold() == ".fsb":
-                                if fsbext:
+                                if audscan or fsbext:
                                     samples_dir = destination.parent / (destination.stem + "_samples")
-                                    process = subprocess.run(
-                                        [str(fsbext), "-d", str(samples_dir), "-a", str(destination)],
-                                        capture_output=True,
-                                        text=True,
-                                        check=False,
+                                    sample_count, extract_status = _extract_fsb_samples(
+                                        destination, samples_dir, audscan, fsbext
                                     )
-                                    item["sample_count"] = sum(
-                                        1 for path in samples_dir.rglob("*") if path.is_file()
-                                    ) if samples_dir.is_dir() else 0
-                                    item["sample_extract_status"] = (
-                                        "complete" if process.returncode == 0
-                                        else f"failed: exit {process.returncode}"
-                                    )
-                                    if process.returncode != 0:
+                                    item["sample_count"] = sample_count
+                                    item["sample_extract_status"] = extract_status
+                                    if extract_status.startswith("failed:"):
                                         logger.warning(
-                                            "FSB_SPLIT_FAILED file=%s stderr=%s",
-                                            destination, (process.stderr or process.stdout or "").strip()[:500],
+                                            "FSB_SPLIT_FAILED file=%s error=%s",
+                                            destination, extract_status,
                                         )
                                 else:
-                                    item["sample_extract_status"] = "fsbext-not-installed"
+                                    item["sample_extract_status"] = "extractor-not-installed"
                         report["files"].append(item)
             except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
                 logger.warning("AUDIO_PACKAGE_SCAN_FAILED package=%s error=%s", package, exc)
@@ -1913,40 +1968,14 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
                 extraction_root.mkdir(parents=True, exist_ok=True)
                 extraction_input = extraction_root / destination.name
                 shutil.copy2(destination, extraction_input)
-                try:
-                    command = (
-                        [
-                            str(audscan), "extract", str(extraction_input),
-                            "-d", str(extraction_root), "--split",
-                        ]
-                        if audscan else
-                        [str(bnkextr), str(extraction_input), "/obj"]
+                item["wem_count"], item["extract_status"], item["extract_error"] = (
+                    _extract_wwise_media(extraction_input, extraction_root, audscan, bnkextr)
+                )
+                if item["extract_status"].startswith("failed:"):
+                    logger.warning(
+                        "WWISE_UNPACK_FAILED bank=%s error=%s",
+                        destination, item["extract_error"],
                     )
-                    process = subprocess.run(
-                        command,
-                        cwd=extraction_root,
-                        capture_output=True,
-                        text=True,
-                        check=False,
-                    )
-                    item["wem_count"] = sum(
-                        1 for path in extraction_root.rglob("*.wem") if path.is_file()
-                    )
-                    item["extract_status"] = (
-                        "complete" if process.returncode == 0
-                        else f"failed: exit {process.returncode}"
-                    )
-                    if process.returncode != 0:
-                        item["extract_error"] = (
-                            process.stderr or process.stdout or ""
-                        ).strip()[:1000]
-                        logger.warning(
-                            "WWISE_UNPACK_FAILED bank=%s error=%s",
-                            destination, item["extract_error"],
-                        )
-                except OSError as exc:
-                    item["extract_status"] = f"failed: {exc}"
-                    logger.warning("WWISE_UNPACK_FAILED bank=%s error=%s", destination, exc)
 
         inventory["files"].append(item)
 
