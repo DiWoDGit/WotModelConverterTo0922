@@ -67,6 +67,28 @@ class CollisionBuilderTests(unittest.TestCase):
             3,
         )
 
+    def test_empty_extern_shapes_item_reference_is_allowed(self):
+        class FakeGraph:
+            @staticmethod
+            def item(reference):
+                return {"count": 1 if reference == 41 else 0}
+
+        graph = FakeGraph()
+        empty_shape = {
+            "entries": [{"externShapes": {"item_ref": 0}}],
+        }
+        collision_builder._validate_compressed_shape_features(
+            empty_shape, graph
+        )
+
+        nonempty_shape = {
+            "entries": [{"externShapes": {"item_ref": 41}}],
+        }
+        with self.assertRaisesRegex(ValueError, "unsupported externShapes data"):
+            collision_builder._validate_compressed_shape_features(
+                nonempty_shape, graph
+            )
+
     def test_shape_data_references_include_every_entry(self):
         shape = {
             "entries": [

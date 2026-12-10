@@ -491,9 +491,13 @@ def _validate_compressed_shape_features(shape, graph):
                     "Compressed mesh contains unsupported convex-shape entries"
                 )
         for value in _named_values(entry, "externShapes"):
-            references = [ref for ref in _item_references(value) if ref]
+            references = list(_item_references(value))
             if references:
+                # A zero ITEM reference is the normal empty hkRelArray form.
+                # Only a non-zero reference with elements is unsupported.
                 for reference in references:
+                    if not reference:
+                        continue
                     item = graph.item(reference)
                     if item.get("count", 0):
                         raise ValueError(
