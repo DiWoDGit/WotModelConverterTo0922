@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import zipfile
 import zlib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 import sys
 
@@ -86,6 +87,22 @@ class VehicleAtlasMergerTests(unittest.TestCase):
                 installed_xml = (atlas_dir / (atlas + ".xml")).read_text(encoding="utf-8")
                 self.assertIn("ussr-R155_Object_277", installed_xml)
                 self.assertIn("old_sprite", installed_xml)
+
+                xml_root = ET.fromstring(installed_xml)
+                sprite = next(
+                    item for item in xml_root.findall("SubTexture")
+                    if (item.findtext("name") or "").strip() == "ussr-R155_Object_277"
+                )
+                x = int(sprite.findtext("x").strip())
+                y = int(sprite.findtext("y").strip())
+                _decoded_info, decoded_mips = model_converter._decode_dds_mips(installed_dds)
+                decoded_width, _decoded_height, decoded_rgba = decoded_mips[0]
+                pixel_offset = (y * decoded_width + x) * 4
+                pixel = decoded_rgba[pixel_offset:pixel_offset + 4]
+                self.assertGreater(pixel[0], 200)
+                self.assertLess(pixel[1], 80)
+                self.assertLess(pixel[2], 80)
+                self.assertEqual(pixel[3], 255)
 
             self.assertEqual(
                 merge_vehicle_icon_atlases(contour_dir, res_mods, packages_dir),
