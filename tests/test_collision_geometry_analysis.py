@@ -33,6 +33,23 @@ class CollisionGeometryAnalysisTests(unittest.TestCase):
         self.assertEqual(2, metrics["normal_tangent_to_bounds_center"])
         self.assertEqual(0, metrics["boundary_edges"])
 
+    def test_non_manifold_edge_samples_include_adjacent_triangles(self):
+        triangles = [
+            _triangle(((0, 0, 0), (1, 0, 0), (0, 1, 0)), material_name="outer"),
+            _triangle(((1, 0, 0), (0, 0, 0), (1, -1, 0)), material_name="inner"),
+            _triangle(((0, 0, 0), (1, 0, 0), (0, 0, 1)), material_name="top"),
+        ]
+        metrics = analyze_triangles(triangles)
+        self.assertEqual(1, metrics["non_manifold_edges"])
+        sample = metrics["non_manifold_edge_samples"][0]
+        self.assertEqual(
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0)),
+            sample["vertices"],
+        )
+        self.assertEqual(3, sample["face_count"])
+        self.assertEqual([0, 1, 2], sample["triangle_indices"])
+        self.assertEqual(["inner", "outer", "top"], sample["materials"])
+
     def test_segment_intersection_returns_distance_normal_and_material(self):
         triangle = _triangle(
             ((0, -1, -1), (0, 1, -1), (0, 0, 1)),
