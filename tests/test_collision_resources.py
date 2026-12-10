@@ -526,7 +526,7 @@ class CollisionInitializationTests(unittest.TestCase):
                 struct.unpack_from("<4I", indices_section, group_table + index * 16)
                 for index in range(group_count)
             ]
-            self.assertEqual(groups, [(0, 1, 0, 0), (3, 1, 0, 0)])
+            self.assertEqual(groups, [(0, 1, 0, 3), (3, 1, 3, 3)])
 
             visual = decode_datasection(visual_path.read_bytes())
             visual_groups = visual.findall("./renderSet/geometry/primitiveGroup")

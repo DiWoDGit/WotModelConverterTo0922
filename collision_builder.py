@@ -633,13 +633,23 @@ def _write_index_section(vertex_count, triangle_material_indices, material_count
     groups = bytearray()
     for material_index in range(material_count):
         start = len(indices)
+        group_indices = []
         for triangle_index, current_material in enumerate(triangle_material_indices):
             if current_material == material_index:
                 base = triangle_index * 3
-                indices.extend((base, base + 1, base + 2))
-        if (len(indices) - start) % 3:
+                group_indices.extend((base, base + 1, base + 2))
+        if len(group_indices) % 3:
             raise AssertionError("Collision material group is not triangle-aligned")
-        groups.extend(struct.pack("<4I", start, (len(indices) - start) // 3, 0, 0))
+        if group_indices:
+            start_vertex = min(group_indices)
+            vertex_span = max(group_indices) - start_vertex + 1
+        else:
+            start_vertex = 0
+            vertex_span = 0
+        indices.extend(group_indices)
+        groups.extend(struct.pack(
+            "<4I", start, len(group_indices) // 3, start_vertex, vertex_span
+        ))
     header = bytearray(72)
     header[:4] = b"list"
     struct.pack_into("<II", header, 64, len(indices), material_count)

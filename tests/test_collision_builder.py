@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import struct
 import unittest
 
 import collision_builder
@@ -52,6 +53,24 @@ class CollisionBuilderTests(unittest.TestCase):
             [41, 42],
             collision_builder._shape_data_refs(shape, _FakeGraph()),
         )
+
+    def test_index_groups_store_their_vertex_ranges(self):
+        payload, index_count = collision_builder._write_index_section(
+            vertex_count=9,
+            triangle_material_indices=[0, 1, 0],
+            material_count=2,
+        )
+        self.assertEqual(index_count, 9)
+        self.assertEqual(
+            struct.unpack_from("<9H", payload, 72),
+            (0, 1, 2, 6, 7, 8, 3, 4, 5),
+        )
+        group_table = 72 + index_count * 2
+        groups = [
+            struct.unpack_from("<4I", payload, group_table + index * 16)
+            for index in range(2)
+        ]
+        self.assertEqual(groups, [(0, 2, 0, 9), (6, 1, 3, 3)])
 
     def test_new_bsp2_tree_stores_each_triangle_once(self):
         triangles = []

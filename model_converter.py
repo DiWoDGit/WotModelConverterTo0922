@@ -1453,7 +1453,7 @@ def _leaf_bytes(node: ET.Element) -> tuple[int, bytes]:
         vals = [float(x) for x in text.replace(",", " ").split()]
         return kind, struct.pack("<" + "f" * len(vals), *vals) if vals else b""
     if kind == 4:
-        return kind, bytes([1 if text.strip().casefold() in {"1", "true", "yes"} else 0])
+        return kind, b"\x01" if text.strip().casefold() in {"1", "true", "yes"} else b""
     if kind in (5, 6):
         return kind, _decode_datasection_blob_text(text) if text else b""
     raise ValueError(f"Unsupported DataSection writer type {kind}")

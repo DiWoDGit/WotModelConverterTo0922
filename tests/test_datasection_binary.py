@@ -18,6 +18,22 @@ from model_converter import (
 
 
 class BigWorldDataSectionBinaryTests(unittest.TestCase):
+    def test_boolean_false_uses_empty_binary_leaf_and_true_uses_one_byte(self):
+        root = ET.Element("root")
+        false_leaf = ET.SubElement(root, "falseValue")
+        false_leaf.text = "false"
+        false_leaf.set("_bw_type", "4")
+        true_leaf = ET.SubElement(root, "trueValue")
+        true_leaf.text = "true"
+        true_leaf.set("_bw_type", "4")
+
+        self.assertEqual(_leaf_bytes(false_leaf), (4, b""))
+        self.assertEqual(_leaf_bytes(true_leaf), (4, b"\x01"))
+
+        decoded = decode_datasection(encode_datasection(root), preserve_types=True)
+        self.assertEqual(_leaf_bytes(decoded.find("falseValue")), (4, b""))
+        self.assertEqual(_leaf_bytes(decoded.find("trueValue")), (4, b"\x01"))
+
     def test_packed_writer_preserves_nested_values_and_bigworld_leaf_types(self):
         root = ET.Element("root")
         render_set = ET.SubElement(root, "renderSet")
