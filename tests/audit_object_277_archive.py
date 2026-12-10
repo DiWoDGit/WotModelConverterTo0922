@@ -315,7 +315,7 @@ def main(archive_path: Path) -> int:
                     "consistent_winding_edges",
                     "inconsistent_winding_edges",
                     "boundary_edges",
-                    "nonmanifold_edges",
+                    "non_manifold_edges",
                 )
                 print(
                     f"OBJECT_277_GEOMETRY_METRICS {member} "
