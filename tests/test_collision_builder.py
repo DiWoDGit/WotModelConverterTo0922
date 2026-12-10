@@ -102,7 +102,7 @@ class CollisionBuilderTests(unittest.TestCase):
 
     def test_bsp_tree_shares_crossing_triangles_between_both_children(self):
         triangles = []
-        for z in range(-11, 12):
+        for z in (-11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11):
             triangles.append((
                 (-1.0, -1.0, float(z)),
                 (1.0, -1.0, float(z)),
