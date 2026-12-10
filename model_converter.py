@@ -15,6 +15,7 @@ import re
 import struct
 import sys
 import zipfile
+import zlib
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from copy import deepcopy
@@ -4498,7 +4499,7 @@ def _gui_battle_atlas_index(
                         continue
                     stem = PurePosixPath(parts[-1]).stem.casefold()
                     suffix = PurePosixPath(parts[-1]).suffix.casefold()
-                    if stem not in wanted or suffix not in {".xml", ".dds"}:
+                    if stem not in wanted or suffix not in {".xml", ".png", ".dds"}:
                         continue
                     # Later GUI package parts override earlier duplicate paths.
                     found[stem][suffix] = (package, info.filename, parts[atlas_index:])
@@ -4513,6 +4514,27 @@ def _read_gui_atlas_member(
     package, member, _relative_parts = record
     with zipfile.ZipFile(package, "r") as archive:
         return archive.read(member)
+
+
+def _png_chunk(kind: bytes, payload: bytes) -> bytes:
+    body = kind + payload
+    return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+
+def _encode_rgba_png(width: int, height: int, rgba: bytes) -> bytes:
+    if width < 1 or height < 1 or len(rgba) != width * height * 4:
+        raise ValueError("invalid RGBA image dimensions or payload length")
+    rows = b"".join(
+        b"\0" + rgba[row * width * 4:(row + 1) * width * 4]
+        for row in range(height)
+    )
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", header)
+        + _png_chunk(b"IDAT", zlib.compress(rows, 9))
+        + _png_chunk(b"IEND", b"")
+    )
 
 
 def _gui_atlas_subtexture_names(payload: bytes) -> set[str]:
@@ -4547,7 +4569,7 @@ def write_vehicle_battle_atlases(
     output_dir: Path,
     model_ids: list[str],
 ) -> dict:
-    """Install new battle atlases only when they retain every legacy atlas entry.
+    """Install new battle atlases in the PNG format required by WoT 0.9.22.
 
     Loose contour PNGs are not sufficient for the 0.9.22 player panels and
     vehicle markers: those widgets resolve SubTexture names from BattleAtlas
@@ -4558,6 +4580,7 @@ def write_vehicle_battle_atlases(
         "status": "skipped",
         "atlases": [],
         "vehicle_ids": list(model_ids),
+        "target_texture_format": "PNG (WoT 0.9.22)",
         "note": (
             "Battle UI vehicle icons are resolved through BattleAtlas and "
             "vehicleMarkerAtlas; standalone contour images are not substitutes."
@@ -4576,15 +4599,16 @@ def write_vehicle_battle_atlases(
     for atlas_name in ("battleatlas", "vehiclemarkeratlas"):
         source = source_index.get(atlas_name, {})
         target = target_index.get(atlas_name, {})
-        missing_files = [
-            extension for extension in (".xml", ".dds")
-            if extension not in source or extension not in target
-        ]
+        source_texture_ext = ".dds" if ".dds" in source else ".png"
+        missing_files = []
+        if ".xml" not in source or source_texture_ext not in source:
+            missing_files.append("new XML + PNG/DDS texture")
+        if ".xml" not in target or ".png" not in target:
+            missing_files.append("legacy XML + PNG texture")
         atlas_record = {"atlas": atlas_name, "status": "skipped"}
         if missing_files:
             atlas_record["reason"] = (
-                "atlas XML/DDS pair is incomplete in source or legacy packages: "
-                + ", ".join(missing_files)
+                "atlas files are incomplete: " + "; ".join(missing_files)
             )
             report["atlases"].append(atlas_record)
             continue
@@ -4597,11 +4621,10 @@ def write_vehicle_battle_atlases(
             if not new_names or not old_names:
                 raise ValueError("atlas descriptor contains no named SubTexture entries")
 
+            normalized_new_names = {_vehicle_atlas_key(item) for item in new_names}
             missing_legacy = sorted(
                 name for name in old_names
-                if _vehicle_atlas_key(name) not in {
-                    _vehicle_atlas_key(item) for item in new_names
-                }
+                if _vehicle_atlas_key(name) not in normalized_new_names
             )
             missing_vehicles = [
                 model_id for model_id in model_ids
@@ -4628,19 +4651,32 @@ def write_vehicle_battle_atlases(
                 report["atlases"].append(atlas_record)
                 continue
 
-            source_dds = _read_gui_atlas_member(source[".dds"])
-            legacy_dds, dds_details = convert_dds_to_legacy(source_dds)
-            if not dds_is_legacy_supported(legacy_dds):
-                raise DDSConversionError("atlas texture was not converted to legacy DXT1/DXT5")
+            texture_payload = _read_gui_atlas_member(source[source_texture_ext])
+            if source_texture_ext == ".dds":
+                dds_info, dds_mips = _decode_dds_mips(texture_payload)
+                width, height, rgba = dds_mips[0]
+                png_payload = _encode_rgba_png(width, height, rgba)
+                texture_conversion = {
+                    "source_format": dds_info["format"],
+                    "method": "built-in DDS decode to RGBA PNG",
+                    "width": width,
+                    "height": height,
+                }
+            else:
+                if not texture_payload.startswith(b"\x89PNG\r\n\x1a\n"):
+                    raise ValueError("source atlas texture has an invalid PNG signature")
+                png_payload = texture_payload
+                texture_conversion = {"method": "PNG copied unchanged"}
 
             xml_parts = source[".xml"][2]
-            dds_parts = source[".dds"][2]
+            png_name = PurePosixPath(xml_parts[-1]).with_suffix(".png").name
+            output_parts = (*xml_parts[:-1], png_name)
             xml_path = output_dir.joinpath(*xml_parts)
-            dds_path = output_dir.joinpath(*dds_parts)
+            png_path = output_dir.joinpath(*output_parts)
             xml_path.parent.mkdir(parents=True, exist_ok=True)
-            dds_path.parent.mkdir(parents=True, exist_ok=True)
+            png_path.parent.mkdir(parents=True, exist_ok=True)
             xml_path.write_bytes(new_xml)
-            dds_path.write_bytes(legacy_dds)
+            png_path.write_bytes(png_payload)
 
             atlas_record.update({
                 "status": "installed",
@@ -4654,10 +4690,13 @@ def write_vehicle_battle_atlases(
                     )
                 ],
                 "xml_resource": PurePosixPath(*xml_parts).as_posix(),
-                "dds_resource": PurePosixPath(*dds_parts).as_posix(),
+                "png_resource": PurePosixPath(*output_parts).as_posix(),
                 "source_xml": f"{source['.xml'][0].name}::{source['.xml'][1]}",
-                "source_dds": f"{source['.dds'][0].name}::{source['.dds'][1]}",
-                "dds_conversion": dds_details,
+                "source_texture": (
+                    f"{source[source_texture_ext][0].name}::"
+                    f"{source[source_texture_ext][1]}"
+                ),
+                "texture_conversion": texture_conversion,
             })
             installed += 1
         except Exception as exc:
