@@ -15,6 +15,7 @@ from model_converter import (
     PrimitiveSection,
     decode_datasection,
     build_external_resource_index,
+    external_references_from_datasections,
     extract_collision_material_properties,
     generate_collision_resources,
     make_collision_model,
@@ -164,6 +165,45 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
                 "collision/lod0/hull/Hull.primitives_processed",
             },
         )
+
+    def test_taran_archive_vehicle_texture_references_resolve_to_root_dds(self):
+        archive_path = (
+            Path(__file__).resolve().parents[1]
+            / "model_examples"
+            / "all_ussr_actual_new"
+            / "R222_Object_120_Taran.zip"
+        )
+        self.assertTrue(archive_path.is_file(), "Taran source archive is missing")
+
+        vehicle_id = "R222_Object_120_Taran"
+        groups = load_groups_from_package_files([archive_path], {vehicle_id})
+        self.assertEqual(len(groups), 1)
+        group = next(iter(groups.values()))
+
+        texture_refs = {
+            reference
+            for reference in external_references_from_datasections(group["resources"])
+            if ("/" + vehicle_id + "/") in reference
+        }
+        self.assertTrue(texture_refs, "Taran visuals did not expose vehicle texture references")
+
+        indexed = build_external_resource_index([archive_path])
+        missing = sorted(
+            reference for reference in texture_refs
+            if reference.casefold() not in indexed
+        )
+        self.assertEqual(missing, [], "Taran visual textures are absent from the resource index")
+
+        collected = {
+            rel.as_posix().casefold()
+            for rel, _payload, _source in group["resources"].values()
+            if rel.suffix.casefold() == ".dds"
+        }
+        expected_root_textures = {
+            PurePosixPath(reference).name.casefold()
+            for reference in texture_refs
+        }
+        self.assertTrue(expected_root_textures.issubset(collected))
 
     def test_vehicle_zip_root_dds_is_indexed_by_its_visual_resource_path(self):
         with tempfile.TemporaryDirectory() as temp_dir:
