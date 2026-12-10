@@ -14,6 +14,7 @@ from model_converter import (
     HavokTag0Graph,
     PrimitiveSection,
     decode_datasection,
+    build_external_resource_index,
     extract_collision_material_properties,
     generate_collision_resources,
     make_collision_model,
@@ -123,6 +124,7 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
                 archive.writestr("normal/lod0/Hull.model", b"model")
                 archive.writestr("normal/lod0/Hull.visual_processed", b"visual")
                 archive.writestr("normal/lod0/Hull.primitives_processed", b"primitives")
+                archive.writestr("Object_120_Taran_hull_01_AM.dds", b"vehicle texture")
                 archive.writestr("normal/lod0/turret/Chassis.model", b"nested model")
                 archive.writestr("normal/lod0/turret/Chassis.visual_processed", b"nested visual")
                 archive.writestr("normal/lod0/turret/Chassis.primitives_processed", b"nested primitives")
@@ -150,6 +152,7 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
                 "normal/lod0/Hull.model",
                 "normal/lod0/Hull.visual_processed",
                 "normal/lod0/Hull.primitives_processed",
+                "Object_120_Taran_hull_01_AM.dds",
                 "normal/lod0/turret/Chassis.model",
                 "normal/lod0/turret/Chassis.visual_processed",
                 "normal/lod0/turret/Chassis.primitives_processed",
@@ -161,6 +164,21 @@ class PackageVehicleRootDiscoveryTests(unittest.TestCase):
                 "collision/lod0/hull/Hull.primitives_processed",
             },
         )
+
+    def test_vehicle_zip_root_dds_is_indexed_by_its_visual_resource_path(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            archive_path = Path(temp_dir) / "R222_Object_120_Taran.zip"
+            member = "Object_120_Taran_hull_01_AM.dds"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr(member, b"vehicle texture")
+
+            resource_index = build_external_resource_index([archive_path])
+
+        resource_path = (
+            "vehicles/russian/R222_Object_120_Taran/" + member
+        ).casefold()
+        self.assertIn(resource_path, resource_index)
+        self.assertEqual(resource_index[resource_path], (archive_path, member))
 
     def test_shared_model_link_does_not_redirect_variant_output_directory(self):
         group = {
