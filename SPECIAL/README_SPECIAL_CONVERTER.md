@@ -25,7 +25,7 @@ For localization it reads every `.mo` recursively from:
 1. `C:\Tanki0922\Client\res\lc_messages0950`
 2. `C:\Tanki0922\Client\res\lc_messages0900`
 
-0.9.50 wins for duplicate resource paths and message IDs; 0.9.00 fills missing entries.
+0.9.50 wins for duplicate resource paths and message IDs; 0.9.00 fills missing entries. The latest source MO header is retained, including its encoding and plural-form rules.
 
 ## Output
 
