@@ -197,6 +197,10 @@ def _shape_data_refs(shape_row: dict, graph) -> list[int]:
 
 
 def _read_array(graph, item_index: int, code: str, expected_types=()):
+    # Havok uses ITEM reference 0 for optional empty arrays (for example
+    # meshes that contain only shared or only page-local vertices).
+    if item_index == 0:
+        return []
     item = graph.item(item_index)
     actual_type = item["type"]
     if expected_types and item["count"] and actual_type not in expected_types:
