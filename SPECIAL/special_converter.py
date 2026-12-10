@@ -1,0 +1,806 @@
+# -*- coding: utf-8 -*-
+"""Convert the archived SPECIAL vehicles from 0.9.0/0.9.5 data to WoT 0.9.22.
+
+This tool is intentionally standalone. It does not import or modify the main
+new-to-legacy converter and installs only into res_mods2/0.9.22.0.1.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import re
+import struct
+import zipfile
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from copy import deepcopy
+from pathlib import Path, PurePosixPath
+from typing import Optional
+
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+CLIENT_DIR = Path(r"C:\Tanki0922\Client")
+TARGET_VERSION = "0.9.22.0.1"
+DEFAULT_TARGET = CLIENT_DIR / "res_mods2" / TARGET_VERSION
+SOURCE_PACKAGE_DIRS = (
+    CLIENT_DIR / "res" / "packages0950",
+    CLIENT_DIR / "res" / "packages0900",
+)
+TARGET_PACKAGE_DIR = CLIENT_DIR / "res" / "packages"
+
+BIGWORLD_PACKED_MAGIC = 0x62A14E45
+PRIMITIVES_MAGIC = 0x42A14E65
+VEHICLE_XML_ROOT = PurePosixPath("scripts/item_defs/vehicles")
+SKIP_SPECIAL_DIRS = {"vehicles0900", "vehicles0950", "__pycache__", "output"}
+
+
+def normalize_path(value: str) -> str:
+    """Normalize a package path while preventing traversal."""
+    normalized = value.replace("\\", "/").lstrip("/")
+    parts = [part for part in normalized.split("/") if part not in {"", "."}]
+    if any(part == ".." for part in parts):
+        raise ValueError(f"Unsafe resource path: {value}")
+    return "/".join(parts)
+
+
+def normalize_key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", value.casefold())
+
+
+def atomic_write(path: Path, payload: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".special_tmp")
+    temporary.write_bytes(payload)
+    temporary.replace(path)
+
+
+def sha256(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
+
+
+def encode_blob(payload: bytes) -> str:
+    import base64
+    return base64.b64encode(payload).decode("ascii")
+
+
+def decode_blob(value: str) -> bytes:
+    import base64
+    return base64.b64decode(value, validate=True)
+
+
+class BigWorldDataSectionReader:
+    """Reader/writer counterpart for the packed DataSection used by WoT."""
+
+    def __init__(self, data: bytes, preserve_types: bool = False):
+        self.data = data
+        self.preserve_types = preserve_types
+        self.pos = 0
+        self.strings: list[str] = []
+
+    def _read(self, size: int) -> bytes:
+        if size < 0 or self.pos + size > len(self.data):
+            raise ValueError(f"Truncated BigWorld DataSection at 0x{self.pos:X}")
+        value = self.data[self.pos:self.pos + size]
+        self.pos += size
+        return value
+
+    def _u8(self) -> int:
+        return self._read(1)[0]
+
+    def _u16(self) -> int:
+        return struct.unpack("<H", self._read(2))[0]
+
+    def _u32(self) -> int:
+        return struct.unpack("<I", self._read(4))[0]
+
+    def _cstring(self) -> str:
+        end = self.data.find(b"\0", self.pos)
+        if end < 0:
+            raise ValueError("Unterminated DataSection string table")
+        value = self.data[self.pos:end].decode("utf-8", errors="replace")
+        self.pos = end + 1
+        return value
+
+    @staticmethod
+    def _decode_int(raw: bytes) -> int:
+        if len(raw) not in (0, 1, 2, 4, 8):
+            raise ValueError(f"Invalid BigWorld integer width {len(raw)}")
+        return int.from_bytes(raw, "little", signed=True) if raw else 0
+
+    def _value(self, descriptor: int, previous: int, node: ET.Element, depth: int) -> None:
+        kind = (descriptor >> 28) & 0xF
+        end = descriptor & 0x0FFFFFFF
+        length = end - previous
+        if length < 0:
+            raise ValueError("Non-monotonic DataSection offsets")
+        if kind == 0:
+            self._section(node, depth + 1)
+            return
+        raw = self._read(length)
+        if self.preserve_types:
+            node.set("_bw_type", str(kind))
+        if kind == 1:
+            node.text = raw.decode("utf-8", errors="replace")
+        elif kind == 2:
+            node.text = str(self._decode_int(raw))
+        elif kind == 3:
+            if length % 4:
+                raise ValueError("Invalid DataSection float-array size")
+            values = struct.unpack("<" + "f" * (length // 4), raw) if raw else ()
+            node.text = " ".join(format(value, ".9g") for value in values)
+        elif kind == 4:
+            node.text = "1" if any(raw) else "0"
+        elif kind in (5, 6):
+            node.set("encoding", "base64" if kind == 5 else "encrypted-base64")
+            node.text = encode_blob(raw)
+        else:
+            raise ValueError(f"Unsupported DataSection value type {kind}")
+
+    def _section(self, parent: ET.Element, depth: int = 0) -> None:
+        if depth > 64:
+            raise ValueError("DataSection nesting exceeds 64 levels")
+        child_count = self._u16()
+        own_descriptor = self._u32()
+        descriptors = [(self._u16(), self._u32()) for _ in range(child_count)]
+        self._value(own_descriptor, 0, parent, depth)
+        previous = own_descriptor & 0x0FFFFFFF
+        for name_index, descriptor in descriptors:
+            if name_index >= len(self.strings):
+                raise ValueError("Invalid DataSection name index")
+            child = ET.SubElement(parent, self.strings[name_index])
+            self._value(descriptor, previous, child, depth)
+            previous = descriptor & 0x0FFFFFFF
+
+    def decode(self) -> ET.Element:
+        if len(self.data) < 6 or struct.unpack_from("<I", self.data)[0] != BIGWORLD_PACKED_MAGIC:
+            return ET.fromstring(self.data)
+        self._read(4)
+        version = self._u8()
+        if version != 0:
+            raise ValueError(f"Unsupported DataSection version {version}")
+        while True:
+            name = self._cstring()
+            if not name:
+                break
+            self.strings.append(name)
+        root = ET.Element("root")
+        self._section(root)
+        if self.pos != len(self.data):
+            raise ValueError(f"DataSection has {len(self.data) - self.pos} trailing bytes")
+        return root
+
+
+def decode_datasection(payload: bytes, preserve_types: bool = False) -> ET.Element:
+    return BigWorldDataSectionReader(payload, preserve_types=preserve_types).decode()
+
+
+def _leaf_type(node: ET.Element) -> int:
+    try:
+        return int(node.get("_bw_type", "1"))
+    except ValueError:
+        return 1
+
+
+def _leaf_bytes(node: ET.Element) -> tuple[int, bytes]:
+    kind = _leaf_type(node)
+    value = node.text or ""
+    if kind == 0:
+        return 0, b""
+    if kind == 1:
+        return kind, value.encode("utf-8")
+    if kind == 2:
+        number = int(value.strip() or "0")
+        if number == 0:
+            return kind, b""
+        for width in (1, 2, 4, 8):
+            if -(1 << (width * 8 - 1)) <= number < (1 << (width * 8 - 1)):
+                return kind, number.to_bytes(width, "little", signed=True)
+        raise ValueError(f"DataSection integer out of range: {number}")
+    if kind == 3:
+        values = [float(item) for item in value.replace(",", " ").split()]
+        return kind, struct.pack("<" + "f" * len(values), *values) if values else b""
+    if kind == 4:
+        return kind, b"\x01" if value.strip().casefold() in {"1", "true", "yes"} else b""
+    if kind in (5, 6):
+        return kind, decode_blob(value) if value else b""
+    raise ValueError(f"Unsupported DataSection writer type {kind}")
+
+
+def _collect_names(root: ET.Element) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+    for node in root.iter():
+        if node is root:
+            continue
+        if node.tag not in seen:
+            names.append(node.tag)
+            seen.add(node.tag)
+    return names
+
+
+def _encode_section(parent: ET.Element, name_ids: dict[str, int]) -> bytes:
+    body = bytearray()
+    own_kind, own_payload = _leaf_bytes(parent)
+    body.extend(own_payload)
+    offset = len(own_payload)
+    descriptors = []
+    for child in list(parent):
+        if list(child):
+            child_kind = 0
+            payload = _encode_section(child, name_ids)
+        else:
+            child_kind, payload = _leaf_bytes(child)
+        offset += len(payload)
+        descriptors.append((name_ids[child.tag], (child_kind << 28) | offset))
+        body.extend(payload)
+    header = bytearray(struct.pack("<HI", len(descriptors), (own_kind << 28) | len(own_payload)))
+    for name_id, descriptor in descriptors:
+        header.extend(struct.pack("<HI", name_id, descriptor))
+    return bytes(header + body)
+
+
+def _tree_signature(node: ET.Element) -> tuple:
+    kind, raw = _leaf_bytes(node)
+    return node.tag, kind, raw, tuple(_tree_signature(child) for child in list(node))
+
+
+def encode_datasection(root: ET.Element) -> bytes:
+    names = _collect_names(root)
+    if len(names) > 65535:
+        raise ValueError("Too many DataSection names")
+    ids = {name: index for index, name in enumerate(names)}
+    strings = b"".join(name.encode("utf-8") + b"\0" for name in names) + b"\0"
+    payload = struct.pack("<IB", BIGWORLD_PACKED_MAGIC, 0) + strings + _encode_section(root, ids)
+    decoded = decode_datasection(payload, preserve_types=True)
+    if _tree_signature(decoded) != _tree_signature(root):
+        raise ValueError("DataSection writer round-trip changed a value, type or child")
+    return payload
+
+
+def parse_primitive_file(payload: bytes) -> list[tuple[str, bytes, bytes]]:
+    if len(payload) < 8 or struct.unpack_from("<I", payload, 0)[0] != PRIMITIVES_MAGIC:
+        raise ValueError("Not a BigWorld .primitives file")
+    table_length = struct.unpack_from("<I", payload, len(payload) - 4)[0]
+    table_start = len(payload) - 4 - table_length
+    table_end = len(payload) - 4
+    if table_start < 4 or table_length <= 0:
+        raise ValueError("Invalid primitive section table length")
+    cursor, data_cursor = table_start, 4
+    sections: list[tuple[str, bytes, bytes]] = []
+    while cursor < table_end:
+        if cursor + 24 > table_end:
+            raise ValueError("Truncated primitive section table")
+        size = struct.unpack_from("<I", payload, cursor)[0]
+        unknown = payload[cursor + 4:cursor + 20]
+        name_length = struct.unpack_from("<I", payload, cursor + 20)[0]
+        if name_length < 1 or name_length > 256:
+            raise ValueError(f"Invalid primitive section name length {name_length}")
+        padded = (name_length + 3) & ~3
+        name_start = cursor + 24
+        if name_start + padded > table_end:
+            raise ValueError("Primitive section name extends beyond table")
+        name = payload[name_start:name_start + name_length].decode("ascii", errors="strict")
+        data_end = data_cursor + size
+        if data_end > table_start:
+            raise ValueError(f"Primitive section {name} extends beyond payload")
+        sections.append((name, payload[data_cursor:data_end], unknown))
+        data_cursor += (size + 3) & ~3
+        cursor = name_start + padded
+    if cursor != table_end or data_cursor != table_start:
+        raise ValueError("Primitive section directory/payload mismatch")
+    return sections
+
+
+def write_primitive_file(sections: list[tuple[str, bytes, bytes]]) -> bytes:
+    body = bytearray(struct.pack("<I", PRIMITIVES_MAGIC))
+    table = bytearray()
+    seen: set[str] = set()
+    for name, payload, unknown in sections:
+        if name.casefold() in seen:
+            raise ValueError(f"Duplicate primitive section {name}")
+        seen.add(name.casefold())
+        encoded_name = name.encode("ascii", errors="strict")
+        if not encoded_name or len(encoded_name) > 256:
+            raise ValueError("Invalid primitive section name")
+        body.extend(payload)
+        body.extend(b"\0" * ((-len(payload)) & 3))
+        table.extend(struct.pack("<I", len(payload)))
+        table.extend(unknown if len(unknown) == 16 else b"\0" * 16)
+        table.extend(struct.pack("<I", len(encoded_name)))
+        table.extend(encoded_name)
+        table.extend(b"\0" * ((-len(encoded_name)) & 3))
+    body.extend(table)
+    body.extend(struct.pack("<I", len(table)))
+    result = bytes(body)
+    parsed = parse_primitive_file(result)
+    if [(n, p) for n, p, _ in parsed] != [(n, p) for n, p, _ in sections]:
+        raise ValueError("Primitive section writer round-trip failed")
+    return result
+
+
+def decode_vehicle_xml(payload: bytes) -> ET.Element:
+    return decode_datasection(payload, preserve_types=True)
+
+
+def xml_bytes(root: ET.Element) -> bytes:
+    for node in root.iter():
+        node.attrib.pop("_bw_type", None)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def _node_identity(node: ET.Element) -> Optional[str]:
+    for key in ("identifier", "name", "id", "userString"):
+        child = node.find(key)
+        if child is not None and (child.text or "").strip():
+            return (child.text or "").strip().casefold()
+    return None
+
+
+def overlay_tree(target: ET.Element, incoming: ET.Element) -> ET.Element:
+    """Overlay old tank values on the 0.9.22 base without dropping newer fields."""
+    result = deepcopy(target)
+    result.attrib.update({k: v for k, v in incoming.attrib.items() if k != "_bw_type"})
+    if not list(incoming):
+        result.text = incoming.text
+        return result
+    for new_child in list(incoming):
+        candidates = [child for child in list(result) if child.tag == new_child.tag]
+        identity = _node_identity(new_child)
+        match = next(
+            (child for child in candidates if identity and _node_identity(child) == identity),
+            None,
+        )
+        if match is None and len(candidates) == 1:
+            match = candidates[0]
+        if match is None:
+            result.append(deepcopy(new_child))
+        elif list(new_child):
+            replacement = overlay_tree(match, new_child)
+            position = list(result).index(match)
+            result.remove(match)
+            result.insert(position, replacement)
+        else:
+            replacement = deepcopy(new_child)
+            position = list(result).index(match)
+            result.remove(match)
+            result.insert(position, replacement)
+    return result
+
+
+def direct_text(node: ET.Element, name: str) -> Optional[str]:
+    child = node.find(name)
+    return (child.text or "").strip() if child is not None and child.text else None
+
+
+def merge_list_entry(target: ET.Element, incoming: ET.Element) -> tuple[str, Optional[int]]:
+    key = incoming.tag
+    existing = target.find(key)
+    used: set[int] = set()
+    maximum = -1
+    for entry in list(target):
+        if not isinstance(entry.tag, str):
+            continue
+        value = direct_text(entry, "id")
+        try:
+            number = int(value) if value is not None else None
+        except ValueError:
+            number = None
+        if number is not None:
+            used.add(number)
+            maximum = max(maximum, number)
+    if existing is not None:
+        old_id = direct_text(existing, "id")
+        try:
+            assigned = int(old_id) if old_id is not None else None
+        except ValueError:
+            assigned = None
+    else:
+        source_id = direct_text(incoming, "id")
+        try:
+            assigned = int(source_id) if source_id is not None else None
+        except ValueError:
+            assigned = None
+    if assigned is None or (existing is None and assigned in used):
+        assigned = maximum + 1
+        while assigned in used:
+            assigned += 1
+    id_node = incoming.find("id")
+    if id_node is None:
+        id_node = ET.SubElement(incoming, "id")
+    id_node.text = str(assigned)
+    if existing is not None:
+        position = list(target).index(existing)
+        target.remove(existing)
+        target.insert(position, deepcopy(incoming))
+        return "updated", assigned
+    target.append(deepcopy(incoming))
+    return "added", assigned
+
+
+def find_matching_child(root: ET.Element, identifiers: list[str]) -> Optional[ET.Element]:
+    wanted = [normalize_key(value) for value in identifiers if value]
+    ranked: list[tuple[int, ET.Element]] = []
+    for child in list(root):
+        if not isinstance(child.tag, str):
+            continue
+        candidate = normalize_key(child.tag)
+        if candidate in wanted:
+            ranked.append((3, child))
+        elif any(candidate and key and (key.endswith(candidate) or candidate.endswith(key)) for key in wanted):
+            ranked.append((2, child))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    if len(ranked) > 1 and ranked[0][0] == ranked[1][0]:
+        return None
+    return ranked[0][1]
+
+
+class PackageIndex:
+    """Lazy reader for only the vehicle resources/configuration in .pkg archives."""
+
+    def __init__(self, directories: tuple[Path, ...] | list[Path], logger: logging.Logger):
+        self.entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
+        self.logger = logger
+        for directory in directories:
+            if not directory.is_dir():
+                self.logger.warning("PACKAGE_DIRECTORY_MISSING path=%s", directory)
+                continue
+            archives = sorted(
+                (path for path in directory.rglob("*") if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}),
+                key=lambda path: path.as_posix().casefold(),
+            )
+            for package in archives:
+                try:
+                    with zipfile.ZipFile(package, "r") as archive:
+                        for info in archive.infolist():
+                            if info.is_dir():
+                                continue
+                            member = normalize_path(info.filename)
+                            if member.casefold().startswith("res/"):
+                                member = member[4:]
+                            low = member.casefold()
+                            if low.startswith("vehicles/") or low.startswith("scripts/item_defs/vehicles/"):
+                                self.entries[low].append((package, info.filename))
+                except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+                    self.logger.warning("PACKAGE_SCAN_FAILED package=%s error=%s", package, exc)
+
+    def read(self, member_path: str) -> Optional[bytes]:
+        key = normalize_path(member_path).casefold()
+        for package, inner_name in self.entries.get(key, []):
+            try:
+                with zipfile.ZipFile(package, "r") as archive:
+                    return archive.read(inner_name)
+            except (OSError, KeyError, zipfile.BadZipFile, RuntimeError) as exc:
+                self.logger.warning("PACKAGE_READ_FAILED package=%s member=%s error=%s", package, inner_name, exc)
+        return None
+
+    def members_with_prefix(self, prefix: str) -> list[str]:
+        key = normalize_path(prefix).casefold().rstrip("/") + "/"
+        return sorted(
+            (member for member in self.entries if member.startswith(key)),
+            key=str.casefold,
+        )
+
+
+def discover_vehicle_directories(special_dir: Path) -> list[Path]:
+    return sorted(
+        (
+            path for path in special_dir.iterdir()
+            if path.is_dir() and path.name.casefold() not in SKIP_SPECIAL_DIRS
+            and not path.name.startswith(".")
+        ),
+        key=lambda path: path.name.casefold(),
+    )
+
+
+def discover_config_source(special_dir: Path, vehicle_id: str) -> Optional[dict]:
+    wanted = normalize_key(vehicle_id)
+    candidates = []
+    for version in ("vehicles0950", "vehicles0900"):
+        version_dir = special_dir / version
+        if not version_dir.is_dir():
+            continue
+        for nation_dir in sorted((path for path in version_dir.iterdir() if path.is_dir()), key=lambda p: p.name.casefold()):
+            for config in sorted(nation_dir.glob("*.xml"), key=lambda p: p.name.casefold()):
+                if config.stem.casefold() in {"list", "customization", "observer"}:
+                    continue
+                candidate = normalize_key(config.stem)
+                if candidate == wanted:
+                    score = 3
+                elif candidate and wanted.endswith(candidate):
+                    score = 2
+                elif wanted and candidate.endswith(wanted):
+                    score = 1
+                else:
+                    continue
+                candidates.append({
+                    "version": version,
+                    "nation": nation_dir.name,
+                    "path": config,
+                    "score": score,
+                    "stem": config.stem,
+                })
+    if not candidates:
+        return None
+    priority = {"vehicles0950": 2, "vehicles0900": 1}
+    candidates.sort(
+        key=lambda item: (item["score"], priority[item["version"]], item["path"].as_posix().casefold()),
+        reverse=True,
+    )
+    best = candidates[0]
+    same_rank = [
+        item for item in candidates
+        if (item["score"], priority[item["version"]]) == (best["score"], priority[best["version"]])
+    ]
+    if len(same_rank) > 1:
+        return None
+    return best
+
+
+def convert_resource(payload: bytes, relative_path: str) -> tuple[bytes, str]:
+    suffix = PurePosixPath(relative_path).suffix.casefold()
+    if suffix in {".model", ".visual"}:
+        root = decode_datasection(payload, preserve_types=True)
+        return encode_datasection(root), "datasection-repacked"
+    if suffix == ".primitives":
+        sections = parse_primitive_file(payload)
+        return write_primitive_file(sections), "primitives-repacked"
+    if suffix == ".dds":
+        if len(payload) < 128 or payload[:4] != b"DDS ":
+            raise ValueError("Invalid DDS header")
+        return payload, "dds-preserved"
+    return payload, "copied"
+
+
+def validate_vehicle_resources(vehicle_id: str, resources: dict[str, bytes]) -> list[str]:
+    errors: list[str] = []
+    keys = {normalize_path(key).casefold() for key in resources}
+    prefix = f"vehicles/{vehicle_id}/"
+    for relative, payload in resources.items():
+        suffix = PurePosixPath(relative).suffix.casefold()
+        if suffix == ".model":
+            try:
+                root = decode_datasection(payload, preserve_types=True)
+                for field in ("nodefullVisual", "nodelessVisual"):
+                    value = direct_text(root, field)
+                    if not value:
+                        continue
+                    linked = normalize_path(value)
+                    if not linked.casefold().startswith("vehicles/"):
+                        linked = normalize_path(prefix + linked)
+                    if linked.casefold() not in keys:
+                        errors.append(f"{relative}: model link is missing: {value}")
+            except Exception as exc:
+                errors.append(f"{relative}: model validation failed: {type(exc).__name__}: {exc}")
+        elif suffix == ".visual":
+            try:
+                root = decode_datasection(payload, preserve_types=True)
+                if root.findall(".//geometry"):
+                    primitive = str(PurePosixPath(relative).with_suffix(".primitives"))
+                    if primitive.casefold() not in keys:
+                        errors.append(f"{relative}: matching primitive file is missing")
+            except Exception as exc:
+                errors.append(f"{relative}: visual validation failed: {type(exc).__name__}: {exc}")
+        elif suffix == ".primitives":
+            try:
+                parse_primitive_file(payload)
+            except Exception as exc:
+                errors.append(f"{relative}: primitive validation failed: {type(exc).__name__}: {exc}")
+    return errors
+
+
+def convert_vehicle(
+    vehicle_dir: Path,
+    source_index: PackageIndex,
+    target_index: PackageIndex,
+    target_root: Path,
+    logger: logging.Logger,
+    dry_run: bool = False,
+) -> dict:
+    vehicle_id = vehicle_dir.name
+    prefix = f"vehicles/{vehicle_id}"
+    resource_payloads: dict[str, bytes] = {}
+
+    # Checked-in SPECIAL files take precedence. packages0950 is searched before
+    # packages0900, so a later archive fills only resources absent from SPECIAL.
+    for path in sorted((item for item in vehicle_dir.rglob("*") if item.is_file()), key=lambda p: p.as_posix().casefold()):
+        relative = normalize_path(f"{prefix}/{path.relative_to(vehicle_dir).as_posix()}")
+        resource_payloads[relative] = path.read_bytes()
+    for member in source_index.members_with_prefix(prefix):
+        if member not in resource_payloads:
+            payload = source_index.read(member)
+            if payload is not None:
+                resource_payloads[member] = payload
+
+    report = {
+        "vehicle_id": vehicle_id,
+        "source_resources": len(resource_payloads),
+        "written_resources": [],
+        "errors": [],
+        "warnings": [],
+    }
+    for relative, source_payload in sorted(resource_payloads.items(), key=lambda item: item[0].casefold()):
+        try:
+            converted, method = convert_resource(source_payload, relative)
+            destination = target_root.joinpath(*PurePosixPath(relative).parts)
+            report["written_resources"].append({
+                "path": relative,
+                "method": method,
+                "bytes": len(converted),
+                "sha256": sha256(converted),
+            })
+            if not dry_run:
+                atomic_write(destination, converted)
+        except Exception as exc:
+            detail = f"{relative}: {type(exc).__name__}: {exc}"
+            report["errors"].append(detail)
+            logger.exception("RESOURCE_CONVERSION_FAILED vehicle=%s resource=%s", vehicle_id, relative)
+
+    validation_errors = validate_vehicle_resources(vehicle_id, resource_payloads)
+    report["errors"].extend(validation_errors)
+    report["status"] = "failed" if report["errors"] else "complete"
+    logger.info(
+        "VEHICLE_RESOURCES vehicle=%s resources=%d converted=%d errors=%d",
+        vehicle_id, len(resource_payloads), len(report["written_resources"]), len(report["errors"]),
+    )
+    return report
+
+
+def install_vehicle_config_and_list(
+    special_dir: Path,
+    vehicle_id: str,
+    source_index: PackageIndex,
+    target_index: PackageIndex,
+    target_root: Path,
+    logger: logging.Logger,
+    dry_run: bool = False,
+) -> dict:
+    discovered = discover_config_source(special_dir, vehicle_id)
+    if discovered is None:
+        return {"vehicle_id": vehicle_id, "status": "not-found", "reason": "No unambiguous old vehicle XML source"}
+
+    nation = discovered["nation"]
+    stem = discovered["stem"]
+    config_relative = (VEHICLE_XML_ROOT / nation / f"{stem}.xml").as_posix()
+    list_relative = (VEHICLE_XML_ROOT / nation / "list.xml").as_posix()
+
+    source_config = source_index.read(config_relative) or discovered["path"].read_bytes()
+    try:
+        incoming_config = decode_vehicle_xml(source_config)
+    except Exception as exc:
+        return {"vehicle_id": vehicle_id, "status": "failed", "reason": f"Cannot decode source config: {exc}"}
+
+    target_config_path = target_root.joinpath(*PurePosixPath(config_relative).parts)
+    target_config = target_config_path.read_bytes() if target_config_path.is_file() else target_index.read(config_relative)
+    if target_config:
+        try:
+            base_config = decode_vehicle_xml(target_config)
+            merged_config = overlay_tree(base_config, incoming_config)
+            config_action = "merged-with-0.9.22-base"
+        except Exception as exc:
+            logger.warning("CONFIG_BASE_UNREADABLE vehicle=%s error=%s; using source config", vehicle_id, exc)
+            merged_config = incoming_config
+            config_action = "source-only"
+    else:
+        merged_config = incoming_config
+        config_action = "source-only"
+    if not dry_run:
+        atomic_write(target_config_path, xml_bytes(merged_config))
+
+    source_list = source_index.read(list_relative)
+    local_list = discovered["path"].parent / "list.xml"
+    if source_list is None and local_list.is_file():
+        source_list = local_list.read_bytes()
+    target_list_path = target_root.joinpath(*PurePosixPath(list_relative).parts)
+    target_list_payload = target_list_path.read_bytes() if target_list_path.is_file() else target_index.read(list_relative)
+    list_action = "skipped"
+    if source_list and target_list_payload:
+        try:
+            source_list_root = decode_vehicle_xml(source_list)
+            target_list_root = decode_vehicle_xml(target_list_payload)
+            source_entry = find_matching_child(source_list_root, [vehicle_id, stem])
+            if source_entry is None:
+                logger.warning("LIST_ENTRY_NOT_FOUND vehicle=%s nation=%s", vehicle_id, nation)
+                list_action = "entry-not-found"
+            else:
+                status, numeric_id = merge_list_entry(target_list_root, deepcopy(source_entry))
+                if not dry_run:
+                    atomic_write(target_list_path, xml_bytes(target_list_root))
+                list_action = f"{status}:id={numeric_id}"
+        except Exception as exc:
+            logger.warning("LIST_MERGE_FAILED vehicle=%s error=%s", vehicle_id, exc)
+            list_action = f"failed:{type(exc).__name__}"
+    elif not target_list_payload:
+        list_action = "no-0.9.22-base-list"
+    else:
+        list_action = "no-old-source-list"
+
+    logger.info(
+        "VEHICLE_CONFIG vehicle=%s nation=%s source=%s config=%s list=%s",
+        vehicle_id, nation, discovered["version"], config_action, list_action,
+    )
+    return {
+        "vehicle_id": vehicle_id,
+        "nation": nation,
+        "source_version": discovered["version"],
+        "config": config_action,
+        "list": list_action,
+        "status": "complete" if config_action else "partial",
+    }
+
+
+def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
+    target_root = client_dir / "res_mods2" / TARGET_VERSION
+    source_dirs = (
+        client_dir / "res" / "packages0950",
+        client_dir / "res" / "packages0900",
+    )
+    target_packages = client_dir / "res" / "packages"
+    log_path = special_dir / "special_converter.log"
+    logger = logging.getLogger("wot-special-converter")
+    logger.setLevel(logging.INFO)
+    logger.handlers.clear()
+    formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
+    file_handler = logging.FileHandler(log_path, encoding="utf-8")
+    file_handler.setFormatter(formatter)
+    console_handler = logging.StreamHandler()
+    console_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
+    logger.addHandler(console_handler)
+
+    logger.info("SPECIAL_CONVERT_START source=%s target=%s", special_dir, target_root)
+    source_index = PackageIndex(source_dirs, logger)
+    target_index = PackageIndex((target_packages,), logger)
+    vehicles = discover_vehicle_directories(special_dir)
+    if not vehicles:
+        logger.error("No vehicle directories found under %s", special_dir)
+        return 2
+    if not dry_run:
+        target_root.mkdir(parents=True, exist_ok=True)
+
+    reports = []
+    for index, vehicle_dir in enumerate(vehicles, 1):
+        logger.info("VEHICLE_START index=%d total=%d id=%s", index, len(vehicles), vehicle_dir.name)
+        resource_report = convert_vehicle(
+            vehicle_dir, source_index, target_index, target_root, logger, dry_run=dry_run
+        )
+        config_report = install_vehicle_config_and_list(
+            special_dir, vehicle_dir.name, source_index, target_index,
+            target_root, logger, dry_run=dry_run,
+        )
+        reports.append({"resources": resource_report, "vehicle_xml": config_report})
+
+    summary = {
+        "client_dir": str(client_dir),
+        "special_dir": str(special_dir),
+        "target_dir": str(target_root),
+        "source_package_dirs": [str(path) for path in source_dirs],
+        "target_package_dir": str(target_packages),
+        "dry_run": dry_run,
+        "vehicles": len(reports),
+        "resource_errors": sum(len(item["resources"]["errors"]) for item in reports),
+        "resources_written": sum(len(item["resources"]["written_resources"]) for item in reports),
+        "vehicle_reports": reports,
+    }
+    report_path = special_dir / "special_converter_report.json"
+    if not dry_run:
+        report_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    logger.info("SPECIAL_CONVERT_END vehicles=%d errors=%d resources=%d",
+                len(reports), summary["resource_errors"], summary["resources_written"])
+    return 1 if summary["resource_errors"] else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Convert SPECIAL event tanks to WoT 0.9.22 in res_mods2")
+    parser.add_argument("--client-dir", type=Path, default=CLIENT_DIR)
+    parser.add_argument("--special-dir", type=Path, default=SCRIPT_DIR)
+    parser.add_argument("--dry-run", action="store_true", help="Validate and report without writing game files")
+    args = parser.parse_args()
+    return run(args.client_dir, args.special_dir, dry_run=args.dry_run)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
