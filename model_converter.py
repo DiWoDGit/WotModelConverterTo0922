@@ -3199,8 +3199,9 @@ def append_collision_material_ids(parent: ET.Element, material_names: Iterable[s
 
 
 def make_bsp2_materials(material_names: list[str]) -> bytes:
-    root = ET.Element("temp_bsp_materials")
+    root = ET.Element("temp_bsp_materials.xml")
     append_collision_material_ids(root, material_names)
+    ET.indent(root, space="\t")
     return ET.tostring(root, encoding="utf-8", xml_declaration=False)
 
 

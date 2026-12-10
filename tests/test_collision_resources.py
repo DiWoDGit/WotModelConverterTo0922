@@ -507,8 +507,13 @@ class CollisionInitializationTests(unittest.TestCase):
             # matching visual material.
             self.assertEqual(triangle_materials_by_z, {0.0: 0, 1.0: 1})
 
-            bsp2_materials = ET.fromstring(sections["bsp2_materials"])
-            self.assertEqual(bsp2_materials.tag, "temp_bsp_materials")
+            bsp2_materials_xml = sections["bsp2_materials"]
+            self.assertIn(b"\n", bsp2_materials_xml)
+            self.assertTrue(
+                bsp2_materials_xml.startswith(b"<temp_bsp_materials.xml>")
+            )
+            bsp2_materials = ET.fromstring(bsp2_materials_xml)
+            self.assertEqual(bsp2_materials.tag, "temp_bsp_materials.xml")
             primitive_materials = [
                 (node.text or "").strip()
                 for node in bsp2_materials.findall("id")
