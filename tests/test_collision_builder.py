@@ -41,6 +41,32 @@ class CollisionBuilderTests(unittest.TestCase):
         self.assertAlmostEqual(2.0, result[1], places=5)
         self.assertAlmostEqual(0.0, result[2], places=5)
 
+    def test_page_member_is_read_with_its_reflected_byte_offset(self):
+        class FakeGraph:
+            types = [{"members": [
+                {"name": "page", "offset": 0x5B, "type_index": 1}
+            ]}]
+
+            def __init__(self):
+                self.buf = bytearray(0x60)
+                self.buf[0x5B] = 3
+                self.buf[0x5C] = 7
+                self.buf[0x5D] = 9
+
+            @staticmethod
+            def _all_members(type_info):
+                return type_info["members"]
+
+            def _decode(self, offset, _type_index):
+                return self.buf[offset]
+
+        graph = FakeGraph()
+        item = {"type_index": 0, "type": "hkcdStaticMeshTree::Section"}
+        self.assertEqual(
+            collision_builder._read_reflected_uint_member(graph, item, 0, "page"),
+            3,
+        )
+
     def test_shape_data_references_include_every_entry(self):
         shape = {
             "entries": [
@@ -54,23 +80,171 @@ class CollisionBuilderTests(unittest.TestCase):
             collision_builder._shape_data_refs(shape, _FakeGraph()),
         )
 
-    def test_index_groups_store_their_vertex_ranges(self):
+    def test_index_groups_store_contiguous_material_vertex_ranges(self):
         payload, index_count = collision_builder._write_index_section(
             vertex_count=9,
-            triangle_material_indices=[0, 1, 0],
+            triangle_material_indices=[0, 0, 1],
             material_count=2,
         )
         self.assertEqual(index_count, 9)
         self.assertEqual(
             struct.unpack_from("<9H", payload, 72),
-            (0, 1, 2, 6, 7, 8, 3, 4, 5),
+            (0, 1, 2, 3, 4, 5, 6, 7, 8),
         )
         group_table = 72 + index_count * 2
         groups = [
             struct.unpack_from("<4I", payload, group_table + index * 16)
             for index in range(2)
         ]
-        self.assertEqual(groups, [(0, 2, 0, 9), (6, 1, 3, 3)])
+        self.assertEqual(groups, [(0, 2, 0, 6), (6, 1, 6, 3)])
+        with self.assertRaisesRegex(ValueError, "grouped contiguously"):
+            collision_builder._write_index_section(9, [0, 1, 0], 2)
+
+    def test_bsp_tree_shares_crossing_triangles_between_both_children(self):
+        triangles = []
+        for z in range(-11, 12):
+            triangles.append((
+                (-1.0, -1.0, float(z)),
+                (1.0, -1.0, float(z)),
+                (-1.0, 1.0, float(z)),
+            ))
+        triangles.extend([
+            ((0.0, -1.0, 2.0), (0.0, 1.0, 2.0), (0.0, 0.0, -2.0)),
+            ((0.5, -1.0, 2.0), (0.5, 1.0, 2.0), (0.5, 0.0, -2.0)),
+        ])
+        tree = collision_builder._bsp2_tree(triangles)
+        root = tree[0]
+        self.assertNotEqual(root["front"], collision_builder._SENTINEL)
+        self.assertNotEqual(root["back"], collision_builder._SENTINEL)
+        self.assertAlmostEqual(root["plane"][2], 1.0, places=5)
+        self.assertAlmostEqual(root["plane"][3], 0.0, places=5)
+
+        def subtree_triangles(node_index):
+            node = tree[node_index]
+            result = set(node["triangles"])
+            for child in (node["front"], node["back"]):
+                if child != collision_builder._SENTINEL:
+                    result.update(subtree_triangles(child))
+            return result
+
+        for crossing_index in (len(triangles) - 2, len(triangles) - 1):
+            self.assertIn(crossing_index, subtree_triangles(root["front"]))
+            self.assertIn(crossing_index, subtree_triangles(root["back"]))
+
+        payload = collision_builder.write_bsp2_v2(
+            triangles,
+            ((-1.0, -1.0, -11.0), (1.0, 1.0, 11.0)),
+            [0] * len(triangles),
+        )
+        stats = model_converter.validate_bsp2_v2(payload)
+        self.assertGreater(stats["shared_triangle_pointers"], 0)
+
+        def line_triangle_fraction(start, stop, triangle):
+            direction = tuple(stop[i] - start[i] for i in range(3))
+            edge1 = tuple(triangle[1][i] - triangle[0][i] for i in range(3))
+            edge2 = tuple(triangle[2][i] - triangle[0][i] for i in range(3))
+            p_vector = (
+                direction[1] * edge2[2] - direction[2] * edge2[1],
+                direction[2] * edge2[0] - direction[0] * edge2[2],
+                direction[0] * edge2[1] - direction[1] * edge2[0],
+            )
+            determinant = sum(edge1[i] * p_vector[i] for i in range(3))
+            if abs(determinant) < 1e-9:
+                return None
+            inverse = 1.0 / determinant
+            t_vector = tuple(start[i] - triangle[0][i] for i in range(3))
+            u = sum(t_vector[i] * p_vector[i] for i in range(3)) * inverse
+            q_vector = (
+                t_vector[1] * edge1[2] - t_vector[2] * edge1[1],
+                t_vector[2] * edge1[0] - t_vector[0] * edge1[2],
+                t_vector[0] * edge1[1] - t_vector[1] * edge1[0],
+            )
+            v = sum(direction[i] * q_vector[i] for i in range(3)) * inverse
+            fraction = sum(edge2[i] * q_vector[i] for i in range(3)) * inverse
+            if u < -1e-9 or v < -1e-9 or u + v > 1.0 + 1e-9:
+                return None
+            if fraction < 0.0 or fraction > 1.0:
+                return None
+            return fraction
+
+        triangle_count, node_count, shared_count = struct.unpack_from("<III", payload, 16)
+        triangle_offset = 60
+        shared_offset = triangle_offset + triangle_count * 40
+        shared = struct.unpack_from(
+            "<" + "I" * shared_count, payload, shared_offset
+        ) if shared_count else ()
+        node_offset = shared_offset + shared_count * 4
+        serialized_triangles = []
+        for index in range(triangle_count):
+            values = struct.unpack_from("<9f", payload, triangle_offset + index * 40)
+            serialized_triangles.append((
+                tuple(values[0:3]), tuple(values[3:6]), tuple(values[6:9])
+            ))
+        nodes = [
+            struct.unpack_from("<II4fIIII", payload, node_offset + index * 40)
+            for index in range(node_count)
+        ]
+
+        def visited_triangles(start, stop):
+            tolerance = model_converter.BSP2_PLANE_TOLERANCE
+            found = set()
+
+            def add_node_triangles(node):
+                direct_offset, direct_count, shared_start, shared_count = node[6:10]
+                if direct_offset != 0xFFFFFFFF:
+                    found.update(range(direct_offset, direct_offset + direct_count))
+                if shared_start != 0xFFFFFFFF:
+                    found.update(shared[shared_start:shared_start + shared_count])
+
+            def walk(node_index):
+                node = nodes[node_index]
+                front, back = node[:2]
+                if front == 0xFFFFFFFF and back == 0xFFFFFFFF:
+                    add_node_triangles(node)
+                    return
+                plane = node[2:6]
+                start_distance = sum(plane[i] * start[i] for i in range(3)) - plane[3]
+                end_distance = sum(plane[i] * stop[i] for i in range(3)) - plane[3]
+                if start_distance > tolerance and end_distance > tolerance:
+                    walk(front)
+                elif start_distance < -tolerance and end_distance < -tolerance:
+                    walk(back)
+                else:
+                    add_node_triangles(node)
+                    if front != 0xFFFFFFFF:
+                        walk(front)
+                    if back != 0xFFFFFFFF:
+                        walk(back)
+
+            walk(0)
+            hits = [
+                (fraction, index)
+                for index, triangle in enumerate(serialized_triangles)
+                if index in found
+                for fraction in [line_triangle_fraction(start, stop, triangle)]
+                if fraction is not None
+            ]
+            return sorted(hits)
+
+        start = (-1.0, 0.0, 0.5)
+        stop = (1.0, 0.0, 0.5)
+        all_hits = sorted(
+            (fraction, index)
+            for index, triangle in enumerate(triangles)
+            for fraction in [line_triangle_fraction(start, stop, triangle)]
+            if fraction is not None
+        )
+        self.assertTrue(all_hits)
+        visited_hits = visited_triangles(start, stop)
+        self.assertEqual(visited_hits[0][0], all_hits[0][0])
+        self.assertAlmostEqual(
+            serialized_triangles[visited_hits[0][1]][0][0], 0.0, places=5
+        )
+
+    def test_raw_transform_matrix_is_rejected_when_layout_is_ambiguous(self):
+        raw = struct.pack("<12f", *[float(i) for i in range(12)]).hex()
+        with self.assertRaisesRegex(ValueError, "ambiguous row/column"):
+            collision_builder._matrix_from_fields({"raw_hex": raw, "undecoded": True})
 
     def test_new_bsp2_tree_stores_each_triangle_once(self):
         triangles = []

@@ -31,6 +31,7 @@ BIGWORLD_PACKED_MAGIC = 0x62A14E45
 LEGACY_PRIMITIVES_MAGIC = 0x42A14E65
 
 BSP2_MAGIC = 0x02505342
+BSP2_PLANE_TOLERANCE = 0.01
 
 def _encode_datasection_blob_text(payload: bytes) -> str:
     """Encode an opaque DataSection BLOB value, never a resource path."""
@@ -593,7 +594,7 @@ class HavokTag0Graph:
                         fields[member["name"]] = self._decode(offset + rel, member_type, depth + 1)
             if fields:
                 return fields
-        return {"raw_hex": self.buf[offset:offset + min(size, 48)].hex(), "undecoded": True}
+        return {"raw_hex": self.buf[offset:offset + size].hex(), "undecoded": True}
 
     def read(self, item_index: int) -> list[Any]:
         if not item_index:
@@ -3128,9 +3129,14 @@ def validate_bsp2_v2(data: bytes) -> dict:
                     sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
                     for point in triangle
                 ]
-                if max(abs(value) for value in distances) <= 1e-3:
+                max_distance = max(abs(value) for value in distances)
+                if max_distance > BSP2_PLANE_TOLERANCE + 1e-4:
+                    raise ValueError(
+                        f"BSP2 node {node_index}: triangle {triangle_index} "
+                        f"is {max_distance:.6g} m from its partition plane"
+                    )
+                if max_distance <= 1e-3:
                     has_plane_triangle = True
-                    break
             if not has_plane_triangle:
                 raise ValueError(
                     f"BSP2 node {node_index}: no direct or shared triangle lies on its partition plane"

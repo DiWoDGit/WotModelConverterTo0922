@@ -123,9 +123,9 @@ def _matrix_from_fields(fields: Any):
     if isinstance(fields, dict):
         raw = _raw_floats(fields)
         if raw is not None and len(raw) in (12, 16):
-            if len(raw) == 16:
-                return tuple(float(raw[row * 4 + col]) for row in range(3) for col in range(4))
-            return tuple(float(x) for x in raw)
+            raise ValueError(
+                "Unsupported raw Havok transform matrix layout; refusing an ambiguous row/column interpretation"
+            )
 
     translation_value = _find_named(fields, {"translation", "position", "m_translation"})
     rotation_value = _find_named(fields, {"rotation", "orientation", "m_rotation"})
@@ -194,6 +194,27 @@ def _shape_data_refs(shape_row: dict, graph) -> list[int]:
             seen.add(data_ref)
             result.append(data_ref)
     return result
+
+
+def _read_reflected_uint_member(graph, item: dict, record_offset: int, name: str) -> int:
+    """Read an integer member using the Havok TYPE reflection table."""
+    type_info = graph.types[item["type_index"]]
+    members = [
+        member for member in graph._all_members(type_info)
+        if member["name"].casefold() == name.casefold()
+    ]
+    if len(members) != 1:
+        raise ValueError(
+            "Havok %s reflection has %d members named %s"
+            % (item["type"], len(members), name)
+        )
+    member = members[0]
+    value = graph._decode(record_offset + member["offset"], member["type_index"])
+    if type(value) is not int or value < 0:
+        raise ValueError(
+            "Havok %s.%s is not a non-negative integer" % (item["type"], name)
+        )
+    return value
 
 
 def _read_array(graph, item_index: int, code: str, expected_types=()):
@@ -305,7 +326,7 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
         packed_count, primitive_count = struct.unpack_from("<BB", graph.buf, section_offset + 0x58)
         if packed_count and not all(math.isfinite(value) for value in codec):
             raise ValueError("Compressed-mesh section has invalid quantization codec")
-        page = struct.unpack_from("<H", graph.buf, section_offset + 0x5E)[0]
+        page = _read_reflected_uint_member(graph, sections, section_offset, "page")
         next_shared = (
             struct.unpack_from("<I", graph.buf, section_start + (section_index + 1) * 0x60 + 0x4C)[0]
             if section_index + 1 < sections["count"] else shared_index_item["count"]
@@ -364,6 +385,11 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
                 d = store_vertex(decode_vertex(record[3]))
                 triangles.append((output_vertices[a], output_vertices[c], output_vertices[d]))
 
+    if custom_primitive_count:
+        raise ValueError(
+            "Compressed mesh contains %d unsupported custom primitive record(s)"
+            % custom_primitive_count
+        )
     return {
         "triangles": triangles,
         "sections": sections["count"],
@@ -423,17 +449,11 @@ def _body_triangles(graph, body, compressed_cache, convex_by_vertices):
                 for triangle in compressed_cache[data_id]["triangles"]:
                     output.append(tuple(_transform_point(world, point) for point in triangle))
 
-        elif shape_type in ("hknpConvexShape", "hknpTriangleShape"):
-            entries = shape.get("entries") or [shape.get("first_entry", {})]
-            for entry in entries:
-                hull = entry.get("hull", {}) if isinstance(entry, dict) else {}
-                vertices_id = graph.ref(hull, "vertices")
-                piece = convex_by_vertices.get(vertices_id)
-                if piece is None:
-                    continue
-                for face in piece.triangles:
-                    points = tuple(piece.vertices[index] for index in face)
-                    output.append(tuple(_transform_point(world, point) for point in points))
+        else:
+            raise ValueError(
+                "Unsupported Havok collision shape type %r; refusing partial mesh conversion"
+                % shape_type
+            )
     return output
 
 
@@ -449,14 +469,11 @@ def _triangle_plane(triangle):
     return normal + (sum(normal[i] * p0[i] for i in range(3)),)
 
 
-def _bsp2_tree(triangles, leaf_size=12):
-    """Build a conservative BSP: each source triangle is stored exactly once."""
+def _bsp2_tree(triangles, leaf_size=10):
+    """Build a BigWorld-compatible BSP; crossing triangles enter both children."""
     if not triangles:
         raise ValueError("Cannot build BSP2 for an empty collision mesh")
-    points = [point for triangle in triangles for point in triangle]
-    low, high = legacy.calculate_bounds(points)
-    diagonal = math.sqrt(sum((high[i] - low[i]) ** 2 for i in range(3)))
-    tolerance = max(1.0e-5, diagonal * 1.0e-6)
+    tolerance = legacy.BSP2_PLANE_TOLERANCE
     dummy_plane = (1.0, 0.0, 0.0, 0.0)
     nodes = []
 
@@ -469,12 +486,10 @@ def _bsp2_tree(triangles, leaf_size=12):
             "triangles": [],
         }
         nodes.append(node)
-        if len(indices) <= leaf_size or depth >= 48:
+        if len(indices) <= leaf_size or depth >= 64:
             node["triangles"] = list(indices)
             return node_index
 
-        # Deterministic, evenly spaced plane candidates avoid order-dependent
-        # first-triangle partitions and keep construction bounded.
         candidate_count = min(24, len(indices))
         if candidate_count == len(indices):
             candidates = list(indices)
@@ -483,51 +498,61 @@ def _bsp2_tree(triangles, leaf_size=12):
                 indices[(sample * (len(indices) - 1)) // (candidate_count - 1)]
                 for sample in range(candidate_count)
             ]
-        best = None
+
+        best_plane = None
         best_groups = None
         best_score = None
-
         for candidate in candidates:
             plane = _triangle_plane(triangles[candidate])
             if plane is None:
                 continue
             front = []
             back = []
-            local = []
+            on = []
+            crossing = []
             for triangle_index in indices:
                 distances = [
                     sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
                     for point in triangles[triangle_index]
                 ]
-                if min(distances) > tolerance:
+                has_front = any(value > tolerance for value in distances)
+                has_back = any(value < -tolerance for value in distances)
+                if has_front and has_back:
                     front.append(triangle_index)
-                elif max(distances) < -tolerance:
+                    back.append(triangle_index)
+                    crossing.append(triangle_index)
+                elif has_front:
+                    front.append(triangle_index)
+                elif has_back:
                     back.append(triangle_index)
                 else:
-                    local.append(triangle_index)
-            if not front or not back:
+                    on.append(triangle_index)
+
+            if not front or not back or not on:
+                continue
+            if len(front) >= len(indices) or len(back) >= len(indices):
+                continue
+            child_reference_count = len(front) + len(back)
+            if child_reference_count > len(indices) * 1.5:
                 continue
             score = (
-                len(local),
+                len(crossing),
                 abs(len(front) - len(back)),
                 max(len(front), len(back)),
+                child_reference_count,
             )
             if best_score is None or score < best_score:
-                best = plane
-                best_groups = (front, back, local)
+                best_plane = plane
+                best_groups = (front, back, on)
                 best_score = score
 
-        if best is None or best_groups is None:
+        if best_plane is None or best_groups is None:
             node["triangles"] = list(indices)
             return node_index
 
-        front, back, local = best_groups
-        if len(local) >= len(indices) - 1:
-            node["triangles"] = list(indices)
-            return node_index
-
-        node["plane"] = best
-        node["triangles"] = local
+        front, back, on = best_groups
+        node["plane"] = best_plane
+        node["triangles"] = on
         node["front"] = build(front, depth + 1)
         node["back"] = build(back, depth + 1)
         return node_index
@@ -537,7 +562,7 @@ def _bsp2_tree(triangles, leaf_size=12):
 
 
 def write_bsp2_v2(triangles, bounds, triangle_material_indices):
-    """Serialize a new, non-duplicating BigWorld BSP2 v2 tree."""
+    """Serialize BSP2 v2 with direct triangles and shared references."""
     if not triangles:
         raise ValueError("Cannot write an empty BSP2 collision mesh")
     if len(triangles) != len(triangle_material_indices):
@@ -546,17 +571,50 @@ def write_bsp2_v2(triangles, bounds, triangle_material_indices):
         raise ValueError("BSP2 material index is outside uint16 range")
 
     nodes = _bsp2_tree(triangles)
-    order = [triangle for node in nodes for triangle in node["triangles"]]
-    if len(order) != len(triangles) or len(set(order)) != len(triangles):
-        raise ValueError("BSP2 tree did not assign every triangle exactly once")
-    remap = {source: target for target, source in enumerate(order)}
+    order = []
+    remap = {}
+    serialized_nodes = []
+    shared_triangle_order = []
 
+    for node in nodes:
+        direct = []
+        shared = []
+        for source_index in node["triangles"]:
+            target_index = remap.get(source_index)
+            if target_index is None:
+                target_index = len(order)
+                remap[source_index] = target_index
+                order.append(source_index)
+                direct.append(target_index)
+            else:
+                shared.append(target_index)
+
+        if direct and direct != list(range(direct[0], direct[0] + len(direct))):
+            raise ValueError("BSP2 node direct triangles are not contiguous")
+        direct_offset = direct[0] if direct else _SENTINEL
+        shared_offset = len(shared_triangle_order) if shared else _SENTINEL
+        shared_triangle_order.extend(shared)
+        serialized_nodes.append({
+            "front": node["front"],
+            "back": node["back"],
+            "plane": node["plane"],
+            "direct_offset": direct_offset,
+            "direct_count": len(direct),
+            "shared_offset": shared_offset,
+            "shared_count": len(shared),
+        })
+
+    if len(order) != len(triangles) or len(remap) != len(triangles):
+        raise ValueError("BSP2 tree did not assign every source triangle")
+    if len(shared_triangle_order) > 0xFFFFFFFF:
+        raise ValueError("BSP2 shared-triangle table exceeds uint32 count")
+
+    low, high = bounds
     body = bytearray(struct.pack(
         "<7I",
         legacy.BSP2_MAGIC, 16, 40, 40,
-        len(triangles), len(nodes), 0,
+        len(triangles), len(nodes), len(shared_triangle_order),
     ))
-    low, high = bounds
     body.extend(struct.pack("<8f", *(tuple(low) + tuple(high) + (0.0, 0.0))))
     for source_index in order:
         flat = tuple(float(value) for point in triangles[source_index] for value in point)
@@ -566,30 +624,23 @@ def write_bsp2_v2(triangles, bounds, triangle_material_indices):
             "<9fHH", *flat, int(triangle_material_indices[source_index]), 0
         ))
 
-    offset = 0
-    for node in nodes:
-        own = [remap[index] for index in node["triangles"]]
-        own.sort()
-        if own and own != list(range(own[0], own[0] + len(own))):
-            raise ValueError("BSP2 node triangles are not contiguous after serialization")
-        direct_offset = own[0] if own else _SENTINEL
-        direct_count = len(own)
-        plane = node["plane"]
+    if shared_triangle_order:
+        body.extend(struct.pack(
+            "<" + "I" * len(shared_triangle_order), *shared_triangle_order
+        ))
+    for node in serialized_nodes:
         body.extend(struct.pack(
             "<II4fIIII",
             node["front"], node["back"],
-            *plane,
-            direct_offset, direct_count,
-            _SENTINEL, 0,
+            *node["plane"],
+            node["direct_offset"], node["direct_count"],
+            node["shared_offset"], node["shared_count"],
         ))
-        offset += direct_count
 
-    if offset != len(triangles):
-        raise AssertionError("BSP2 triangle ownership count mismatch")
     result = bytes(body)
     stats = legacy.validate_bsp2_v2(result)
-    if stats["shared_triangle_pointers"] != 0:
-        raise AssertionError("New BSP2 writer unexpectedly emitted shared triangles")
+    if stats["shared_triangle_pointers"] != len(shared_triangle_order):
+        raise AssertionError("BSP2 shared-triangle table size changed during validation")
     return result
 
 
@@ -628,27 +679,34 @@ def _write_index_section(vertex_count, triangle_material_indices, material_count
     if vertex_count != len(triangle_material_indices) * 3:
         raise ValueError("Collision index count does not match the triangle list")
     if vertex_count > 65535:
-        raise ValueError("Collision visual exceeds the legacy uint16 index limit")
+        raise ValueError("Collision visual exceeds the legacy uint16 vertex limit")
+    if any(not 0 <= int(value) < material_count for value in triangle_material_indices):
+        raise ValueError("Collision index group references an unknown material")
     indices = []
     groups = bytearray()
     for material_index in range(material_count):
+        triangle_positions = [
+            index for index, value in enumerate(triangle_material_indices)
+            if value == material_index
+        ]
+        if triangle_positions and triangle_positions != list(range(
+            triangle_positions[0], triangle_positions[0] + len(triangle_positions)
+        )):
+            raise ValueError(
+                "Collision vertices must be grouped contiguously by material"
+            )
         start = len(indices)
-        group_indices = []
-        for triangle_index, current_material in enumerate(triangle_material_indices):
-            if current_material == material_index:
+        if triangle_positions:
+            start_vertex = triangle_positions[0] * 3
+            vertex_span = len(triangle_positions) * 3
+            for triangle_index in triangle_positions:
                 base = triangle_index * 3
-                group_indices.extend((base, base + 1, base + 2))
-        if len(group_indices) % 3:
-            raise AssertionError("Collision material group is not triangle-aligned")
-        if group_indices:
-            start_vertex = min(group_indices)
-            vertex_span = max(group_indices) - start_vertex + 1
+                indices.extend((base, base + 1, base + 2))
         else:
             start_vertex = 0
             vertex_span = 0
-        indices.extend(group_indices)
         groups.extend(struct.pack(
-            "<4I", start, len(group_indices) // 3, start_vertex, vertex_span
+            "<4I", start, len(triangle_positions), start_vertex, vertex_span
         ))
     header = bytearray(72)
     header[:4] = b"list"
@@ -782,9 +840,15 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
     bounds = legacy.calculate_bounds(
         point for triangle in triangles for point in triangle
     )
-    vertices_payload, vertex_count = _write_vertex_section(triangles)
+    visual_order = sorted(
+        range(len(triangles)),
+        key=lambda index: (triangle_material_indices[index], index),
+    )
+    visual_triangles = [triangles[index] for index in visual_order]
+    visual_material_indices = [triangle_material_indices[index] for index in visual_order]
+    vertices_payload, vertex_count = _write_vertex_section(visual_triangles)
     indices_payload, index_count = _write_index_section(
-        vertex_count, triangle_material_indices, len(material_names)
+        vertex_count, visual_material_indices, len(material_names)
     )
     bsp_payload = write_bsp2_v2(triangles, bounds, triangle_material_indices)
     material_payload = legacy.make_bsp2_materials(material_names)
