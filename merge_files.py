@@ -931,7 +931,10 @@ def _copy_vehicle_resources(output_dir: Path, res_mods_version: Path,
     created = replaced = unchanged = 0
     target_root = res_mods_version / "vehicles"
     for source_path in sorted(
-        (path for path in source_root.rglob("*") if path.is_file()),
+        (
+            path for path in source_root.rglob("*")
+            if path.is_file() and path.suffix.casefold() == ".png"
+        ),
         key=lambda path: path.relative_to(source_root).as_posix().casefold(),
     ):
         target_path = target_root / source_path.relative_to(source_root)
@@ -989,7 +992,7 @@ def _ensure_contour_hook(res_mods_version: Path, hook_source: Optional[Path] = N
 
 def _copy_gui_resources(output_dir: Path, res_mods_version: Path,
                         logger=None) -> tuple[int, int, int]:
-    """Install extracted GUI resources, including small/interface/contour vehicle icons."""
+    """Install PNG vehicle icon resources only."""
     source_root = output_dir / "gui"
     if not source_root.is_dir():
         if logger:
