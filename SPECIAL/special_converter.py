@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Convert archived SPECIAL vehicles and extract their historical GUI/localization data.
+"""Convert isolated SPECIAL vehicle resources for World of Tanks 0.9.22.0.1.
 
-This tool is intentionally standalone. It does not import or modify the main
-new-to-legacy converter and installs only into res_mods2/0.9.22.0.1. It also
-extracts vehicle PNG icons and combines historical gettext catalogs into pixel.mo.
+The converter writes only under SPECIAL/res_mods and keeps each vehicle's list
+entry and component definitions in a private bundle until the enable script merges
+them into the client's common catalogues.
 """
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ import json
 import logging
 import math
 import re
+import shutil
 import struct
+import subprocess
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import defaultdict
@@ -36,6 +38,23 @@ SOURCE_LOCALIZATION_DIRS = (
     CLIENT_DIR / "res" / "lc_messages0950",
     CLIENT_DIR / "res" / "lc_messages0900",
 )
+LEGACY_AUDIO_FILES = {
+    "packages0900": (
+        "explosions_standard.fsb",
+        "friction.fsb",
+        "gui.fev",
+        "gui_button_arrows.fsb",
+        "gui_button_coins.fsb",
+        "gui_button_grey_button.fsb",
+        "explosions.fev",
+        "explosions_ammo.fsb",
+    ),
+    "packages0950": (
+        "ambient_birds_eagle.fsb",
+        "ambient_birds_forest_birds.fsb",
+        "ambient_birds_seagulls.fsb",
+    ),
+}
 BIGWORLD_PACKED_MAGIC = 0x62A14E45
 PRIMITIVES_MAGIC = 0x42A14E65
 VEHICLE_XML_ROOT = PurePosixPath("scripts/item_defs/vehicles")
@@ -694,7 +713,7 @@ def merge_component_catalogues(
     logger: logging.Logger,
     dry_run: bool = False,
 ) -> dict:
-    """Register this tank's modules in 0.9.22 catalogues; retain stock definitions."""
+    """Store only this vehicle's referenced modules for later catalogue merging."""
     nation = discovered["nation"]
     version = discovered["version"]
     source_components = special_dir / version / nation / "components"
@@ -734,11 +753,8 @@ def merge_component_catalogues(
         if selected_nodes:
             selected[category] = selected_nodes
 
-    gun_source = {}
-    if "guns" in selected:
-        gun_source = selected["guns"]
     shells: set[str] = set()
-    for gun in gun_source.values():
+    for gun in selected.get("guns", {}).values():
         shells.update(shell_references(gun))
     if shells:
         source_file = source_components / "shells.xml"
@@ -753,32 +769,51 @@ def merge_component_catalogues(
         missing = sorted(shells - set(shell_map), key=str.casefold)
         errors.extend(f"shells:{key}: no source shell definition" for key in missing)
         if shells.intersection(shell_map):
-            selected["shells"] = {key: deepcopy(shell_map[key]) for key in shells if key in shell_map}
-
-    result = {"nation": nation, "source_version": version, "catalogues": {}, "errors": errors, "warnings": warnings}
-    for category, nodes in sorted(selected.items()):
-        filename = COMPONENT_FILES[category]
-        relative = (VEHICLE_XML_ROOT / nation / "components" / filename).as_posix()
-        destination = target_root.joinpath(*PurePosixPath(relative).parts)
-        target_payload = destination.read_bytes() if destination.is_file() else target_index.read(relative)
-        if target_payload is None:
-            errors.append(f"{relative}: target 0.9.22 catalogue not found in packages or res_mods2")
-            continue
-        try:
-            target_catalog = decode_vehicle_xml(target_payload)
-            merge_stats = _merge_component_records(target_catalog, category, list(nodes.values()))
-            if not dry_run:
-                atomic_write(destination, xml_bytes(target_catalog))
-            result["catalogues"][category] = {
-                "path": relative,
-                **merge_stats,
-                "modules": sorted(nodes, key=str.casefold),
+            selected["shells"] = {
+                key: deepcopy(shell_map[key])
+                for key in sorted(shells, key=str.casefold)
+                if key in shell_map
             }
-        except Exception as exc:
-            errors.append(f"{relative}: {type(exc).__name__}: {exc}")
-            logger.exception("COMPONENT_CATALOGUE_FAILED vehicle=%s category=%s", discovered["stem"], category)
-    return result
 
+    bundle_root = target_root.parent / "_special_data" / discovered["stem"]
+    result = {
+        "nation": nation,
+        "source_version": version,
+        "bundle_dir": bundle_root.relative_to(target_root.parent).as_posix(),
+        "catalogues": {},
+        "errors": errors,
+        "warnings": warnings,
+    }
+    for category, nodes in sorted(selected.items()):
+        isolated = ET.Element("root")
+        if category == "shells":
+            ET.SubElement(isolated, "icons")
+            for node in nodes.values():
+                isolated.append(deepcopy(node))
+        else:
+            ids_section = ET.SubElement(isolated, "ids")
+            shared_section = ET.SubElement(isolated, "shared")
+            for node in nodes.values():
+                source_id = direct_text(node, "id")
+                if source_id is not None:
+                    ET.SubElement(ids_section, node.tag).text = source_id
+                if category not in ID_ONLY_COMPONENTS:
+                    incoming = deepcopy(node)
+                    id_node = incoming.find("id")
+                    if id_node is not None:
+                        incoming.remove(id_node)
+                    shared_section.append(incoming)
+
+        relative_storage = PurePosixPath("_special_data") / discovered["stem"] / "components" / f"{category}.xml"
+        destination = target_root.parent.joinpath(*relative_storage.parts)
+        if not dry_run:
+            atomic_write(destination, xml_bytes(isolated))
+        result["catalogues"][category] = {
+            "path": relative_storage.as_posix(),
+            "modules": sorted(nodes, key=str.casefold),
+        }
+
+    return result
 
 class PackageIndex:
     """Lazy reader for only the vehicle resources/configuration in .pkg archives."""
@@ -1377,6 +1412,19 @@ def install_vehicle_config_and_list(
         special_dir, discovered, incoming_config, source_index, target_index,
         target_root, logger, dry_run=dry_run
     )
+    bundle_root = target_root.parent / "_special_data" / stem
+    metadata = {
+        "vehicle_id": vehicle_id,
+        "nation": nation,
+        "stem": stem,
+        "source_version": discovered["version"],
+        "list_relative": (VEHICLE_XML_ROOT / nation / "list.xml").as_posix(),
+    }
+    if not dry_run:
+        atomic_write(
+            bundle_root / "bundle.json",
+            json.dumps(metadata, ensure_ascii=False, indent=2).encode("utf-8"),
+        )
 
     target_config_path = target_root.joinpath(*PurePosixPath(config_relative).parts)
     target_config = target_config_path.read_bytes() if target_config_path.is_file() else target_index.read(config_relative)
@@ -1397,27 +1445,22 @@ def install_vehicle_config_and_list(
 
     local_list = discovered["path"].parent / "list.xml"
     source_list = local_list.read_bytes() if local_list.is_file() else source_index.read(list_relative)
-    target_list_path = target_root.joinpath(*PurePosixPath(list_relative).parts)
-    target_list_payload = target_list_path.read_bytes() if target_list_path.is_file() else target_index.read(list_relative)
+    bundle_list_path = bundle_root / "list_entry.xml"
     list_action = "skipped"
-    if source_list and target_list_payload:
+    if source_list:
         try:
             source_list_root = decode_vehicle_xml(source_list)
-            target_list_root = decode_vehicle_xml(target_list_payload)
             source_entry = find_matching_child(source_list_root, [vehicle_id, stem])
             if source_entry is None:
                 logger.warning("LIST_ENTRY_NOT_FOUND vehicle=%s nation=%s", vehicle_id, nation)
                 list_action = "entry-not-found"
             else:
-                status, numeric_id = merge_list_entry(target_list_root, deepcopy(source_entry))
                 if not dry_run:
-                    atomic_write(target_list_path, xml_bytes(target_list_root))
-                list_action = f"{status}:id={numeric_id}"
+                    atomic_write(bundle_list_path, ET.tostring(source_entry, encoding="utf-8", xml_declaration=True))
+                list_action = f"stored:{source_entry.tag}"
         except Exception as exc:
-            logger.warning("LIST_MERGE_FAILED vehicle=%s error=%s", vehicle_id, exc)
+            logger.warning("LIST_EXTRACT_FAILED vehicle=%s error=%s", vehicle_id, exc)
             list_action = f"failed:{type(exc).__name__}"
-    elif not target_list_payload:
-        list_action = "no-0.9.22-base-list"
     else:
         list_action = "no-old-source-list"
 
@@ -1428,10 +1471,7 @@ def install_vehicle_config_and_list(
     config_status = "complete" if config_action == "merged-with-0.9.22-base" else "partial"
     if component_report["errors"]:
         config_status = "partial"
-    if not (
-        list_action in {"added", "updated", "unchanged"}
-        or list_action.startswith(("added:", "updated:", "unchanged:"))
-    ):
+    if not list_action.startswith("stored:"):
         config_status = "partial"
     return {
         "vehicle_id": vehicle_id,
@@ -1444,8 +1484,13 @@ def install_vehicle_config_and_list(
     }
 
 
-def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
-    target_root = client_dir / "res_mods2" / TARGET_VERSION
+def run(
+    client_dir: Path,
+    special_dir: Path,
+    dry_run: bool = False,
+    vehicle_filter: Optional[str] = None,
+) -> int:
+    target_root = special_dir / "res_mods" / TARGET_VERSION
     source_dirs = tuple(client_dir / "res" / path.name for path in SOURCE_PACKAGE_DIRS)
     localization_dirs = tuple(client_dir / "res" / path.name for path in SOURCE_LOCALIZATION_DIRS)
     target_packages = client_dir / "res" / "packages"
@@ -1467,6 +1512,9 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
     source_index = PackageIndex(source_dirs, logger, top_level_pkg_only=True)
     target_index = PackageIndex((target_packages,), logger)
     vehicles = discover_vehicle_directories(special_dir)
+    if vehicle_filter:
+        wanted_vehicle = normalize_key(vehicle_filter)
+        vehicles = [vehicle for vehicle in vehicles if normalize_key(vehicle.name) == wanted_vehicle]
     if not vehicles:
         logger.error("No vehicle directories found under %s", special_dir)
         return 2
@@ -1492,6 +1540,10 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
     localization_report = merge_pixel_localization(
         localization_dirs, target_root, logger, dry_run=dry_run,
     )
+    audio_report = extract_legacy_audio_sources(
+        source_dirs, special_dir, logger, dry_run=dry_run,
+    )
+    wwise_inventory = inventory_target_wwise(client_dir, special_dir, dry_run=dry_run)
 
     summary = {
         "client_dir": str(client_dir),
@@ -1502,6 +1554,8 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
         "target_package_dir": str(target_packages),
         "icon_report": icon_report,
         "pixel_localization": localization_report,
+        "legacy_audio_sources": audio_report,
+        "target_wwise_inventory": wwise_inventory,
         "dry_run": dry_run,
         "vehicles": len(reports),
         "resource_errors": sum(len(item["resources"]["errors"]) for item in reports),
@@ -1513,6 +1567,8 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
         "resources_written": sum(len(item["resources"]["written_resources"]) for item in reports),
         "icons_extracted": icon_report["count"],
         "pixel_mo_messages": localization_report["messages"],
+        "legacy_audio_archives": audio_report["count"],
+        "target_wwise_banks": wwise_inventory["bnk_count"] + wwise_inventory["pck_count"],
         "vehicle_reports": reports,
     }
     report_path = special_dir / "special_converter_report.json"
@@ -1524,21 +1580,496 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
         or item["vehicle_xml"].get("status") != "complete"
     )
     logger.info(
-        "SPECIAL_CONVERT_END vehicles=%d errors=%d partial=%d resources=%d icons=%d pixel_messages=%d",
+        "SPECIAL_CONVERT_END vehicles=%d errors=%d partial=%d resources=%d icons=%d pixel_messages=%d audio_sources=%d",
         len(reports), summary["resource_errors"] + summary["vehicle_xml_errors"],
         partial, summary["resources_written"], icon_report["count"],
-        localization_report["messages"],
+        localization_report["messages"], audio_report["count"],
     )
     return 1 if summary["resource_errors"] or summary["vehicle_xml_errors"] else 0
 
 
+
+def extract_legacy_audio_sources(
+    package_dirs: tuple[Path, ...],
+    special_dir: Path,
+    logger: logging.Logger,
+    dry_run: bool = False,
+) -> dict:
+    """Copy the listed legacy FMOD banks out of historical .pkg archives.
+
+    FSB sample splitting is optional and uses fsbext.exe beside this script or
+    an fsbext executable on PATH. The extracted material is stored outside the
+    active version overlay because FMOD FSB/FEV files are not Wwise banks.
+    """
+    wanted_by_directory = {
+        directory: {name.casefold() for name in names}
+        for directory, names in LEGACY_AUDIO_FILES.items()
+    }
+    fsbext = SCRIPT_DIR / "fsbext.exe"
+    if not fsbext.is_file():
+        located = shutil.which("fsbext")
+        fsbext = Path(located) if located else None
+
+    output_root = special_dir / "res_mods" / "_special_sources" / "audio"
+    report = {
+        "output": output_root.as_posix(),
+        "count": 0,
+        "sample_extractor": str(fsbext) if fsbext else None,
+        "sample_extractor_note": (
+            "FSB samples are split with fsbext when available."
+            if fsbext else
+            "FSB containers are preserved intact; place fsbext.exe beside special_converter.py to split their samples."
+        ),
+        "files": [],
+        "not_for_runtime": True,
+    }
+
+    for directory in package_dirs:
+        wanted = wanted_by_directory.get(directory.name)
+        if not wanted or not directory.is_dir():
+            continue
+        found: set[str] = set()
+        archives = sorted(
+            (
+                path for path in directory.iterdir()
+                if path.is_file() and path.suffix.casefold() == ".pkg"
+            ),
+            key=lambda path: path.name.casefold(),
+        )
+        for package in archives:
+            try:
+                with zipfile.ZipFile(package, "r") as archive:
+                    for info in archive.infolist():
+                        if info.is_dir():
+                            continue
+                        try:
+                            member = normalize_path(info.filename)
+                        except ValueError:
+                            continue
+                        if member.casefold().startswith("res/"):
+                            member = member[4:]
+                        parts = PurePosixPath(member).parts
+                        if len(parts) < 2 or parts[-2].casefold() != "audio":
+                            continue
+                        filename = parts[-1].casefold()
+                        if filename not in wanted or filename in found:
+                            continue
+                        found.add(filename)
+                        destination = output_root / directory.name / "audio" / parts[-1]
+                        try:
+                            payload = archive.read(info.filename)
+                        except (KeyError, RuntimeError, zipfile.BadZipFile) as exc:
+                            report["files"].append({
+                                "source_directory": directory.name,
+                                "package": package.name,
+                                "member": info.filename,
+                                "status": f"read-failed: {exc}",
+                            })
+                            continue
+
+                        item = {
+                            "source_directory": directory.name,
+                            "package": package.name,
+                            "member": info.filename,
+                            "path": destination.relative_to(special_dir / "res_mods").as_posix(),
+                            "format": destination.suffix.casefold().lstrip("."),
+                            "bytes": len(payload),
+                            "sample_count": 0,
+                            "sample_extract_status": "not-applicable",
+                        }
+                        if not dry_run:
+                            atomic_write(destination, payload)
+                            if destination.suffix.casefold() == ".fsb":
+                                if fsbext:
+                                    samples_dir = destination.parent / (destination.stem + "_samples")
+                                    process = subprocess.run(
+                                        [str(fsbext), "-d", str(samples_dir), "-a", str(destination)],
+                                        capture_output=True,
+                                        text=True,
+                                        check=False,
+                                    )
+                                    item["sample_count"] = sum(
+                                        1 for path in samples_dir.rglob("*") if path.is_file()
+                                    ) if samples_dir.is_dir() else 0
+                                    item["sample_extract_status"] = (
+                                        "complete" if process.returncode == 0
+                                        else f"failed: exit {process.returncode}"
+                                    )
+                                    if process.returncode != 0:
+                                        logger.warning(
+                                            "FSB_SPLIT_FAILED file=%s stderr=%s",
+                                            destination, (process.stderr or process.stdout or "").strip()[:500],
+                                        )
+                                else:
+                                    item["sample_extract_status"] = "fsbext-not-installed"
+                        report["files"].append(item)
+            except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+                logger.warning("AUDIO_PACKAGE_SCAN_FAILED package=%s error=%s", package, exc)
+
+    report["count"] = sum(1 for item in report["files"] if "path" in item)
+    if report["count"] == 0:
+        logger.warning("LEGACY_AUDIO_NOT_FOUND: listed FSB/FEV files were not present in the historical .pkg archives")
+    else:
+        logger.info(
+            "LEGACY_AUDIO_EXTRACTED files=%d split_samples=%d",
+            report["count"], sum(item.get("sample_count", 0) for item in report["files"]),
+        )
+    return report
+
+
+def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = False) -> dict:
+    """Inventory Wwise banks in the target audioww.pkg without duplicating them."""
+    package_path = client_dir / "res" / "packages" / "audioww.pkg"
+    inventory = {
+        "package": str(package_path),
+        "bnk_count": 0,
+        "pck_count": 0,
+        "files": [],
+    }
+
+    if package_path.is_file():
+        try:
+            with zipfile.ZipFile(package_path, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    member = normalize_path(info.filename)
+                    if member.casefold().startswith("res/"):
+                        member = member[4:]
+                    if not member.casefold().startswith("audioww/"):
+                        continue
+                    suffix = PurePosixPath(member).suffix.casefold()
+                    if suffix not in {".bnk", ".pck"}:
+                        continue
+                    with archive.open(info, "r") as stream:
+                        signature = stream.read(4).decode("ascii", errors="replace")
+                    inventory["files"].append({
+                        "path": member,
+                        "bytes": info.file_size,
+                        "signature": signature,
+                    })
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            inventory["error"] = f"{type(exc).__name__}: {exc}"
+    else:
+        audio_root = package_path / "audioww"
+        if audio_root.is_dir():
+            for path in sorted(audio_root.rglob("*"), key=lambda item: item.as_posix().casefold()):
+                if not path.is_file() or path.suffix.casefold() not in {".bnk", ".pck"}:
+                    continue
+                try:
+                    signature = path.open("rb").read(4).decode("ascii", errors="replace")
+                    inventory["files"].append({
+                        "path": path.relative_to(package_path).as_posix(),
+                        "bytes": path.stat().st_size,
+                        "signature": signature,
+                    })
+                except OSError as exc:
+                    inventory["files"].append({"path": str(path), "error": str(exc)})
+
+    inventory["bnk_count"] = sum(
+        1 for item in inventory["files"] if PurePosixPath(item["path"]).suffix.casefold() == ".bnk"
+    )
+    inventory["pck_count"] = sum(
+        1 for item in inventory["files"] if PurePosixPath(item["path"]).suffix.casefold() == ".pck"
+    )
+    if not dry_run:
+        output = (
+            special_dir / "res_mods" / "_special_sources" / "audio"
+            / "0.9.22" / "wwise_inventory.json"
+        )
+        atomic_write(output, json.dumps(inventory, ensure_ascii=False, indent=2).encode("utf-8"))
+    return inventory
+
+
+def _write_activation_state(state_path: Path, state: dict) -> None:
+    atomic_write(state_path, json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8"))
+
+
+def _tracked_write(
+    target: Path,
+    payload: bytes,
+    client_dir: Path,
+    state_root: Path,
+    state_path: Path,
+    state: dict,
+) -> None:
+    """Overwrite a game override while keeping its exact previous state for uninstall."""
+    relative = target.relative_to(client_dir).as_posix()
+    record = state["files"].get(relative)
+    if record is None:
+        existed = target.is_file()
+        backup_relative = None
+        if existed:
+            backup_relative = (PurePosixPath("backups") / relative).as_posix()
+            backup_path = state_root.joinpath(*PurePosixPath(backup_relative).parts)
+            backup_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(target, backup_path)
+        record = {"existed": existed, "backup": backup_relative}
+        state["files"][relative] = record
+        _write_activation_state(state_path, state)
+
+    atomic_write(target, payload)
+    record["installed_sha256"] = sha256(payload)
+    _write_activation_state(state_path, state)
+
+
+def activate_res_mods(
+    client_dir: Path = CLIENT_DIR,
+    special_dir: Path = SCRIPT_DIR,
+    version: str = TARGET_VERSION,
+) -> int:
+    """Copy the SPECIAL overlay and merge isolated per-vehicle list/module entries."""
+    source_root = special_dir / "res_mods" / version
+    data_root = special_dir / "res_mods" / "_special_data"
+    state_root = special_dir / "res_mods" / "_special_state"
+    state_path = state_root / "activation.json"
+    game_root = client_dir / "res_mods" / version
+
+    logger = logging.getLogger("special-res-mods-enable")
+    logger.setLevel(logging.INFO)
+    logger.handlers.clear()
+    logger.addHandler(logging.StreamHandler())
+
+    if not source_root.is_dir():
+        logger.error("SPECIAL res_mods folder not found: %s", source_root)
+        return 2
+
+    if state_path.is_file():
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            logger.error("Activation state is unreadable: %s", exc)
+            return 2
+    else:
+        state = {"version": version, "files": {}, "vehicles": []}
+    state.setdefault("files", {})
+    state.setdefault("vehicles", [])
+    state_root.mkdir(parents=True, exist_ok=True)
+    _write_activation_state(state_path, state)
+
+    copied = 0
+    for source in sorted(
+        (path for path in source_root.rglob("*") if path.is_file()),
+        key=lambda path: path.as_posix().casefold(),
+    ):
+        relative = source.relative_to(source_root)
+        target = game_root.joinpath(*relative.parts)
+        _tracked_write(target, source.read_bytes(), client_dir, state_root, state_path, state)
+        copied += 1
+
+    package_index = PackageIndex(
+        (client_dir / "res" / "packages",), logger
+    )
+    merged_lists = 0
+    merged_modules = 0
+    errors = 0
+
+    if data_root.is_dir():
+        for bundle_dir in sorted(
+            (path for path in data_root.iterdir() if path.is_dir()),
+            key=lambda path: path.name.casefold(),
+        ):
+            metadata_path = bundle_dir / "bundle.json"
+            if not metadata_path.is_file():
+                continue
+            try:
+                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                nation = metadata["nation"]
+                vehicle_id = metadata["vehicle_id"]
+                list_relative = normalize_path(metadata["list_relative"])
+            except (OSError, KeyError, ValueError, json.JSONDecodeError) as exc:
+                logger.error("Invalid vehicle bundle %s: %s", bundle_dir, exc)
+                errors += 1
+                continue
+
+            list_entry_path = bundle_dir / "list_entry.xml"
+            if list_entry_path.is_file():
+                try:
+                    target_list_path = game_root.joinpath(*PurePosixPath(list_relative).parts)
+                    target_payload = (
+                        target_list_path.read_bytes()
+                        if target_list_path.is_file()
+                        else package_index.read(list_relative)
+                    )
+                    if target_payload is None:
+                        raise FileNotFoundError(f"0.9.22 list not found: {list_relative}")
+                    target_list = decode_vehicle_xml(target_payload)
+                    incoming_entry = ET.fromstring(list_entry_path.read_bytes())
+                    action, assigned_id = merge_list_entry(target_list, deepcopy(incoming_entry))
+                    _tracked_write(
+                        target_list_path, xml_bytes(target_list), client_dir,
+                        state_root, state_path, state,
+                    )
+                    merged_lists += 1
+                    state_vehicle = {
+                        "vehicle_id": vehicle_id,
+                        "list_action": action,
+                        "list_id": assigned_id,
+                    }
+                    state["vehicles"] = [
+                        item for item in state["vehicles"]
+                        if item.get("vehicle_id") != vehicle_id
+                    ]
+                    state["vehicles"].append(state_vehicle)
+                    _write_activation_state(state_path, state)
+                except Exception as exc:
+                    logger.error("LIST_ENABLE_FAILED vehicle=%s error=%s", vehicle_id, exc)
+                    errors += 1
+
+            components_dir = bundle_dir / "components"
+            if not components_dir.is_dir():
+                continue
+            for source_component in sorted(components_dir.glob("*.xml"), key=lambda path: path.name.casefold()):
+                category = source_component.stem.casefold()
+                if category not in COMPONENT_FILES:
+                    continue
+                filename = COMPONENT_FILES[category]
+                relative = (
+                    VEHICLE_XML_ROOT / nation / "components" / filename
+                ).as_posix()
+                try:
+                    target_component_path = game_root.joinpath(*PurePosixPath(relative).parts)
+                    target_payload = (
+                        target_component_path.read_bytes()
+                        if target_component_path.is_file()
+                        else package_index.read(relative)
+                    )
+                    if target_payload is None:
+                        raise FileNotFoundError(f"0.9.22 component catalogue not found: {relative}")
+
+                    isolated = decode_vehicle_xml(source_component.read_bytes())
+                    if category == "shells":
+                        source_nodes = [
+                            deepcopy(node) for node in list(isolated)
+                            if node.tag.casefold() != "icons"
+                        ]
+                    elif category in ID_ONLY_COMPONENTS:
+                        source_nodes = []
+                        ids_section = isolated.find("ids")
+                        if ids_section is not None:
+                            for id_node in list(ids_section):
+                                node = ET.Element(id_node.tag)
+                                ET.SubElement(node, "id").text = (id_node.text or "").strip()
+                                source_nodes.append(node)
+                    else:
+                        source_nodes = []
+                        id_section = isolated.find("ids")
+                        source_ids = {
+                            node.tag.casefold(): (node.text or "").strip()
+                            for node in list(id_section)
+                        } if id_section is not None else {}
+                        shared_section = isolated.find("shared")
+                        if shared_section is not None:
+                            for item in list(shared_section):
+                                node = deepcopy(item)
+                                source_id = source_ids.get(node.tag.casefold())
+                                if source_id:
+                                    ET.SubElement(node, "id").text = source_id
+                                source_nodes.append(node)
+
+                    if not source_nodes:
+                        continue
+                    target_catalogue = decode_vehicle_xml(target_payload)
+                    _merge_component_records(target_catalogue, category, source_nodes)
+                    _tracked_write(
+                        target_component_path, xml_bytes(target_catalogue), client_dir,
+                        state_root, state_path, state,
+                    )
+                    merged_modules += len(source_nodes)
+                except Exception as exc:
+                    logger.error(
+                        "COMPONENT_ENABLE_FAILED vehicle=%s category=%s error=%s",
+                        vehicle_id, category, exc,
+                    )
+                    errors += 1
+
+    logger.info(
+        "SPECIAL_ENABLE_END copied=%d lists=%d modules=%d errors=%d",
+        copied, merged_lists, merged_modules, errors,
+    )
+    return 1 if errors else 0
+
+
+def deactivate_res_mods(
+    client_dir: Path = CLIENT_DIR,
+    special_dir: Path = SCRIPT_DIR,
+    version: str = TARGET_VERSION,
+) -> int:
+    """Restore files overwritten during enable and remove only files created by it."""
+    state_root = special_dir / "res_mods" / "_special_state"
+    state_path = state_root / "activation.json"
+    if not state_path.is_file():
+        print("SPECIAL is not enabled: no activation state was found.")
+        return 0
+
+    logger = logging.getLogger("special-res-mods-disable")
+    logger.setLevel(logging.INFO)
+    logger.handlers.clear()
+    logger.addHandler(logging.StreamHandler())
+
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.error("Activation state is unreadable: %s", exc)
+        return 2
+
+    restored = 0
+    removed = 0
+    skipped = []
+    errors = []
+    for relative, record in sorted(state.get("files", {}).items(), reverse=True):
+        try:
+            safe_relative = normalize_path(relative)
+            target = client_dir.joinpath(*PurePosixPath(safe_relative).parts)
+            installed_hash = record.get("installed_sha256")
+            if target.is_file() and installed_hash and sha256(target.read_bytes()) != installed_hash:
+                skipped.append(relative)
+                continue
+
+            if record.get("existed"):
+                backup_relative = record.get("backup")
+                if not backup_relative:
+                    raise FileNotFoundError(f"Backup path is missing for {relative}")
+                backup_path = state_root.joinpath(*PurePosixPath(normalize_path(backup_relative)).parts)
+                if not backup_path.is_file():
+                    raise FileNotFoundError(f"Backup file is missing: {backup_path}")
+                atomic_write(target, backup_path.read_bytes())
+                restored += 1
+            else:
+                if target.is_file():
+                    target.unlink()
+                    removed += 1
+        except Exception as exc:
+            errors.append(f"{relative}: {exc}")
+
+    if skipped or errors:
+        state["files"] = {
+            key: value for key, value in state.get("files", {}).items()
+            if key in skipped or any(error.startswith(key + ":") for error in errors)
+        }
+        _write_activation_state(state_path, state)
+        logger.warning(
+            "SPECIAL_DISABLE_PARTIAL restored=%d removed=%d skipped_modified=%d errors=%d",
+            restored, removed, len(skipped), len(errors),
+        )
+        for relative in skipped:
+            logger.warning("UNRESTORED_MODIFIED_FILE path=%s", relative)
+        for error in errors:
+            logger.error("RESTORE_FAILED %s", error)
+        return 1
+
+    shutil.rmtree(state_root)
+    logger.info("SPECIAL_DISABLE_END restored=%d removed=%d", restored, removed)
+    return 0
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Convert SPECIAL event tanks to WoT 0.9.22 in res_mods2")
+    parser = argparse.ArgumentParser(description="Convert SPECIAL event tanks to isolated WoT 0.9.22 res_mods data")
     parser.add_argument("--client-dir", type=Path, default=CLIENT_DIR)
     parser.add_argument("--special-dir", type=Path, default=SCRIPT_DIR)
     parser.add_argument("--dry-run", action="store_true", help="Validate and report without writing game files")
+    parser.add_argument("--vehicle", help="Convert only this vehicle directory name")
     args = parser.parse_args()
-    return run(args.client_dir, args.special_dir, dry_run=args.dry_run)
+    return run(args.client_dir, args.special_dir, dry_run=args.dry_run, vehicle_filter=args.vehicle)
 
 
 if __name__ == "__main__":
