@@ -244,9 +244,10 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> list[tuple]:
 
     sections = graph.item(section_id)
     primitives = graph.item(primitive_id)
-    shared_index_item = graph.item(shared_index_id)
-    packed_vertex_item = graph.item(packed_vertex_id)
-    shared_vertex_item = graph.item(shared_vertex_id)
+    empty_item = {"type": "<void>", "offset": 0, "count": 0, "stride": None}
+    shared_index_item = graph.item(shared_index_id) if shared_index_id else empty_item
+    packed_vertex_item = graph.item(packed_vertex_id) if packed_vertex_id else empty_item
+    shared_vertex_item = graph.item(shared_vertex_id) if shared_vertex_id else empty_item
     runs = graph.item(run_id)
 
     if sections["type"] != "hkcdStaticMeshTree::Section":
