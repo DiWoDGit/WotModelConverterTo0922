@@ -4465,6 +4465,214 @@ def write_vehicle_icons(
         })
 
 
+
+
+def _vehicle_atlas_key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(value).casefold())
+
+
+def _gui_battle_atlas_index(
+    packages: list[Path],
+) -> dict[str, dict[str, tuple[Path, str, tuple[str, ...]]]]:
+    """Index the two atlases used by the legacy battle UI from GUI packages."""
+    wanted = {"battleatlas", "vehiclemarkeratlas"}
+    found: dict[str, dict[str, tuple[Path, str, tuple[str, ...]]]] = defaultdict(dict)
+    for package in sorted((Path(p) for p in packages), key=lambda p: p.as_posix().casefold()):
+        if "gui" not in package.stem.casefold():
+            continue
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    parts = clean_parts(info.filename)
+                    low = tuple(part.casefold() for part in parts)
+                    atlas_index = next(
+                        (
+                            index for index in range(max(0, len(low) - 2))
+                            if low[index:index + 3] == ("gui", "flash", "atlases")
+                        ),
+                        None,
+                    )
+                    if atlas_index is None or atlas_index + 4 != len(parts):
+                        continue
+                    stem = PurePosixPath(parts[-1]).stem.casefold()
+                    suffix = PurePosixPath(parts[-1]).suffix.casefold()
+                    if stem not in wanted or suffix not in {".xml", ".dds"}:
+                        continue
+                    # Later GUI package parts override earlier duplicate paths.
+                    found[stem][suffix] = (package, info.filename, parts[atlas_index:])
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"[WARN] Не удалось просканировать GUI-атласы в {package}: {exc}", file=sys.stderr)
+    return found
+
+
+def _read_gui_atlas_member(
+    record: tuple[Path, str, tuple[str, ...]],
+) -> bytes:
+    package, member, _relative_parts = record
+    with zipfile.ZipFile(package, "r") as archive:
+        return archive.read(member)
+
+
+def _gui_atlas_subtexture_names(payload: bytes) -> set[str]:
+    """Read SubTexture names from the atlas DataSection XML."""
+    try:
+        root = ET.fromstring(payload)
+    except ET.ParseError as exc:
+        raise ValueError(f"atlas descriptor is not readable XML: {exc}") from exc
+    names: set[str] = set()
+    for node in root.iter():
+        if str(node.tag).rsplit("}", 1)[-1].casefold() != "subtexture":
+            continue
+        name = (node.get("name") or "").strip()
+        if not name:
+            name = next(
+                (
+                    (child.text or "").strip()
+                    for child in list(node)
+                    if str(child.tag).rsplit("}", 1)[-1].casefold() == "name"
+                    and (child.text or "").strip()
+                ),
+                "",
+            )
+        if name:
+            names.add(name)
+    return names
+
+
+def write_vehicle_battle_atlases(
+    new_packages: list[Path],
+    old_packages: list[Path],
+    output_dir: Path,
+    model_ids: list[str],
+) -> dict:
+    """Install new battle atlases only when they retain every legacy atlas entry.
+
+    Loose contour PNGs are not sufficient for the 0.9.22 player panels and
+    vehicle markers: those widgets resolve SubTexture names from BattleAtlas
+    and vehicleMarkerAtlas. Reusing the new atlas is safe only when it remains
+    a superset of the target client's existing descriptor entries.
+    """
+    report = {
+        "status": "skipped",
+        "atlases": [],
+        "vehicle_ids": list(model_ids),
+        "note": (
+            "Battle UI vehicle icons are resolved through BattleAtlas and "
+            "vehicleMarkerAtlas; standalone contour images are not substitutes."
+        ),
+    }
+    source_index = _gui_battle_atlas_index(new_packages)
+    target_index = _gui_battle_atlas_index(old_packages)
+    if not source_index:
+        report["reason"] = "new GUI packages do not contain BattleAtlas/vehicleMarkerAtlas"
+        return report
+    if not target_index:
+        report["reason"] = "legacy GUI packages do not contain reference battle atlases"
+        return report
+
+    installed = 0
+    for atlas_name in ("battleatlas", "vehiclemarkeratlas"):
+        source = source_index.get(atlas_name, {})
+        target = target_index.get(atlas_name, {})
+        missing_files = [
+            extension for extension in (".xml", ".dds")
+            if extension not in source or extension not in target
+        ]
+        atlas_record = {"atlas": atlas_name, "status": "skipped"}
+        if missing_files:
+            atlas_record["reason"] = (
+                "atlas XML/DDS pair is incomplete in source or legacy packages: "
+                + ", ".join(missing_files)
+            )
+            report["atlases"].append(atlas_record)
+            continue
+
+        try:
+            new_xml = _read_gui_atlas_member(source[".xml"])
+            old_xml = _read_gui_atlas_member(target[".xml"])
+            new_names = _gui_atlas_subtexture_names(new_xml)
+            old_names = _gui_atlas_subtexture_names(old_xml)
+            if not new_names or not old_names:
+                raise ValueError("atlas descriptor contains no named SubTexture entries")
+
+            missing_legacy = sorted(
+                name for name in old_names
+                if _vehicle_atlas_key(name) not in {
+                    _vehicle_atlas_key(item) for item in new_names
+                }
+            )
+            missing_vehicles = [
+                model_id for model_id in model_ids
+                if not any(
+                    _vehicle_atlas_key(model_id) in _vehicle_atlas_key(name)
+                    for name in new_names
+                )
+            ]
+            if missing_legacy:
+                atlas_record["reason"] = (
+                    "new atlas is not backward-compatible; legacy SubTexture "
+                    "entries are missing"
+                )
+                atlas_record["missing_legacy_subtextures"] = missing_legacy[:20]
+                atlas_record["missing_legacy_subtexture_count"] = len(missing_legacy)
+                report["atlases"].append(atlas_record)
+                continue
+            if missing_vehicles:
+                atlas_record["reason"] = (
+                    "new atlas does not contain named contour entries for every "
+                    "selected vehicle"
+                )
+                atlas_record["missing_vehicle_ids"] = missing_vehicles
+                report["atlases"].append(atlas_record)
+                continue
+
+            source_dds = _read_gui_atlas_member(source[".dds"])
+            legacy_dds, dds_details = convert_dds_to_legacy(source_dds)
+            if not dds_is_legacy_supported(legacy_dds):
+                raise DDSConversionError("atlas texture was not converted to legacy DXT1/DXT5")
+
+            xml_parts = source[".xml"][2]
+            dds_parts = source[".dds"][2]
+            xml_path = output_dir.joinpath(*xml_parts)
+            dds_path = output_dir.joinpath(*dds_parts)
+            xml_path.parent.mkdir(parents=True, exist_ok=True)
+            dds_path.parent.mkdir(parents=True, exist_ok=True)
+            xml_path.write_bytes(new_xml)
+            dds_path.write_bytes(legacy_dds)
+
+            atlas_record.update({
+                "status": "installed",
+                "subtextures": len(new_names),
+                "legacy_subtextures_preserved": len(old_names),
+                "vehicles_found": [
+                    model_id for model_id in model_ids
+                    if any(
+                        _vehicle_atlas_key(model_id) in _vehicle_atlas_key(name)
+                        for name in new_names
+                    )
+                ],
+                "xml_resource": PurePosixPath(*xml_parts).as_posix(),
+                "dds_resource": PurePosixPath(*dds_parts).as_posix(),
+                "source_xml": f"{source['.xml'][0].name}::{source['.xml'][1]}",
+                "source_dds": f"{source['.dds'][0].name}::{source['.dds'][1]}",
+                "dds_conversion": dds_details,
+            })
+            installed += 1
+        except Exception as exc:
+            atlas_record["reason"] = f"{type(exc).__name__}: {exc}"
+        report["atlases"].append(atlas_record)
+
+    if installed == 2:
+        report["status"] = "installed"
+    elif installed:
+        report["status"] = "partial"
+    else:
+        report["reason"] = "no compatible battle atlas pair could be installed"
+    return report
+
+
 def write_vehicle(
     group: dict, output_dir: Path, havok_parser, legacy_schema,
     resource_index: Optional[dict[str, tuple[Path, str]]] = None,
