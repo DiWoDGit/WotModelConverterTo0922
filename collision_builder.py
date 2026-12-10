@@ -876,6 +876,8 @@ def _group_visual_triangles_by_material(triangles, triangle_material_indices):
         [triangles[index] for index in order],
         [triangle_material_indices[index] for index in order],
     )
+
+
 def _write_index_section(vertex_count, triangle_material_indices, material_count):
     if vertex_count != len(triangle_material_indices) * 3:
         raise ValueError("Collision index count does not match the triangle list")
