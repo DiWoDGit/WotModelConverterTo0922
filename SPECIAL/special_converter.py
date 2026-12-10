@@ -1017,18 +1017,18 @@ def read_mo(payload: bytes) -> dict[str, str]:
     for index in range(count):
         original = read_string(original_offset, index).decode("utf-8", errors="replace")
         translated = read_string(translation_offset, index).decode("utf-8", errors="replace")
-        if original:
-            messages[original] = translated
+        messages[original] = translated
     return messages
 
 
 def write_mo(messages: dict[str, str]) -> bytes:
     """Write a deterministic little-endian GNU MO file."""
-    header = (
+    default_header = (
         "Content-Type: text/plain; charset=UTF-8\\n"
         "Content-Transfer-Encoding: 8bit\\n"
         "Plural-Forms: nplurals=2; plural=(n != 1);\\n"
     )
+    header = str(messages.get("", default_header))
     pairs = [("", header)] + sorted(
         ((str(key), str(value)) for key, value in messages.items() if key),
         key=lambda item: item[0].encode("utf-8"),
@@ -1114,7 +1114,7 @@ def merge_pixel_localization(
         "source_directories": [str(path) for path in directories],
         "source_files": source_files,
         "source_file_count": len(source_files),
-        "messages": len(messages),
+        "messages": sum(1 for key in messages if key),
         "overwritten": overwritten,
         "existing_messages": existing_count,
         "unreadable_files": unreadable,
