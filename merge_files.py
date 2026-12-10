@@ -48,6 +48,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = SCRIPT_DIR / "output"
 NEW_MO_DIR = NEW_CLIENT_DIR / "res" / "text" / "ru" / "lc_messages"
 OLD_PACKAGES_DIR = OLD_CLIENT_DIR / "res" / "packages"
+CONTOUR_HOOK_NAME = "mod_contour_png_fallback.pyc"
 
 VEHICLE_XML_ROOT = Path("scripts") / "item_defs" / "vehicles"
 LOCALIZATION_RE = re.compile(r"#([A-Za-z0-9_.-]+):([^\s<>\"']+)")
@@ -958,6 +959,34 @@ def _copy_vehicle_resources(output_dir: Path, res_mods_version: Path,
     return created, replaced, unchanged
 
 
+def _ensure_contour_hook(res_mods_version: Path, hook_source: Optional[Path] = None,
+                         logger=None) -> str:
+    """Copy the Python 2.7 contour hook once, without replacing an installed copy."""
+    source_path = Path(hook_source) if hook_source is not None else (
+        SCRIPT_DIR / "hook" / CONTOUR_HOOK_NAME
+    )
+    target_path = (
+        res_mods_version / "scripts" / "client" / "gui" / "mods" /
+        CONTOUR_HOOK_NAME
+    )
+
+    if target_path.is_file():
+        status = "already-present"
+    elif not source_path.is_file():
+        status = "source-missing"
+    else:
+        _atomic_write(target_path, source_path.read_bytes())
+        status = "copied"
+
+    if logger:
+        log_method = logger.warning if status == "source-missing" else logger.info
+        log_method(
+            "CONTOUR_HOOK status=%s source=%s target=%s",
+            status, source_path, target_path,
+        )
+    return status
+
+
 def _copy_gui_resources(output_dir: Path, res_mods_version: Path,
                         logger=None) -> tuple[int, int, int]:
     """Install extracted GUI resources, including small/interface/contour vehicle icons."""
@@ -994,6 +1023,24 @@ def _copy_gui_resources(output_dir: Path, res_mods_version: Path,
                 "GUI_RESOURCE_COPY status=%s source=%s target=%s bytes=%d sha256=%s",
                 status, source_path, target_path, len(payload), digest,
             )
+
+    contour_source_root = source_root / "maps" / "icons" / "vehicle" / "contour"
+    contour_pngs = (
+        path for path in contour_source_root.rglob("*")
+        if path.is_file() and path.suffix.casefold() == ".png"
+    ) if contour_source_root.is_dir() else ()
+    if next(contour_pngs, None) is not None:
+        hook_status = _ensure_contour_hook(res_mods_version, logger=logger)
+        if hook_status == "source-missing":
+            print(
+                "[WARN] contour hook source is missing: "
+                + str(SCRIPT_DIR / "hook" / CONTOUR_HOOK_NAME),
+                file=sys.stderr,
+            )
+        elif hook_status == "copied":
+            print("[HOOK] contour fallback installed")
+        elif hook_status == "already-present":
+            print("[HOOK] contour fallback already installed")
 
     if logger:
         logger.info(
