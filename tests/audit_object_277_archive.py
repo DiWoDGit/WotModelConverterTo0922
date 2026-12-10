@@ -149,6 +149,53 @@ def main(archive_path: Path) -> int:
             f"reasons={transformed.stats.get('removed_path_reasons', {})}"
         )
 
+        list_path = (
+            REPOSITORY_ROOT / "xml_demo" / "new" / "scripts.pkg" / "scripts" /
+            "item_defs" / "vehicles" / "ussr" / "list.xml"
+        )
+        list_payload, _list_representation = xml_converter.unpack_xml_with_namespace_recovery(
+            list_path.read_bytes()
+        )
+        source_list_root = ET.fromstring(list_payload)
+        source_list_entry = next(
+            (
+                node for node in list(source_list_root)
+                if str(node.tag).rsplit("}", 1)[-1].casefold() == "r155_object_277"
+            ),
+            None,
+        )
+        if source_list_entry is None:
+            raise RuntimeError("Object 277 is missing from the new USSR list.xml")
+        source_list_tags = (source_list_entry.findtext("tags") or "").split()
+        wrapped_list = ET.Element("root")
+        wrapped_list.append(ET.fromstring(ET.tostring(source_list_entry, encoding="utf-8")))
+        list_source_path = "scripts.pkg/scripts/item_defs/vehicles/ussr/list.xml"
+        converted_list = xml_converter.transform_vehicle_xml(
+            ET.tostring(wrapped_list, encoding="utf-8", xml_declaration=True),
+            schema,
+            list_source_path,
+        )
+        list_validation = xml_converter.validate_legacy_xml(
+            converted_list.xml_bytes, schema, list_source_path
+        )
+        if not list_validation.get("valid"):
+            raise RuntimeError(f"Object 277 converted list entry is invalid: {list_validation}")
+        converted_list_root = ET.fromstring(converted_list.xml_bytes)
+        converted_list_entry = list(converted_list_root)[0]
+        converted_list_tags = (converted_list_entry.findtext("tags") or "").split()
+        list_scalar_fields = {
+            child.tag: (child.text or "").strip()
+            for child in list(converted_list_entry)
+            if not list(child)
+        }
+        print(
+            "OBJECT_277_LIST_AUDIT "
+            f"source_tags={source_list_tags} "
+            f"legacy_tags={converted_list_tags} "
+            f"removed_tag_values={converted_list.stats.get('removed_tag_values', {})} "
+            f"scalar_fields={list_scalar_fields}"
+        )
+
         with zipfile.ZipFile(archive_path, "r") as archive:
             members = [
                 name for name in archive.namelist()
@@ -168,12 +215,17 @@ def main(archive_path: Path) -> int:
                 PurePosixPath(name).suffix.casefold()
                 for name in collision_members
             )
+            all_havok_members = [
+                name for name in members
+                if PurePosixPath(name).suffix.casefold() == ".havok"
+            ]
             print(
                 "OBJECT_277_ARCHIVE_COLLISION_MEMBERS "
                 f"count={len(collision_members)} "
                 f"suffixes={dict(collision_suffixes)} "
                 f"members={collision_members}"
             )
+            print(f"OBJECT_277_ARCHIVE_ALL_HAVOK {all_havok_members}")
             if not havok_members:
                 print(
                     "OBJECT_277_HAVOK_AUDIT_SKIPPED "
