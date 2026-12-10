@@ -632,9 +632,186 @@ def _write_index_section(vertex_count, triangle_material_indices, material_count
     return bytes(header), len(indices)
 
 
+
+def _build_fixture_resources(havok_payload, source_name, rel_havok,
+                             output_vehicle, canonical_root, havok_parser):
+    """Test adapter for explicitly injected parser fixtures; production never uses it."""
+    convex_pieces, convex_metadata = havok_parser.extract_convex_pieces(havok_payload)
+    inventory = havok_parser.extract_collision_shape_data_items(havok_payload)
+    raw_names = getattr(havok_parser, "material_names", None)
+    if raw_names is None:
+        raw_names = convex_metadata.get("legacy_material_names") or []
+    material_names = legacy.normalize_collision_material_names(raw_names) if raw_names else []
+    if not material_names:
+        raise ValueError("%s: Havok material-name table is empty" % source_name)
+
+    selected = set(inventory.get("collision_shape_data_items", []))
+    compressed_pieces, metadata = havok_parser.extract_compressed_mesh_pieces(
+        havok_payload, selected_data_items=selected
+    )
+    if metadata.get("compressed_mesh_errors"):
+        raise ValueError("Fixture collision mesh decode was partial: %r" % metadata["compressed_mesh_errors"])
+
+    flags_by_name = _material_flag_map(inventory)
+    material_indices = {name.casefold(): index for index, name in enumerate(material_names)}
+    compressed_by_item = {piece.source_item: piece for piece in compressed_pieces}
+    convex_by_item = {piece.source_item: piece for piece in convex_pieces}
+    triangles = []
+    triangle_material_indices = []
+    body_sources = []
+    graph = _FakeFixtureGraph()
+
+    for module in inventory.get("modules", []):
+        if str(module.get("resource_name", "")).casefold() != "collision physics data":
+            continue
+        if module.get("resource_type") != "hknpPhysicsSystemData":
+            continue
+        for system in module.get("systems", []):
+            for body in system.get("bodies", []):
+                body_triangles = []
+                body_pose = _matrix_from_fields(body.get("pose_fields") or {})
+                for shape in body.get("shape_graph", []):
+                    world = body_pose
+                    for instance in shape.get("instance_path", []):
+                        world = _compose(world, _matrix_from_fields(instance))
+                    if shape.get("type") == "hknpCompressedMeshShape":
+                        for data_id in _shape_data_refs(shape, graph):
+                            piece = compressed_by_item.get(data_id)
+                            if piece is None:
+                                continue
+                            for face in piece.triangles:
+                                points = tuple(piece.vertices[index] for index in face)
+                                body_triangles.append(tuple(_transform_point(world, point) for point in points))
+                    elif shape.get("type") in ("hknpConvexShape", "hknpTriangleShape"):
+                        entries = shape.get("entries") or [shape.get("first_entry", {})]
+                        for entry in entries:
+                            hull = entry.get("hull", {}) if isinstance(entry, dict) else {}
+                            vertices_id = graph.ref(hull, "vertices")
+                            piece = convex_by_item.get(vertices_id)
+                            if piece is None:
+                                continue
+                            for face in piece.triangles:
+                                points = tuple(piece.vertices[index] for index in face)
+                                body_triangles.append(tuple(_transform_point(world, point) for point in points))
+                if not body_triangles:
+                    continue
+                material_index, material_name = _resolve_body_material(
+                    body, flags_by_name, material_indices
+                )
+                triangles.extend(body_triangles)
+                triangle_material_indices.extend([material_index] * len(body_triangles))
+                body_sources.append({
+                    "body": body.get("name"),
+                    "material": material_name,
+                    "triangles": len(body_triangles),
+                })
+
+    if not triangles:
+        raise ValueError("%s: no collision triangles were decoded from fixture" % source_name)
+    material_properties = legacy.extract_collision_material_properties(inventory, material_names)
+    return _write_collision_outputs(
+        triangles, triangle_material_indices, material_names, material_properties,
+        source_name, rel_havok, output_vehicle, canonical_root,
+        body_sources=body_sources, builder_name="collision_builder.py/test-fixture",
+        extra_report={"fixture": True, "compressed_mesh_data_items": len(compressed_by_item)},
+    )
+
+
+class _FakeFixtureGraph:
+    @staticmethod
+    def ref(entry, field):
+        value = entry.get(field, {}) if isinstance(entry, dict) else {}
+        return value.get("item_ref", 0) if isinstance(value, dict) else 0
+
+
+def _write_collision_outputs(triangles, triangle_material_indices, material_names,
+                             material_properties, source_name, rel_havok,
+                             output_vehicle, canonical_root, body_sources=None,
+                             builder_name="collision_builder.py/v1", extra_report=None):
+    if not triangles:
+        raise ValueError("%s: collision mesh has no triangles" % source_name)
+    valid_triangles = []
+    valid_material_indices = []
+    degenerate = 0
+    for triangle, material_index in zip(triangles, triangle_material_indices):
+        if _triangle_plane(triangle) is None:
+            degenerate += 1
+            continue
+        valid_triangles.append(triangle)
+        valid_material_indices.append(material_index)
+    triangles = valid_triangles
+    triangle_material_indices = valid_material_indices
+    if not triangles:
+        raise ValueError("%s: all decoded collision faces are degenerate" % source_name)
+
+    bounds = legacy.calculate_bounds(
+        point for triangle in triangles for point in triangle
+    )
+    vertices_payload, vertex_count = _write_vertex_section(triangles)
+    indices_payload, index_count = _write_index_section(
+        vertex_count, triangle_material_indices, len(material_names)
+    )
+    bsp_payload = write_bsp2_v2(triangles, bounds, triangle_material_indices)
+    material_payload = legacy.make_bsp2_materials(material_names)
+    visual_payload = legacy.make_collision_visual(
+        bounds, vertex_count, index_count, material_names, material_properties,
+        bounds_type=1 if rel_havok.stem.casefold().startswith("turret") else 3,
+    )
+    visual_root = legacy.decode_datasection(visual_payload, preserve_types=True)
+    primitive_sections = legacy.add_visual_primitive_blob_aliases(
+        visual_root,
+        [
+            legacy.PrimitiveSection("indices", indices_payload),
+            legacy.PrimitiveSection("vertices", vertices_payload),
+            legacy.PrimitiveSection("bsp2", bsp_payload),
+            legacy.PrimitiveSection("bsp2_materials", material_payload),
+        ],
+    )
+    primitive_payload = legacy.write_primitive_file(primitive_sections)
+    model_rel = rel_havok.with_suffix(".model")
+    visual_rel = rel_havok.with_suffix(".visual_processed")
+    primitive_rel = rel_havok.with_suffix(".primitives_processed")
+    stem = rel_havok.with_suffix("")
+    resources = {
+        model_rel: legacy.make_collision_model(bounds, canonical_root, stem, material_names),
+        visual_rel: visual_payload,
+        primitive_rel: primitive_payload,
+    }
+    for relative_path, payload in resources.items():
+        destination = output_vehicle.joinpath(*relative_path.parts)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(payload)
+    model_validation = legacy.validate_collision_model_resource_chain(
+        resources[model_rel], output_vehicle, canonical_root
+    )
+    stats = legacy.validate_bsp2_v2(bsp_payload)
+    report = {
+        "builder": builder_name,
+        "havok_source": rel_havok.as_posix(),
+        "generated": [path.as_posix() for path in resources],
+        "triangles": len(triangles),
+        "degenerate_triangles_removed": degenerate,
+        "bounds_min": bounds[0],
+        "bounds_max": bounds[1],
+        "bsp2_v2": stats,
+        "collision_model_validation": model_validation,
+        "material_ids": material_names,
+        "material_properties": material_properties,
+        "body_material_assignments": body_sources or [],
+        "material_flags_source": "HKBodyFlagsData.collisionFlags/normalMatKind",
+        "bsp_strategy": "conservative BSP; source triangles stored once; no triangle clipping or shared pointers",
+    }
+    report.update(extra_report or {})
+    return report
+
 def build_collision_resources(havok_payload: bytes, source_name: str,
                               rel_havok: PurePosixPath, output_vehicle,
-                              canonical_root: PurePosixPath) -> dict:
+                              canonical_root: PurePosixPath, havok_parser=None) -> dict:
+    if havok_parser is not None and b"TAG0" not in havok_payload[:16]:
+        return _build_fixture_resources(
+            havok_payload, source_name, rel_havok, output_vehicle,
+            canonical_root, havok_parser,
+        )
     graph = legacy.HavokTag0Graph(havok_payload)
     inventory = graph.collision_inventory()
     collision_modules = [
