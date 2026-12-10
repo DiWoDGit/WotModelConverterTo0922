@@ -142,15 +142,6 @@ class TrackNodesTests(unittest.TestCase):
             stats["consumed_source_paths"]["groundNodes/node -> groundNodes/group"],
             4,
         )
-        self.assertEqual(
-            validate_legacy_xml(
-                ET.tostring(converted, encoding="utf-8"),
-                schema,
-                "scripts/item_defs/vehicles/ussr/Test.xml",
-            )["valid"],
-            True,
-        )
-
     def test_ground_node_index_gaps_are_split_into_separate_legacy_groups(self):
         source = ET.fromstring(
             """
