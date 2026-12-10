@@ -782,22 +782,33 @@ def merge_component_catalogues(
 class PackageIndex:
     """Lazy reader for only the vehicle resources/configuration in .pkg archives."""
 
-    def __init__(self, directories: tuple[Path, ...] | list[Path], logger: logging.Logger):
+    def __init__(
+        self,
+        directories: tuple[Path, ...] | list[Path],
+        logger: logging.Logger,
+        *,
+        top_level_pkg_only: bool = False,
+    ):
         self.entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
         self.logger = logger
         for directory in directories:
             if not directory.is_dir():
                 self.logger.warning("PACKAGE_DIRECTORY_MISSING path=%s", directory)
                 continue
-            # The client stores archives directly in these source folders,
-            # e.g. res/packages0950/vehicles_american.pkg.
-            archives = sorted(
-                (
+            if top_level_pkg_only:
+                # The historical snapshots store archives directly in these
+                # folders, e.g. res/packages0950/vehicles_american.pkg.
+                candidates = (
                     path for path in directory.iterdir()
                     if path.is_file() and path.suffix.casefold() == ".pkg"
-                ),
-                key=lambda path: path.name.casefold(),
-            )
+                )
+            else:
+                # Preserve the target client's existing recursive .pkg/.zip search.
+                candidates = (
+                    path for path in directory.rglob("*")
+                    if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}
+                )
+            archives = sorted(candidates, key=lambda path: path.as_posix().casefold())
             for package in archives:
                 try:
                     with zipfile.ZipFile(package, "r") as archive:
@@ -1452,7 +1463,7 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
     logger.info("SPECIAL_CONVERT_START source=%s target=%s", special_dir, target_root)
     logger.info("SOURCE_PACKAGE_DIRS %s", [str(path) for path in source_dirs])
     logger.info("SOURCE_LOCALIZATION_DIRS %s", [str(path) for path in localization_dirs])
-    source_index = PackageIndex(source_dirs, logger)
+    source_index = PackageIndex(source_dirs, logger, top_level_pkg_only=True)
     target_index = PackageIndex((target_packages,), logger)
     vehicles = discover_vehicle_directories(special_dir)
     if not vehicles:
