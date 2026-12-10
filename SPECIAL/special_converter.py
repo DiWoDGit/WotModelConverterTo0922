@@ -779,7 +779,7 @@ def merge_component_catalogues(
     result = {
         "nation": nation,
         "source_version": version,
-        "bundle_dir": bundle_root.relative_to(target_root.parent).as_posix(),
+        "bundle_dir": bundle_root.relative_to(special_dir / "res_mods").as_posix(),
         "catalogues": {},
         "errors": errors,
         "warnings": warnings,
