@@ -352,7 +352,7 @@ class IconAndLocalizationTests(unittest.TestCase):
             merged = converter.read_mo(pixel_path.read_bytes())
 
             self.assertEqual(report["source_file_count"], 2)
-            self.assertEqual(report["messages"], 4)
+            self.assertEqual(report["messages"], 5)
             self.assertEqual(merged["shared"], "new translation")
             self.assertEqual(merged["only_old"], "old-only")
             self.assertEqual(merged["only_new"], "new-only")
