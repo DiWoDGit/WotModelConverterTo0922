@@ -715,6 +715,7 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             source_fsb.write_bytes(b"FSB5")
 
             def fake_audscan(args, **kwargs):
+                self.assertTrue(Path(args[2]).is_file())
                 output_dir = Path(args[args.index("-d") + 1])
                 output_dir.mkdir(parents=True, exist_ok=True)
                 (output_dir / "seagull.wav").write_bytes(b"WAVE")
