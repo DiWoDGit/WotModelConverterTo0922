@@ -23,13 +23,10 @@ from typing import Optional
 SCRIPT_DIR = Path(__file__).resolve().parent
 CLIENT_DIR = Path(r"C:\Tanki0922\Client")
 TARGET_VERSION = "0.9.22.0.1"
-DEFAULT_TARGET = CLIENT_DIR / "res_mods2" / TARGET_VERSION
 SOURCE_PACKAGE_DIRS = (
     CLIENT_DIR / "res" / "packages0950",
     CLIENT_DIR / "res" / "packages0900",
 )
-TARGET_PACKAGE_DIR = CLIENT_DIR / "res" / "packages"
-
 BIGWORLD_PACKED_MAGIC = 0x62A14E45
 PRIMITIVES_MAGIC = 0x42A14E65
 VEHICLE_XML_ROOT = PurePosixPath("scripts/item_defs/vehicles")
@@ -676,7 +673,11 @@ def merge_component_catalogues(
         source_payload = source_file.read_bytes() if source_file.is_file() else source_index.read(
             (VEHICLE_XML_ROOT / nation / "components" / "shells.xml").as_posix()
         )
-        shell_map = _catalog_node_map(decode_vehicle_xml(source_payload), "shells") if source_payload else {}
+        try:
+            shell_map = _catalog_node_map(decode_vehicle_xml(source_payload), "shells") if source_payload else {}
+        except Exception as exc:
+            shell_map = {}
+            warnings.append(f"shells: cannot read source component catalogue: {exc}")
         missing = sorted(shells - set(shell_map), key=str.casefold)
         errors.extend(f"shells:{key}: no source shell definition" for key in missing)
         if shells.intersection(shell_map):
@@ -907,7 +908,6 @@ def validate_vehicle_resources(resource_root: PurePosixPath, resources: dict[str
 def convert_vehicle(
     vehicle_dir: Path,
     source_index: PackageIndex,
-    target_index: PackageIndex,
     target_root: Path,
     logger: logging.Logger,
     dry_run: bool = False,
@@ -1103,7 +1103,7 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
     for index, vehicle_dir in enumerate(vehicles, 1):
         logger.info("VEHICLE_START index=%d total=%d id=%s", index, len(vehicles), vehicle_dir.name)
         resource_report = convert_vehicle(
-            vehicle_dir, source_index, target_index, target_root, logger, dry_run=dry_run
+            vehicle_dir, source_index, target_root, logger, dry_run=dry_run
         )
         config_report = install_vehicle_config_and_list(
             special_dir, vehicle_dir.name, source_index, target_index,
@@ -1122,7 +1122,7 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
         "resource_errors": sum(len(item["resources"]["errors"]) for item in reports),
         "vehicle_xml_errors": sum(
             len(item["vehicle_xml"].get("components", {}).get("errors", []))
-            + (1 if item["vehicle_xml"].get("status") in {"failed", "not-found"} else 0)
+            + (1 if item["vehicle_xml"].get("status") != "complete" else 0)
             for item in reports
         ),
         "resources_written": sum(len(item["resources"]["written_resources"]) for item in reports),
