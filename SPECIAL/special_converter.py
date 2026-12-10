@@ -1062,7 +1062,9 @@ def merge_pixel_localization(
     unreadable: list[str] = []
     overwritten = 0
 
-    for directory in directories:
+    # The folder tuple is in priority order (0950, then 0900). Process it
+    # backwards so the newer 0.9.50 catalogue wins for duplicate msgids.
+    for directory in reversed(directories):
         if not directory.is_dir():
             logger.warning("LOCALIZATION_DIRECTORY_MISSING path=%s", directory)
             continue
