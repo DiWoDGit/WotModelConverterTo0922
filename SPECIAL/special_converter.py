@@ -591,9 +591,9 @@ def shell_references(gun: ET.Element) -> set[str]:
             for attr in ("id", "name"):
                 value = child.attrib.get(attr)
                 if value and not any(ch.isspace() for ch in value):
-                    result.add(value)
+                    result.add(value.casefold())
             if child.tag.casefold() not in wrappers and child.tag.casefold() not in containers:
-                result.add(child.tag)
+                result.add(child.tag.casefold())
     return result
 
 
