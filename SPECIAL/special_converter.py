@@ -438,6 +438,269 @@ def find_matching_child(root: ET.Element, identifiers: list[str]) -> Optional[ET
     return ranked[0][1]
 
 
+COMPONENT_FILES = {
+    "chassis": "chassis.xml",
+    "turrets": "turrets.xml",
+    "engines": "engines.xml",
+    "guns": "guns.xml",
+    "radios": "radios.xml",
+    "fueltanks": "fuelTanks.xml",
+    "shells": "shells.xml",
+}
+ID_ONLY_COMPONENTS = {"chassis", "turrets"}
+
+
+def component_references(config_root: ET.Element) -> dict[str, dict[str, ET.Element]]:
+    """Collect module names used by this vehicle, including turret-mounted guns."""
+    references: dict[str, dict[str, ET.Element]] = defaultdict(dict)
+
+    def add(category: str, node: ET.Element) -> None:
+        references[category].setdefault(node.tag.casefold(), node)
+
+    for section_name, category in (
+        ("chassis", "chassis"),
+        ("engines", "engines"),
+        ("fuelTanks", "fueltanks"),
+        ("fueltanks", "fueltanks"),
+        ("radios", "radios"),
+    ):
+        section = config_root.find(section_name)
+        if section is not None:
+            for node in list(section):
+                add(category, node)
+
+    for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
+        section = config_root.find(section_name)
+        if section is None:
+            continue
+        for turret in list(section):
+            add("turrets", turret)
+            guns = turret.find("guns")
+            if guns is not None:
+                for gun in list(guns):
+                    add("guns", gun)
+    return references
+
+
+def shell_references(gun: ET.Element) -> set[str]:
+    """Extract shell keys used in the referenced gun's shell/shot containers."""
+    result: set[str] = set()
+    containers = {"shells", "shelllist", "ammo", "ammunition", "shots"}
+    wrappers = {"shell", "shot", "item", "entry", "ammo", "ammunition"}
+    for node in gun.iter():
+        if node.tag.casefold() not in containers:
+            continue
+        for child in list(node):
+            for attr in ("id", "name"):
+                value = child.attrib.get(attr)
+                if value and not any(ch.isspace() for ch in value):
+                    result.add(value)
+            if child.tag.casefold() not in wrappers and child.tag.casefold() not in containers:
+                result.add(child.tag)
+    return result
+
+
+def _catalog_node_map(root: ET.Element, category: str) -> dict[str, ET.Element]:
+    if category == "shells":
+        parent = root
+    else:
+        parent = root.find("shared")
+    if parent is None:
+        return {}
+    return {
+        child.tag.casefold(): child
+        for child in list(parent)
+        if child.tag.casefold() not in {"icons", "ids", "shared", "xmlref"}
+    }
+
+
+def _numeric_id(value: Optional[str]) -> Optional[int]:
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _merge_component_records(
+    target_root: ET.Element,
+    category: str,
+    source_nodes: list[ET.Element],
+) -> dict:
+    """Merge a small set of referenced modules into the current 0.9.22 catalogue."""
+    if category == "shells":
+        if target_root.find("icons") is None:
+            target_root.append(ET.Element("icons"))
+        used_ids = {
+            value for child in list(target_root)
+            if child.tag.casefold() != "icons"
+            if (value := _numeric_id(direct_text(child, "id"))) is not None
+        }
+        next_id = max(used_ids, default=-1) + 1
+        added = updated = unchanged = 0
+        for source in source_nodes:
+            incoming = deepcopy(source)
+            key = incoming.tag.casefold()
+            existing = next((node for node in list(target_root) if node.tag.casefold() == key), None)
+            old_id = _numeric_id(direct_text(existing, "id")) if existing is not None else None
+            wanted_id = _numeric_id(direct_text(incoming, "id"))
+            assigned = old_id if old_id is not None else (
+                wanted_id if wanted_id is not None and wanted_id not in used_ids else next_id
+            )
+            while assigned in used_ids:
+                assigned = next_id
+                next_id += 1
+            id_node = incoming.find("id")
+            if id_node is None:
+                id_node = ET.SubElement(incoming, "id")
+            id_node.text = str(assigned)
+            used_ids.add(assigned)
+            if existing is None:
+                target_root.append(incoming)
+                added += 1
+            else:
+                index = list(target_root).index(existing)
+                target_root.remove(existing)
+                target_root.insert(index, incoming)
+                updated += 1
+        return {"added": added, "updated": updated, "unchanged": unchanged}
+
+    ids_section = target_root.find("ids")
+    if ids_section is None:
+        ids_section = ET.SubElement(target_root, "ids")
+    shared_section = target_root.find("shared")
+    if shared_section is None:
+        shared_section = ET.SubElement(target_root, "shared")
+    used_ids = {
+        value for node in list(ids_section)
+        if (value := _numeric_id(node.text.strip() if node.text else None)) is not None
+    }
+    next_id = max(used_ids, default=-1) + 1
+    added = updated = unchanged = 0
+    for source in source_nodes:
+        key = source.tag
+        old_id_node = next((node for node in list(ids_section) if node.tag.casefold() == key.casefold()), None)
+        existing = next((node for node in list(shared_section) if node.tag.casefold() == key.casefold()), None)
+        assigned = _numeric_id(old_id_node.text.strip() if old_id_node is not None and old_id_node.text else None)
+        incoming_id = _numeric_id(direct_text(source, "id"))
+        was_present = old_id_node is not None or existing is not None
+        if assigned is None:
+            assigned = incoming_id if incoming_id is not None and incoming_id not in used_ids else next_id
+            while assigned in used_ids:
+                assigned += 1
+            next_id = max(next_id, assigned + 1)
+        used_ids.add(assigned)
+        if old_id_node is None:
+            old_id_node = ET.SubElement(ids_section, key)
+        old_id_node.text = str(assigned)
+        if category not in ID_ONLY_COMPONENTS:
+            incoming = deepcopy(source)
+            id_child = incoming.find("id")
+            if id_child is not None:
+                incoming.remove(id_child)
+            if existing is None:
+                shared_section.append(incoming)
+                added += 1
+            else:
+                index = list(shared_section).index(existing)
+                shared_section.remove(existing)
+                shared_section.insert(index, incoming)
+                updated += 1
+        elif not was_present:
+            added += 1
+        else:
+            unchanged += 1
+    return {"added": added, "updated": updated, "unchanged": unchanged}
+
+
+def merge_component_catalogues(
+    special_dir: Path,
+    discovered: dict,
+    vehicle_config: ET.Element,
+    target_index: "PackageIndex",
+    target_root: Path,
+    logger: logging.Logger,
+    dry_run: bool = False,
+) -> dict:
+    """Register this tank's modules in 0.9.22 catalogues; retain stock definitions."""
+    nation = discovered["nation"]
+    version = discovered["version"]
+    source_components = special_dir / version / nation / "components"
+    refs = component_references(vehicle_config)
+    selected: dict[str, dict[str, ET.Element]] = {}
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    for category, inline_nodes in refs.items():
+        if category not in COMPONENT_FILES:
+            continue
+        source_file = COMPONENT_FILES[category]
+        source_name = "fueltanks.xml" if category == "fueltanks" else source_file
+        source_path = source_components / source_name
+        source_catalog_payload = source_path.read_bytes() if source_path.is_file() else target_index.read(
+            (VEHICLE_XML_ROOT / nation / "components" / source_file).as_posix()
+        )
+        source_map: dict[str, ET.Element] = {}
+        if source_catalog_payload:
+            try:
+                source_map = _catalog_node_map(decode_vehicle_xml(source_catalog_payload), category)
+            except Exception as exc:
+                warnings.append(f"{category}: cannot read source component catalogue: {exc}")
+
+        selected_nodes: dict[str, ET.Element] = {}
+        for key, inline in inline_nodes.items():
+            source_node = source_map.get(key)
+            if source_node is not None:
+                selected_nodes[key] = deepcopy(source_node)
+            elif category in ID_ONLY_COMPONENTS and list(inline):
+                selected_nodes[key] = deepcopy(inline)
+            elif list(inline) and (inline.text or "").strip().casefold() != "shared":
+                selected_nodes[key] = deepcopy(inline)
+                warnings.append(f"{category}:{inline.tag}: using inline module definition")
+            else:
+                errors.append(f"{category}:{inline.tag}: no source module definition")
+        if selected_nodes:
+            selected[category] = selected_nodes
+
+    gun_source = {}
+    if "guns" in selected:
+        gun_source = selected["guns"]
+    shells: set[str] = set()
+    for gun in gun_source.values():
+        shells.update(shell_references(gun))
+    if shells:
+        source_file = source_components / "shells.xml"
+        source_payload = source_file.read_bytes() if source_file.is_file() else None
+        shell_map = _catalog_node_map(decode_vehicle_xml(source_payload), "shells") if source_payload else {}
+        missing = sorted(shells - set(shell_map), key=str.casefold)
+        errors.extend(f"shells:{key}: no source shell definition" for key in missing)
+        if shells.intersection(shell_map):
+            selected["shells"] = {key: deepcopy(shell_map[key]) for key in shells if key in shell_map}
+
+    result = {"nation": nation, "source_version": version, "catalogues": {}, "errors": errors, "warnings": warnings}
+    for category, nodes in sorted(selected.items()):
+        filename = COMPONENT_FILES[category]
+        relative = (VEHICLE_XML_ROOT / nation / "components" / filename).as_posix()
+        destination = target_root.joinpath(*PurePosixPath(relative).parts)
+        target_payload = destination.read_bytes() if destination.is_file() else target_index.read(relative)
+        if target_payload is None:
+            errors.append(f"{relative}: target 0.9.22 catalogue not found in packages or res_mods2")
+            continue
+        try:
+            target_catalog = decode_vehicle_xml(target_payload)
+            merge_stats = _merge_component_records(target_catalog, category, list(nodes.values()))
+            if not dry_run:
+                atomic_write(destination, xml_bytes(target_catalog))
+            result["catalogues"][category] = {
+                "path": relative,
+                **merge_stats,
+                "modules": sorted(nodes, key=str.casefold),
+            }
+        except Exception as exc:
+            errors.append(f"{relative}: {type(exc).__name__}: {exc}")
+            logger.exception("COMPONENT_CATALOGUE_FAILED vehicle=%s category=%s", discovered["stem"], category)
+    return result
+
+
 class PackageIndex:
     """Lazy reader for only the vehicle resources/configuration in .pkg archives."""
 
@@ -555,10 +818,48 @@ def convert_resource(payload: bytes, relative_path: str) -> tuple[bytes, str]:
     return payload, "copied"
 
 
-def validate_vehicle_resources(vehicle_id: str, resources: dict[str, bytes]) -> list[str]:
+def infer_resource_root(vehicle_dir: Path) -> PurePosixPath:
+    """Infer vehicles/<nation>/<vehicle> from the tank's own model links."""
+    roots: set[PurePosixPath] = set()
+    for model_path in sorted(vehicle_dir.rglob("*.model"), key=lambda path: path.as_posix().casefold()):
+        relative_stem = PurePosixPath(model_path.relative_to(vehicle_dir).with_suffix("").as_posix())
+        try:
+            model = decode_datasection(model_path.read_bytes(), preserve_types=True)
+        except Exception:
+            continue
+        for field in ("nodefullVisual", "nodelessVisual"):
+            value = direct_text(model, field)
+            if not value:
+                continue
+            linked_parts = PurePosixPath(value.replace("\\", "/")).parts
+            tail = tuple(part.casefold() for part in linked_parts[-len(relative_stem.parts):])
+            expected = tuple(part.casefold() for part in relative_stem.parts)
+            if tail != expected:
+                continue
+            prefix = linked_parts[:-len(relative_stem.parts)]
+            if (
+                len(prefix) >= 3
+                and prefix[0].casefold() == "vehicles"
+                and prefix[-1].casefold() == vehicle_dir.name.casefold()
+            ):
+                roots.add(PurePosixPath(*prefix))
+    if not roots:
+        raise ValueError(
+            f"{vehicle_dir.name}: cannot infer canonical vehicles/<nation>/<vehicle> "
+            "root from this tank's own .model links"
+        )
+    if len(roots) != 1:
+        raise ValueError(
+            f"{vehicle_dir.name}: conflicting resource roots: "
+            + ", ".join(sorted(root.as_posix() for root in roots))
+        )
+    return next(iter(roots))
+
+
+def validate_vehicle_resources(resource_root: PurePosixPath, resources: dict[str, bytes]) -> list[str]:
     errors: list[str] = []
     keys = {normalize_path(key).casefold() for key in resources}
-    prefix = f"vehicles/{vehicle_id}/"
+    prefix = resource_root.as_posix()
     for relative, payload in resources.items():
         suffix = PurePosixPath(relative).suffix.casefold()
         if suffix == ".model":
@@ -570,9 +871,14 @@ def validate_vehicle_resources(vehicle_id: str, resources: dict[str, bytes]) -> 
                         continue
                     linked = normalize_path(value)
                     if not linked.casefold().startswith("vehicles/"):
-                        linked = normalize_path(prefix + linked)
-                    if linked.casefold() not in keys:
-                        errors.append(f"{relative}: model link is missing: {value}")
+                        linked = normalize_path(f"{prefix}/{linked}")
+                    candidates = {
+                        linked.casefold(),
+                        (linked + ".visual").casefold(),
+                        (linked + ".visual_processed").casefold(),
+                    }
+                    if not candidates.intersection(keys):
+                        errors.append(f"{relative}: model visual link is missing: {value}")
             except Exception as exc:
                 errors.append(f"{relative}: model validation failed: {type(exc).__name__}: {exc}")
         elif suffix == ".visual":
@@ -601,11 +907,27 @@ def convert_vehicle(
     dry_run: bool = False,
 ) -> dict:
     vehicle_id = vehicle_dir.name
-    prefix = f"vehicles/{vehicle_id}"
+    report = {
+        "vehicle_id": vehicle_id,
+        "resource_root": None,
+        "source_resources": 0,
+        "written_resources": [],
+        "errors": [],
+        "warnings": [],
+    }
+    try:
+        resource_root = infer_resource_root(vehicle_dir)
+    except Exception as exc:
+        report["errors"].append(f"{type(exc).__name__}: {exc}")
+        report["status"] = "failed"
+        return report
+
+    prefix = resource_root.as_posix()
+    report["resource_root"] = prefix
     resource_payloads: dict[str, bytes] = {}
 
     # Checked-in SPECIAL files take precedence. packages0950 is searched before
-    # packages0900, so a later archive fills only resources absent from SPECIAL.
+    # packages0900, so later archives fill only resources absent from SPECIAL.
     for path in sorted((item for item in vehicle_dir.rglob("*") if item.is_file()), key=lambda p: p.as_posix().casefold()):
         relative = normalize_path(f"{prefix}/{path.relative_to(vehicle_dir).as_posix()}")
         resource_payloads[relative] = path.read_bytes()
@@ -614,17 +936,13 @@ def convert_vehicle(
             payload = source_index.read(member)
             if payload is not None:
                 resource_payloads[member] = payload
+    report["source_resources"] = len(resource_payloads)
 
-    report = {
-        "vehicle_id": vehicle_id,
-        "source_resources": len(resource_payloads),
-        "written_resources": [],
-        "errors": [],
-        "warnings": [],
-    }
+    converted_payloads: dict[str, bytes] = {}
     for relative, source_payload in sorted(resource_payloads.items(), key=lambda item: item[0].casefold()):
         try:
             converted, method = convert_resource(source_payload, relative)
+            converted_payloads[relative] = converted
             destination = target_root.joinpath(*PurePosixPath(relative).parts)
             report["written_resources"].append({
                 "path": relative,
@@ -639,7 +957,7 @@ def convert_vehicle(
             report["errors"].append(detail)
             logger.exception("RESOURCE_CONVERSION_FAILED vehicle=%s resource=%s", vehicle_id, relative)
 
-    validation_errors = validate_vehicle_resources(vehicle_id, resource_payloads)
+    validation_errors = validate_vehicle_resources(resource_root, converted_payloads)
     report["errors"].extend(validation_errors)
     report["status"] = "failed" if report["errors"] else "complete"
     logger.info(
@@ -672,6 +990,10 @@ def install_vehicle_config_and_list(
         incoming_config = decode_vehicle_xml(source_config)
     except Exception as exc:
         return {"vehicle_id": vehicle_id, "status": "failed", "reason": f"Cannot decode source config: {exc}"}
+
+    component_report = merge_component_catalogues(
+        special_dir, discovered, incoming_config, target_index, target_root, logger, dry_run=dry_run
+    )
 
     target_config_path = target_root.joinpath(*PurePosixPath(config_relative).parts)
     target_config = target_config_path.read_bytes() if target_config_path.is_file() else target_index.read(config_relative)
@@ -722,22 +1044,23 @@ def install_vehicle_config_and_list(
         "VEHICLE_CONFIG vehicle=%s nation=%s source=%s config=%s list=%s",
         vehicle_id, nation, discovered["version"], config_action, list_action,
     )
+    config_status = "complete" if config_action == "merged-with-0.9.22-base" else "partial"
+    if component_report["errors"] or list_action not in {"added", "updated", "unchanged"} and not list_action.startswith(("added:", "updated:", "unchanged:")):
+        config_status = "partial"
     return {
         "vehicle_id": vehicle_id,
         "nation": nation,
         "source_version": discovered["version"],
         "config": config_action,
         "list": list_action,
-        "status": "complete" if config_action else "partial",
+        "components": component_report,
+        "status": config_status,
     }
 
 
 def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
     target_root = client_dir / "res_mods2" / TARGET_VERSION
-    source_dirs = (
-        client_dir / "res" / "packages0950",
-        client_dir / "res" / "packages0900",
-    )
+    source_dirs = tuple(client_dir / "res" / path.name for path in SOURCE_PACKAGE_DIRS)
     target_packages = client_dir / "res" / "packages"
     log_path = special_dir / "special_converter.log"
     logger = logging.getLogger("wot-special-converter")
@@ -782,6 +1105,11 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
         "dry_run": dry_run,
         "vehicles": len(reports),
         "resource_errors": sum(len(item["resources"]["errors"]) for item in reports),
+        "vehicle_xml_errors": sum(
+            len(item["vehicle_xml"].get("components", {}).get("errors", []))
+            + (1 if item["vehicle_xml"].get("status") in {"failed", "not-found"} else 0)
+            for item in reports
+        ),
         "resources_written": sum(len(item["resources"]["written_resources"]) for item in reports),
         "vehicle_reports": reports,
     }
@@ -790,7 +1118,7 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
         report_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     logger.info("SPECIAL_CONVERT_END vehicles=%d errors=%d resources=%d",
                 len(reports), summary["resource_errors"], summary["resources_written"])
-    return 1 if summary["resource_errors"] else 0
+    return 1 if summary["resource_errors"] or summary["vehicle_xml_errors"] else 0
 
 
 def main() -> int:
