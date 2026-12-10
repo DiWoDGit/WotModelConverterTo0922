@@ -223,6 +223,18 @@ class ResourceTests(unittest.TestCase):
                 index.read("scripts/item_defs/vehicles/usa/components/guns.xml"),
                 b"package-guns-0950",
             )
+            catalogue_sources = index.read_all(
+                "scripts/item_defs/vehicles/usa/components/shells.xml",
+                "packages0900",
+            )
+            self.assertEqual(
+                [directory_index for directory_index, _payload in catalogue_sources],
+                [1, 0, 0],
+            )
+            self.assertEqual(
+                [payload for _directory_index, payload in catalogue_sources],
+                [b"package-0900", b"loose-0950", b"package-0950"],
+            )
 
     def test_collision_resource_paths_use_collision_client(self):
         self.assertEqual(
@@ -562,10 +574,14 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                 directory.mkdir(parents=True)
 
             nations = {
-                "usa": ("vehicles0950", 950, 501),
+                "china": ("vehicles0950", 950, 500),
+                "common": ("vehicles0950", 950, 501),
                 "france": ("vehicles0950", 950, 502),
-                "ussr": ("vehicles0950", 950, 503),
-                "germany": ("vehicles0900", 900, 504),
+                "germany": ("vehicles0900", 900, 503),
+                "japan": ("vehicles0950", 950, 504),
+                "uk": ("vehicles0950", 950, 505),
+                "usa": ("vehicles0950", 950, 506),
+                "ussr": ("vehicles0950", 950, 507),
             }
             logger = logging.getLogger("special-nation-component-test")
             empty_index = converter.PackageIndex((), logger)
