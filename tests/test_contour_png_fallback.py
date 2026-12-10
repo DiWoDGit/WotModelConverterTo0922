@@ -84,7 +84,7 @@ class ContourPngFallbackTests(unittest.TestCase):
 
             with zipfile.ZipFile(package, 'w', zipfile.ZIP_DEFLATED) as archive:
                 prefix = 'res/gui/maps/icons/vehicle/'
-                png = b'\\x89PNG\\r\\n\\x1a\\n'
+                png = b'\x89PNG\r\n\x1a\n'
                 archive.writestr(
                     prefix + 'contour/ussr-R155_Object_277.PNG', png
                 )
@@ -142,7 +142,7 @@ class ContourPngFallbackTests(unittest.TestCase):
             )
             contour_dir.mkdir(parents=True)
             (contour_dir / 'ussr-R155_Object_277.png').write_bytes(
-                b'\\x89PNG\\r\\n\\x1a\\n'
+                b'\x89PNG\r\n\x1a\n'
             )
 
             hook_source = root / 'hook' / 'mod_contour_png_fallback.pyc'
