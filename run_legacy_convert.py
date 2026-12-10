@@ -294,26 +294,6 @@ def main(
             })
             print(f"  [ERROR] {group['model_id']}: {exc}", file=sys.stderr)
 
-    old_packages_dir = OLD_CLIENT_DIR / "res" / "packages"
-    old_gui_packages = _list_packages(old_packages_dir) if old_packages_dir.is_dir() else []
-    battle_atlas_report = models.write_vehicle_battle_atlases(
-        external_index_packages,
-        old_gui_packages,
-        active_output_dir,
-        model_ids,
-    )
-    logger.info(
-        "GUI_BATTLE_ATLAS_REPORT %s",
-        json.dumps(battle_atlas_report, ensure_ascii=False, sort_keys=True),
-    )
-    print(f"[BATTLE ATLASES] {battle_atlas_report['status']}")
-    for atlas in battle_atlas_report.get("atlases", []):
-        if atlas.get("status") != "installed":
-            print(
-                f"  [BATTLE ATLAS WARNING] {atlas.get('atlas')}: "
-                f"{atlas.get('reason', 'not installed')}"
-            )
-
     summary = {
         "new_client": str(NEW_CLIENT_DIR),
         "old_client": str(OLD_CLIENT_DIR),
@@ -364,7 +344,6 @@ def main(
         "per_vehicle_mo_catalogs_written": sum(1 for item in reports if item.get("vehicle_mo_catalog")),
         "vehicle_icons_extracted": sum(len(item.get("vehicle_icons", [])) for item in reports),
         "vehicle_icons_missing": [item.get("model_id") for item in reports if not item.get("vehicle_icons")],
-        "vehicle_battle_atlases": battle_atlas_report,
         "vehicles_without_track_files": [item.get("model_id") for item in reports if not item.get("source_track_files")],
         "external_dependencies_copied": sum(
             1 for report in reports for item in report.get("external_dependencies", [])
