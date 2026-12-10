@@ -3110,16 +3110,18 @@ def validate_bsp2_v2(data: bytes) -> dict:
             if abs(normal_length - 1.0) > 1e-3:
                 raise ValueError(f"BSP2 node {node_index}: partition normal is not normalized")
             referenced_triangles = []
+            direct_references = []
+            shared_references = []
             if direct_offset != 0xFFFFFFFF:
-                referenced_triangles.extend(
+                direct_references = list(
                     range(direct_offset, direct_offset + direct_count)
                 )
+                referenced_triangles.extend(direct_references)
             if shared_offset != 0xFFFFFFFF:
-                referenced_triangles.extend(
-                    shared_triangles[
-                        shared_offset:shared_offset + node_shared_count
-                    ]
-                )
+                shared_references = shared_triangles[
+                    shared_offset:shared_offset + node_shared_count
+                ]
+                referenced_triangles.extend(shared_references)
             if not referenced_triangles:
                 raise ValueError(f"BSP2 node {node_index}: branch has no triangle references")
             has_plane_triangle = False
@@ -3131,9 +3133,14 @@ def validate_bsp2_v2(data: bytes) -> dict:
                 ]
                 max_distance = max(abs(value) for value in distances)
                 if max_distance > BSP2_PLANE_TOLERANCE + 1e-4:
+                    reference_kind = (
+                        "shared" if triangle_index in shared_references else "direct"
+                    )
                     raise ValueError(
-                        f"BSP2 node {node_index}: triangle {triangle_index} "
-                        f"is {max_distance:.6g} m from its partition plane"
+                        f"BSP2 node {node_index}: {reference_kind} triangle "
+                        f"{triangle_index} is {max_distance:.6g} m from its "
+                        f"partition plane {tuple(plane)}; direct={direct_references}, "
+                        f"shared={shared_references}, triangle={triangle}"
                     )
                 if max_distance <= 1e-3:
                     has_plane_triangle = True

@@ -702,6 +702,22 @@ def write_bsp2_v2(triangles, bounds, triangle_material_indices):
         raise ValueError("BSP2 material index is outside uint16 range")
 
     nodes = _bsp2_tree(triangles)
+    for node_index, node in enumerate(nodes):
+        if node["front"] == _SENTINEL and node["back"] == _SENTINEL:
+            continue
+        plane = node["plane"]
+        for source_index in node["triangles"]:
+            distances = [
+                sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
+                for point in triangles[source_index]
+            ]
+            max_distance = max(abs(value) for value in distances)
+            if max_distance > legacy.BSP2_PLANE_TOLERANCE + 1e-6:
+                raise ValueError(
+                    "BSP2 builder node %d contains source triangle %d "
+                    "which is %.6g m from its plane"
+                    % (node_index, source_index, max_distance)
+                )
     order = []
     remap = {}
     serialized_nodes = []
