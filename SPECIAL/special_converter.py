@@ -731,24 +731,60 @@ def merge_component_catalogues(
     errors: list[str] = []
     warnings: list[str] = []
 
-    for category, inline_nodes in refs.items():
-        if category not in COMPONENT_FILES:
-            continue
-        source_file = COMPONENT_FILES[category]
-        source_name = "fueltanks.xml" if category == "fueltanks" else source_file
-        source_path = source_components / source_name
+    def load_source_map(category: str, source_name: str) -> dict[str, ET.Element]:
         source_member = (
             VEHICLE_XML_ROOT / nation / "components" / source_name
         ).as_posix()
-        source_catalog_payload = source_index.read(source_member)
-        if source_catalog_payload is None and source_path.is_file():
-            source_catalog_payload = source_path.read_bytes()
+        preferred_directory = (
+            "packages" + version[len("vehicles"):]
+            if version.casefold().startswith("vehicles") else None
+        )
+        preferred_index = (
+            source_index.directory_index(preferred_directory)
+            if preferred_directory else None
+        )
         source_map: dict[str, ET.Element] = {}
-        if source_catalog_payload:
+        fallback_path = source_components / source_name
+        fallback_payload = fallback_path.read_bytes() if fallback_path.is_file() else None
+        fallback_added = False
+
+        def add_catalogue(payload: Optional[bytes], source_label: str) -> None:
+            if not payload:
+                return
             try:
-                source_map = _catalog_node_map(decode_vehicle_xml(source_catalog_payload), category)
+                candidate_map = _catalog_node_map(
+                    decode_vehicle_xml(payload), category
+                )
             except Exception as exc:
-                warnings.append(f"{category}: cannot read source component catalogue: {exc}")
+                warnings.append(
+                    f"{category}: cannot read {source_label} component catalogue: {exc}"
+                )
+                return
+            for key, node in candidate_map.items():
+                source_map.setdefault(key, node)
+
+        for directory_index, payload in source_index.read_all(
+            source_member, preferred_directory
+        ):
+            if not fallback_added and (
+                preferred_index is None or directory_index != preferred_index
+            ):
+                add_catalogue(fallback_payload, str(fallback_path))
+                fallback_added = True
+            add_catalogue(payload, f"source index {directory_index}")
+
+        if not fallback_added:
+            add_catalogue(fallback_payload, str(fallback_path))
+        return source_map
+
+    for category, inline_nodes in refs.items():
+        if category not in COMPONENT_FILES:
+            continue
+        source_name = (
+            "fueltanks.xml" if category == "fueltanks"
+            else COMPONENT_FILES[category]
+        )
+        source_map = load_source_map(category, source_name)
 
         selected_nodes: dict[str, ET.Element] = {}
         for key, inline in inline_nodes.items():
@@ -769,18 +805,7 @@ def merge_component_catalogues(
     for gun in selected.get("guns", {}).values():
         shells.update(shell_references(gun))
     if shells:
-        source_file = source_components / "shells.xml"
-        source_member = (
-            VEHICLE_XML_ROOT / nation / "components" / "shells.xml"
-        ).as_posix()
-        source_payload = source_index.read(source_member)
-        if source_payload is None and source_file.is_file():
-            source_payload = source_file.read_bytes()
-        try:
-            shell_map = _catalog_node_map(decode_vehicle_xml(source_payload), "shells") if source_payload else {}
-        except Exception as exc:
-            shell_map = {}
-            warnings.append(f"shells: cannot read source component catalogue: {exc}")
+        shell_map = load_source_map("shells", "shells.xml")
         missing = sorted(shells - set(shell_map), key=str.casefold)
         errors.extend(f"shells:{key}: no source shell definition" for key in missing)
         if shells.intersection(shell_map):
@@ -841,10 +866,11 @@ class PackageIndex:
         top_level_pkg_only: bool = False,
         loose_script_dirs: tuple[Path, ...] | list[Path] = (),
     ):
+        self.directories = tuple(Path(directory) for directory in directories)
         self.entries: dict[str, list[tuple[int, int, Path, str]]] = defaultdict(list)
         self.member_names: dict[str, str] = {}
         self.logger = logger
-        for directory_index, directory in enumerate(directories):
+        for directory_index, directory in enumerate(self.directories):
             if not directory.is_dir():
                 self.logger.warning("PACKAGE_DIRECTORY_MISSING path=%s", directory)
                 continue
@@ -921,6 +947,58 @@ class PackageIndex:
                     source, inner_name or member_path, exc,
                 )
         return None
+
+    def directory_index(self, directory_name: str) -> Optional[int]:
+        return next(
+            (
+                index for index, directory in enumerate(self.directories)
+                if directory.name.casefold() == directory_name.casefold()
+            ),
+            None,
+        )
+
+    def read_all(
+        self,
+        member_path: str,
+        preferred_directory_name: Optional[str] = None,
+    ) -> list[tuple[int, bytes]]:
+        """Read every matching member in version priority, preserving per-file fallbacks."""
+        key = normalize_path(member_path).casefold()
+        entries = list(self.entries.get(key, []))
+        preferred_index = (
+            self.directory_index(preferred_directory_name)
+            if preferred_directory_name else None
+        )
+        if preferred_index is None:
+            entries.sort(
+                key=lambda item: (item[0], item[1], item[2].as_posix().casefold())
+            )
+        else:
+            entries.sort(
+                key=lambda item: (
+                    item[0] != preferred_index,
+                    item[0],
+                    item[1],
+                    item[2].as_posix().casefold(),
+                )
+            )
+
+        payloads = []
+        for directory_index, source_kind, source, inner_name in entries:
+            try:
+                if source_kind == 0:
+                    payload = source.read_bytes()
+                else:
+                    with zipfile.ZipFile(source, "r") as archive:
+                        payload = archive.read(inner_name)
+                if payload:
+                    payloads.append((directory_index, payload))
+            except (OSError, KeyError, zipfile.BadZipFile, RuntimeError) as exc:
+                self.logger.warning(
+                    "PACKAGE_READ_FAILED package=%s member=%s error=%s",
+                    source, inner_name or member_path, exc,
+                )
+        return payloads
 
     def members_with_prefix(self, prefix: str) -> list[str]:
         key = normalize_path(prefix).casefold().rstrip("/") + "/"
