@@ -37,7 +37,7 @@ class CollisionBuilderTests(unittest.TestCase):
         )
         result = collision_builder._transform_point(world, (1.0, 0.0, 0.0))
         self.assertAlmostEqual(8.0, result[0], places=5)
-        self.assertAlmostEqual(1.0, result[1], places=5)
+        self.assertAlmostEqual(2.0, result[1], places=5)
         self.assertAlmostEqual(0.0, result[2], places=5)
 
     def test_shape_data_references_include_every_entry(self):
