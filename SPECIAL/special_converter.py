@@ -361,19 +361,21 @@ def overlay_tree(target: ET.Element, incoming: ET.Element) -> ET.Element:
                 None,
             )
         if match is None:
-            result.append(deepcopy(new_child))
+            replacement = deepcopy(new_child)
+            result.append(replacement)
+            matched_by_tag[tag_key].add(id(replacement))
         elif list(new_child):
-            matched_by_tag[tag_key].add(id(match))
             replacement = overlay_tree(match, new_child)
             position = list(result).index(match)
             result.remove(match)
             result.insert(position, replacement)
+            matched_by_tag[tag_key].add(id(replacement))
         else:
-            matched_by_tag[tag_key].add(id(match))
             replacement = deepcopy(new_child)
             position = list(result).index(match)
             result.remove(match)
             result.insert(position, replacement)
+            matched_by_tag[tag_key].add(id(replacement))
     return result
 
 
