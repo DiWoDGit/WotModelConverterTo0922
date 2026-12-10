@@ -2005,7 +2005,7 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
                     _extract_wwise_media(extraction_input, extraction_root, audscan, bnkextr)
                 )
                 if item["extract_status"].startswith("failed:"):
-                    logger.warning(
+                    logging.warning(
                         "WWISE_UNPACK_FAILED bank=%s error=%s",
                         destination, item["extract_error"],
                     )
