@@ -190,7 +190,10 @@ class ResourceTests(unittest.TestCase):
             with zipfile.ZipFile(nested, "w") as archive:
                 archive.writestr("res/vehicles/french/Nested/model.model", b"nested")
 
-            index = converter.PackageIndex((package_dir,), logging.getLogger("special-converter-test"))
+            index = converter.PackageIndex(
+                (package_dir,), logging.getLogger("special-converter-test"),
+                top_level_pkg_only=True,
+            )
             self.assertEqual(index.read("vehicles/american/Top/model.model"), b"top")
             self.assertIsNone(index.read("vehicles/french/Nested/model.model"))
 
