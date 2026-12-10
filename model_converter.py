@@ -15,7 +15,6 @@ import re
 import struct
 import sys
 import zipfile
-import zlib
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from copy import deepcopy
