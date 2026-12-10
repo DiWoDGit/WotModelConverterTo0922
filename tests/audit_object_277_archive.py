@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""GitHub Actions audit for the real Object 277 source archive.
+
+This deliberately inspects the vehicle archive only. It never opens or reads a
+battle boot trace and does not compare the vehicle with another vehicle.
+"""
+from __future__ import annotations
+
+import sys
+import tempfile
+import zipfile
+from collections import Counter
+from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree as ET
+
+import collision_builder
+import model_converter
+import xml_converter
+
+
+def _find_config_member(names: list[str]) -> str:
+    matches = [
+        name for name in names
+        if name.casefold().endswith("/scripts/item_defs/vehicles/ussr/r155_object_277.xml")
+    ]
+    if len(matches) != 1:
+        raise RuntimeError(
+            "Expected one Object 277 vehicle XML in the archive; found "
+            + repr(matches)
+        )
+    return matches[0]
+
+
+def _simple_values(root: ET.Element) -> dict[str, str]:
+    values = {}
+    hull = root.find("./hull")
+    if hull is not None:
+        weight = hull.findtext("weight")
+        sensitivity = hull.findtext("./swinging/sensitivityToImpulse")
+        if weight is not None:
+            values["hull/weight"] = weight.strip()
+        if sensitivity is not None:
+            values["hull/swinging/sensitivityToImpulse"] = sensitivity.strip()
+        armor = hull.find("armor")
+        if armor is not None:
+            for node in list(armor):
+                if node.text and node.text.strip():
+                    values[f"hull/armor/{node.tag}"] = node.text.strip()
+    for chassis in root.findall("./chassis/*"):
+        max_load = chassis.findtext("maxLoad")
+        if max_load is not None:
+            values[f"chassis/{chassis.tag}/maxLoad"] = max_load.strip()
+    return values
+
+
+def main(archive_path: Path) -> int:
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        names = [name for name in archive.namelist() if not name.endswith("/")]
+        config_member = _find_config_member(names)
+        havok_members = sorted(
+            name for name in names
+            if "/collision_client/" in name.casefold()
+            and PurePosixPath(name).suffix.casefold() == ".havok"
+        )
+        if not havok_members:
+            raise RuntimeError("Object 277 archive contains no collision_client Havok files")
+
+        config_payload, representation = xml_converter.unpack_xml_with_namespace_recovery(
+            archive.read(config_member)
+        )
+        source_root = ET.fromstring(config_payload)
+        source_hit_testers = [
+            node for node in source_root.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
+        ]
+        source_physics = _simple_values(source_root)
+        source_track_debris = sum(
+            1 for node in source_root.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "trackdebris"
+        )
+        source_hull_colliders = sum(
+            1 for node in source_root.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "hullcollider"
+        )
+
+        schema = xml_converter.load_embedded_legacy_schema()
+        component_weights = xml_converter.build_component_weight_index([archive_path])
+        transformed = xml_converter.transform_vehicle_xml(
+            config_payload,
+            schema,
+            config_member,
+            component_weight_index=component_weights,
+        )
+        validation = xml_converter.validate_legacy_xml(
+            transformed.xml_bytes, schema, config_member
+        )
+        if not validation.get("valid"):
+            raise RuntimeError(f"Object 277 legacy XML validation failed: {validation}")
+        converted_root = ET.fromstring(transformed.xml_bytes)
+        converted_physics = _simple_values(converted_root)
+        converted_hit_testers = [
+            node for node in converted_root.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
+        ]
+        converted_track_debris = sum(
+            1 for node in converted_root.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "trackdebris"
+        )
+        converted_hull_colliders = sum(
+            1 for node in converted_root.iter()
+            if str(node.tag).rsplit("}", 1)[-1].casefold() == "hullcollider"
+        )
+
+        # Mass, armor and impulse sensitivity are legacy physics inputs. These
+        # scalar values must not silently change during structural conversion.
+        for key in ("hull/weight", "hull/swinging/sensitivityToImpulse"):
+            if key in source_physics and converted_physics.get(key) != source_physics[key]:
+                raise RuntimeError(
+                    f"Legacy XML conversion changed {key}: "
+                    f"{source_physics[key]!r} -> {converted_physics.get(key)!r}"
+                )
+        for key, value in source_physics.items():
+            if key.startswith("hull/armor/") and converted_physics.get(key) != value:
+                raise RuntimeError(
+                    f"Legacy XML conversion changed {key}: "
+                    f"{value!r} -> {converted_physics.get(key)!r}"
+                )
+        if len(converted_hit_testers) != len(source_hit_testers):
+            raise RuntimeError(
+                "Legacy XML conversion changed hitTester count: "
+                f"{len(source_hit_testers)} -> {len(converted_hit_testers)}"
+            )
+
+        print(
+            "OBJECT_277_XML_AUDIT "
+            f"representation={representation} "
+            f"hit_testers={len(source_hit_testers)}->{len(converted_hit_testers)} "
+            f"trackDebris={source_track_debris}->{converted_track_debris} "
+            f"hullCollider={source_hull_colliders}->{converted_hull_colliders}"
+        )
+        print(f"OBJECT_277_SOURCE_PHYSICS {source_physics}")
+        print(f"OBJECT_277_LEGACY_PHYSICS {converted_physics}")
+        print(
+            "OBJECT_277_XML_REMOVALS "
+            f"paths={transformed.stats.get('removed_paths', {})} "
+            f"reasons={transformed.stats.get('removed_path_reasons', {})}"
+        )
+
+        parser = model_converter.load_havok_parser()
+        with tempfile.TemporaryDirectory(prefix="object277-collision-audit-") as temp_dir:
+            for member in havok_members:
+                payload = archive.read(member)
+                inventory = parser.extract_collision_shape_data_items(payload)
+                collision_modules = [
+                    module for module in inventory.get("modules", [])
+                    if str(module.get("resource_name", "")).casefold() == "collision physics data"
+                    and module.get("resource_type") == "hknpPhysicsSystemData"
+                ]
+                if not collision_modules:
+                    raise RuntimeError(f"{member}: Collision Physics Data is missing")
+
+                shape_types = Counter()
+                body_rows = []
+                for module in collision_modules:
+                    for system in module.get("systems", []):
+                        for body in system.get("bodies", []):
+                            types = [shape.get("type") for shape in body.get("shape_graph", [])]
+                            shape_types.update(types)
+                            body_rows.append({
+                                "name": body.get("name"),
+                                "shape_types": types,
+                            })
+                print(
+                    f"OBJECT_277_HAVOK_INVENTORY {member} "
+                    f"bodies={len(body_rows)} shape_types={dict(shape_types)}"
+                )
+                print(f"OBJECT_277_HAVOK_BODIES {member} {body_rows}")
+
+                path = PurePosixPath(member.replace("\\", "/"))
+                parts = path.parts
+                branch_index = next(
+                    index for index, part in enumerate(parts)
+                    if part.casefold() == "collision_client"
+                )
+                relative_havok = PurePosixPath(*parts[branch_index:])
+                canonical_root = PurePosixPath(*parts[:branch_index])
+                output_vehicle = Path(temp_dir) / path.stem
+                report = model_converter.generate_collision_resources(
+                    payload,
+                    member,
+                    relative_havok,
+                    output_vehicle,
+                    canonical_root,
+                )
+                if len(report.get("generated", [])) != 3:
+                    raise RuntimeError(f"{member}: collision builder did not emit all three resources")
+                if not report.get("collision_model_validation", {}).get("bsp2", {}).get("triangles"):
+                    raise RuntimeError(f"{member}: generated collision BSP2 has no triangles")
+
+                print(
+                    f"OBJECT_277_COLLISION_RESULT {member} "
+                    f"triangles={report.get('triangles')} "
+                    f"materials={report.get('material_ids')} "
+                    f"material_properties={report.get('material_properties')} "
+                    f"body_material_assignments={report.get('body_material_assignments')}"
+                )
+
+    return 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: audit_object_277_archive.py R155_Object_277.zip")
+    raise SystemExit(main(Path(sys.argv[1])))
