@@ -785,7 +785,46 @@ def write_bsp2_v2(triangles, bounds, triangle_material_indices):
         ))
 
     result = bytes(body)
-    stats = legacy.validate_bsp2_v2(result)
+    try:
+        stats = legacy.validate_bsp2_v2(result)
+    except ValueError as error:
+        diagnostics = []
+        for node_index, node in enumerate(serialized_nodes):
+            if node["front"] == _SENTINEL and node["back"] == _SENTINEL:
+                continue
+            targets = list(range(
+                node["direct_offset"],
+                node["direct_offset"] + node["direct_count"],
+            )) if node["direct_offset"] != _SENTINEL else []
+            if node["shared_offset"] != _SENTINEL:
+                targets.extend(shared_triangle_order[
+                    node["shared_offset"]:
+                    node["shared_offset"] + node["shared_count"]
+                ])
+            plane = node["plane"]
+            for target_index in targets:
+                source_index = order[target_index]
+                distances = [
+                    sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
+                    for point in triangles[source_index]
+                ]
+                max_distance = max(abs(value) for value in distances)
+                if max_distance > legacy.BSP2_PLANE_TOLERANCE + 1e-4:
+                    diagnostics.append({
+                        "node": node_index,
+                        "target": target_index,
+                        "source": source_index,
+                        "distance": max_distance,
+                        "plane": plane,
+                        "points": triangles[source_index],
+                    })
+                    if len(diagnostics) >= 8:
+                        break
+            if len(diagnostics) >= 8:
+                break
+        raise ValueError(
+            "%s; in-memory invalid references=%r" % (error, diagnostics)
+        ) from error
     if stats["shared_triangle_pointers"] != len(shared_triangle_order):
         raise AssertionError("BSP2 shared-triangle table size changed during validation")
     return result
