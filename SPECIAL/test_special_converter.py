@@ -334,6 +334,10 @@ class IconAndLocalizationTests(unittest.TestCase):
             messages_0950.mkdir(parents=True)
             (messages_0900 / "vehicles.mo").write_bytes(
                 converter.write_mo({
+                    "": (
+                        "Content-Type: text/plain; charset=UTF-8\\n"
+                        "Plural-Forms: nplurals=2; plural=(n != 1);\\n"
+                    ),
                     "shared": "old translation",
                     "only_old": "old-only",
                     "item\\x00items": "one\\x00many",
@@ -341,6 +345,11 @@ class IconAndLocalizationTests(unittest.TestCase):
             )
             (messages_0950 / "event.mo").write_bytes(
                 converter.write_mo({
+                    "": (
+                        "Content-Type: text/plain; charset=UTF-8\\n"
+                        "Language: ru\\n"
+                        "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\\n"
+                    ),
                     "shared": "new translation",
                     "only_new": "new-only",
                     "event_key": "event text",
@@ -360,6 +369,7 @@ class IconAndLocalizationTests(unittest.TestCase):
             self.assertEqual(merged["only_old"], "old-only")
             self.assertEqual(merged["only_new"], "new-only")
             self.assertEqual(merged["item\\x00items"], "one\\x00many")
+            self.assertIn("nplurals=3", merged[""])
 
     def test_mo_reader_rejects_truncated_file(self):
         with self.assertRaises(ValueError):
