@@ -342,29 +342,34 @@ def overlay_tree(target: ET.Element, incoming: ET.Element) -> ET.Element:
     if not list(incoming):
         result.text = incoming.text
         return result
-    incoming_children = list(incoming)
-    occurrence_by_tag: dict[str, int] = defaultdict(int)
-    for new_child in incoming_children:
+    matched_by_tag: dict[str, set[int]] = defaultdict(set)
+    for new_child in list(incoming):
         tag_key = new_child.tag.casefold()
         candidates = [child for child in list(result) if child.tag.casefold() == tag_key]
         identity = _node_identity(new_child)
         match = next(
-            (child for child in candidates if identity and _node_identity(child) == identity),
+            (
+                child for child in candidates
+                if id(child) not in matched_by_tag[tag_key]
+                and identity and _node_identity(child) == identity
+            ),
             None,
         )
         if match is None:
-            occurrence = occurrence_by_tag[tag_key]
-            if occurrence < len(candidates):
-                match = candidates[occurrence]
-        occurrence_by_tag[tag_key] += 1
+            match = next(
+                (child for child in candidates if id(child) not in matched_by_tag[tag_key]),
+                None,
+            )
         if match is None:
             result.append(deepcopy(new_child))
         elif list(new_child):
+            matched_by_tag[tag_key].add(id(match))
             replacement = overlay_tree(match, new_child)
             position = list(result).index(match)
             result.remove(match)
             result.insert(position, replacement)
         else:
+            matched_by_tag[tag_key].add(id(match))
             replacement = deepcopy(new_child)
             position = list(result).index(match)
             result.remove(match)
@@ -1147,8 +1152,16 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
     report_path = special_dir / "special_converter_report.json"
     if not dry_run:
         report_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    logger.info("SPECIAL_CONVERT_END vehicles=%d errors=%d resources=%d",
-                len(reports), summary["resource_errors"], summary["resources_written"])
+    partial = sum(
+        1 for item in reports
+        if item["resources"].get("status") != "complete"
+        or item["vehicle_xml"].get("status") != "complete"
+    )
+    logger.info(
+        "SPECIAL_CONVERT_END vehicles=%d errors=%d partial=%d resources=%d",
+        len(reports), summary["resource_errors"] + summary["vehicle_xml_errors"],
+        partial, summary["resources_written"],
+    )
     return 1 if summary["resource_errors"] or summary["vehicle_xml_errors"] else 0
 
 
