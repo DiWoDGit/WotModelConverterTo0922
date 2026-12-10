@@ -177,8 +177,51 @@ class ResourceTests(unittest.TestCase):
             )
             self.assertEqual(
                 index.members_with_prefix("vehicles/american/TestTank"),
-                ["vehicles/american/testtank/model.model"],
+                ["vehicles/american/TestTank/model.model"],
             )
+
+    def test_convert_vehicle_preserves_original_model_directory_and_filename_case(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            vehicle = root / "A00_T110E5"
+
+            model_specs = (
+                ("normal/lod0/Chassis", "nodefullVisual"),
+                ("crash/lod0/Chassis", "nodefullVisual"),
+                ("collision/Chassis", "nodelessVisual"),
+            )
+            for resource_stem, link_tag in model_specs:
+                model_path = vehicle / (resource_stem + ".model")
+                model_path.parent.mkdir(parents=True, exist_ok=True)
+                model = ET.Element("root")
+                ET.SubElement(model, link_tag).text = (
+                    "vehicles/american/A00_T110E5/" + resource_stem
+                )
+                model_path.write_bytes(converter.encode_datasection(model))
+
+                visual_path = vehicle / (resource_stem + ".visual")
+                visual_path.write_bytes(
+                    converter.encode_datasection(ET.Element("root"))
+                )
+
+            logger = logging.getLogger("special-model-path-test")
+            empty_index = converter.PackageIndex((), logger)
+            target_root = root / "bundle" / "files"
+
+            report = converter.convert_vehicle(
+                vehicle, empty_index, target_root, logger
+            )
+
+            self.assertEqual(report["status"], "complete")
+            for resource_stem, _ in model_specs:
+                self.assertTrue(
+                    (target_root / "vehicles" / "american" / "A00_T110E5"
+                     / (resource_stem + ".model")).is_file()
+                )
+                self.assertTrue(
+                    (target_root / "vehicles" / "american" / "A00_T110E5"
+                     / (resource_stem + ".visual")).is_file()
+                )
 
     def test_package_index_uses_only_top_level_pkg_files(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -396,6 +439,7 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             logger = logging.getLogger("special-isolated-bundle-test")
             empty_index = converter.PackageIndex((), logger)
             target_root = special_dir / "res_mods" / "0.9.22.0.1"
+            bundle_root = special_dir / "res_mods" / "_special_data" / "TestTank"
 
             report = converter.merge_component_catalogues(
                 special_dir,
@@ -403,14 +447,11 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                 config,
                 empty_index,
                 empty_index,
-                target_root,
+                bundle_root,
                 logger,
             )
 
-            isolated_path = (
-                special_dir / "res_mods" / "_special_data" / "TestTank"
-                / "components" / "engines.xml"
-            )
+            isolated_path = bundle_root / "components" / "engines.xml"
             isolated = converter.decode_vehicle_xml(isolated_path.read_bytes())
             self.assertEqual(report["catalogues"]["engines"]["modules"], ["enginea"])
             self.assertEqual(
