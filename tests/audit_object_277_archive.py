@@ -16,7 +16,9 @@ from xml.etree import ElementTree as ET
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
+sys.path.insert(0, str(REPOSITORY_ROOT / "tests"))
 
+import collision_geometry_analysis
 import model_converter
 import xml_converter
 
@@ -290,6 +292,35 @@ def main(archive_path: Path) -> int:
                     f"materials={report.get('material_ids')} "
                     f"material_properties={report.get('material_properties')} "
                     f"body_material_assignments={report.get('body_material_assignments')}"
+                )
+                visual_path = output_vehicle.joinpath(
+                    *relative_havok.with_suffix(".visual_processed").parts
+                )
+                primitive_path = output_vehicle.joinpath(
+                    *relative_havok.with_suffix(".primitives_processed").parts
+                )
+                geometry = collision_geometry_analysis.load_collision_geometry(
+                    primitive_path.read_bytes(),
+                    visual_path.read_bytes(),
+                    member,
+                )
+                metrics = geometry["metrics"]
+                metric_fields = (
+                    "triangle_count",
+                    "surface_area",
+                    "bounds_min",
+                    "bounds_max",
+                    "normal_away_from_bounds_center_ratio",
+                    "degenerate_triangles",
+                    "consistent_winding_edges",
+                    "inconsistent_winding_edges",
+                    "boundary_edges",
+                    "nonmanifold_edges",
+                )
+                print(
+                    f"OBJECT_277_GEOMETRY_METRICS {member} "
+                    f"{ {key: metrics.get(key) for key in metric_fields} } "
+                    f"material_triangles={metrics.get('material_name_triangle_counts')}"
                 )
 
             collision_records, collision_errors = (
