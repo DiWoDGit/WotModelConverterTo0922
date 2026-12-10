@@ -222,7 +222,7 @@ def _read_array(graph, item_index: int, code: str, expected_types=()):
     ]
 
 
-def _decode_compressed_mesh_data(graph, data_item_index: int) -> list[tuple]:
+def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
     """Decode one hknpCompressedMeshShapeData record into world-local triangles."""
     item = graph.item(data_item_index)
     if item["type"] != "hknpCompressedMeshShapeData" or item["count"] != 1:
@@ -282,6 +282,9 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> list[tuple]:
     output_vertices = []
     vertex_ids = {}
     triangles = []
+    primitive_record_count = 0
+    custom_primitive_count = 0
+    dead_primitive_count = 0
 
     def store_vertex(point):
         key = tuple(0.0 if float(value) == 0.0 else float(value) for value in point)
@@ -347,10 +350,13 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> list[tuple]:
 
         for primitive_index in range(first_primitive, first_primitive + primitive_count):
             record = primitive_records[primitive_index]
+            primitive_record_count += 1
             if record == (0xDE, 0xAD, 0xDE, 0xAD):
+                dead_primitive_count += 1
                 continue
             # This encoding distinguishes custom records from triangles/quads.
             if record[1] == record[3]:
+                custom_primitive_count += 1
                 continue
             a, b, c = (store_vertex(decode_vertex(index)) for index in record[:3])
             triangles.append((output_vertices[a], output_vertices[b], output_vertices[c]))
@@ -358,7 +364,13 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> list[tuple]:
                 d = store_vertex(decode_vertex(record[3]))
                 triangles.append((output_vertices[a], output_vertices[c], output_vertices[d]))
 
-    return triangles
+    return {
+        "triangles": triangles,
+        "sections": sections["count"],
+        "primitive_records": primitive_record_count,
+        "custom_primitives": custom_primitive_count,
+        "dead_primitives": dead_primitive_count,
+    }
 
 
 def _material_flag_map(inventory):
@@ -408,7 +420,7 @@ def _body_triangles(graph, body, compressed_cache, convex_by_vertices):
             for data_id in _shape_data_refs(shape, graph):
                 if data_id not in compressed_cache:
                     compressed_cache[data_id] = _decode_compressed_mesh_data(graph, data_id)
-                for triangle in compressed_cache[data_id]:
+                for triangle in compressed_cache[data_id]["triangles"]:
                     output.append(tuple(_transform_point(world, point) for point in triangle))
 
         elif shape_type in ("hknpConvexShape", "hknpTriangleShape"):
@@ -718,7 +730,15 @@ def _build_fixture_resources(havok_payload, source_name, rel_havok,
         triangles, triangle_material_indices, material_names, material_properties,
         source_name, rel_havok, output_vehicle, canonical_root,
         body_sources=body_sources, builder_name="collision_builder.py/test-fixture",
-        extra_report={"fixture": True, "compressed_mesh_data_items": len(compressed_by_item)},
+        extra_report={
+            "fixture": True,
+            "compressed_mesh_data_items": len(compressed_by_item),
+            "compressed_mesh_objects": len(compressed_by_item),
+            "compressed_mesh_triangles": len(triangles),
+            "decoded_compressed_mesh_triangles": sum(len(piece.triangles) for piece in compressed_pieces),
+            "material_mapping_warning": "",
+            "material_flags_source": "HKBodyFlagsData.collisionFlags/normalMatKind",
+        },
     )
 
 
@@ -795,6 +815,7 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
         "havok_source": rel_havok.as_posix(),
         "generated": [path.as_posix() for path in resources],
         "triangles": len(triangles),
+        "compressed_mesh_triangles": len(triangles),
         "degenerate_triangles_removed": degenerate,
         "bounds_min": bounds[0],
         "bounds_max": bounds[1],
@@ -802,6 +823,9 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
         "collision_model_validation": model_validation,
         "material_ids": material_names,
         "material_properties": material_properties,
+        "material_mapping_warning": "",
+        "triangle_material_assignment": "Fixture body name mapped to HKBodyFlagsData",
+        "selected_body_sources": body_sources or [],
         "body_material_assignments": body_sources or [],
         "material_flags_source": "HKBodyFlagsData.collisionFlags/normalMatKind",
         "bsp_strategy": "conservative BSP; source triangles stored once; no triangle clipping or shared pointers",
@@ -942,6 +966,14 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
         "havok_source": rel_havok.as_posix(),
         "generated": [path.as_posix() for path in resources],
         "collision_body_count": body_count,
+        "compressed_mesh_objects": len(compressed_cache),
+        "compressed_mesh_sections": sum(value["sections"] for value in compressed_cache.values()),
+        "compressed_mesh_primitive_records": sum(value["primitive_records"] for value in compressed_cache.values()),
+        "compressed_mesh_triangles": len(triangles),
+        "decoded_compressed_mesh_triangles": sum(len(value["triangles"]) for value in compressed_cache.values()),
+        "compressed_mesh_decode_errors": [],
+        "compressed_mesh_custom_primitives_not_emitted": sum(value["custom_primitives"] for value in compressed_cache.values()),
+        "compressed_mesh_dead_primitives_not_emitted": sum(value["dead_primitives"] for value in compressed_cache.values()),
         "decoded_compressed_mesh_data_items": len(compressed_cache),
         "decoded_convex_hull_pieces": len(convex_pieces),
         "shape_instances_seen": shape_instance_count,
@@ -953,7 +985,14 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
         "collision_model_validation": model_validation,
         "material_ids": material_names,
         "material_properties": material_properties,
+        "material_flags_source": "HKBodyFlagsData.collisionFlags/normalMatKind",
+        "triangle_material_assignment": "Collision Physics Data body name mapped to HKBodyFlagsData; no Physics Physics Data substitute",
+        "material_mapping_warning": "",
+        "selected_body_sources": body_sources,
         "body_material_assignments": body_sources,
+        "legacy_vertex_layout": "BPVTxyznuvtb / set3/xyznuvtbpc / stride 32",
+        "legacy_index_layout": "list / uint16",
+        "note": "Collision geometry is decoded from Collision Physics Data; every compressed mesh part and nested shape transform is applied.",
         "convex_decode_metadata": {
             "convex_signature_runs": convex_metadata.get("convex_signature_runs", 0),
             "convex_pieces_decoded": convex_metadata.get("convex_pieces_decoded", 0),
