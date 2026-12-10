@@ -1,53 +1,112 @@
 # SPECIAL vehicle converter
 
-Standalone converter for the event vehicles stored in this directory. It converts the older 0.9.0/0.9.5 resources/configuration into the World of Tanks 0.9.22.0.1 override layout. It does not import or modify the main converter scripts and never writes to `res_mods`.
+Standalone converter for the event vehicles stored in this directory. It converts the older 0.9.00/0.9.50 resources and vehicle configurations for World of Tanks 0.9.22.0.1. It does not import or modify the main converter scripts.
 
-## Run
+## Run the converter
 
 From the repository root on the Windows machine with the 0.9.22 client installed:
 
-```powershell
+\`\`\`powershell
 py -3.11 SPECIAL\special_converter.py --dry-run
 py -3.11 SPECIAL\special_converter.py
-```
+\`\`\`
 
-The default client directory is `C:\Tanki0922\Client`. Override it with `--client-dir` when needed.
+To process only one extracted vehicle:
 
-## Hard-coded source folders
+\`\`\`powershell
+py -3.11 SPECIAL\special_converter.py --vehicle A00_T110E5
+\`\`\`
 
-The converter reads top-level `.pkg` archives from these exact folders, in this priority order:
+The default client directory is \`C:\Tanki0922\Client\`. Override it with \`--client-dir\` when needed.
 
-1. `C:\Tanki0922\Client\res\packages0950` (for example `vehicles_american.pkg`)
-2. `C:\Tanki0922\Client\res\packages0900`
+## Source folders
 
-For localization it reads every `.mo` recursively from:
+The converter reads top-level \`.pkg\` archives from these folders, with 0.9.50 taking priority over 0.9.00:
 
-1. `C:\Tanki0922\Client\res\lc_messages0950`
-2. `C:\Tanki0922\Client\res\lc_messages0900`
+1. \`C:\Tanki0922\Client\res\packages0950\`
+2. \`C:\Tanki0922\Client\res\packages0900\`
 
-0.9.50 wins for duplicate resource paths and message IDs; 0.9.00 fills missing entries. The latest source MO header is retained, including its encoding and plural-form rules.
+For localization it reads every \`.mo\` recursively from:
 
-## Output
+1. \`C:\Tanki0922\Client\res\lc_messages0950\`
+2. \`C:\Tanki0922\Client\res\lc_messages0900\`
 
-All game overrides are written under `res_mods2\0.9.22.0.1`:
+The newer snapshot wins for duplicate resource paths and message IDs; the older snapshot fills missing entries. The latest source MO header is retained, including plural-form rules.
 
-- Vehicle model resources: `vehicles/<nation>/<vehicle-id>/...`
-- Vehicle icons: `gui/maps/icons/vehicle/...` (interface, small and contour PNGs when present)
-- Combined localization: `text/lc_messages/pixel.mo`
-- Vehicle XML and required component catalogue updates: `scripts/item_defs/vehicles/...`
+## Output layout
 
-The converter infers resource roots from model links, validates BigWorld `.model` / `.visual` DataSections and `.primitives` files, preserves existing 0.9.22 component IDs, overlays old vehicle fields onto the 0.9.22 base XML, and merges list entries with collision-free IDs.
+The staged game overlay is written under:
 
-It records `special_converter.log` and `special_converter_report.json` in this directory. Missing source folders and missing vehicle icons are logged as warnings. Unreadable localization files are listed in the JSON report.
+\`\`\`
+SPECIAL\res_mods\0.9.22.0.1\
+\`\`\`
 
-## Sound follow-up plan (not implemented yet)
+It contains the converted vehicle resources, per-vehicle XML configuration, icons, and the combined \`text\lc_messages\pixel.mo\`.
 
-Unique event engine, gun and explosion sounds are deliberately not copied in this pass. Before adding them:
+Lists and modules are **not** written as shared catalogues during conversion. Each vehicle gets an isolated bundle under:
 
-1. Inventory audio resources in both historical package sets, including their package paths, formats, and references from vehicle XML/config and sound event definitions.
-2. Compare the 0.9.00 and 0.9.50 versions, identify unique event files, and resolve dependencies such as banks, sound definitions, and shared effects.
-3. Check what the 0.9.22 client can load. Convert only formats with a confirmed compatible path; do not blindly copy newer banks or event schemas.
-4. Build a minimal isolated audio override in `res_mods2`, keep stock sounds as fallback, then validate engine start/idle/movement, firing, hit and explosion events in-client.
-5. Add an audio inventory/report and automated file/reference checks before enabling sound installation by default.
+\`\`\`
+SPECIAL\res_mods\_special_data\<vehicle-id>\
+    bundle.json
+    list_entry.xml
+    components\
+        chassis.xml
+        engines.xml
+        guns.xml
+        ...
+\`\`\`
 
-A successful unit-test run does not replace an in-client visual/loading test.
+Only modules referenced by that vehicle are stored in its bundle. Gun shell definitions are included only when referenced by its selected guns. The common \`list.xml\` and component catalogues are changed only by the enable script.
+
+## Enable and disable
+
+Enable the SPECIAL overlay and merge each vehicle's isolated list/module entries into the client's common catalogues:
+
+\`\`\`powershell
+py -3.11 SPECIAL\enable_special.py
+\`\`\`
+
+Disable SPECIAL:
+
+\`\`\`powershell
+py -3.11 SPECIAL\disable_special.py
+\`\`\`
+
+Both scripts accept \`--client-dir\` and \`--version\`.
+
+Enable copies files into the client's \`res_mods\<version>\`, overwriting same-path files as requested. It also merges a single vehicle entry into the shared nation list and adds/overwrites only that vehicle's referenced module definitions in the common component catalogues. Existing target module IDs are preserved; new modules receive an unused ID.
+
+Before the first overwrite, the installer records the original file under \`SPECIAL\res_mods\_special_state\`. Disable restores files that existed before activation and deletes only files created by the installer. If a target file was changed after activation, disable leaves that file untouched and retains its backup/state rather than overwriting the intervening change.
+
+## Audio extraction and compatibility
+
+The converter extracts the listed historical FMOD source containers from the old package sets into:
+
+\`\`\`
+SPECIAL\res_mods\_special_sources\audio\
+\`\`\`
+
+The configured source files are:
+
+- 0.9.00: \`explosions_standard.fsb\`, \`friction.fsb\`, \`gui.fev\`, \`gui_button_arrows.fsb\`, \`gui_button_coins.fsb\`, \`gui_button_grey_button.fsb\`, \`explosions.fev\`, \`explosions_ammo.fsb\`.
+- 0.9.50: \`ambient_birds_eagle.fsb\`, \`ambient_birds_forest_birds.fsb\`, \`ambient_birds_seagulls.fsb\`.
+
+The raw containers are preserved. To split FSB files into individual sample files, place \`fsbext.exe\` beside \`special_converter.py\` or make \`fsbext\` available on PATH. The tool supports FSB1–FSB5. FEV files are event/metadata resources and are preserved as-is.
+
+These historical FSB/FEV files are **source material only**. WoT switched from FMOD to Audiokinetic Wwise in 0.9.14, so old FSB/FEV banks cannot be loaded directly by the 0.9.22 Wwise engine. The converter inventories the target client's \`res\packages\audioww.pkg\audioww\` BNK/PCK files but does not copy the stock banks into the mod.
+
+To create a playable 0.9.22 sound mod:
+
+1. Use the WoT Wwise sound-mod project for the target client and Audiokinetic Wwise **2017.1.1**.
+2. Extract/list the old FSB samples with \`fsbext\`, then import the chosen samples into the Wwise project as **Sound SFX**.
+3. Assign the sounds to the appropriate existing Wwise events (or create custom events and map the original events to them).
+4. Generate a custom \`.bnk\` SoundBank with Events, Structures and Media included.
+5. Put the generated bank and \`audio_mods.xml\` into \`res_mods\<version>\audioww\`; the XML must load the new bank and map each original event to the mod event.
+
+The converter does not fabricate a BNK from FSB bytes: Wwise event/action structures and bank metadata must be built by Wwise. The target Wwise inventory and legacy audio extraction report are saved in \`special_converter_report.json\`.
+
+## Reports and validation
+
+The converter writes \`special_converter.log\` and \`special_converter_report.json\` in this directory. The report lists each vehicle's source resources, its isolated list/module bundle, icon and localization results, extracted legacy audio containers, and target Wwise bank inventory.
+
+A successful unit-test run does not replace an in-client visual and audio loading test.
