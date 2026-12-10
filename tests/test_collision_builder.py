@@ -117,7 +117,16 @@ class CollisionBuilderTests(unittest.TestCase):
         self.assertNotEqual(root["front"], collision_builder._SENTINEL)
         self.assertNotEqual(root["back"], collision_builder._SENTINEL)
         self.assertAlmostEqual(root["plane"][2], 1.0, places=5)
-        self.assertAlmostEqual(root["plane"][3], 0.0, places=5)
+        for triangle_index in root["triangles"]:
+            distances = [
+                sum(root["plane"][axis] * point[axis]
+                    for axis in range(3)) - root["plane"][3]
+                for point in triangles[triangle_index]
+            ]
+            self.assertLessEqual(
+                max(abs(value) for value in distances),
+                model_converter.BSP2_PLANE_TOLERANCE,
+            )
 
         def subtree_triangles(node_index):
             node = tree[node_index]

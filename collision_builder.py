@@ -119,12 +119,21 @@ def _matrix_from_rotation(value: Any):
 
 
 def _matrix_from_fields(fields: Any):
-    """Decode common Havok hkTransform/hkQsTransform/hkPose layouts."""
+    """Decode structured Havok transforms and reject ambiguous raw matrices."""
     if isinstance(fields, dict):
-        raw = _raw_floats(fields)
+        matrix_value = (
+            fields if "raw_hex" in fields else
+            _find_named(fields, {"transform", "matrix", "m_transform"})
+        )
+        raw = _raw_floats(matrix_value)
         if raw is not None and len(raw) in (12, 16):
             raise ValueError(
                 "Unsupported raw Havok transform matrix layout; refusing an ambiguous row/column interpretation"
+            )
+        if (isinstance(matrix_value, dict) and
+                matrix_value.get("undecoded")):
+            raise ValueError(
+                "Unsupported undecoded Havok transform payload"
             )
 
     translation_value = _find_named(fields, {"translation", "position", "m_translation"})
@@ -433,6 +442,69 @@ def _resolve_body_material(body, flags_by_name, material_index):
     return lookup[target], material_name
 
 
+def _named_values(value, target_name):
+    """Yield every nested field value whose name matches a Havok member."""
+    target = target_name.casefold()
+    if isinstance(value, dict):
+        for name, child in value.items():
+            if str(name).casefold() == target:
+                yield child
+            else:
+                for nested in _named_values(child, target_name):
+                    yield nested
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            for nested in _named_values(child, target_name):
+                yield nested
+
+
+def _item_references(value):
+    """Yield ITEM references nested below a reflected Havok field."""
+    if isinstance(value, dict):
+        if "item_ref" in value:
+            try:
+                yield int(value.get("item_ref") or 0)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("Havok shape contains a malformed ITEM reference")
+        else:
+            for child in value.values():
+                for nested in _item_references(child):
+                    yield nested
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            for nested in _item_references(child):
+                yield nested
+
+
+def _validate_compressed_shape_features(shape, graph):
+    """Reject compressed-shape features whose collision geometry is not decoded."""
+    for entry in shape.get("entries") or ():
+        if not isinstance(entry, dict):
+            continue
+        for value in _named_values(entry, "numConvexShapes"):
+            try:
+                count = int(value or 0)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("Compressed mesh has an invalid numConvexShapes value")
+            if count:
+                raise ValueError(
+                    "Compressed mesh contains unsupported convex-shape entries"
+                )
+        for value in _named_values(entry, "externShapes"):
+            references = [ref for ref in _item_references(value) if ref]
+            if references:
+                for reference in references:
+                    item = graph.item(reference)
+                    if item.get("count", 0):
+                        raise ValueError(
+                            "Compressed mesh contains unsupported externShapes data"
+                        )
+            elif value not in (None, 0, False, [], {}):
+                raise ValueError(
+                    "Compressed mesh contains an undecoded externShapes value"
+                )
+
+
 def _body_triangles(graph, body, compressed_cache, convex_by_vertices):
     body_pose = _matrix_from_fields(body.get("pose_fields") or {})
     output = []
@@ -443,12 +515,16 @@ def _body_triangles(graph, body, compressed_cache, convex_by_vertices):
             world = _compose(world, _matrix_from_fields(instance))
 
         if shape_type == "hknpCompressedMeshShape":
+            _validate_compressed_shape_features(shape, graph)
             for data_id in _shape_data_refs(shape, graph):
                 if data_id not in compressed_cache:
                     compressed_cache[data_id] = _decode_compressed_mesh_data(graph, data_id)
                 for triangle in compressed_cache[data_id]["triangles"]:
                     output.append(tuple(_transform_point(world, point) for point in triangle))
-
+        elif shape_type == "hknpCompoundShape":
+            # Compound nodes only describe instance transforms; their child
+            # shapes are already expanded into shape_graph by the Havok reader.
+            continue
         else:
             raise ValueError(
                 "Unsupported Havok collision shape type %r; refusing partial mesh conversion"
