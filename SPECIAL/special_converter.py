@@ -2407,7 +2407,7 @@ def activate_res_mods(
     version: str = TARGET_VERSION,
     vehicle_id: Optional[str] = None,
 ) -> int:
-    """Enable exactly one vehicle and preserve every other active SPECIAL vehicle."""
+    """Enable the selected vehicle or every completed bundle, preserving active vehicles."""
     client_dir = Path(client_dir).resolve()
     special_dir = Path(special_dir).resolve()
     version = _safe_version(version)
@@ -2507,14 +2507,10 @@ def deactivate_res_mods(
     version: str = TARGET_VERSION,
     vehicle_id: Optional[str] = None,
 ) -> int:
-    """Disable exactly one vehicle, then rebuild shared catalogues from remaining vehicles."""
+    """Disable the selected vehicle or every active vehicle and rebuild shared catalogues."""
     client_dir = Path(client_dir).resolve()
     special_dir = Path(special_dir).resolve()
     version = _safe_version(version)
-    if not vehicle_id:
-        print("Specify exactly one vehicle with --vehicle VEHICLE_ID.")
-        return 2
-
     res_mods_root = special_dir / "res_mods"
     data_root = res_mods_root / "_special_data"
     state_root = res_mods_root / "_special_state" / version
