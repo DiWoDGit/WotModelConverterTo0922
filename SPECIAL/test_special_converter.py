@@ -376,6 +376,15 @@ class XmlMergeTests(unittest.TestCase):
         self.assertEqual(target.findtext("ShellA/id"), "10")
         self.assertEqual(summary["updated"], 1)
 
+    def test_shell_references_match_casefold_catalogue_keys(self):
+        gun = ET.fromstring(
+            "<Gun><shells><ShellFallback /><shell id='ShellById' /></shells></Gun>"
+        )
+        self.assertEqual(
+            converter.shell_references(gun),
+            {"shellfallback", "shellbyid"},
+        )
+
     def test_component_references_include_turret_guns(self):
         config = ET.fromstring(
             "<root><chassis><ChassisA><weight>1</weight></ChassisA></chassis>"
