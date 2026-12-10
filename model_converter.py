@@ -4378,7 +4378,7 @@ def build_vehicle_icon_index(
     with a nation name, e.g. ``ussr-R125_T_45.png``.
     """
     wanted = {item.casefold(): item for item in model_ids}
-    image_suffixes = {'.png', '.tga', '.dds', '.jpg', '.jpeg', '.webp'}
+    image_suffixes = {'.png'}
     found: dict[str, dict[str, tuple[Path, str, str]]] = defaultdict(dict)
     for package in packages:
         try:
@@ -4450,10 +4450,9 @@ def write_vehicle_icons(
             parts = list(clean_parts(member))
             if parts and parts[0].casefold() == 'res':
                 parts = parts[1:]
-            if kind == 'contour':
-                # Normalize the extension to the only format requested by
-                # the legacy battle UI.
-                parts[-1] = PurePosixPath(parts[-1]).stem + '.png'
+            # Keep the exported extension canonical even when the source
+            # package spells it as .PNG.
+            parts[-1] = PurePosixPath(parts[-1]).stem + '.png'
             destination = output_dir.joinpath(*parts)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(payload)
