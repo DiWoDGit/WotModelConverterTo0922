@@ -438,6 +438,7 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             )
             logger = logging.getLogger("special-isolated-bundle-test")
             empty_index = converter.PackageIndex((), logger)
+            target_root = special_dir / "res_mods" / "0.9.22.0.1"
             bundle_root = special_dir / "res_mods" / "_special_data" / "TestTank"
 
             report = converter.merge_component_catalogues(
