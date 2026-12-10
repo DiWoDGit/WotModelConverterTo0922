@@ -1644,6 +1644,10 @@ def extract_legacy_audio_sources(
         directory: {name.casefold() for name in names}
         for directory, names in LEGACY_AUDIO_FILES.items()
     }
+    audscan = SCRIPT_DIR / "audscan.exe"
+    if not audscan.is_file():
+        located = shutil.which("audscan")
+        audscan = Path(located) if located else None
     fsbext = SCRIPT_DIR / "fsbext.exe"
     if not fsbext.is_file():
         located = shutil.which("fsbext")
@@ -1653,11 +1657,13 @@ def extract_legacy_audio_sources(
     report = {
         "output": output_root.as_posix(),
         "count": 0,
-        "sample_extractor": str(fsbext) if fsbext else None,
+        "sample_extractor": str(audscan or fsbext) if (audscan or fsbext) else None,
         "sample_extractor_note": (
-            "FSB samples are split with fsbext when available."
+            "audscan.exe extracts FSB4/FSB5 tracks; fsbext.exe is used as a fallback for older FSB versions."
+            if audscan else
+            "fsbext.exe extracts FSB1-FSB5. audscan.exe is an alternative for FSB4/FSB5."
             if fsbext else
-            "FSB containers are preserved intact; place fsbext.exe beside special_converter.py to split their samples."
+            "FSB containers are preserved intact; place audscan.exe or fsbext.exe beside special_converter.py to split their samples."
         ),
         "files": [],
         "not_for_runtime": True,
@@ -1695,17 +1701,31 @@ def extract_legacy_audio_sources(
             if not dry_run:
                 atomic_write(destination, payload)
                 if destination.suffix.casefold() == ".fsb":
-                    if fsbext:
+                    if audscan or fsbext:
                         samples_dir = destination.parent / (destination.stem + "_samples")
+                        if samples_dir.exists():
+                            shutil.rmtree(samples_dir)
+                        samples_dir.mkdir(parents=True, exist_ok=True)
+                        if audscan:
+                            command = [
+                                str(audscan), "extract", str(destination),
+                                "-d", str(samples_dir), "--split",
+                            ]
+                        else:
+                            command = [
+                                str(fsbext), "-d", str(samples_dir), "-a", str(destination),
+                            ]
                         process = subprocess.run(
-                            [str(fsbext), "-d", str(samples_dir), "-a", str(destination)],
+                            command,
+                            cwd=samples_dir,
                             capture_output=True,
                             text=True,
                             check=False,
                         )
                         item["sample_count"] = sum(
-                            1 for path in samples_dir.rglob("*") if path.is_file()
-                        ) if samples_dir.is_dir() else 0
+                            1 for path in samples_dir.rglob("*")
+                            if path.is_file() and path.suffix.casefold() != ".fsb"
+                        )
                         item["sample_extract_status"] = (
                             "complete" if process.returncode == 0
                             else f"failed: exit {process.returncode}"
@@ -1716,7 +1736,7 @@ def extract_legacy_audio_sources(
                                 destination, (process.stderr or process.stdout or "").strip()[:500],
                             )
                     else:
-                        item["sample_extract_status"] = "fsbext-not-installed"
+                        item["sample_extract_status"] = "extractor-not-installed"
             report["files"].append(item)
 
         archives = sorted(
@@ -1811,10 +1831,15 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
     """Copy target Wwise BNK/PCK files and unpack embedded WEM media when bnkextr is available."""
     package_path = client_dir / "res" / "packages" / "audioww.pkg"
     output_root = special_dir / "res_mods" / "_special_sources" / "audio" / "0.9.22"
-    extractor = SCRIPT_DIR / "bnkextr.exe"
-    if not extractor.is_file():
+    audscan = SCRIPT_DIR / "audscan.exe"
+    if not audscan.is_file():
+        located = shutil.which("audscan")
+        audscan = Path(located) if located else None
+    bnkextr = SCRIPT_DIR / "bnkextr.exe"
+    if not bnkextr.is_file():
         located = shutil.which("bnkextr")
-        extractor = Path(located) if located else None
+        bnkextr = Path(located) if located else None
+    extractor = audscan or bnkextr
 
     inventory = {
         "package": str(package_path),
@@ -1824,9 +1849,11 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
         "wem_count": 0,
         "extractor": str(extractor) if extractor else None,
         "extractor_note": (
-            "BNK/PCK containers and their embedded media are unpacked with bnkextr."
-            if extractor else
-            "BNK/PCK containers are copied intact. Place bnkextr.exe beside special_converter.py to extract embedded WEM files."
+            "audscan.exe unpacks BNK/PCK files and splits their embedded WEMs."
+            if audscan else
+            "bnkextr.exe unpacks BNK/PCK files and extracts embedded WEMs."
+            if bnkextr else
+            "BNK/PCK containers are copied intact. Place audscan.exe or bnkextr.exe beside special_converter.py to extract embedded WEM files."
         ),
         "files": [],
     }
@@ -1861,8 +1888,16 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
                 extraction_input = extraction_root / destination.name
                 shutil.copy2(destination, extraction_input)
                 try:
+                    command = (
+                        [
+                            str(audscan), "extract", str(extraction_input),
+                            "-d", str(extraction_root), "--split",
+                        ]
+                        if audscan else
+                        [str(bnkextr), str(extraction_input), "/obj"]
+                    )
                     process = subprocess.run(
-                        [str(extractor), str(extraction_input), "/obj"],
+                        command,
                         cwd=extraction_root,
                         capture_output=True,
                         text=True,
