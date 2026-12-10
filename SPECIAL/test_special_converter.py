@@ -606,7 +606,9 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             (special_dir / "audscan.exe").write_bytes(b"test executable")
             packages_0950 = root / "res" / "packages0950"
             packages_0950.mkdir(parents=True)
-            source_fsb = packages_0950 / "ambient_birds_eagle.fsb"
+            audio_source_dir = packages_0950 / "audio"
+            audio_source_dir.mkdir()
+            source_fsb = audio_source_dir / "ambient_birds_eagle.fsb"
             source_fsb.write_bytes(b"FSB5")
 
             def fake_audscan(args, **kwargs):
