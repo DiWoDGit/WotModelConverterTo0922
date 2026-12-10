@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from model_converter import (
     ConvexPiece,
+    HavokTag0Graph,
     PrimitiveSection,
     decode_datasection,
     extract_collision_material_properties,
@@ -1006,6 +1007,62 @@ class CollisionBodySelectionTests(unittest.TestCase):
         selected = select_legacy_collision_bodies([primary, proxy], ["gun"])
 
         self.assertIs(selected[0]["candidate"], primary)
+
+
+
+class CollisionGraphTraversalTests(unittest.TestCase):
+    class FakeGraph:
+        ref = staticmethod(HavokTag0Graph.ref)
+
+        def __init__(self, children):
+            self.items = [{"index": 1, "type": "hkRootLevelContainer"}]
+            self.children = children
+
+        def read(self, item_index):
+            fixed = {
+                1: [{"namedVariants": {"item_ref": 2}}],
+                2: [{"variant": {"item_ref": 3}}],
+                3: [{"resourceHandles": {"item_ref": 4}}],
+                4: [{"item_ref": 5}],
+                5: [{"name": {"item_ref": 6}, "variant": {"item_ref": 7}}],
+                7: [{"bodyCinfos": {"item_ref": 8}}],
+                8: [{"name": {"item_ref": 9}, "shape": {"item_ref": 10}}],
+            }
+            if item_index in fixed:
+                return fixed[item_index]
+            if item_index in self.children:
+                return [{"instances": {"elements": {"item_ref": 1000 + item_index}}}]
+            if item_index >= 1010:
+                shape_index = item_index - 1000
+                child = self.children[shape_index]
+                return [{"shape": {"item_ref": child}}]
+            raise KeyError(item_index)
+
+        def item(self, item_index):
+            return {"type": "hknpCompoundShape"}
+
+        def type_name(self, item_index):
+            return "hknpPhysicsSystemData" if item_index == 7 else "hknpCompoundShape"
+
+        def string(self, item_index):
+            return {
+                6: "Collision Physics Data",
+                9: "test_body",
+            }[item_index]
+
+        collision_inventory = HavokTag0Graph.collision_inventory
+
+    def test_rejects_cyclic_compound_shape_graph_instead_of_skipping_it(self):
+        graph = self.FakeGraph({10: 10})
+        with self.assertRaisesRegex(ValueError, "cycle at ITEM 10"):
+            graph.collision_inventory()
+
+    def test_rejects_excessively_deep_compound_shape_graph(self):
+        graph = self.FakeGraph({
+            item: item + 1 for item in range(10, 60)
+        })
+        with self.assertRaisesRegex(ValueError, "maximum depth of 49 at ITEM 59"):
+            graph.collision_inventory()
 
 
 if __name__ == "__main__":
