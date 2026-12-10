@@ -109,6 +109,32 @@ class ResourceTests(unittest.TestCase):
                 converted += 1
             self.assertGreater(converted, 0, vehicle_id)
 
+    def test_real_vehicle_xml_and_component_catalogues_decode(self):
+        special_dir = Path(__file__).resolve().parent
+        vehicles = converter.discover_vehicle_directories(special_dir)
+        for vehicle_dir in vehicles:
+            discovered = converter.discover_config_source(special_dir, vehicle_dir.name)
+            self.assertIsNotNone(discovered, vehicle_dir.name)
+            config = converter.decode_vehicle_xml(discovered["path"].read_bytes())
+            references = converter.component_references(config)
+            self.assertTrue(references, vehicle_dir.name)
+
+            components_dir = (
+                special_dir / discovered["version"] / discovered["nation"] / "components"
+            )
+            for category in references:
+                filename = (
+                    "fueltanks.xml" if category == "fueltanks"
+                    else converter.COMPONENT_FILES[category]
+                )
+                catalog_path = components_dir / filename
+                self.assertTrue(catalog_path.is_file(), str(catalog_path))
+                converter.decode_vehicle_xml(catalog_path.read_bytes())
+
+            shells_path = components_dir / "shells.xml"
+            self.assertTrue(shells_path.is_file(), str(shells_path))
+            converter.decode_vehicle_xml(shells_path.read_bytes())
+
     def test_model_visual_and_primitive_links_validate(self):
         root = PurePosixPath("vehicles/american/TestTank")
         base = root / "normal" / "lod0" / "Chassis"
