@@ -178,6 +178,25 @@ class ResourceTests(unittest.TestCase):
                 ["vehicles/american/testtank/model.model"],
             )
 
+    def test_package_index_uses_only_top_level_pkg_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package_dir = Path(temporary) / "packages0950"
+            nested_dir = package_dir / "nested"
+            nested_dir.mkdir(parents=True)
+            top = package_dir / "vehicles_american.pkg"
+            nested = nested_dir / "vehicles_french.pkg"
+            with zipfile.ZipFile(top, "w") as archive:
+                archive.writestr("res/vehicles/american/Top/model.model", b"top")
+            with zipfile.ZipFile(nested, "w") as archive:
+                archive.writestr("res/vehicles/french/Nested/model.model", b"nested")
+
+            index = converter.PackageIndex(
+                (package_dir,), logging.getLogger("special-converter-test"),
+                top_level_pkg_only=True,
+            )
+            self.assertEqual(index.read("vehicles/american/Top/model.model"), b"top")
+            self.assertIsNone(index.read("vehicles/french/Nested/model.model"))
+
     def test_package_paths_reject_parent_traversal(self):
         with self.assertRaises(ValueError):
             converter.normalize_path("vehicles/usa/../../outside.model")
@@ -250,3 +269,98 @@ class XmlMergeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class IconAndLocalizationTests(unittest.TestCase):
+    def test_source_folder_names_are_explicit(self):
+        self.assertEqual(
+            [path.name for path in converter.SOURCE_PACKAGE_DIRS],
+            ["packages0950", "packages0900"],
+        )
+        self.assertEqual(
+            [path.name for path in converter.SOURCE_LOCALIZATION_DIRS],
+            ["lc_messages0950", "lc_messages0900"],
+        )
+
+    def test_vehicle_icons_extract_from_both_historical_package_folders(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            packages_0950 = root / "res" / "packages0950"
+            packages_0900 = root / "res" / "packages0900"
+            packages_0950.mkdir(parents=True)
+            packages_0900.mkdir(parents=True)
+
+            with zipfile.ZipFile(packages_0950 / "vehicles_american.pkg", "w") as archive:
+                archive.writestr(
+                    "res/gui/maps/icons/vehicle/normal/A00_T110E5.png", b"0950-interface"
+                )
+                archive.writestr(
+                    "res/gui/maps/icons/vehicle/small/A00_T110E5.png", b"0950-small"
+                )
+                archive.writestr(
+                    "res/gui/maps/icons/vehicle/contour/A00_T110E5.png", b"0950-contour"
+                )
+                archive.writestr(
+                    "res/gui/maps/icons/vehicle/normal/B00_OtherTank.png", b"other"
+                )
+            with zipfile.ZipFile(packages_0900 / "vehicles_american.pkg", "w") as archive:
+                archive.writestr(
+                    "res/gui/maps/icons/vehicle/normal/A00_T110E5.png", b"0900-interface"
+                )
+
+            target_root = root / "res_mods2" / "0.9.22.0.1"
+            report = converter.extract_vehicle_icons(
+                ["A00_T110E5"], (packages_0950, packages_0900), target_root,
+                logging.getLogger("special-converter-test"),
+            )
+            self.assertEqual(report["count"], 3)
+            self.assertEqual(report["vehicles"]["A00_T110E5"][0]["kind"], "contour")
+            self.assertEqual(
+                (target_root / "gui/maps/icons/vehicle/normal/A00_T110E5.png").read_bytes(),
+                b"0950-interface",
+            )
+            self.assertEqual(
+                (target_root / "gui/maps/icons/vehicle/small/A00_T110E5.png").read_bytes(),
+                b"0950-small",
+            )
+
+    def test_mo_catalogues_merge_into_one_pixel_mo_with_0950_priority(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            messages_0900 = root / "res" / "lc_messages0900"
+            messages_0950 = root / "res" / "lc_messages0950"
+            messages_0900.mkdir(parents=True)
+            messages_0950.mkdir(parents=True)
+            (messages_0900 / "vehicles.mo").write_bytes(
+                converter.write_mo({
+                    "shared": "old translation",
+                    "only_old": "old-only",
+                    "item\\x00items": "one\\x00many",
+                })
+            )
+            (messages_0950 / "event.mo").write_bytes(
+                converter.write_mo({
+                    "shared": "new translation",
+                    "only_new": "new-only",
+                    "event_key": "event text",
+                })
+            )
+            target_root = root / "res_mods2" / "0.9.22.0.1"
+            report = converter.merge_pixel_localization(
+                (messages_0950, messages_0900), target_root,
+                logging.getLogger("special-converter-test"),
+            )
+            pixel_path = target_root / "text" / "lc_messages" / "pixel.mo"
+            merged = converter.read_mo(pixel_path.read_bytes())
+
+            self.assertEqual(report["source_file_count"], 2)
+            self.assertEqual(report["messages"], 5)
+            self.assertEqual(merged["shared"], "new translation")
+            self.assertEqual(merged["only_old"], "old-only")
+            self.assertEqual(merged["only_new"], "new-only")
+            self.assertEqual(merged["item\\x00items"], "one\\x00many")
+
+    def test_mo_reader_rejects_truncated_file(self):
+        with self.assertRaises(ValueError):
+            converter.read_mo(b"short")

@@ -25,9 +25,15 @@ from typing import Optional
 SCRIPT_DIR = Path(__file__).resolve().parent
 CLIENT_DIR = Path(r"C:\Tanki0922\Client")
 TARGET_VERSION = "0.9.22.0.1"
+# Historical archives are deliberately isolated from the target client's res/packages.
+# Keep 0.9.50 first so it wins when the same resource exists in both snapshots.
 SOURCE_PACKAGE_DIRS = (
     CLIENT_DIR / "res" / "packages0950",
     CLIENT_DIR / "res" / "packages0900",
+)
+SOURCE_LOCALIZATION_DIRS = (
+    CLIENT_DIR / "res" / "lc_messages0950",
+    CLIENT_DIR / "res" / "lc_messages0900",
 )
 BIGWORLD_PACKED_MAGIC = 0x62A14E45
 PRIMITIVES_MAGIC = 0x42A14E65
@@ -776,17 +782,33 @@ def merge_component_catalogues(
 class PackageIndex:
     """Lazy reader for only the vehicle resources/configuration in .pkg archives."""
 
-    def __init__(self, directories: tuple[Path, ...] | list[Path], logger: logging.Logger):
+    def __init__(
+        self,
+        directories: tuple[Path, ...] | list[Path],
+        logger: logging.Logger,
+        *,
+        top_level_pkg_only: bool = False,
+    ):
         self.entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
         self.logger = logger
         for directory in directories:
             if not directory.is_dir():
                 self.logger.warning("PACKAGE_DIRECTORY_MISSING path=%s", directory)
                 continue
-            archives = sorted(
-                (path for path in directory.rglob("*") if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}),
-                key=lambda path: path.as_posix().casefold(),
-            )
+            if top_level_pkg_only:
+                # The historical snapshots store archives directly in these
+                # folders, e.g. res/packages0950/vehicles_american.pkg.
+                candidates = (
+                    path for path in directory.iterdir()
+                    if path.is_file() and path.suffix.casefold() == ".pkg"
+                )
+            else:
+                # Preserve the target client's existing recursive .pkg/.zip search.
+                candidates = (
+                    path for path in directory.rglob("*")
+                    if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}
+                )
+            archives = sorted(candidates, key=lambda path: path.as_posix().casefold())
             for package in archives:
                 try:
                     with zipfile.ZipFile(package, "r") as archive:
@@ -822,6 +844,282 @@ class PackageIndex:
             (member for member in self.entries if member.startswith(key)),
             key=str.casefold,
         )
+
+
+def source_package_files(directories: tuple[Path, ...] | list[Path], logger: logging.Logger) -> list[Path]:
+    """Return .pkg files directly inside the explicitly configured source folders."""
+    packages: list[Path] = []
+    for directory in directories:
+        if not directory.is_dir():
+            logger.warning("SOURCE_PACKAGE_DIRECTORY_MISSING path=%s", directory)
+            continue
+        packages.extend(sorted(
+            (path for path in directory.iterdir()
+             if path.is_file() and path.suffix.casefold() == ".pkg"),
+            key=lambda path: path.name.casefold(),
+        ))
+    return packages
+
+
+def vehicle_icon_stem_matches(stem: str, vehicle_id: str) -> bool:
+    stem = stem.casefold()
+    vehicle_id = vehicle_id.casefold()
+    return (
+        stem == vehicle_id
+        or stem.endswith("-" + vehicle_id)
+        or stem.endswith("_" + vehicle_id)
+    )
+
+
+def extract_vehicle_icons(
+    vehicle_ids: list[str],
+    package_dirs: tuple[Path, ...] | list[Path],
+    target_root: Path,
+    logger: logging.Logger,
+    dry_run: bool = False,
+) -> dict:
+    """Extract normal/small/contour PNG icons from the historical .pkg archives."""
+    wanted = {vehicle_id.casefold(): vehicle_id for vehicle_id in vehicle_ids}
+    found: dict[str, dict[str, tuple[Path, str, str]]] = defaultdict(dict)
+    packages = source_package_files(package_dirs, logger)
+
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir() or PurePosixPath(info.filename).suffix.casefold() != ".png":
+                        continue
+                    try:
+                        member = normalize_path(info.filename)
+                    except ValueError as exc:
+                        logger.warning("ICON_MEMBER_SKIPPED package=%s member=%s error=%s", package, info.filename, exc)
+                        continue
+                    parts = list(PurePosixPath(member).parts)
+                    low_parts = [part.casefold() for part in parts]
+                    icon_root = None
+                    for index in range(len(low_parts) - 3):
+                        if low_parts[index:index + 4] == ["gui", "maps", "icons", "vehicle"]:
+                            icon_root = index
+                            break
+                    if icon_root is None:
+                        continue
+                    if parts and parts[0].casefold() == "res":
+                        parts = parts[1:]
+                        low_parts = low_parts[1:]
+                    stem = PurePosixPath(parts[-1]).stem
+                    vehicle_key = next(
+                        (key for key, original in wanted.items()
+                         if vehicle_icon_stem_matches(stem, original)),
+                        None,
+                    )
+                    if vehicle_key is None:
+                        continue
+                    parts[-1] = PurePosixPath(parts[-1]).stem + ".png"
+                    relative = PurePosixPath(*parts).as_posix()
+                    kinds = {part.casefold() for part in parts}
+                    kind = "contour" if "contour" in kinds else "small" if "small" in kinds else "interface"
+                    # 0.9.50 has precedence over 0.9.00 for duplicate relative icon paths.
+                    found[vehicle_key].setdefault(
+                        relative.casefold(), (package, info.filename, relative, kind)
+                    )
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            logger.warning("ICON_PACKAGE_SCAN_FAILED package=%s error=%s", package, exc)
+
+    reports = {}
+    created = replaced = unchanged = 0
+    for vehicle_id in vehicle_ids:
+        records = sorted(
+            found.get(vehicle_id.casefold(), {}).values(),
+            key=lambda item: item[2].casefold(),
+        )
+        vehicle_report = []
+        for package, inner_name, relative, kind in records:
+            try:
+                with zipfile.ZipFile(package, "r") as archive:
+                    payload = archive.read(inner_name)
+                destination = target_root.joinpath(*PurePosixPath(relative).parts)
+                status = "created"
+                if not dry_run:
+                    if destination.is_file():
+                        if destination.read_bytes() == payload:
+                            status = "unchanged"
+                            unchanged += 1
+                        else:
+                            atomic_write(destination, payload)
+                            status = "replaced"
+                            replaced += 1
+                    else:
+                        atomic_write(destination, payload)
+                        created += 1
+                else:
+                    status = "dry-run"
+                vehicle_report.append({
+                    "resource": relative,
+                    "kind": kind,
+                    "source": f"{package.name}::{inner_name}",
+                    "bytes": len(payload),
+                    "sha256": sha256(payload),
+                    "status": status,
+                })
+            except Exception as exc:
+                logger.warning(
+                    "ICON_EXTRACTION_FAILED vehicle=%s member=%s error=%s",
+                    vehicle_id, inner_name, exc,
+                )
+        if not vehicle_report:
+            logger.warning("VEHICLE_ICONS_NOT_FOUND vehicle=%s source_dirs=%s",
+                           vehicle_id, [str(path) for path in package_dirs])
+        reports[vehicle_id] = vehicle_report
+
+    total = sum(len(records) for records in reports.values())
+    logger.info(
+        "ICON_EXTRACTION_SUMMARY packages=%d icons=%d created=%d replaced=%d unchanged=%d",
+        len(packages), total, created, replaced, unchanged,
+    )
+    return {
+        "packages_scanned": [str(path) for path in packages],
+        "created": created,
+        "replaced": replaced,
+        "unchanged": unchanged,
+        "count": total,
+        "vehicles": reports,
+    }
+
+
+def read_mo(payload: bytes) -> dict[str, str]:
+    """Read GNU gettext MO while retaining plural/context keys and values."""
+    if len(payload) < 28:
+        raise ValueError("truncated GNU MO file")
+    magic_le = struct.unpack_from("<I", payload, 0)[0]
+    if magic_le == 0x950412DE:
+        endian = "<"
+    elif magic_le == 0xDE120495:
+        endian = ">"
+    else:
+        raise ValueError("invalid GNU MO magic")
+    _magic, revision, count, original_offset, translation_offset, _hash_size, _hash_offset = struct.unpack_from(
+        endian + "7I", payload, 0
+    )
+    if revision >> 16 not in (0, 1):
+        raise ValueError(f"unsupported GNU MO revision: {revision}")
+    if count > 2_000_000:
+        raise ValueError(f"unreasonable GNU MO message count: {count}")
+    if original_offset + count * 8 > len(payload) or translation_offset + count * 8 > len(payload):
+        raise ValueError("GNU MO tables extend beyond file")
+
+    def read_string(table_offset: int, index: int) -> bytes:
+        length, offset = struct.unpack_from(endian + "2I", payload, table_offset + index * 8)
+        if offset + length > len(payload):
+            raise ValueError("GNU MO string extends beyond file")
+        return payload[offset:offset + length]
+
+    messages: dict[str, str] = {}
+    for index in range(count):
+        original = read_string(original_offset, index).decode("utf-8", errors="replace")
+        translated = read_string(translation_offset, index).decode("utf-8", errors="replace")
+        if original:
+            messages[original] = translated
+    return messages
+
+
+def write_mo(messages: dict[str, str]) -> bytes:
+    """Write a deterministic little-endian GNU MO file."""
+    header = (
+        "Content-Type: text/plain; charset=UTF-8\\n"
+        "Content-Transfer-Encoding: 8bit\\n"
+        "Plural-Forms: nplurals=2; plural=(n != 1);\\n"
+    )
+    pairs = [("", header)] + sorted(
+        ((str(key), str(value)) for key, value in messages.items() if key),
+        key=lambda item: item[0].encode("utf-8"),
+    )
+    count = len(pairs)
+    originals = [key.encode("utf-8") for key, _value in pairs]
+    translations = [value.encode("utf-8") for _key, value in pairs]
+    original_table = 7 * 4
+    translation_table = original_table + count * 8
+    string_data = translation_table + count * 8
+    original_descriptors = bytearray()
+    translation_descriptors = bytearray()
+    original_blob = bytearray()
+    translation_blob = bytearray()
+    for value in originals:
+        original_descriptors.extend(struct.pack("<2I", len(value), string_data + len(original_blob)))
+        original_blob.extend(value + b"\\0")
+    translation_start = string_data + len(original_blob)
+    for value in translations:
+        translation_descriptors.extend(struct.pack("<2I", len(value), translation_start + len(translation_blob)))
+        translation_blob.extend(value + b"\\0")
+    header_bytes = struct.pack("<7I", 0x950412DE, 0, count, original_table, translation_table, 0, 0)
+    return bytes(
+        header_bytes + original_descriptors + translation_descriptors
+        + original_blob + translation_blob
+    )
+
+
+def merge_pixel_localization(
+    directories: tuple[Path, ...] | list[Path],
+    target_root: Path,
+    logger: logging.Logger,
+    dry_run: bool = False,
+) -> dict:
+    """Merge all historical message catalogues into a single pixel.mo.
+
+    Directories are processed in caller-specified order (0950 before 0900), so
+    the later 0.9.50 translations override duplicate msgids from 0.9.00.
+    """
+    messages: dict[str, str] = {}
+    source_files: list[str] = []
+    unreadable: list[str] = []
+    overwritten = 0
+
+    # The folder tuple is in priority order (0950, then 0900). Process it
+    # backwards so the newer 0.9.50 catalogue wins for duplicate msgids.
+    for directory in reversed(directories):
+        if not directory.is_dir():
+            logger.warning("LOCALIZATION_DIRECTORY_MISSING path=%s", directory)
+            continue
+        for path in sorted(directory.rglob("*.mo"), key=lambda item: item.as_posix().casefold()):
+            try:
+                catalog = read_mo(path.read_bytes())
+                source_files.append(str(path))
+                for key, value in catalog.items():
+                    if key in messages and messages[key] != value:
+                        overwritten += 1
+                    messages[key] = value
+            except Exception as exc:
+                unreadable.append(str(path))
+                logger.warning("LOCALIZATION_CATALOGUE_SKIPPED path=%s error=%s", path, exc)
+
+    destination = target_root / "text" / "lc_messages" / "pixel.mo"
+    existing_count = 0
+    if destination.is_file():
+        try:
+            existing = read_mo(destination.read_bytes())
+            existing_count = len(existing)
+            existing.update(messages)
+            messages = existing
+        except Exception as exc:
+            logger.warning("EXISTING_PIXEL_MO_UNREADABLE path=%s error=%s", destination, exc)
+
+    payload = write_mo(messages)
+    if not dry_run:
+        atomic_write(destination, payload)
+    logger.info(
+        "PIXEL_MO_MERGE source_files=%d messages=%d overwritten=%d existing=%d target=%s",
+        len(source_files), len(messages), overwritten, existing_count, destination,
+    )
+    return {
+        "target": str(destination),
+        "source_directories": [str(path) for path in directories],
+        "source_files": source_files,
+        "source_file_count": len(source_files),
+        "messages": len(messages),
+        "overwritten": overwritten,
+        "existing_messages": existing_count,
+        "unreadable_files": unreadable,
+        "written": not dry_run,
+    }
 
 
 def discover_vehicle_directories(special_dir: Path) -> list[Path]:
@@ -1148,6 +1446,7 @@ def install_vehicle_config_and_list(
 def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
     target_root = client_dir / "res_mods2" / TARGET_VERSION
     source_dirs = tuple(client_dir / "res" / path.name for path in SOURCE_PACKAGE_DIRS)
+    localization_dirs = tuple(client_dir / "res" / path.name for path in SOURCE_LOCALIZATION_DIRS)
     target_packages = client_dir / "res" / "packages"
     log_path = special_dir / "special_converter.log"
     logger = logging.getLogger("wot-special-converter")
@@ -1162,7 +1461,9 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
     logger.addHandler(console_handler)
 
     logger.info("SPECIAL_CONVERT_START source=%s target=%s", special_dir, target_root)
-    source_index = PackageIndex(source_dirs, logger)
+    logger.info("SOURCE_PACKAGE_DIRS %s", [str(path) for path in source_dirs])
+    logger.info("SOURCE_LOCALIZATION_DIRS %s", [str(path) for path in localization_dirs])
+    source_index = PackageIndex(source_dirs, logger, top_level_pkg_only=True)
     target_index = PackageIndex((target_packages,), logger)
     vehicles = discover_vehicle_directories(special_dir)
     if not vehicles:
@@ -1183,12 +1484,23 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
         )
         reports.append({"resources": resource_report, "vehicle_xml": config_report})
 
+    icon_report = extract_vehicle_icons(
+        [vehicle.name for vehicle in vehicles], source_dirs, target_root,
+        logger, dry_run=dry_run,
+    )
+    localization_report = merge_pixel_localization(
+        localization_dirs, target_root, logger, dry_run=dry_run,
+    )
+
     summary = {
         "client_dir": str(client_dir),
         "special_dir": str(special_dir),
         "target_dir": str(target_root),
         "source_package_dirs": [str(path) for path in source_dirs],
+        "source_localization_dirs": [str(path) for path in localization_dirs],
         "target_package_dir": str(target_packages),
+        "icon_report": icon_report,
+        "pixel_localization": localization_report,
         "dry_run": dry_run,
         "vehicles": len(reports),
         "resource_errors": sum(len(item["resources"]["errors"]) for item in reports),
@@ -1198,6 +1510,8 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
             for item in reports
         ),
         "resources_written": sum(len(item["resources"]["written_resources"]) for item in reports),
+        "icons_extracted": icon_report["count"],
+        "pixel_mo_messages": localization_report["messages"],
         "vehicle_reports": reports,
     }
     report_path = special_dir / "special_converter_report.json"
@@ -1209,9 +1523,10 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
         or item["vehicle_xml"].get("status") != "complete"
     )
     logger.info(
-        "SPECIAL_CONVERT_END vehicles=%d errors=%d partial=%d resources=%d",
+        "SPECIAL_CONVERT_END vehicles=%d errors=%d partial=%d resources=%d icons=%d pixel_messages=%d",
         len(reports), summary["resource_errors"] + summary["vehicle_xml_errors"],
-        partial, summary["resources_written"],
+        partial, summary["resources_written"], icon_report["count"],
+        localization_report["messages"],
     )
     return 1 if summary["resource_errors"] or summary["vehicle_xml_errors"] else 0
 
