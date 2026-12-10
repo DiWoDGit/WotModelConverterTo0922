@@ -58,7 +58,7 @@ LEGACY_AUDIO_FILES = {
 BIGWORLD_PACKED_MAGIC = 0x62A14E45
 PRIMITIVES_MAGIC = 0x42A14E65
 VEHICLE_XML_ROOT = PurePosixPath("scripts/item_defs/vehicles")
-SKIP_SPECIAL_DIRS = {"vehicles0900", "vehicles0950", "__pycache__", "output"}
+SKIP_SPECIAL_DIRS = {"vehicles0900", "vehicles0950", "__pycache__", "output", "res_mods"}
 
 
 def normalize_path(value: str) -> str:
@@ -775,7 +775,7 @@ def merge_component_catalogues(
                 if key in shell_map
             }
 
-    bundle_root = target_root.parent / "_special_data" / discovered["stem"]
+    bundle_root = special_dir / "res_mods" / "_special_data" / discovered.get("vehicle_id", discovered["stem"])
     result = {
         "nation": nation,
         "source_version": version,
@@ -1408,17 +1408,20 @@ def install_vehicle_config_and_list(
     except Exception as exc:
         return {"vehicle_id": vehicle_id, "status": "failed", "reason": f"Cannot decode source config: {exc}"}
 
+    discovered = dict(discovered)
+    discovered["vehicle_id"] = vehicle_id
     component_report = merge_component_catalogues(
         special_dir, discovered, incoming_config, source_index, target_index,
         target_root, logger, dry_run=dry_run
     )
-    bundle_root = target_root.parent / "_special_data" / stem
+    bundle_root = special_dir / "res_mods" / "_special_data" / vehicle_id
     metadata = {
         "vehicle_id": vehicle_id,
         "nation": nation,
         "stem": stem,
         "source_version": discovered["version"],
         "list_relative": (VEHICLE_XML_ROOT / nation / "list.xml").as_posix(),
+        "overlay_files": [],
     }
     if not dry_run:
         atomic_write(
@@ -1490,7 +1493,8 @@ def run(
     dry_run: bool = False,
     vehicle_filter: Optional[str] = None,
 ) -> int:
-    target_root = special_dir / "res_mods" / TARGET_VERSION
+    res_mods_root = special_dir / "res_mods"
+    shared_root = res_mods_root / "_shared" / TARGET_VERSION
     source_dirs = tuple(client_dir / "res" / path.name for path in SOURCE_PACKAGE_DIRS)
     localization_dirs = tuple(client_dir / "res" / path.name for path in SOURCE_LOCALIZATION_DIRS)
     target_packages = client_dir / "res" / "packages"
@@ -1506,7 +1510,7 @@ def run(
     logger.addHandler(file_handler)
     logger.addHandler(console_handler)
 
-    logger.info("SPECIAL_CONVERT_START source=%s target=%s", special_dir, target_root)
+    logger.info("SPECIAL_CONVERT_START source=%s target=%s", special_dir, res_mods_root)
     logger.info("SOURCE_PACKAGE_DIRS %s", [str(path) for path in source_dirs])
     logger.info("SOURCE_LOCALIZATION_DIRS %s", [str(path) for path in localization_dirs])
     source_index = PackageIndex(source_dirs, logger, top_level_pkg_only=True)
@@ -1518,27 +1522,61 @@ def run(
     if not vehicles:
         logger.error("No vehicle directories found under %s", special_dir)
         return 2
-    if not dry_run:
-        target_root.mkdir(parents=True, exist_ok=True)
 
     reports = []
+    icon_reports = {}
     for index, vehicle_dir in enumerate(vehicles, 1):
-        logger.info("VEHICLE_START index=%d total=%d id=%s", index, len(vehicles), vehicle_dir.name)
+        vehicle_id = vehicle_dir.name
+        bundle_root = res_mods_root / "_special_data" / vehicle_id
+        vehicle_files_root = bundle_root / "files"
+        if not dry_run:
+            vehicle_files_root.mkdir(parents=True, exist_ok=True)
+
+        logger.info(
+            "VEHICLE_START index=%d total=%d id=%s bundle=%s",
+            index, len(vehicles), vehicle_id, bundle_root,
+        )
         resource_report = convert_vehicle(
-            vehicle_dir, source_index, target_root, logger, dry_run=dry_run
+            vehicle_dir, source_index, vehicle_files_root, logger, dry_run=dry_run
         )
         config_report = install_vehicle_config_and_list(
-            special_dir, vehicle_dir.name, source_index, target_index,
-            target_root, logger, dry_run=dry_run,
+            special_dir, vehicle_id, source_index, target_index,
+            vehicle_files_root, logger, dry_run=dry_run,
         )
+        icon_report = extract_vehicle_icons(
+            [vehicle_id], source_dirs, vehicle_files_root, logger, dry_run=dry_run,
+        )
+        icon_reports.update(icon_report.get("vehicles", {}))
+
+        metadata_path = bundle_root / "bundle.json"
+        if not dry_run and metadata_path.is_file():
+            try:
+                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                metadata["overlay_files"] = sorted(
+                    path.relative_to(vehicle_files_root).as_posix()
+                    for path in vehicle_files_root.rglob("*")
+                    if path.is_file()
+                )
+                atomic_write(
+                    metadata_path,
+                    json.dumps(metadata, ensure_ascii=False, indent=2).encode("utf-8"),
+                )
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                logger.error("BUNDLE_MANIFEST_FAILED vehicle=%s error=%s", vehicle_id, exc)
+                config_report["status"] = "partial"
+                config_report.setdefault("components", {}).setdefault("errors", []).append(
+                    f"bundle manifest: {exc}"
+                )
+
         reports.append({"resources": resource_report, "vehicle_xml": config_report})
 
-    icon_report = extract_vehicle_icons(
-        [vehicle.name for vehicle in vehicles], source_dirs, target_root,
-        logger, dry_run=dry_run,
-    )
+    icon_count = sum(len(records) for records in icon_reports.values())
+    icon_report = {
+        "count": icon_count,
+        "vehicles": icon_reports,
+    }
     localization_report = merge_pixel_localization(
-        localization_dirs, target_root, logger, dry_run=dry_run,
+        localization_dirs, shared_root, logger, dry_run=dry_run,
     )
     audio_report = extract_legacy_audio_sources(
         source_dirs, special_dir, logger, dry_run=dry_run,
@@ -1548,7 +1586,9 @@ def run(
     summary = {
         "client_dir": str(client_dir),
         "special_dir": str(special_dir),
-        "target_dir": str(target_root),
+        "target_dir": str(res_mods_root),
+        "shared_target_dir": str(shared_root),
+        "vehicle_bundles_dir": str(res_mods_root / "_special_data"),
         "source_package_dirs": [str(path) for path in source_dirs],
         "source_localization_dirs": [str(path) for path in localization_dirs],
         "target_package_dir": str(target_packages),
@@ -1565,7 +1605,7 @@ def run(
             for item in reports
         ),
         "resources_written": sum(len(item["resources"]["written_resources"]) for item in reports),
-        "icons_extracted": icon_report["count"],
+        "icons_extracted": icon_count,
         "pixel_mo_messages": localization_report["messages"],
         "legacy_audio_archives": audio_report["count"],
         "target_wwise_banks": wwise_inventory["bnk_count"] + wwise_inventory["pck_count"],
@@ -1583,12 +1623,10 @@ def run(
     logger.info(
         "SPECIAL_CONVERT_END vehicles=%d errors=%d partial=%d resources=%d icons=%d pixel_messages=%d audio_sources=%d",
         len(reports), summary["resource_errors"] + summary["vehicle_xml_errors"],
-        partial, summary["resources_written"], icon_report["count"],
+        partial, summary["resources_written"], icon_count,
         localization_report["messages"], audio_report["count"],
     )
     return 1 if summary["resource_errors"] or summary["vehicle_xml_errors"] else 0
-
-
 
 def extract_legacy_audio_sources(
     package_dirs: tuple[Path, ...],
