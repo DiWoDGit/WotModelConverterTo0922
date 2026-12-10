@@ -74,6 +74,7 @@ def main(archive_path: Path) -> int:
         node for node in source_root.iter()
         if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
     ]
+    source_ground_nodes = source_root.findall("./chassis/*/groundNodes/node")
     source_physics = _simple_values(source_root)
     source_track_debris = sum(
         1 for node in source_root.iter()
@@ -107,6 +108,26 @@ def main(archive_path: Path) -> int:
             node for node in converted_root.iter()
             if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
         ]
+        converted_ground_groups = converted_root.findall("./chassis/*/groundNodes/group")
+        converted_ground_nodes = converted_root.findall("./chassis/*/groundNodes/node")
+        represented_ground_nodes = sum(
+            int(group.findtext("count") or "0")
+            for group in converted_ground_groups
+        )
+        if (
+            source_ground_nodes
+            and (
+                converted_ground_nodes
+                or represented_ground_nodes != len(source_ground_nodes)
+            )
+        ):
+            raise RuntimeError(
+                "Object 277 ground-node contacts were not fully represented "
+                f"in the legacy XML: source={len(source_ground_nodes)}, "
+                f"groups={len(converted_ground_groups)}, "
+                f"represented={represented_ground_nodes}, "
+                f"remaining_nodes={len(converted_ground_nodes)}"
+            )
         converted_track_debris = sum(
             1 for node in converted_root.iter()
             if str(node.tag).rsplit("}", 1)[-1].casefold() == "trackdebris"
@@ -140,6 +161,8 @@ def main(archive_path: Path) -> int:
             "OBJECT_277_XML_AUDIT "
             f"representation={representation} "
             f"hit_testers={len(source_hit_testers)}->{len(converted_hit_testers)} "
+            f"groundNodes={len(source_ground_nodes)}->{len(converted_ground_groups)} groups/"
+            f"{represented_ground_nodes} represented "
             f"trackDebris={source_track_debris}->{converted_track_debris} "
             f"hullCollider={source_hull_colliders}->{converted_hull_colliders}"
         )
