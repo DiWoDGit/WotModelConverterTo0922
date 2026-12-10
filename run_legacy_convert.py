@@ -2,6 +2,7 @@
 """Entry point for the three-module new -> legacy vehicle converter."""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import shutil
@@ -401,5 +402,22 @@ def main(
     return result
 
 
+def _parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Convert selected vehicles from the new client to WoT 0.9.22."
+    )
+    parser.add_argument(
+        "--model-id",
+        dest="model_ids",
+        action="append",
+        help=(
+            "Vehicle model ID to convert. May be repeated. "
+            "When omitted, IDs are read from input.csv."
+        ),
+    )
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    args = _parse_args()
+    raise SystemExit(main(model_ids=args.model_ids))
