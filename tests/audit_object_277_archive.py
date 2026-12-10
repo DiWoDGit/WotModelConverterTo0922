@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """GitHub Actions audit for the real Object 277 source archive.
 
-This deliberately inspects the vehicle archive only. It never opens or reads a
-battle boot trace and does not compare the vehicle with another vehicle.
+The test reads the vehicle asset archive and the matching XML/component fixtures
+committed in xml_demo/new. It never opens or reads a battle boot trace and does
+not compare the vehicle with another vehicle.
 """
 from __future__ import annotations
 
@@ -18,19 +19,6 @@ sys.path.insert(0, str(REPOSITORY_ROOT))
 
 import model_converter
 import xml_converter
-
-
-def _find_config_member(names: list[str]) -> str:
-    matches = [
-        name for name in names
-        if name.casefold().endswith("/scripts/item_defs/vehicles/ussr/r155_object_277.xml")
-    ]
-    if len(matches) != 1:
-        raise RuntimeError(
-            "Expected one Object 277 vehicle XML in the archive; found "
-            + repr(matches)
-        )
-    return matches[0]
 
 
 def _simple_values(root: ET.Element) -> dict[str, str]:
@@ -55,38 +43,51 @@ def _simple_values(root: ET.Element) -> dict[str, str]:
     return values
 
 
+def _component_weight_archive(root: Path, destination: Path) -> None:
+    package_root = root / "xml_demo" / "new" / "scripts.pkg"
+    vehicles_root = package_root / "scripts" / "item_defs" / "vehicles"
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as output:
+        for component_file in vehicles_root.rglob("*.xml"):
+            if component_file.parent.name.casefold() != "components":
+                continue
+            relative = component_file.relative_to(package_root)
+            output.write(component_file, relative.as_posix())
+
+
 def main(archive_path: Path) -> int:
-    with zipfile.ZipFile(archive_path, "r") as archive:
-        names = [name for name in archive.namelist() if not name.endswith("/")]
-        config_member = _find_config_member(names)
-        havok_members = sorted(
-            name for name in names
-            if "/collision_client/" in name.casefold()
-            and PurePosixPath(name).suffix.casefold() == ".havok"
-        )
-        if not havok_members:
-            raise RuntimeError("Object 277 archive contains no collision_client Havok files")
+    config_path = (
+        REPOSITORY_ROOT / "xml_demo" / "new" / "scripts.pkg" / "scripts" /
+        "item_defs" / "vehicles" / "ussr" / "R155_Object_277.xml"
+    )
+    if not config_path.is_file():
+        raise FileNotFoundError(f"Object 277 source XML is missing: {config_path}")
+    config_member = (
+        "scripts.pkg/scripts/item_defs/vehicles/ussr/R155_Object_277.xml"
+    )
+    config_payload, representation = xml_converter.unpack_xml_with_namespace_recovery(
+        config_path.read_bytes()
+    )
+    source_root = ET.fromstring(config_payload)
+    source_hit_testers = [
+        node for node in source_root.iter()
+        if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
+    ]
+    source_physics = _simple_values(source_root)
+    source_track_debris = sum(
+        1 for node in source_root.iter()
+        if str(node.tag).rsplit("}", 1)[-1].casefold() == "trackdebris"
+    )
+    source_hull_colliders = sum(
+        1 for node in source_root.iter()
+        if str(node.tag).rsplit("}", 1)[-1].casefold() == "hullcollider"
+    )
 
-        config_payload, representation = xml_converter.unpack_xml_with_namespace_recovery(
-            archive.read(config_member)
-        )
-        source_root = ET.fromstring(config_payload)
-        source_hit_testers = [
-            node for node in source_root.iter()
-            if str(node.tag).rsplit("}", 1)[-1].casefold() == "hittester"
-        ]
-        source_physics = _simple_values(source_root)
-        source_track_debris = sum(
-            1 for node in source_root.iter()
-            if str(node.tag).rsplit("}", 1)[-1].casefold() == "trackdebris"
-        )
-        source_hull_colliders = sum(
-            1 for node in source_root.iter()
-            if str(node.tag).rsplit("}", 1)[-1].casefold() == "hullcollider"
-        )
-
+    with tempfile.TemporaryDirectory(prefix="object277-audit-") as temp_dir:
+        temp_root = Path(temp_dir)
+        component_archive = temp_root / "component-catalogs.zip"
+        _component_weight_archive(REPOSITORY_ROOT, component_archive)
+        component_weights = xml_converter.build_component_weight_index([component_archive])
         schema = xml_converter.load_embedded_legacy_schema()
-        component_weights = xml_converter.build_component_weight_index([archive_path])
         transformed = xml_converter.transform_vehicle_xml(
             config_payload,
             schema,
@@ -148,8 +149,23 @@ def main(archive_path: Path) -> int:
             f"reasons={transformed.stats.get('removed_path_reasons', {})}"
         )
 
-        parser = model_converter.load_havok_parser()
-        with tempfile.TemporaryDirectory(prefix="object277-collision-audit-") as temp_dir:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            members = [
+                name for name in archive.namelist()
+                if not name.endswith("/")
+            ]
+            havok_members = sorted(
+                name for name in members
+                if "/collision_client/" in name.casefold()
+                and PurePosixPath(name).suffix.casefold() == ".havok"
+            )
+            if not havok_members:
+                raise RuntimeError(
+                    f"{archive_path}: no collision_client Havok files; "
+                    f"archive members={members[:40]}"
+                )
+
+            parser = model_converter.load_havok_parser()
             for member in havok_members:
                 payload = archive.read(member)
                 inventory = parser.extract_collision_shape_data_items(payload)
@@ -186,7 +202,7 @@ def main(archive_path: Path) -> int:
                 )
                 relative_havok = PurePosixPath(*parts[branch_index:])
                 canonical_root = PurePosixPath(*parts[:branch_index])
-                output_vehicle = Path(temp_dir) / path.stem
+                output_vehicle = temp_root / path.stem
                 report = model_converter.generate_collision_resources(
                     payload,
                     member,
