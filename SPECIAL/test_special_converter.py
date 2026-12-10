@@ -9,6 +9,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
+from unittest.mock import patch
 from pathlib import Path, PurePosixPath
 
 import special_converter as converter
@@ -536,3 +537,80 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             self.assertFalse(
                 (root / "SPECIAL" / "res_mods" / "0.9.22.0.1" / "audioww").exists()
             )
+
+
+class WwiseAudioExtractionTests(unittest.TestCase):
+    def test_target_bnk_and_pck_are_copied_and_wem_media_is_unpacked(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            client_dir = root / "Client"
+            audio_dir = client_dir / "res" / "packages" / "audioww.pkg" / "audioww"
+            audio_dir.mkdir(parents=True)
+            (audio_dir / "Init.bnk").write_bytes(b"BKHD" + b"\x00" * 12)
+            battle_dir = audio_dir / "battle"
+            battle_dir.mkdir()
+            (battle_dir / "battle.pck").write_bytes(b"AKPK" + b"\x00" * 12)
+            special_dir = root / "SPECIAL"
+
+            def fake_bnkextr(args, **kwargs):
+                extraction_root = Path(kwargs["cwd"])
+                input_path = Path(args[1])
+                media_dir = extraction_root / input_path.stem / "media"
+                media_dir.mkdir(parents=True)
+                (media_dir / "1001.wem").write_bytes(b"WEM1")
+                return type(
+                    "ProcessResult",
+                    (),
+                    {"returncode": 0, "stdout": "", "stderr": ""},
+                )()
+
+            with patch.object(converter.shutil, "which", return_value="bnkextr.exe"), patch.object(
+                converter.subprocess, "run", side_effect=fake_bnkextr
+            ):
+                report = converter.inventory_target_wwise(
+                    client_dir, special_dir, dry_run=False
+                )
+
+            output_root = (
+                special_dir / "res_mods" / "_special_sources" / "audio" / "0.9.22"
+            )
+            self.assertEqual(report["bnk_count"], 1)
+            self.assertEqual(report["pck_count"], 1)
+            self.assertEqual(report["wem_count"], 2)
+            self.assertEqual(
+                (output_root / "audioww" / "Init.bnk").read_bytes(),
+                b"BKHD" + b"\x00" * 12,
+            )
+            self.assertEqual(
+                (output_root / "audioww" / "battle" / "battle.pck").read_bytes(),
+                b"AKPK" + b"\x00" * 12,
+            )
+            self.assertEqual(
+                len(list((output_root / "_extracted").rglob("*.wem"))),
+                2,
+            )
+            self.assertTrue((output_root / "wwise_inventory.json").is_file())
+
+    def test_target_wwise_inventory_handles_archive_package(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            client_dir = root / "Client"
+            package_dir = client_dir / "res" / "packages"
+            package_dir.mkdir(parents=True)
+            with zipfile.ZipFile(package_dir / "audioww.pkg", "w") as archive:
+                archive.writestr("res/audioww/Init.bnk", b"BKHD" + b"\x00" * 8)
+                archive.writestr("res/audioww/streams/ambient.pck", b"AKPK" + b"\x00" * 8)
+
+            with patch.object(converter.shutil, "which", return_value=None):
+                report = converter.inventory_target_wwise(
+                    client_dir, root / "SPECIAL", dry_run=False
+                )
+
+            output_root = (
+                root / "SPECIAL" / "res_mods" / "_special_sources" / "audio" / "0.9.22"
+            )
+            self.assertEqual((report["bnk_count"], report["pck_count"]), (1, 1))
+            self.assertEqual(report["wem_count"], 0)
+            self.assertTrue((output_root / "audioww" / "Init.bnk").is_file())
+            self.assertTrue((output_root / "audioww" / "streams" / "ambient.pck").is_file())
+            self.assertIn("bnkextr.exe", report["extractor_note"])
