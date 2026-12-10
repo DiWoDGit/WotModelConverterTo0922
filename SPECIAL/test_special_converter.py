@@ -421,26 +421,66 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                 (target_root / "scripts/item_defs/vehicles/american/components/engines.xml").exists()
             )
 
-    def test_enable_overwrites_then_disable_restores_exact_files_and_catalogues(self):
+    def test_enable_and_disable_affect_only_selected_vehicle(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             special_dir = root / "SPECIAL"
             client_dir = root / "Client"
             version = "0.9.22.0.1"
+            data_root = special_dir / "res_mods" / "_special_data"
 
-            source_asset = (
-                special_dir / "res_mods" / version
-                / "vehicles" / "american" / "TestTank" / "model.model"
-            )
-            source_asset.parent.mkdir(parents=True)
-            source_asset.write_bytes(b"new-special-model")
+            def create_bundle(vehicle_id, engine_name, list_id, model_payload):
+                bundle_dir = data_root / vehicle_id
+                files_root = bundle_dir / "files"
+                model_relative = f"vehicles/american/{vehicle_id}/model.model"
+                config_relative = f"scripts/item_defs/vehicles/american/{vehicle_id}.xml"
+                for relative, payload in (
+                    (model_relative, model_payload),
+                    (config_relative, f"<root><name>{vehicle_id}</name></root>".encode("utf-8")),
+                ):
+                    target = files_root.joinpath(*PurePosixPath(relative).parts)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(payload)
 
-            game_asset = (
-                client_dir / "res_mods" / version
-                / "vehicles" / "american" / "TestTank" / "model.model"
+                (bundle_dir / "components").mkdir(parents=True)
+                isolated_engine = ET.fromstring(
+                    f"<root><ids><{engine_name}>22</{engine_name}></ids>"
+                    f"<shared><{engine_name}><weight>900</weight></{engine_name}></shared></root>"
+                )
+                (bundle_dir / "components" / "engines.xml").write_bytes(
+                    converter.xml_bytes(isolated_engine)
+                )
+                list_entry = ET.fromstring(
+                    f"<{vehicle_id}><id>{list_id}</id><name>{vehicle_id}</name></{vehicle_id}>"
+                )
+                (bundle_dir / "list_entry.xml").write_bytes(
+                    ET.tostring(list_entry, encoding="utf-8", xml_declaration=True)
+                )
+                metadata = {
+                    "vehicle_id": vehicle_id,
+                    "nation": "american",
+                    "stem": vehicle_id,
+                    "source_version": "vehicles0950",
+                    "list_relative": "scripts/item_defs/vehicles/american/list.xml",
+                    "overlay_files": [model_relative, config_relative],
+                }
+                (bundle_dir / "bundle.json").write_text(
+                    json.dumps(metadata), encoding="utf-8"
+                )
+                return files_root, model_relative, config_relative
+
+            tank_a_root, tank_a_model, tank_a_config = create_bundle(
+                "TestTank", "EventEngineA", 12, b"event-tank-a-model"
             )
-            game_asset.parent.mkdir(parents=True)
-            game_asset.write_bytes(b"old-existing-model")
+            tank_b_root, tank_b_model, tank_b_config = create_bundle(
+                "SecondTank", "EventEngineB", 13, b"event-tank-b-model"
+            )
+
+            # Existing files are backed up and restored only for the corresponding vehicle.
+            game_root = client_dir / "res_mods" / version
+            old_tank_a_model = game_root / tank_a_model
+            old_tank_a_model.parent.mkdir(parents=True, exist_ok=True)
+            old_tank_a_model.write_bytes(b"old-existing-tank-a-model")
 
             package_dir = client_dir / "res" / "packages"
             package_dir.mkdir(parents=True)
@@ -456,58 +496,77 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                     "<shared><StockEngine><power>300</power></StockEngine></shared></root>",
                 )
 
-            bundle_dir = special_dir / "res_mods" / "_special_data" / "TestTank"
-            (bundle_dir / "components").mkdir(parents=True)
-            (bundle_dir / "bundle.json").write_text(
-                json.dumps({
-                    "vehicle_id": "TestTank",
-                    "nation": "american",
-                    "stem": "TestTank",
-                    "source_version": "vehicles0950",
-                    "list_relative": "scripts/item_defs/vehicles/american/list.xml",
-                }),
-                encoding="utf-8",
-            )
-            list_entry = ET.fromstring("<TestTank><id>12</id><name>Event tank</name></TestTank>")
-            (bundle_dir / "list_entry.xml").write_bytes(
-                ET.tostring(list_entry, encoding="utf-8", xml_declaration=True)
-            )
-            isolated_engine = ET.fromstring(
-                "<root><ids><EventEngine>22</EventEngine></ids>"
-                "<shared><EventEngine><weight>900</weight></EventEngine></shared></root>"
-            )
-            (bundle_dir / "components" / "engines.xml").write_bytes(
-                converter.xml_bytes(isolated_engine)
-            )
-
             self.assertEqual(
-                converter.activate_res_mods(client_dir, special_dir, version),
+                converter.activate_res_mods(client_dir, special_dir, version, "TestTank"),
                 0,
             )
-            self.assertEqual(game_asset.read_bytes(), b"new-special-model")
+            self.assertEqual(old_tank_a_model.read_bytes(), b"event-tank-a-model")
+            self.assertFalse((game_root / tank_b_model).exists())
 
-            live_root = client_dir / "res_mods" / version
-            merged_list = converter.decode_vehicle_xml(
-                (live_root / "scripts/item_defs/vehicles/american/list.xml").read_bytes()
+            list_path = game_root / "scripts/item_defs/vehicles/american/list.xml"
+            engines_path = (
+                game_root / "scripts/item_defs/vehicles/american/components/engines.xml"
             )
+            merged_list = converter.decode_vehicle_xml(list_path.read_bytes())
             self.assertIsNotNone(merged_list.find("TestTank"))
+            self.assertIsNone(merged_list.find("SecondTank"))
 
-            merged_engines = converter.decode_vehicle_xml(
-                (live_root / "scripts/item_defs/vehicles/american/components/engines.xml").read_bytes()
-            )
-            self.assertEqual(merged_engines.findtext("ids/EventEngine"), "22")
-            self.assertIsNotNone(merged_engines.find("shared/EventEngine"))
+            merged_engines = converter.decode_vehicle_xml(engines_path.read_bytes())
+            self.assertIsNotNone(merged_engines.find("shared/EventEngineA"))
+            self.assertIsNone(merged_engines.find("shared/EventEngineB"))
 
+            # A second enable of the same vehicle is idempotent.
             self.assertEqual(
-                converter.deactivate_res_mods(client_dir, special_dir, version),
+                converter.activate_res_mods(client_dir, special_dir, version, "TestTank"),
                 0,
             )
-            self.assertEqual(game_asset.read_bytes(), b"old-existing-model")
-            self.assertFalse((live_root / "scripts/item_defs/vehicles/american/list.xml").exists())
-            self.assertFalse(
-                (live_root / "scripts/item_defs/vehicles/american/components/engines.xml").exists()
+            merged_list = converter.decode_vehicle_xml(list_path.read_bytes())
+            self.assertEqual(len(merged_list.findall("TestTank")), 1)
+
+            # Enable another vehicle; both are now represented, each from its own bundle.
+            self.assertEqual(
+                converter.activate_res_mods(client_dir, special_dir, version, "SecondTank"),
+                0,
             )
-            self.assertFalse((special_dir / "res_mods" / "_special_state").exists())
+            self.assertEqual((game_root / tank_b_model).read_bytes(), b"event-tank-b-model")
+            self.assertTrue((game_root / tank_b_config).is_file())
+            merged_list = converter.decode_vehicle_xml(list_path.read_bytes())
+            self.assertIsNotNone(merged_list.find("TestTank"))
+            self.assertIsNotNone(merged_list.find("SecondTank"))
+
+            merged_engines = converter.decode_vehicle_xml(engines_path.read_bytes())
+            self.assertIsNotNone(merged_engines.find("shared/EventEngineA"))
+            self.assertIsNotNone(merged_engines.find("shared/EventEngineB"))
+
+            # Removing A restores only A's overwritten assets and removes only A's entries.
+            self.assertEqual(
+                converter.deactivate_res_mods(client_dir, special_dir, version, "TestTank"),
+                0,
+            )
+            self.assertEqual(old_tank_a_model.read_bytes(), b"old-existing-tank-a-model")
+            self.assertFalse((game_root / tank_a_config).exists())
+            self.assertTrue((game_root / tank_b_model).is_file())
+            self.assertTrue((game_root / tank_b_config).is_file())
+
+            merged_list = converter.decode_vehicle_xml(list_path.read_bytes())
+            self.assertIsNone(merged_list.find("TestTank"))
+            self.assertIsNotNone(merged_list.find("SecondTank"))
+
+            merged_engines = converter.decode_vehicle_xml(engines_path.read_bytes())
+            self.assertIsNone(merged_engines.find("shared/EventEngineA"))
+            self.assertIsNotNone(merged_engines.find("shared/EventEngineB"))
+
+            # Removing the last active vehicle restores the original common catalogues.
+            self.assertEqual(
+                converter.deactivate_res_mods(client_dir, special_dir, version, "SecondTank"),
+                0,
+            )
+            self.assertFalse((game_root / tank_b_model).exists())
+            self.assertFalse((game_root / tank_b_config).exists())
+            self.assertFalse(list_path.exists())
+            self.assertFalse(engines_path.exists())
+            self.assertEqual(old_tank_a_model.read_bytes(), b"old-existing-tank-a-model")
+            self.assertFalse((special_dir / "res_mods" / "_special_state" / version).exists())
 
     def test_legacy_audio_extractor_accepts_loose_source_files(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -539,6 +598,93 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             )
 
 
+    def test_audscan_extracts_legacy_fsb_tracks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            special_dir = root / "SPECIAL"
+            special_dir.mkdir()
+            (special_dir / "audscan.exe").write_bytes(b"test executable")
+            packages_0950 = root / "res" / "packages0950"
+            packages_0950.mkdir(parents=True)
+            audio_source_dir = packages_0950 / "audio"
+            audio_source_dir.mkdir()
+            source_fsb = audio_source_dir / "ambient_birds_eagle.fsb"
+            source_fsb.write_bytes(b"FSB5")
+
+            def fake_audscan(args, **kwargs):
+                output_dir = Path(args[args.index("-d") + 1])
+                output_dir.mkdir(parents=True, exist_ok=True)
+                (output_dir / "seagull.wav").write_bytes(b"WAVE")
+                return type(
+                    "ProcessResult",
+                    (),
+                    {"returncode": 0, "stdout": "", "stderr": ""},
+                )()
+
+            with patch.object(converter, "SCRIPT_DIR", special_dir), patch.object(
+                converter.subprocess, "run", side_effect=fake_audscan
+            ) as run_mock:
+                report = converter.extract_legacy_audio_sources(
+                    (packages_0950,),
+                    special_dir,
+                    logging.getLogger("special-audscan-fsb-test"),
+                )
+
+            self.assertEqual(report["count"], 1)
+            self.assertEqual(report["sample_extractor"], str(special_dir / "audscan.exe"))
+            self.assertEqual(report["files"][0]["sample_count"], 1)
+            self.assertTrue(report["files"][0]["sample_extract_status"].startswith("complete:"))
+            self.assertEqual(run_mock.call_args.args[0][1], "extract")
+            self.assertTrue(
+                (
+                    special_dir / "res_mods" / "_special_sources" / "audio"
+                    / "packages0950" / "audio" / "ambient_birds_eagle_samples"
+                    / "seagull.wav"
+                ).is_file()
+            )
+
+    def test_audscan_extracts_wwise_bnk_and_pck_media(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            client_dir = root / "Client"
+            audio_dir = client_dir / "res" / "packages" / "audioww.pkg" / "audioww"
+            audio_dir.mkdir(parents=True)
+            (audio_dir / "Init.bnk").write_bytes(b"BKHD" + b"\x00" * 12)
+            (audio_dir / "battle.pck").write_bytes(b"AKPK" + b"\x00" * 12)
+            special_dir = root / "SPECIAL"
+            special_dir.mkdir()
+            (special_dir / "audscan.exe").write_bytes(b"test executable")
+
+            def fake_audscan(args, **kwargs):
+                output_dir = Path(args[args.index("-d") + 1])
+                output_dir.mkdir(parents=True, exist_ok=True)
+                (output_dir / "1001.wem").write_bytes(b"WEM1")
+                return type(
+                    "ProcessResult",
+                    (),
+                    {"returncode": 0, "stdout": "", "stderr": ""},
+                )()
+
+            with patch.object(converter, "SCRIPT_DIR", special_dir), patch.object(
+                converter.subprocess, "run", side_effect=fake_audscan
+            ) as run_mock:
+                report = converter.inventory_target_wwise(
+                    client_dir, special_dir, dry_run=False
+                )
+
+            output_root = (
+                special_dir / "res_mods" / "_special_sources" / "audio" / "0.9.22"
+            )
+            self.assertEqual((report["bnk_count"], report["pck_count"]), (1, 1))
+            self.assertEqual(report["wem_count"], 2)
+            self.assertEqual(report["extractor"], str(special_dir / "audscan.exe"))
+            self.assertTrue(all(call.args[0][1] == "extract" for call in run_mock.call_args_list))
+            self.assertEqual(
+                len(list((output_root / "_extracted").rglob("*.wem"))),
+                2,
+            )
+
+
 class WwiseAudioExtractionTests(unittest.TestCase):
     def test_target_bnk_and_pck_are_copied_and_wem_media_is_unpacked(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -564,7 +710,11 @@ class WwiseAudioExtractionTests(unittest.TestCase):
                     {"returncode": 0, "stdout": "", "stderr": ""},
                 )()
 
-            with patch.object(converter.shutil, "which", return_value="bnkextr.exe"), patch.object(
+            with patch.object(
+                converter.shutil,
+                "which",
+                side_effect=lambda name: None if name == "audscan" else "bnkextr.exe",
+            ), patch.object(
                 converter.subprocess, "run", side_effect=fake_bnkextr
             ):
                 report = converter.inventory_target_wwise(
