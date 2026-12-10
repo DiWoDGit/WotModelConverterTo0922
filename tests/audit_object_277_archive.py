@@ -13,7 +13,9 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
-import collision_builder
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT))
+
 import model_converter
 import xml_converter
 
