@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import tempfile
 import unittest
@@ -309,7 +310,7 @@ class IconAndLocalizationTests(unittest.TestCase):
                     "res/gui/maps/icons/vehicle/normal/A00_T110E5.png", b"0900-interface"
                 )
 
-            target_root = root / "res_mods2" / "0.9.22.0.1"
+            target_root = root / "res_mods" / "0.9.22.0.1"
             report = converter.extract_vehicle_icons(
                 ["A00_T110E5"], (packages_0950, packages_0900), target_root,
                 logging.getLogger("special-converter-test"),
@@ -355,7 +356,7 @@ class IconAndLocalizationTests(unittest.TestCase):
                     "event_key": "event text",
                 })
             )
-            target_root = root / "res_mods2" / "0.9.22.0.1"
+            target_root = root / "res_mods" / "0.9.22.0.1"
             report = converter.merge_pixel_localization(
                 (messages_0950, messages_0900), target_root,
                 logging.getLogger("special-converter-test"),
@@ -374,3 +375,164 @@ class IconAndLocalizationTests(unittest.TestCase):
     def test_mo_reader_rejects_truncated_file(self):
         with self.assertRaises(ValueError):
             converter.read_mo(b"short")
+
+
+class IsolatedBundleAndModScriptTests(unittest.TestCase):
+    def test_component_catalogue_stores_only_vehicle_references(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            special_dir = Path(temporary) / "SPECIAL"
+            components_dir = special_dir / "vehicles0950" / "american" / "components"
+            components_dir.mkdir(parents=True)
+            source_catalogue = ET.fromstring(
+                "<root><ids><EngineA>7</EngineA><EngineB>8</EngineB></ids>"
+                "<shared><EngineA><id>7</id><power>500</power></EngineA>"
+                "<EngineB><id>8</id><power>400</power></EngineB></shared></root>"
+            )
+            (components_dir / "engines.xml").write_bytes(converter.xml_bytes(source_catalogue))
+            config = ET.fromstring(
+                "<root><engines><EngineA>shared</EngineA></engines></root>"
+            )
+            logger = logging.getLogger("special-isolated-bundle-test")
+            empty_index = converter.PackageIndex((), logger)
+            target_root = special_dir / "res_mods" / "0.9.22.0.1"
+
+            report = converter.merge_component_catalogues(
+                special_dir,
+                {"nation": "american", "version": "vehicles0950", "stem": "TestTank"},
+                config,
+                empty_index,
+                empty_index,
+                target_root,
+                logger,
+            )
+
+            isolated_path = (
+                special_dir / "res_mods" / "_special_data" / "TestTank"
+                / "components" / "engines.xml"
+            )
+            isolated = converter.decode_vehicle_xml(isolated_path.read_bytes())
+            self.assertEqual(report["catalogues"]["engines"]["modules"], ["enginea"])
+            self.assertEqual(
+                [node.tag for node in list(isolated.find("shared"))],
+                ["EngineA"],
+            )
+            self.assertFalse(
+                (target_root / "scripts/item_defs/vehicles/american/components/engines.xml").exists()
+            )
+
+    def test_enable_overwrites_then_disable_restores_exact_files_and_catalogues(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            special_dir = root / "SPECIAL"
+            client_dir = root / "Client"
+            version = "0.9.22.0.1"
+
+            source_asset = (
+                special_dir / "res_mods" / version
+                / "vehicles" / "american" / "TestTank" / "model.model"
+            )
+            source_asset.parent.mkdir(parents=True)
+            source_asset.write_bytes(b"new-special-model")
+
+            game_asset = (
+                client_dir / "res_mods" / version
+                / "vehicles" / "american" / "TestTank" / "model.model"
+            )
+            game_asset.parent.mkdir(parents=True)
+            game_asset.write_bytes(b"old-existing-model")
+
+            package_dir = client_dir / "res" / "packages"
+            package_dir.mkdir(parents=True)
+            package_path = package_dir / "vehicles_american.pkg"
+            with zipfile.ZipFile(package_path, "w") as archive:
+                archive.writestr(
+                    "res/scripts/item_defs/vehicles/american/list.xml",
+                    "<root><StockTank><id>1</id></StockTank></root>",
+                )
+                archive.writestr(
+                    "res/scripts/item_defs/vehicles/american/components/engines.xml",
+                    "<root><ids><StockEngine>4</StockEngine></ids>"
+                    "<shared><StockEngine><power>300</power></StockEngine></shared></root>",
+                )
+
+            bundle_dir = special_dir / "res_mods" / "_special_data" / "TestTank"
+            (bundle_dir / "components").mkdir(parents=True)
+            (bundle_dir / "bundle.json").write_text(
+                json.dumps({
+                    "vehicle_id": "TestTank",
+                    "nation": "american",
+                    "stem": "TestTank",
+                    "source_version": "vehicles0950",
+                    "list_relative": "scripts/item_defs/vehicles/american/list.xml",
+                }),
+                encoding="utf-8",
+            )
+            list_entry = ET.fromstring("<TestTank><id>12</id><name>Event tank</name></TestTank>")
+            (bundle_dir / "list_entry.xml").write_bytes(
+                ET.tostring(list_entry, encoding="utf-8", xml_declaration=True)
+            )
+            isolated_engine = ET.fromstring(
+                "<root><ids><EventEngine>22</EventEngine></ids>"
+                "<shared><EventEngine><weight>900</weight></EventEngine></shared></root>"
+            )
+            (bundle_dir / "components" / "engines.xml").write_bytes(
+                converter.xml_bytes(isolated_engine)
+            )
+
+            self.assertEqual(
+                converter.activate_res_mods(client_dir, special_dir, version),
+                0,
+            )
+            self.assertEqual(game_asset.read_bytes(), b"new-special-model")
+
+            live_root = client_dir / "res_mods" / version
+            merged_list = converter.decode_vehicle_xml(
+                (live_root / "scripts/item_defs/vehicles/american/list.xml").read_bytes()
+            )
+            self.assertIsNotNone(merged_list.find("TestTank"))
+
+            merged_engines = converter.decode_vehicle_xml(
+                (live_root / "scripts/item_defs/vehicles/american/components/engines.xml").read_bytes()
+            )
+            self.assertEqual(merged_engines.findtext("ids/EventEngine"), "22")
+            self.assertIsNotNone(merged_engines.find("shared/EventEngine"))
+
+            self.assertEqual(
+                converter.deactivate_res_mods(client_dir, special_dir, version),
+                0,
+            )
+            self.assertEqual(game_asset.read_bytes(), b"old-existing-model")
+            self.assertFalse((live_root / "scripts/item_defs/vehicles/american/list.xml").exists())
+            self.assertFalse(
+                (live_root / "scripts/item_defs/vehicles/american/components/engines.xml").exists()
+            )
+            self.assertFalse((special_dir / "res_mods" / "_special_state").exists())
+
+    def test_legacy_audio_extractor_accepts_loose_source_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            packages_0950 = root / "res" / "packages0950"
+            packages_0900 = root / "res" / "packages0900"
+            (packages_0950 / "audio").mkdir(parents=True)
+            (packages_0900 / "audio").mkdir(parents=True)
+            (packages_0950 / "audio" / "ambient_birds_eagle.fsb").write_bytes(b"FSB5")
+            (packages_0900 / "audio" / "friction.fsb").write_bytes(b"FSB4")
+
+            report = converter.extract_legacy_audio_sources(
+                (packages_0950, packages_0900),
+                root / "SPECIAL",
+                logging.getLogger("special-audio-test"),
+            )
+            audio_root = root / "SPECIAL" / "res_mods" / "_special_sources" / "audio"
+            self.assertEqual(report["count"], 2)
+            self.assertEqual(
+                (audio_root / "packages0950" / "audio" / "ambient_birds_eagle.fsb").read_bytes(),
+                b"FSB5",
+            )
+            self.assertEqual(
+                (audio_root / "packages0900" / "audio" / "friction.fsb").read_bytes(),
+                b"FSB4",
+            )
+            self.assertFalse(
+                (root / "SPECIAL" / "res_mods" / "0.9.22.0.1" / "audioww").exists()
+            )
