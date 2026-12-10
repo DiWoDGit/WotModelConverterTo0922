@@ -109,8 +109,8 @@ class CollisionBuilderTests(unittest.TestCase):
                 (-1.0, 1.0, float(z)),
             ))
         triangles.extend([
-            ((0.0, -1.0, 2.0), (0.0, 1.0, 2.0), (0.0, 0.0, -2.0)),
-            ((0.5, -1.0, 2.0), (0.5, 1.0, 2.0), (0.5, 0.0, -2.0)),
+            ((0.0, -1.0, 12.0), (0.0, 1.0, 12.0), (0.0, 0.0, -12.0)),
+            ((0.5, -1.0, 12.0), (0.5, 1.0, 12.0), (0.5, 0.0, -12.0)),
         ])
         tree = collision_builder._bsp2_tree(triangles)
         root = tree[0]
@@ -142,7 +142,7 @@ class CollisionBuilderTests(unittest.TestCase):
 
         payload = collision_builder.write_bsp2_v2(
             triangles,
-            ((-1.0, -1.0, -11.0), (1.0, 1.0, 11.0)),
+            ((-1.0, -1.0, -12.0), (1.0, 1.0, 12.0)),
             [0] * len(triangles),
         )
         stats = model_converter.validate_bsp2_v2(payload)

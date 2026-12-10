@@ -521,6 +521,37 @@ def _body_triangles(graph, body, compressed_cache, convex_by_vertices):
                     compressed_cache[data_id] = _decode_compressed_mesh_data(graph, data_id)
                 for triangle in compressed_cache[data_id]["triangles"]:
                     output.append(tuple(_transform_point(world, point) for point in triangle))
+        elif shape_type in ("hknpConvexShape", "hknpTriangleShape"):
+            entries = shape.get("entries") or [shape.get("first_entry", {})]
+            if not entries:
+                raise ValueError(
+                    "Havok %s has no convex-shape entries" % shape_type
+                )
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise ValueError(
+                        "Havok %s contains a malformed convex-shape entry" % shape_type
+                    )
+                for radius in _named_values(entry, "convexRadius"):
+                    try:
+                        radius = float(radius or 0.0)
+                    except (TypeError, ValueError, OverflowError):
+                        raise ValueError("Havok convexRadius is not numeric")
+                    if not math.isfinite(radius) or radius > 1e-6:
+                        raise ValueError(
+                            "Havok convexRadius is non-zero and is not represented by the extracted hull"
+                        )
+                hull = entry.get("hull", {})
+                vertices_id = graph.ref(hull, "vertices")
+                piece = convex_by_vertices.get(vertices_id)
+                if piece is None:
+                    raise ValueError(
+                        "Havok %s references convex vertices that were not decoded"
+                        % shape_type
+                    )
+                for face in piece.triangles:
+                    points = tuple(piece.vertices[index] for index in face)
+                    output.append(tuple(_transform_point(world, point) for point in points))
         elif shape_type == "hknpCompoundShape":
             # Compound nodes only describe instance transforms; their child
             # shapes are already expanded into shape_graph by the Havok reader.
