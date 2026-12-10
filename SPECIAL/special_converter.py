@@ -903,6 +903,7 @@ def extract_vehicle_icons(
                     )
                     if vehicle_key is None:
                         continue
+                    parts[-1] = PurePosixPath(parts[-1]).stem + ".png"
                     relative = PurePosixPath(*parts).as_posix()
                     kinds = {part.casefold() for part in parts}
                     kind = "contour" if "contour" in kinds else "small" if "small" in kinds else "interface"
@@ -1496,6 +1497,8 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
             for item in reports
         ),
         "resources_written": sum(len(item["resources"]["written_resources"]) for item in reports),
+        "icons_extracted": icon_report["count"],
+        "pixel_mo_messages": localization_report["messages"],
         "vehicle_reports": reports,
     }
     report_path = special_dir / "special_converter_report.json"
@@ -1507,9 +1510,10 @@ def run(client_dir: Path, special_dir: Path, dry_run: bool = False) -> int:
         or item["vehicle_xml"].get("status") != "complete"
     )
     logger.info(
-        "SPECIAL_CONVERT_END vehicles=%d errors=%d partial=%d resources=%d",
+        "SPECIAL_CONVERT_END vehicles=%d errors=%d partial=%d resources=%d icons=%d pixel_messages=%d",
         len(reports), summary["resource_errors"] + summary["vehicle_xml_errors"],
-        partial, summary["resources_written"],
+        partial, summary["resources_written"], icon_report["count"],
+        localization_report["messages"],
     )
     return 1 if summary["resource_errors"] or summary["vehicle_xml_errors"] else 0
 
