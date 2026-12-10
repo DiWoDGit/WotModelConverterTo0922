@@ -18,7 +18,7 @@ from file_operation_log import (
 
 # Client roots requested for this setup. Packages are always res/packages.
 NEW_CLIENT_DIR = Path(r"C:\Games\Tanki")
-OLD_CLIENT_DIR = Path(r"D:\Tanki0922\Client")
+OLD_CLIENT_DIR = Path(r"C:\Tanki0922\Client")
 NEW_PACKAGES_DIR = NEW_CLIENT_DIR / "res" / "packages"
 
 SCRIPT_DIR = Path(__file__).resolve().parent

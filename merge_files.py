@@ -42,8 +42,8 @@ from file_operation_log import (
 # Hard-coded installation paths (as requested)
 # ---------------------------------------------------------------------------
 NEW_CLIENT_DIR = Path(r"C:\Games\Tanki")
-OLD_CLIENT_DIR = Path(r"D:\Tanki0922\Client")
-RES_MODS_VERSION = Path(r"D:\Tanki0922\Client\res_mods\0.9.22.0.1")
+OLD_CLIENT_DIR = Path(r"C:\Tanki0922\Client")
+RES_MODS_VERSION = Path(r"C:\Tanki0922\Client\res_mods\0.9.22.0.1")
 SCRIPT_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = SCRIPT_DIR / "output"
 NEW_MO_DIR = NEW_CLIENT_DIR / "res" / "text" / "ru" / "lc_messages"
