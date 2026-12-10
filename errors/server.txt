@@ -1,0 +1,113 @@
+Server session: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
+Starting the 0.9.22 LAN server from C:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
+WoT 0.9.22 Offline LAN Server
+Session identity: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
+Listening on 127.0.0.1, port 28782.
+Press Ctrl+C to stop the server.
+
+[00:27:13] VEHICLE OVERLAY none; the room runs stock data
+[00:27:13] LAN battle server listening on 127.0.0.1:28782 (map=37_caucasus, max_players=30, team_sizes=15:15)
+[00:27:13] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[00:27:14] TCP connection from 127.0.0.1:56910
+[00:27:14] PROBE OK 127.0.0.1:56910
+[00:27:27] TCP connection from 127.0.0.1:54870
+[00:27:27] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:54870
+[00:27:43] TCP connection from 127.0.0.1:50663
+[00:27:46] JOIN id=1 name=DWD build=wot-0.9.22.0.1-ru-788 vehicle=ussr:R144_K_91 max_hp=1950 team=1 address=127.0.0.1:50663 phase=waiting players=1
+[00:27:47] DESCRIPTOR CATALOG stored id=1 rows=583
+[00:27:47] TEAM SIZE id=1 team=1 size=1
+[00:27:47] TEAM SIZE id=1 team=2 size=2
+[00:27:49] BOT TIER MODE id=1 mode=same
+[00:27:51] BOT SKILL MODE id=1 mode=hard
+[00:27:51] BOT SKILL MODE id=1 mode=brutal
+[00:27:52] BOT SKILL MODE id=1 mode=easy
+[00:27:52] BOT SKILL MODE id=1 mode=relaxed
+[00:27:53] BOT SKILL MODE id=1 mode=easy
+[00:27:54] BOT SKILL MODE id=1 mode=brutal
+[00:28:02] TEAM SIZE id=1 team=1 size=2
+[00:28:02] TEAM SIZE id=1 team=1 size=3
+[00:28:02] TEAM SIZE id=1 team=1 size=4
+[00:28:02] TEAM SIZE id=1 team=1 size=5
+[00:28:03] TEAM SIZE id=1 team=1 size=6
+[00:28:03] TEAM SIZE id=1 team=1 size=7
+[00:28:03] TEAM SIZE id=1 team=1 size=8
+[00:28:03] TEAM SIZE id=1 team=1 size=9
+[00:28:03] TEAM SIZE id=1 team=1 size=10
+[00:28:04] TEAM SIZE id=1 team=1 size=11
+[00:28:04] TEAM SIZE id=1 team=1 size=12
+[00:28:04] TEAM SIZE id=1 team=1 size=13
+[00:28:04] TEAM SIZE id=1 team=1 size=14
+[00:28:04] TEAM SIZE id=1 team=1 size=15
+[00:28:07] TEAM SIZE id=1 team=2 size=3
+[00:28:07] TEAM SIZE id=1 team=2 size=4
+[00:28:07] TEAM SIZE id=1 team=2 size=5
+[00:28:07] TEAM SIZE id=1 team=2 size=6
+[00:28:07] TEAM SIZE id=1 team=2 size=7
+[00:28:07] TEAM SIZE id=1 team=2 size=8
+[00:28:08] TEAM SIZE id=1 team=2 size=9
+[00:28:08] TEAM SIZE id=1 team=2 size=10
+[00:28:08] TEAM SIZE id=1 team=2 size=11
+[00:28:08] TEAM SIZE id=1 team=2 size=12
+[00:28:08] TEAM SIZE id=1 team=2 size=13
+[00:28:08] TEAM SIZE id=1 team=2 size=14
+[00:28:09] TEAM SIZE id=1 team=2 size=15
+[00:28:14] TEAM id=1 team=0 slot=-1
+[00:28:20] BATTLE LOADING round=1 map=47_canada_a players=1 requested_by=DWD
+[00:28:24] CREW NAMES loaded nation=ussr first=179 surnames=1256 source=C:\Tanki0922\Client\res\text\lc_messages\ussr_tankmen.mo
+[00:28:24] CREW NAMES loaded nation=uk first=534 surnames=1761 source=C:\Tanki0922\Client\res\text\lc_messages\gb_tankmen.mo
+[00:28:24] CREW NAMES loaded nation=china first=60 surnames=78 source=C:\Tanki0922\Client\res\text\lc_messages\china_tankmen.mo
+[00:28:24] CREW NAMES loaded nation=usa first=554 surnames=1829 source=C:\Tanki0922\Client\res\text\lc_messages\usa_tankmen.mo
+[00:28:24] CREW NAMES loaded nation=germany first=316 surnames=1046 source=C:\Tanki0922\Client\res\text\lc_messages\germany_tankmen.mo
+[00:28:24] CREW NAMES loaded nation=japan first=229 surnames=274 source=C:\Tanki0922\Client\res\text\lc_messages\japan_tankmen.mo
+[00:28:24] CREW NAMES loaded nation=france first=467 surnames=1078 source=C:\Tanki0922\Client\res\text\lc_messages\france_tankmen.mo
+[00:28:24] BOT MANIFEST authority=-1 bots=29
+[00:28:33] BATTLE LEAVE id=1 round=1
+[00:28:33] HEALTH target=1 damage=1950 health=0 dead=True source=player_left
+[00:28:33] BATTLE RESULT winner=2 reason=team_eliminated base_team=0
+[00:28:43] VEHICLE id=1 vehicle=ussr:R155_Object_277 hp=2200
+[00:28:45] BATTLE LOADING round=2 map=114_czech players=1 requested_by=DWD
+[00:28:48] CREW NAMES loaded nation=sweden first=185 surnames=148 source=C:\Tanki0922\Client\res\text\lc_messages\sweden_tankmen.mo
+[00:28:48] BOT MANIFEST authority=-1 bots=29
+[00:28:51] BATTLE LIVE round=2 countdown=10.0s players=1
+[00:29:00] BATTLE LEAVE id=1 round=2
+[00:29:00] HEALTH target=1 damage=2200 health=0 dead=True source=player_left
+[00:29:00] BATTLE RESULT winner=1 reason=team_eliminated base_team=0
+[00:29:09] VEHICLE id=1 vehicle=ussr:R97_Object_140 hp=1900
+[00:29:10] BATTLE LOADING round=3 map=06_ensk players=1 requested_by=DWD
+[00:29:14] BOT MANIFEST authority=-1 bots=29
+[00:29:17] BATTLE LIVE round=3 countdown=10.0s players=1
+[00:29:24] BATTLE LEAVE id=1 round=3
+[00:29:24] HEALTH target=1 damage=1900 health=0 dead=True source=player_left
+[00:29:24] BATTLE RESULT winner=1 reason=team_eliminated base_team=0
+[00:29:34] VEHICLE id=1 vehicle=ussr:R148_Object_430_U hp=2000
+[00:29:36] BATTLE LOADING round=4 map=31_airfield players=1 requested_by=DWD
+[00:29:39] BOT MANIFEST authority=-1 bots=29
+[00:29:42] BATTLE LIVE round=4 countdown=10.0s players=1
+[00:29:49] BATTLE LEAVE id=1 round=4
+[00:29:49] HEALTH target=1 damage=2000 health=0 dead=True source=player_left
+[00:29:49] BATTLE RESULT winner=2 reason=team_eliminated base_team=0
+[00:29:49] WORKER COMMAND rejected type=simulation_progress
+[00:29:58] VEHICLE id=1 vehicle=ussr:R95_Object_907 hp=2000
+[00:29:59] BATTLE LOADING round=5 map=100_thepit players=1 requested_by=DWD
+[00:30:02] BOT MANIFEST authority=-1 bots=29
+[00:30:11] BATTLE LEAVE id=1 round=5
+[00:30:11] HEALTH target=1 damage=2000 health=0 dead=True source=player_left
+[00:30:11] BATTLE RESULT winner=1 reason=team_eliminated base_team=0
+[00:30:21] VEHICLE id=1 vehicle=ussr:R45_IS-7 hp=2400
+[00:30:22] BATTLE LOADING round=6 map=35_steppes players=1 requested_by=DWD
+[00:30:25] BOT MANIFEST authority=-1 bots=29
+[00:30:28] BATTLE LIVE round=6 countdown=10.0s players=1
+[00:30:34] BATTLE LEAVE id=1 round=6
+[00:30:34] HEALTH target=1 damage=2400 health=0 dead=True source=player_left
+[00:30:34] BATTLE RESULT winner=1 reason=team_eliminated base_team=0
+[00:30:42] VEHICLE id=1 vehicle=ussr:R110_Object_260 hp=2100
+[00:30:43] BATTLE LOADING round=7 map=18_cliff players=1 requested_by=DWD
+[00:30:47] CREW NAMES loaded nation=czech first=226 surnames=2091 source=C:\Tanki0922\Client\res\text\lc_messages\czech_tankmen.mo
+[00:30:47] BOT MANIFEST authority=-1 bots=29
+[00:30:56] BATTLE LEAVE id=1 round=7
+[00:30:56] HEALTH target=1 damage=2100 health=0 dead=True source=player_left
+[00:30:56] BATTLE RESULT winner=2 reason=team_eliminated base_team=0
+[00:31:03] Connection closed by 127.0.0.1:50663
+[00:31:03] LEAVE id=1 name=DWD remaining=0
+[00:31:03] WORKER LEAVE id=-1 players=0
+[00:31:03] Connection closed by 127.0.0.1:54870
