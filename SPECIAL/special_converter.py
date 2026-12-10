@@ -737,9 +737,12 @@ def merge_component_catalogues(
         source_file = COMPONENT_FILES[category]
         source_name = "fueltanks.xml" if category == "fueltanks" else source_file
         source_path = source_components / source_name
-        source_catalog_payload = source_path.read_bytes() if source_path.is_file() else source_index.read(
-            (VEHICLE_XML_ROOT / nation / "components" / source_name).as_posix()
-        )
+        source_member = (
+            VEHICLE_XML_ROOT / nation / "components" / source_name
+        ).as_posix()
+        source_catalog_payload = source_index.read(source_member)
+        if source_catalog_payload is None and source_path.is_file():
+            source_catalog_payload = source_path.read_bytes()
         source_map: dict[str, ET.Element] = {}
         if source_catalog_payload:
             try:
@@ -767,9 +770,12 @@ def merge_component_catalogues(
         shells.update(shell_references(gun))
     if shells:
         source_file = source_components / "shells.xml"
-        source_payload = source_file.read_bytes() if source_file.is_file() else source_index.read(
-            (VEHICLE_XML_ROOT / nation / "components" / "shells.xml").as_posix()
-        )
+        source_member = (
+            VEHICLE_XML_ROOT / nation / "components" / "shells.xml"
+        ).as_posix()
+        source_payload = source_index.read(source_member)
+        if source_payload is None and source_file.is_file():
+            source_payload = source_file.read_bytes()
         try:
             shell_map = _catalog_node_map(decode_vehicle_xml(source_payload), "shells") if source_payload else {}
         except Exception as exc:
@@ -833,11 +839,12 @@ class PackageIndex:
         logger: logging.Logger,
         *,
         top_level_pkg_only: bool = False,
+        loose_script_dirs: tuple[Path, ...] | list[Path] = (),
     ):
-        self.entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
+        self.entries: dict[str, list[tuple[int, int, Path, str]]] = defaultdict(list)
         self.member_names: dict[str, str] = {}
         self.logger = logger
-        for directory in directories:
+        for directory_index, directory in enumerate(directories):
             if not directory.is_dir():
                 self.logger.warning("PACKAGE_DIRECTORY_MISSING path=%s", directory)
                 continue
@@ -870,19 +877,49 @@ class PackageIndex:
                                 member = member[4:]
                             low = member.casefold()
                             if low.startswith("vehicles/") or low.startswith("scripts/item_defs/vehicles/"):
-                                self.entries[low].append((package, info.filename))
+                                self.entries[low].append((directory_index, 1, package, info.filename))
                                 self.member_names.setdefault(low, member)
                 except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
                     self.logger.warning("PACKAGE_SCAN_FAILED package=%s error=%s", package, exc)
 
+        # Loose scripts directories mirror the package snapshots. Keep their
+        # version priority aligned with directories (0950 before 0900).
+        for directory_index, directory in enumerate(loose_script_dirs):
+            if not directory.is_dir():
+                continue
+            for path in sorted(directory.rglob("*"), key=lambda item: item.as_posix().casefold()):
+                if not path.is_file():
+                    continue
+                try:
+                    member = normalize_path(
+                        f"scripts/{path.relative_to(directory).as_posix()}"
+                    )
+                except ValueError as exc:
+                    self.logger.warning("SCRIPT_MEMBER_SKIPPED path=%s error=%s", path, exc)
+                    continue
+                low = member.casefold()
+                if not low.startswith("scripts/item_defs/vehicles/"):
+                    continue
+                self.entries[low].append((directory_index, 0, path, ""))
+                self.member_names.setdefault(low, member)
+
     def read(self, member_path: str) -> Optional[bytes]:
         key = normalize_path(member_path).casefold()
-        for package, inner_name in self.entries.get(key, []):
+        entries = sorted(
+            self.entries.get(key, []),
+            key=lambda item: (item[0], item[1], item[2].as_posix().casefold()),
+        )
+        for _directory_index, source_kind, source, inner_name in entries:
             try:
-                with zipfile.ZipFile(package, "r") as archive:
+                if source_kind == 0:
+                    return source.read_bytes()
+                with zipfile.ZipFile(source, "r") as archive:
                     return archive.read(inner_name)
             except (OSError, KeyError, zipfile.BadZipFile, RuntimeError) as exc:
-                self.logger.warning("PACKAGE_READ_FAILED package=%s member=%s error=%s", package, inner_name, exc)
+                self.logger.warning(
+                    "PACKAGE_READ_FAILED package=%s member=%s error=%s",
+                    source, inner_name or member_path, exc,
+                )
         return None
 
     def members_with_prefix(self, prefix: str) -> list[str]:
@@ -1529,8 +1566,13 @@ def run(
     res_mods_root = special_dir / "res_mods"
     shared_root = res_mods_root / "_shared" / TARGET_VERSION
     source_dirs = tuple(client_dir / "res" / path.name for path in SOURCE_PACKAGE_DIRS)
+    source_script_dirs = tuple(
+        client_dir / "res" / directory.name.replace("packages", "scripts", 1)
+        for directory in source_dirs
+    )
     localization_dirs = tuple(client_dir / "res" / path.name for path in SOURCE_LOCALIZATION_DIRS)
     target_packages = client_dir / "res" / "packages"
+    target_script_dir = client_dir / "res" / "scripts"
     log_path = special_dir / "special_converter.log"
     logger = logging.getLogger("wot-special-converter")
     logger.setLevel(logging.INFO)
@@ -1545,9 +1587,15 @@ def run(
 
     logger.info("SPECIAL_CONVERT_START source=%s target=%s", special_dir, res_mods_root)
     logger.info("SOURCE_PACKAGE_DIRS %s", [str(path) for path in source_dirs])
+    logger.info("SOURCE_SCRIPT_DIRS %s", [str(path) for path in source_script_dirs])
     logger.info("SOURCE_LOCALIZATION_DIRS %s", [str(path) for path in localization_dirs])
-    source_index = PackageIndex(source_dirs, logger, top_level_pkg_only=True)
-    target_index = PackageIndex((target_packages,), logger)
+    source_index = PackageIndex(
+        source_dirs, logger, top_level_pkg_only=True,
+        loose_script_dirs=source_script_dirs,
+    )
+    target_index = PackageIndex(
+        (target_packages,), logger, loose_script_dirs=(target_script_dir,)
+    )
     vehicles = discover_vehicle_directories(special_dir)
     if vehicle_filter:
         wanted_vehicle = normalize_key(vehicle_filter)
