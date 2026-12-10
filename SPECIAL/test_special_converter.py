@@ -80,6 +80,35 @@ class ResourceTests(unittest.TestCase):
                 PurePosixPath("vehicles/american/A00_T110E5"),
             )
 
+    def test_all_checked_in_special_vehicle_resources_parse(self):
+        special_dir = Path(__file__).resolve().parent
+        expected_roots = {
+            "A00_T110E5": "vehicles/american/A00_T110E5",
+            "F00_AMX_50Foch_155": "vehicles/french/F00_AMX_50Foch_155",
+            "G00_Karl": "vehicles/german/G00_Karl",
+            "R00_T_50_2": "vehicles/russian/R00_T_50_2",
+        }
+        vehicles = {
+            path.name: path for path in converter.discover_vehicle_directories(special_dir)
+        }
+        self.assertEqual(set(vehicles), set(expected_roots))
+        for vehicle_id, expected_root in expected_roots.items():
+            vehicle_dir = vehicles[vehicle_id]
+            self.assertEqual(
+                converter.infer_resource_root(vehicle_dir).as_posix(), expected_root
+            )
+            converted = 0
+            for source in vehicle_dir.rglob("*"):
+                if not source.is_file():
+                    continue
+                relative = (
+                    PurePosixPath(expected_root)
+                    / source.relative_to(vehicle_dir).as_posix()
+                ).as_posix()
+                converter.convert_resource(source.read_bytes(), relative)
+                converted += 1
+            self.assertGreater(converted, 0, vehicle_id)
+
     def test_model_visual_and_primitive_links_validate(self):
         root = PurePosixPath("vehicles/american/TestTank")
         base = root / "normal" / "lod0" / "Chassis"
