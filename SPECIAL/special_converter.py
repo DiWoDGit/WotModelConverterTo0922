@@ -1569,6 +1569,7 @@ def run(
         "pixel_mo_messages": localization_report["messages"],
         "legacy_audio_archives": audio_report["count"],
         "target_wwise_banks": wwise_inventory["bnk_count"] + wwise_inventory["pck_count"],
+        "target_wwise_wems": wwise_inventory["wem_count"],
         "vehicle_reports": reports,
     }
     report_path = special_dir / "special_converter_report.json"
@@ -1769,14 +1770,86 @@ def extract_legacy_audio_sources(
 
 
 def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = False) -> dict:
-    """Inventory Wwise banks in the target audioww.pkg without duplicating them."""
+    """Copy target Wwise BNK/PCK files and unpack embedded WEM media when bnkextr is available."""
     package_path = client_dir / "res" / "packages" / "audioww.pkg"
+    output_root = special_dir / "res_mods" / "_special_sources" / "audio" / "0.9.22"
+    extractor = SCRIPT_DIR / "bnkextr.exe"
+    if not extractor.is_file():
+        located = shutil.which("bnkextr")
+        extractor = Path(located) if located else None
+
     inventory = {
         "package": str(package_path),
+        "output": str(output_root),
         "bnk_count": 0,
         "pck_count": 0,
+        "wem_count": 0,
+        "extractor": str(extractor) if extractor else None,
+        "extractor_note": (
+            "BNK/PCK containers and their embedded media are unpacked with bnkextr."
+            if extractor else
+            "BNK/PCK containers are copied intact. Place bnkextr.exe beside special_converter.py to extract embedded WEM files."
+        ),
         "files": [],
     }
+
+    def store_container(relative: str, payload: bytes) -> None:
+        safe_relative = normalize_path(relative)
+        destination = output_root.joinpath(*PurePosixPath(safe_relative).parts)
+        suffix = destination.suffix.casefold()
+        signature = payload[:4].decode("ascii", errors="replace")
+        item = {
+            "path": safe_relative,
+            "bytes": len(payload),
+            "signature": signature,
+            "format": suffix.lstrip("."),
+            "wem_count": 0,
+            "extract_status": "not-run" if suffix in {".bnk", ".pck"} else "not-applicable",
+        }
+
+        if not dry_run:
+            atomic_write(destination, payload)
+            if suffix in {".bnk", ".pck"} and extractor:
+                # Give each bank its own working directory: WEM IDs can repeat
+                # between banks and must not overwrite one another.
+                extraction_root = (
+                    output_root / "_extracted"
+                    / PurePosixPath(safe_relative).parent
+                    / (destination.name + "_files")
+                )
+                if extraction_root.exists():
+                    shutil.rmtree(extraction_root)
+                extraction_root.mkdir(parents=True, exist_ok=True)
+                extraction_input = extraction_root / destination.name
+                shutil.copy2(destination, extraction_input)
+                try:
+                    process = subprocess.run(
+                        [str(extractor), str(extraction_input), "/obj"],
+                        cwd=extraction_root,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    item["wem_count"] = sum(
+                        1 for path in extraction_root.rglob("*.wem") if path.is_file()
+                    )
+                    item["extract_status"] = (
+                        "complete" if process.returncode == 0
+                        else f"failed: exit {process.returncode}"
+                    )
+                    if process.returncode != 0:
+                        item["extract_error"] = (
+                            process.stderr or process.stdout or ""
+                        ).strip()[:1000]
+                        logger.warning(
+                            "WWISE_UNPACK_FAILED bank=%s error=%s",
+                            destination, item["extract_error"],
+                        )
+                except OSError as exc:
+                    item["extract_status"] = f"failed: {exc}"
+                    logger.warning("WWISE_UNPACK_FAILED bank=%s error=%s", destination, exc)
+
+        inventory["files"].append(item)
 
     if package_path.is_file():
         try:
@@ -1784,7 +1857,14 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
                 for info in archive.infolist():
                     if info.is_dir():
                         continue
-                    member = normalize_path(info.filename)
+                    try:
+                        member = normalize_path(info.filename)
+                    except ValueError as exc:
+                        inventory["files"].append({
+                            "path": info.filename,
+                            "extract_status": f"unsafe-path: {exc}",
+                        })
+                        continue
                     if member.casefold().startswith("res/"):
                         member = member[4:]
                     if not member.casefold().startswith("audioww/"):
@@ -1792,13 +1872,15 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
                     suffix = PurePosixPath(member).suffix.casefold()
                     if suffix not in {".bnk", ".pck"}:
                         continue
-                    with archive.open(info, "r") as stream:
-                        signature = stream.read(4).decode("ascii", errors="replace")
-                    inventory["files"].append({
-                        "path": member,
-                        "bytes": info.file_size,
-                        "signature": signature,
-                    })
+                    try:
+                        payload = archive.read(info.filename)
+                    except (KeyError, RuntimeError, zipfile.BadZipFile) as exc:
+                        inventory["files"].append({
+                            "path": member,
+                            "extract_status": f"read-failed: {exc}",
+                        })
+                        continue
+                    store_container(member, payload)
         except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
             inventory["error"] = f"{type(exc).__name__}: {exc}"
     else:
@@ -1808,15 +1890,12 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
                 if not path.is_file() or path.suffix.casefold() not in {".bnk", ".pck"}:
                     continue
                 try:
-                    with path.open("rb") as stream:
-                        signature = stream.read(4).decode("ascii", errors="replace")
+                    store_container(path.relative_to(package_path).as_posix(), path.read_bytes())
+                except (OSError, ValueError) as exc:
                     inventory["files"].append({
-                        "path": path.relative_to(package_path).as_posix(),
-                        "bytes": path.stat().st_size,
-                        "signature": signature,
+                        "path": str(path),
+                        "extract_status": f"read-failed: {exc}",
                     })
-                except OSError as exc:
-                    inventory["files"].append({"path": str(path), "error": str(exc)})
 
     inventory["bnk_count"] = sum(
         1 for item in inventory["files"] if PurePosixPath(item["path"]).suffix.casefold() == ".bnk"
@@ -1824,14 +1903,11 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
     inventory["pck_count"] = sum(
         1 for item in inventory["files"] if PurePosixPath(item["path"]).suffix.casefold() == ".pck"
     )
+    inventory["wem_count"] = sum(item.get("wem_count", 0) for item in inventory["files"])
     if not dry_run:
-        output = (
-            special_dir / "res_mods" / "_special_sources" / "audio"
-            / "0.9.22" / "wwise_inventory.json"
-        )
+        output = output_root / "wwise_inventory.json"
         atomic_write(output, json.dumps(inventory, ensure_ascii=False, indent=2).encode("utf-8"))
     return inventory
-
 
 def _write_activation_state(state_path: Path, state: dict) -> None:
     atomic_write(state_path, json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8"))

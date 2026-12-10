@@ -93,15 +93,26 @@ The configured source files are:
 
 The raw containers are preserved. To split FSB files into individual sample files, place `fsbext.exe` beside `special_converter.py` or make `fsbext` available on PATH. The tool supports FSB1–FSB5. FEV files are event/metadata resources and are preserved as-is.
 
-These historical FSB/FEV files are **source material only**. WoT switched from FMOD to Audiokinetic Wwise in 0.9.14, so old FSB/FEV banks cannot be loaded directly by the 0.9.22 Wwise engine. The converter inventories the target client's `res\packages\audioww.pkg\audioww` BNK/PCK files but does not copy the stock banks into the mod.
+The converter also copies the target client's `res\packages\audioww.pkg\audioww` Wwise containers into:
+
+```
+SPECIAL\res_mods\_special_sources\audio\0.9.22\audioww\
+```
+
+To extract the embedded WEM media from those `.bnk` and `.pck` files, place `bnkextr.exe` beside `special_converter.py` or make `bnkextr` available on PATH. The converter runs it separately for each bank/package and records the extracted WEM count. Without this optional executable, the original BNK/PCK containers are still copied and inventoried. The command-line tool supports both `.bnk` and `.pck` inputs.
+
+These historical FSB/FEV files are **source material only**. WoT switched from FMOD to Audiokinetic Wwise in 0.9.14, so old FSB/FEV banks cannot be loaded directly by the 0.9.22 Wwise engine.
+
+**Unpacked loose sounds are not generally loaded by WoT.** The current sound-modding documentation describes MP3 overrides only for the two special events `sixthSense` and `soundExploring`; other sound events are stored in Wwise banks. Their media must be replaced inside the BNK/PCK structures, keeping bank metadata consistent, or rebuilt as a proper Wwise SoundBank and loaded with `audio_mods.xml`.
 
 To create a playable 0.9.22 sound mod:
 
 1. Use the WoT Wwise sound-mod project for the target client and Audiokinetic Wwise **2017.1.1**.
-2. Extract/list the old FSB samples with `fsbext`, then import the chosen samples into the Wwise project as **Sound SFX**.
-3. Assign the sounds to the appropriate existing Wwise events (or create custom events and map the original events to them).
-4. Generate a custom `.bnk` SoundBank with Events, Structures and Media included.
-5. Put the generated bank and `audio_mods.xml` into `res_mods\<version>\audioww`; the XML must load the new bank and map each original event to the mod event.
+2. Extract/list old FSB samples with `fsbext`; extract the target BNK/PCK media with `bnkextr` to identify the matching Wwise event/media.
+3. Import selected source sounds into the Wwise project as **Sound SFX**, or replace the matching WEM media inside its existing bank with a format-compatible asset.
+4. Assign the sounds to the appropriate existing Wwise events (or create custom events and map the original events to them).
+5. Generate a custom `.bnk` SoundBank with Events, Structures and Media included.
+6. Put the generated bank and `audio_mods.xml` into `res_mods\<version>\audioww`; the XML must load the new bank and map each original event to the mod event.
 
 The converter does not fabricate a BNK from FSB bytes: Wwise event/action structures and bank metadata must be built by Wwise. The target Wwise inventory and legacy audio extraction report are saved in `special_converter_report.json`.
 
