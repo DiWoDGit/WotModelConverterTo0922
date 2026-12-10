@@ -1059,9 +1059,9 @@ class CollisionGraphTraversalTests(unittest.TestCase):
 
     def test_rejects_excessively_deep_compound_shape_graph(self):
         graph = self.FakeGraph({
-            item: item + 1 for item in range(10, 59)
+            item: item + 1 for item in range(10, 60)
         })
-        with self.assertRaisesRegex(ValueError, "maximum depth of 48 at ITEM 58"):
+        with self.assertRaisesRegex(ValueError, "maximum depth of 49 at ITEM 59"):
             graph.collision_inventory()
 
 
