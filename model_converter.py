@@ -3564,6 +3564,7 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
         rel_havok,
         output_vehicle,
         canonical_root,
+        havok_parser=havok_parser,
     )
 
 
