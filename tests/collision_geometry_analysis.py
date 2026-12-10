@@ -94,6 +94,7 @@ def analyze_triangles(triangles):
     normals = []
     edge_counts = Counter()
     edge_directions = defaultdict(list)
+    edge_triangle_indices = defaultdict(list)
     duplicate_keys = Counter()
     material_indices = Counter()
     degenerate = 0
@@ -102,7 +103,7 @@ def analyze_triangles(triangles):
     tangent = 0
     signed_volume = 0.0
 
-    for triangle in triangles:
+    for triangle_index, triangle in enumerate(triangles):
         p0, p1, p2 = triangle["points"]
         edge1 = _sub(p1, p0)
         edge2 = _sub(p2, p0)
@@ -148,6 +149,7 @@ def analyze_triangles(triangles):
             edge_directions[undirected].append(
                 1 if first <= second else -1
             )
+            edge_triangle_indices[undirected].append(triangle_index)
 
     topology = Counter(edge_counts.values())
     consistent_winding_edges = 0
@@ -159,6 +161,25 @@ def analyze_triangles(triangles):
             consistent_winding_edges += 1
         else:
             inconsistent_winding_edges += 1
+    non_manifold_edge_samples = []
+    for edge in sorted(edge_triangle_indices):
+        triangle_indices = edge_triangle_indices[edge]
+        if len(triangle_indices) <= 2:
+            continue
+        materials = sorted({
+            str(triangles[index]["material_name"])
+            for index in triangle_indices
+            if triangles[index].get("material_name") is not None
+        })
+        non_manifold_edge_samples.append({
+            "vertices": edge,
+            "face_count": len(triangle_indices),
+            "triangle_indices": triangle_indices,
+            "materials": materials,
+        })
+        if len(non_manifold_edge_samples) >= 16:
+            break
+
     duplicates = sum(count - 1 for count in duplicate_keys.values()
                      if count > 1)
     non_degenerate_areas = [value for value in areas if value > _EPSILON]
@@ -194,6 +215,7 @@ def analyze_triangles(triangles):
         "non_manifold_edges": sum(
             count for degree, count in topology.items() if degree > 2
         ),
+        "non_manifold_edge_samples": non_manifold_edge_samples,
         "duplicate_triangles": duplicates,
         "material_triangle_counts": dict(sorted(material_indices.items())),
     }
