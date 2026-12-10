@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import struct
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import PurePosixPath
 from xml.etree import ElementTree as ET
 
@@ -93,6 +93,7 @@ def analyze_triangles(triangles):
     aspect_ratios = []
     normals = []
     edge_counts = Counter()
+    edge_directions = defaultdict(list)
     duplicate_keys = Counter()
     material_indices = Counter()
     degenerate = 0
@@ -142,9 +143,22 @@ def analyze_triangles(triangles):
         for first, second in ((keys[0], keys[1]),
                               (keys[1], keys[2]),
                               (keys[2], keys[0])):
-            edge_counts[tuple(sorted((first, second)))] += 1
+            undirected = tuple(sorted((first, second)))
+            edge_counts[undirected] += 1
+            edge_directions[undirected].append(
+                1 if first <= second else -1
+            )
 
     topology = Counter(edge_counts.values())
+    consistent_winding_edges = 0
+    inconsistent_winding_edges = 0
+    for edge, directions in edge_directions.items():
+        if len(directions) != 2:
+            continue
+        if directions[0] == -directions[1]:
+            consistent_winding_edges += 1
+        else:
+            inconsistent_winding_edges += 1
     duplicates = sum(count - 1 for count in duplicate_keys.values()
                      if count > 1)
     non_degenerate_areas = [value for value in areas if value > _EPSILON]
@@ -159,12 +173,16 @@ def analyze_triangles(triangles):
         "extents": extents,
         "surface_area": sum(areas),
         "signed_volume": signed_volume,
-        "winding_outward": outward,
-        "winding_inward": inward,
-        "winding_tangent": tangent,
-        "winding_outward_ratio": (
+        # Center-based orientation is a diagnostic heuristic; adjacency
+        # winding consistency below is the reliable local orientation check.
+        "normal_away_from_bounds_center": outward,
+        "normal_toward_bounds_center": inward,
+        "normal_tangent_to_bounds_center": tangent,
+        "normal_away_from_bounds_center_ratio": (
             float(outward) / max(1, outward + inward)
         ),
+        "consistent_winding_edges": consistent_winding_edges,
+        "inconsistent_winding_edges": inconsistent_winding_edges,
         "min_triangle_area": min(non_degenerate_areas)
         if non_degenerate_areas else 0.0,
         "max_triangle_area": max(areas) if areas else 0.0,
@@ -270,7 +288,13 @@ def load_collision_geometry(primitive_payload, visual_payload, source_name):
     }
 
 
-def _build_probe_rays(bounds_a, bounds_b):
+def _build_probe_rays(bounds_a, bounds_b, triangles_a=(), triangles_b=()):
+    """Build deterministic volume rays plus rays through sampled source faces.
+
+    The centroid rays ensure thin gun proxies and narrow collision pieces are
+    exercised even when a regular bounds grid would pass between their faces.
+    They are generated from both inputs, then shared unchanged by both meshes.
+    """
     minimum = tuple(
         min(bounds_a[0][axis], bounds_b[0][axis]) for axis in range(3)
     )
@@ -278,7 +302,7 @@ def _build_probe_rays(bounds_a, bounds_b):
         max(bounds_a[1][axis], bounds_b[1][axis]) for axis in range(3)
     )
     extents = tuple(maximum[axis] - minimum[axis] for axis in range(3))
-    pad = max(max(extents), 1.0) * 0.05 + 0.01
+    pad = max(max(extents), 1.0) * 0.10 + 0.01
     rays = []
     for axis in range(3):
         other = [value for value in range(3) if value != axis]
@@ -298,6 +322,29 @@ def _build_probe_rays(bounds_a, bounds_b):
                 start[axis] = minimum[axis] - pad
                 stop[axis] = maximum[axis] + pad
                 rays.append((tuple(start), tuple(stop)))
+
+    for mesh in (triangles_a, triangles_b):
+        if not mesh:
+            continue
+        sample_count = min(96, len(mesh))
+        selected = [
+            mesh[(index * len(mesh)) // sample_count]
+            for index in range(sample_count)
+        ]
+        for triangle in selected:
+            p0, p1, p2 = triangle["points"]
+            normal = _unit(_cross(_sub(p1, p0), _sub(p2, p0)))
+            if _length(normal) <= _EPSILON:
+                continue
+            center = tuple(
+                (p0[axis] + p1[axis] + p2[axis]) / 3.0
+                for axis in range(3)
+            )
+            offset = _scale(normal, pad)
+            start = _add(center, offset)
+            stop = _sub(center, offset)
+            rays.append((start, stop))
+            rays.append((stop, start))
     return rays
 
 
@@ -351,6 +398,8 @@ def compare_collision_geometry(old_geometry, new_geometry):
     rays = _build_probe_rays(
         (old_metrics["bounds_min"], old_metrics["bounds_max"]),
         (new_metrics["bounds_min"], new_metrics["bounds_max"]),
+        old_geometry["triangles"],
+        new_geometry["triangles"],
     )
     old_triangles = old_geometry["triangles"]
     new_triangles = new_geometry["triangles"]
@@ -444,12 +493,13 @@ def format_geometry_comparison(old_geometry, new_geometry, comparison):
         "rays=%d old_hits=%d new_hits=%d hit_mismatch=%d "
         "distance_delta_mean=%s distance_delta_max=%s "
         "normal_angle_mean=%s material_kind_mismatch=%d "
+        "consistent_winding=%d->%d inconsistent_winding=%d->%d "
         "boundary_edges=%d->%d nonmanifold_edges=%d->%d"
         % (
             old["triangle_count"], new["triangle_count"],
             old["surface_area"], new["surface_area"],
-            old["winding_outward_ratio"] * 100.0,
-            new["winding_outward_ratio"] * 100.0,
+            old["normal_away_from_bounds_center_ratio"] * 100.0,
+            new["normal_away_from_bounds_center_ratio"] * 100.0,
             old["degenerate_triangles"], new["degenerate_triangles"],
             comparison["ray_count"], comparison["old_hit_rays"],
             comparison["new_hit_rays"], comparison["hit_disagreements"],
@@ -457,6 +507,8 @@ def format_geometry_comparison(old_geometry, new_geometry, comparison):
             "n/a" if distance["max"] is None else "%.5f" % distance["max"],
             "n/a" if angle["mean"] is None else "%.1fdeg" % angle["mean"],
             comparison["nearest_material_kind_disagreements"],
+            old["consistent_winding_edges"], new["consistent_winding_edges"],
+            old["inconsistent_winding_edges"], new["inconsistent_winding_edges"],
             old["boundary_edges"], new["boundary_edges"],
             old["non_manifold_edges"], new["non_manifold_edges"],
         )
