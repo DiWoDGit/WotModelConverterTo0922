@@ -37,6 +37,7 @@ from file_operation_log import (
     install_console_tee,
     install_path_audit,
 )
+from vehicle_atlas_merger import merge_vehicle_icon_atlases
 
 # ---------------------------------------------------------------------------
 # Hard-coded installation paths (as requested)
@@ -1573,6 +1574,15 @@ def run() -> int:
             f"[RESOURCES] gui: created={gui_created}; "
             f"replaced={gui_replaced}; unchanged={gui_unchanged}"
         )
+
+        atlas_results = merge_vehicle_icon_atlases(
+            OUTPUT_DIR / "gui" / "maps" / "icons" / "vehicle" / "contour",
+            RES_MODS_VERSION,
+            OLD_PACKAGES_DIR,
+            logger=logger,
+        )
+        for atlas_name, added in atlas_results.items():
+            print(f"[ATLAS] {atlas_name}: added={added}")
         collision_checked, collision_errors = _validate_installed_collision_resources(
             OUTPUT_DIR, RES_MODS_VERSION, logger=logger
         )
