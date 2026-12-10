@@ -26,12 +26,21 @@ def minimal_vehicle_schema():
         ("root", "chassis", "*", "trackNodes", "maxAmplitude"),
         ("root", "chassis", "*", "trackNodes", "node"),
         ("root", "chassis", "*", "trackNodes", "node", "name"),
+        ("root", "chassis", "*", "groundNodes"),
+        ("root", "chassis", "*", "groundNodes", "group"),
+        ("root", "chassis", "*", "groundNodes", "group", "template"),
+        ("root", "chassis", "*", "groundNodes", "group", "startIndex"),
+        ("root", "chassis", "*", "groundNodes", "group", "count"),
+        ("root", "chassis", "*", "groundNodes", "group", "isLeft"),
+        ("root", "chassis", "*", "groundNodes", "group", "minOffset"),
+        ("root", "chassis", "*", "groundNodes", "group", "maxOffset"),
     }
     schema.paths = {"vehicle": paths}
     schema.tags = {
         "vehicle": {
             "root", "chassis", "trackThickness", "trackNodes",
-            "maxAmplitude", "node", "name",
+            "maxAmplitude", "node", "name", "groundNodes", "group",
+            "template", "startIndex", "count", "isLeft", "minOffset", "maxOffset",
         }
     }
     schema.attributes = {"vehicle": {}}
@@ -40,6 +49,135 @@ def minimal_vehicle_schema():
 
 
 class TrackNodesTests(unittest.TestCase):
+    def test_embedded_legacy_schema_uses_ground_node_groups(self):
+        schema = load_embedded_legacy_schema()
+        self.assertIn(
+            ("root", "chassis", "*", "groundNodes", "group"),
+            schema.paths["vehicle"],
+        )
+        self.assertNotIn(
+            ("root", "chassis", "*", "groundNodes", "node"),
+            schema.paths["vehicle"],
+        )
+
+    def test_modern_ground_nodes_are_converted_to_legacy_left_and_right_groups(self):
+        source = ET.fromstring(
+            """
+            <root>
+              <chassis>
+                <Chassis_Test>
+                  <groundNodes>
+                    <node>
+                      <name>Track_L0</name>
+                      <collisionSamplesCount>1</collisionSamplesCount>
+                      <isLeft>true</isLeft>
+                      <minOffset>-0.06</minOffset>
+                      <maxOffset>0.06</maxOffset>
+                      <trackPairIdx>0</trackPairIdx>
+                    </node>
+                    <node>
+                      <name>Track_L1</name>
+                      <collisionSamplesCount>1</collisionSamplesCount>
+                      <isLeft>true</isLeft>
+                      <minOffset>-0.06</minOffset>
+                      <maxOffset>0.06</maxOffset>
+                      <trackPairIdx>0</trackPairIdx>
+                    </node>
+                    <node>
+                      <name>Track_R0</name>
+                      <collisionSamplesCount>1</collisionSamplesCount>
+                      <isLeft>false</isLeft>
+                      <minOffset>-0.06</minOffset>
+                      <maxOffset>0.06</maxOffset>
+                      <trackPairIdx>0</trackPairIdx>
+                    </node>
+                    <node>
+                      <name>Track_R1</name>
+                      <collisionSamplesCount>1</collisionSamplesCount>
+                      <isLeft>false</isLeft>
+                      <minOffset>-0.06</minOffset>
+                      <maxOffset>0.06</maxOffset>
+                      <trackPairIdx>0</trackPairIdx>
+                    </node>
+                  </groundNodes>
+                </Chassis_Test>
+              </chassis>
+            </root>
+            """
+        )
+        schema = minimal_vehicle_schema()
+        stats = _make_stats()
+
+        _flatten_modern_wrappers(source, (), stats)
+        converted = _filter_node(source, (), "vehicle", schema, stats)
+
+        ground_nodes = converted.find("./chassis/Chassis_Test/groundNodes")
+        self.assertEqual(len(ground_nodes.findall("node")), 0)
+        groups = ground_nodes.findall("group")
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(
+            [
+                (
+                    group.findtext("template"),
+                    group.findtext("startIndex"),
+                    group.findtext("count"),
+                    group.findtext("isLeft"),
+                    group.findtext("minOffset"),
+                    group.findtext("maxOffset"),
+                )
+                for group in groups
+            ],
+            [
+                ("Track_L", "0", "2", "true", "-0.06", "0.06"),
+                ("Track_R", "0", "2", "false", "-0.06", "0.06"),
+            ],
+        )
+        self.assertEqual(
+            stats["aliases"][
+                "groundNodes/node -> groundNodes/group (template/index ranges)"
+            ],
+            2,
+        )
+        self.assertEqual(
+            stats["consumed_source_paths"]["groundNodes/node -> groundNodes/group"],
+            4,
+        )
+        self.assertEqual(
+            validate_legacy_xml(
+                ET.tostring(converted, encoding="utf-8"),
+                schema,
+                "scripts/item_defs/vehicles/ussr/Test.xml",
+            )["valid"],
+            True,
+        )
+
+    def test_ground_node_index_gaps_are_split_into_separate_legacy_groups(self):
+        source = ET.fromstring(
+            """
+            <root>
+              <chassis>
+                <Chassis_Test>
+                  <groundNodes>
+                    <node><name>Track_L0</name><isLeft>true</isLeft><minOffset>-0.1</minOffset><maxOffset>0.07</maxOffset></node>
+                    <node><name>Track_L2</name><isLeft>true</isLeft><minOffset>-0.1</minOffset><maxOffset>0.07</maxOffset></node>
+                  </groundNodes>
+                </Chassis_Test>
+              </chassis>
+            </root>
+            """
+        )
+        schema = minimal_vehicle_schema()
+        stats = _make_stats()
+
+        _flatten_modern_wrappers(source, (), stats)
+        converted = _filter_node(source, (), "vehicle", schema, stats)
+        groups = converted.findall("./chassis/Chassis_Test/groundNodes/group")
+
+        self.assertEqual(
+            [(group.findtext("startIndex"), group.findtext("count")) for group in groups],
+            [("0", "1"), ("2", "1")],
+        )
+
     def test_embedded_legacy_schema_places_track_thickness_at_chassis_level(self):
         schema = load_embedded_legacy_schema()
         self.assertIn(
