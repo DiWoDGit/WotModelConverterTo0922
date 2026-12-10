@@ -14,6 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import model_converter
 import xml_converter
+from collision_geometry_analysis import (
+    compare_collision_geometry, format_geometry_comparison,
+    load_collision_geometry,
+)
 
 
 REQUIRED_LEGACY = (".model", ".visual_processed", ".primitives_processed")
@@ -39,10 +43,10 @@ def list_members(tool: str, archive: str) -> list[str]:
 
 
 def collision_branch(path: str) -> str | None:
+    """Only client collision is a supported resource branch in this project."""
     parts = PurePosixPath(path).parts
-    for part in reversed(parts):
-        if part.casefold() in {"collision", "collision_client"}:
-            return part.casefold()
+    if any(part.casefold() == "collision_client" for part in parts):
+        return "collision_client"
     return None
 
 
@@ -70,7 +74,7 @@ def summarize(label: str, members: list[str]) -> dict:
             modules[branch][key].add(suffix)
 
     print(f"ARCHIVE {label}")
-    for branch in ("collision", "collision_client"):
+    for branch in ("collision_client",):
         counts = by_branch.get(branch, Counter())
         groups = modules.get(branch, {})
         complete = sum(
@@ -161,6 +165,13 @@ def convert_new_havok(
             )
 
         chain = reports[0]["collision_model_validation"]
+        visual_relative = rel_havok.with_suffix(".visual_processed")
+        primitive_relative = rel_havok.with_suffix(".primitives_processed")
+        geometry = load_collision_geometry(
+            output_roots[0].joinpath(*primitive_relative.parts).read_bytes(),
+            output_roots[0].joinpath(*visual_relative.parts).read_bytes(),
+            member,
+        )
         key = (vehicle_id.casefold(), member_path.stem.casefold())
         converted[key] = {
             "source": member,
@@ -168,6 +179,7 @@ def convert_new_havok(
             "vertices": chain["vertices"],
             "materials": chain["materials"],
             "model_root": canonical_root.as_posix(),
+            "geometry": geometry,
         }
         print(
             f"NEW_CONVERTED_OK {member}: "
@@ -236,6 +248,17 @@ def validate_old_collision_client(
             validate_visual_bsp2_bounds_match=False,
             validate_bsp2_index_triangle_count=False,
         )
+        stored_visual = physical_root.joinpath(
+            *PurePosixPath(visual_member).parts[branch_index:]
+        )
+        stored_primitive = physical_root.joinpath(
+            *PurePosixPath(primitive_member).parts[branch_index:]
+        )
+        geometry = load_collision_geometry(
+            stored_primitive.read_bytes(),
+            stored_visual.read_bytes(),
+            model_member,
+        )
         key = (rel_model.parts[branch_index - 1].casefold(), rel_model.stem.casefold())
         checked[key] = {
             "source": model_member,
@@ -243,6 +266,7 @@ def validate_old_collision_client(
             "vertices": summary["vertices"],
             "materials": summary["materials"],
             "model_root": canonical_root.as_posix(),
+            "geometry": geometry,
         }
         geometry_note = ""
         if not summary["geometry_size_matches"]:
@@ -466,6 +490,13 @@ def main() -> int:
             f"old_materials={sorted(old_materials)}, "
             f"new_only={sorted(new_materials - old_materials)}, "
             f"old_only={sorted(old_materials - new_materials)}"
+        )
+        comparison = compare_collision_geometry(
+            old_record["geometry"], new_record["geometry"]
+        )
+        print(
+            f"GEOMETRY_COMPARE {vehicle_id}/{component}: "
+            f"{format_geometry_comparison(old_record['geometry'], new_record['geometry'], comparison)}"
         )
     print(
         f"ARCHIVE_AUDIT_OK new_havok_converted={len(converted)} "
