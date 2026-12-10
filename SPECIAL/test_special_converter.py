@@ -226,6 +226,15 @@ class XmlMergeTests(unittest.TestCase):
         self.assertIsNone(target.find("./shared/Engine/id"))
         self.assertEqual(summary["added"], 1)
 
+    def test_shell_merge_preserves_existing_catalog_id(self):
+        target = ET.fromstring(
+            "<root><icons/><ShellA><id>10</id><damage>1</damage></ShellA></root>"
+        )
+        source = ET.fromstring("<ShellA><id>3</id><damage>2</damage></ShellA>")
+        summary = converter._merge_component_records(target, "shells", [source])
+        self.assertEqual(target.findtext("ShellA/id"), "10")
+        self.assertEqual(summary["updated"], 1)
+
     def test_component_references_include_turret_guns(self):
         config = ET.fromstring(
             "<root><chassis><ChassisA><weight>1</weight></ChassisA></chassis>"
