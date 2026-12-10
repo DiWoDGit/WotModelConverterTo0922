@@ -539,6 +539,134 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                 (target_root / "scripts/item_defs/vehicles/american/components/engines.xml").exists()
             )
 
+    def test_component_catalogues_merge_all_nations_with_partial_local_sources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            special_dir = root / "SPECIAL"
+            packages_0950 = root / "res" / "packages0950"
+            packages_0900 = root / "res" / "packages0900"
+            scripts_0950 = root / "res" / "scripts0950"
+            scripts_0900 = root / "res" / "scripts0900"
+            for directory in (
+                packages_0950, packages_0900, scripts_0950, scripts_0900
+            ):
+                directory.mkdir(parents=True)
+
+            nations = {
+                "usa": ("vehicles0950", 950),
+                "france": ("vehicles0950", 951),
+                "ussr": ("vehicles0950", 952),
+                "germany": ("vehicles0900", 900),
+            }
+            logger = logging.getLogger("special-nation-component-test")
+            source_index = converter.PackageIndex(
+                (packages_0950, packages_0900),
+                logger,
+                top_level_pkg_only=True,
+                loose_script_dirs=(scripts_0950, scripts_0900),
+            )
+            empty_index = converter.PackageIndex((), logger)
+
+            for nation, (version, expected_power) in nations.items():
+                source_components = (
+                    special_dir / version / nation / "components"
+                )
+                source_components.mkdir(parents=True)
+
+                fallback_engine = ET.fromstring(
+                    "<root><ids><EngineFallback>2</EngineFallback></ids>"
+                    "<shared><EngineFallback><power>500</power></EngineFallback>"
+                    "</shared></root>"
+                )
+                (source_components / "engines.xml").write_bytes(
+                    converter.xml_bytes(fallback_engine)
+                )
+                fallback_shells = ET.fromstring(
+                    "<root><icons/><ShellFallback><id>2</id><damage>700</damage>"
+                    "</ShellFallback></root>"
+                )
+                (source_components / "shells.xml").write_bytes(
+                    converter.xml_bytes(fallback_shells)
+                )
+
+                for scripts_dir, power in (
+                    (scripts_0950, 950),
+                    (scripts_0900, 900),
+                ):
+                    local_components = (
+                        scripts_dir / "item_defs" / "vehicles" / nation / "components"
+                    )
+                    local_components.mkdir(parents=True)
+                    local_engine = ET.fromstring(
+                        "<root><ids><EngineLocal>1</EngineLocal></ids>"
+                        "<shared><EngineLocal><power>" + str(power)
+                        + "</power></EngineLocal></shared></root>"
+                    )
+                    (local_components / "engines.xml").write_bytes(
+                        converter.xml_bytes(local_engine)
+                    )
+                    local_shells = ET.fromstring(
+                        "<root><icons/><ShellLocal><id>1</id><damage>100</damage>"
+                        "</ShellLocal></root>"
+                    )
+                    (local_components / "shells.xml").write_bytes(
+                        converter.xml_bytes(local_shells)
+                    )
+                    local_guns = ET.fromstring(
+                        "<root><ids><GunLocal>1</GunLocal></ids>"
+                        "<shared><GunLocal><shells><ShellFallback /></shells>"
+                        "</GunLocal></shared></root>"
+                    )
+                    (local_components / "guns.xml").write_bytes(
+                        converter.xml_bytes(local_guns)
+                    )
+
+                config = ET.fromstring(
+                    "<root><engines><EngineLocal>shared</EngineLocal>"
+                    "<EngineFallback>shared</EngineFallback></engines>"
+                    "<turrets0><TurretLocal><guns><GunLocal>shared</GunLocal>"
+                    "</guns></TurretLocal></turrets0></root>"
+                )
+                vehicle_id = "Test_" + nation
+                bundle_root = (
+                    special_dir / "res_mods" / "_special_data" / vehicle_id
+                )
+                report = converter.merge_component_catalogues(
+                    special_dir,
+                    {"nation": nation, "version": version, "stem": vehicle_id},
+                    config,
+                    source_index,
+                    empty_index,
+                    bundle_root,
+                    logger,
+                )
+
+                self.assertEqual(report["errors"], [], nation)
+                self.assertEqual(
+                    report["catalogues"]["engines"]["modules"],
+                    ["enginefallback", "enginelocal"],
+                    nation,
+                )
+                self.assertEqual(
+                    report["catalogues"]["shells"]["modules"],
+                    ["shellfallback"],
+                    nation,
+                )
+                engines = converter.decode_vehicle_xml(
+                    (bundle_root / "components" / "engines.xml").read_bytes()
+                )
+                self.assertEqual(
+                    engines.findtext("shared/EngineLocal/power"),
+                    str(expected_power),
+                    nation,
+                )
+                shells = converter.decode_vehicle_xml(
+                    (bundle_root / "components" / "shells.xml").read_bytes()
+                )
+                self.assertEqual(
+                    shells.findtext("ShellFallback/damage"), "700", nation
+                )
+
     def test_enable_and_disable_affect_only_selected_vehicle(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
