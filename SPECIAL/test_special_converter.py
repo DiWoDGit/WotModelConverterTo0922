@@ -623,7 +623,11 @@ class WwiseAudioExtractionTests(unittest.TestCase):
                     {"returncode": 0, "stdout": "", "stderr": ""},
                 )()
 
-            with patch.object(converter.shutil, "which", return_value="bnkextr.exe"), patch.object(
+            with patch.object(
+                converter.shutil,
+                "which",
+                side_effect=lambda name: None if name == "audscan" else "bnkextr.exe",
+            ), patch.object(
                 converter.subprocess, "run", side_effect=fake_bnkextr
             ):
                 report = converter.inventory_target_wwise(
