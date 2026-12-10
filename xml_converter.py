@@ -1768,9 +1768,111 @@ def _nodes_matching_pattern(root: ET.Element, pattern: PathKey) -> list[tuple[tu
     return nodes
 
 
+def _convert_ground_nodes_to_legacy_groups(chassis: ET.Element, stats: dict) -> None:
+    """Convert modern per-node ground contacts into the legacy grouped form.
+
+    WoT 0.9.22 expects groundNodes/group records such as Track_L + startIndex
+    + count. New vehicle XML instead stores individual Track_L0, Track_L1, ...
+    records. Passing those modern node elements through the old-schema filter
+    silently removes every contact point, leaving the legacy chassis without
+    its ground-node groups.
+    """
+    ground_nodes = chassis.find("groundNodes")
+    if ground_nodes is None:
+        return
+
+    source_nodes = list(ground_nodes.findall("node"))
+    if not source_nodes:
+        return
+
+    grouped: dict[tuple[str, str, str, str], list[tuple[int, ET.Element]]] = {}
+    group_order: list[tuple[str, str, str, str]] = []
+    skipped = 0
+
+    for source in source_nodes:
+        name = (source.findtext("name") or "").strip()
+        match = re.fullmatch(r"(.+?)(\d+)", name)
+        is_left = (source.findtext("isLeft") or "").strip().casefold()
+        min_offset = (source.findtext("minOffset") or "").strip()
+        max_offset = (source.findtext("maxOffset") or "").strip()
+        if (
+            match is None
+            or is_left not in {"true", "false"}
+            or not _is_float_tuple(min_offset, 1)
+            or not _is_float_tuple(max_offset, 1)
+        ):
+            skipped += 1
+            continue
+
+        template = match.group(1)
+        index = int(match.group(2))
+        key = (template, is_left, min_offset, max_offset)
+        if key not in grouped:
+            grouped[key] = []
+            group_order.append(key)
+        grouped[key].append((index, source))
+
+    converted_sources: set[int] = set()
+    legacy_groups = []
+    for key in group_order:
+        template, is_left, min_offset, max_offset = key
+        entries = sorted(grouped[key], key=lambda item: item[0])
+        indices = [index for index, _source in entries]
+        if len(indices) != len(set(indices)):
+            skipped += len(entries)
+            continue
+
+        # A legacy group represents a contiguous run of template indices.
+        # Split gaps into separate groups rather than claiming absent nodes.
+        runs: list[list[tuple[int, ET.Element]]] = []
+        for entry in entries:
+            if not runs or entry[0] != runs[-1][-1][0] + 1:
+                runs.append([entry])
+            else:
+                runs[-1].append(entry)
+
+        for run in runs:
+            group = ET.Element("group")
+            for tag, value in (
+                ("template", template),
+                ("startIndex", str(run[0][0])),
+                ("count", str(len(run))),
+                ("isLeft", is_left),
+                ("minOffset", min_offset),
+                ("maxOffset", max_offset),
+            ):
+                ET.SubElement(group, tag).text = value
+            legacy_groups.append(group)
+            converted_sources.update(id(source) for _index, source in run)
+
+    if legacy_groups:
+        for group in legacy_groups:
+            ground_nodes.append(group)
+        for source in source_nodes:
+            if id(source) in converted_sources:
+                ground_nodes.remove(source)
+        stats["aliases"][
+            "groundNodes/node -> groundNodes/group (template/index ranges)"
+        ] += len(legacy_groups)
+        stats["consumed_source_paths"]["groundNodes/node -> groundNodes/group"] += len(
+            converted_sources
+        )
+
+    if skipped:
+        stats["warnings"][
+            "groundNodes contained node records that could not be represented as legacy groups"
+        ] += skipped
+
+
 def _flatten_modern_wrappers(node: ET.Element, parent_path: PathKey,
                              stats: dict) -> None:
     """Move known legacy payload fields out of new-only structural wrappers."""
+    # Convert modern per-node ground contacts before the old-schema filter
+    # sees them. Legacy groundNodes are grouped by name template and contact
+    # index; dropping the modern node records removes the tank's ground contacts.
+    for chassis in node.findall("./chassis/*"):
+        _convert_ground_nodes_to_legacy_groups(chassis, stats)
+
     # The modern client stores trackThickness inside trackNodes/trackPair.
     # WoT 0.9.22 reads it directly from the chassis, beside trackNodes.
     for chassis in node.findall("./chassis/*"):
