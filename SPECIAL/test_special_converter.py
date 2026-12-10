@@ -27,7 +27,7 @@ class DataSectionTests(unittest.TestCase):
         boolean.text = "1"
         boolean.set("_bw_type", "4")
         blob = ET.SubElement(root, "blob")
-        blob.text = converter.encode_blob(b"\\x00\\xffspecial")
+        blob.text = converter.encode_blob(b"\x00\xffspecial")
         blob.set("_bw_type", "5")
         group = ET.SubElement(root, "group")
         ET.SubElement(group, "child").text = "nested"
@@ -38,13 +38,30 @@ class DataSectionTests(unittest.TestCase):
 
     def test_primitive_section_round_trip(self):
         sections = [
-            ("mesh.vertices", b"vertex-data", b"\\x11" * 16),
-            ("mesh.indices", b"index-data", b"\\x22" * 16),
+            ("mesh.vertices", b"vertex-data", b"\x11" * 16),
+            ("mesh.indices", b"index-data", b"\x22" * 16),
         ]
         packed = converter.write_primitive_file(sections)
         decoded = converter.parse_primitive_file(packed)
         self.assertEqual([(name, data) for name, data, _ in decoded],
                          [(name, data) for name, data, _ in sections])
+
+    def test_packed_xml_boolean_and_matrix_conventions(self):
+        root = ET.Element("root")
+        boolean = ET.SubElement(root, "boolean")
+        boolean.text = "true"
+        boolean.set("_bw_type", "4")
+        matrix = ET.SubElement(root, "matrix")
+        matrix.text = "1 2 3 4 5 6 7 8 9 10 11 12"
+        matrix.set("_bw_type", "3")
+
+        packed = converter.encode_datasection(root)
+        decoded = converter.decode_vehicle_xml(packed)
+        self.assertEqual(decoded.findtext("boolean"), "true")
+        self.assertEqual(
+            [decoded.findtext(f"matrix/row{index}") for index in range(4)],
+            ["1 2 3", "4 5 6", "7 8 9", "10 11 12"],
+        )
 
 
 class ResourceTests(unittest.TestCase):
@@ -71,8 +88,8 @@ class ResourceTests(unittest.TestCase):
         visual = ET.Element("root")
         ET.SubElement(visual, "geometry")
         primitive = converter.write_primitive_file([
-            ("vertices", b"vertices", b"\\x00" * 16),
-            ("indices", b"indices", b"\\x00" * 16),
+            ("vertices", b"vertices", b"\x00" * 16),
+            ("indices", b"indices", b"\x00" * 16),
         ])
         resources = {
             base.with_suffix(".model").as_posix(): converter.encode_datasection(model),
