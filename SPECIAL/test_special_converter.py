@@ -553,10 +553,10 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                 directory.mkdir(parents=True)
 
             nations = {
-                "usa": ("vehicles0950", 950),
-                "france": ("vehicles0950", 951),
-                "ussr": ("vehicles0950", 952),
-                "germany": ("vehicles0900", 900),
+                "usa": ("vehicles0950", 950, 501),
+                "france": ("vehicles0950", 950, 502),
+                "ussr": ("vehicles0950", 950, 503),
+                "germany": ("vehicles0900", 900, 504),
             }
             logger = logging.getLogger("special-nation-component-test")
             source_index = converter.PackageIndex(
@@ -567,7 +567,7 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             )
             empty_index = converter.PackageIndex((), logger)
 
-            for nation, (version, expected_power) in nations.items():
+            for nation, (version, expected_power, fallback_power) in nations.items():
                 source_components = (
                     special_dir / version / nation / "components"
                 )
@@ -575,7 +575,8 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
 
                 fallback_engine = ET.fromstring(
                     "<root><ids><EngineFallback>2</EngineFallback></ids>"
-                    "<shared><EngineFallback><power>500</power></EngineFallback>"
+                    "<shared><EngineFallback><power>" + str(fallback_power)
+                    + "</power></EngineFallback>"
                     "</shared></root>"
                 )
                 (source_components / "engines.xml").write_bytes(
@@ -658,6 +659,11 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                 self.assertEqual(
                     engines.findtext("shared/EngineLocal/power"),
                     str(expected_power),
+                    nation,
+                )
+                self.assertEqual(
+                    engines.findtext("shared/EngineFallback/power"),
+                    str(fallback_power),
                     nation,
                 )
                 shells = converter.decode_vehicle_xml(
