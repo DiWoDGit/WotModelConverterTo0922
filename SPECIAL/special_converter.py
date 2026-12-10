@@ -1523,6 +1523,30 @@ def run(
         logger.error("No vehicle directories found under %s", special_dir)
         return 2
 
+    activation_state_path = (
+        res_mods_root / "_special_state" / TARGET_VERSION / "activation.json"
+    )
+    if activation_state_path.is_file():
+        try:
+            active_state = json.loads(activation_state_path.read_text(encoding="utf-8"))
+            active_ids = {
+                normalize_key(str(item))
+                for item in active_state.get("active_vehicles", [])
+            }
+            rebuilding_active = [
+                vehicle.name for vehicle in vehicles
+                if normalize_key(vehicle.name) in active_ids
+            ]
+            if rebuilding_active:
+                logger.error(
+                    "Disable these SPECIAL vehicles before rebuilding their bundles: %s",
+                    rebuilding_active,
+                )
+                return 2
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            logger.error("Cannot read SPECIAL activation state: %s", exc)
+            return 2
+
     reports = []
     icon_reports = {}
     for index, vehicle_dir in enumerate(vehicles, 1):
@@ -1530,6 +1554,8 @@ def run(
         bundle_root = res_mods_root / "_special_data" / vehicle_id
         vehicle_files_root = bundle_root / "files"
         if not dry_run:
+            if bundle_root.exists():
+                shutil.rmtree(bundle_root)
             vehicle_files_root.mkdir(parents=True, exist_ok=True)
 
         logger.info(
