@@ -514,7 +514,7 @@ def format_geometry_comparison(old_geometry, new_geometry, comparison):
     angle = comparison["nearest_normal_angle_degrees"]
     return (
         "triangles=%d->%d area=%.3f->%.3f "
-        "winding_out=%.1f%%->%.1f%% "
+        "normal_away_from_bounds_center=%.1f%%->%.1f%% "
         "degenerate=%d->%d "
         "rays=%d old_hits=%d new_hits=%d hit_mismatch=%d "
         "distance_delta_mean=%s distance_delta_max=%s "
