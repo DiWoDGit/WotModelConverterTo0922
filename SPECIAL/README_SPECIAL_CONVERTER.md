@@ -96,7 +96,7 @@ SPECIAL\res_mods\_special_sources\audio\0.9.22\audioww\
 
 ### Recommended extractor: audscan.exe
 
-Download the Windows x64 ZIP from the [audscan Releases page](https://github.com/xRopers/audscan/releases). It contains `audscan.exe` (CLI) and `audscan-gui.exe`. Extract only `audscan.exe` and place it directly beside `special_converter.py`:
+Download [audscan v0.1.0 for Windows x64](https://github.com/xRopers/audscan/releases/download/v0.1.0/audscan-v0.1.0-windows-x64.zip). The ZIP contains `audscan.exe` (CLI) and `audscan-gui.exe`. Extract only `audscan.exe` and place it directly beside `special_converter.py`. SHA-256 of the ZIP: `80131e8758562a180711d1710be9c28ebfc8bbee0b6e1a9f1a3e8437784bc0f9`:
 
 ```
 SPECIAL\
@@ -112,8 +112,8 @@ The converter uses this one program first for both historical FMOD FSB4/FSB5 and
 
 Optional fallback tools:
 
-- [bnkextr releases](https://github.com/eXpl0it3r/bnkextr/releases) — extracts WEM files from Wwise `.bnk` and `.pck` containers. Encrypted PCK files are not supported.
-- [fsbext source and build instructions](https://github.com/gdawg/fsbext) — FMOD FSB extractor. This repository provides source/build instructions rather than a guaranteed ready-made Windows executable. The converter expects the resulting file to be named `fsbext.exe`.
+- [bnkextr.exe v2.0](https://github.com/eXpl0it3r/bnkextr/releases/download/2.0/bnkextr.exe) — extracts WEM files from Wwise `.bnk` and `.pck` containers. Encrypted PCK files are not supported.
+- [fsbext source v0.3.8](https://github.com/HanabishiRecca/fsbext) — FMOD FSB1–FSB5 extractor with a Makefile, but this is source, not a ready-made Windows EXE. Build it with GCC/Make and name the resulting program `fsbext.exe` before placing it beside the converter.
 
 The historical FSB/FEV files are **source material only**. WoT switched from FMOD to Audiokinetic Wwise in 0.9.14, so old FSB/FEV banks cannot be loaded directly by the 0.9.22 Wwise engine.
 
