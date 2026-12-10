@@ -131,31 +131,37 @@ class ContourPngFallbackTests(unittest.TestCase):
             self.assertEqual(output_small.read_bytes(), png)
             self.assertEqual(len(report['vehicle_icons']), 2)
 
-    def test_merge_copies_hook_only_when_target_is_missing(self):
+    def test_copying_contour_png_installs_missing_hook_only_once(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
-            hook_source = root / 'hook' / 'mod_contour_png_fallback.pyc'
+            output = root / 'output'
             res_mods = root / 'res_mods' / '0.9.22.0'
+            contour_dir = (
+                output / 'gui' / 'maps' / 'icons' / 'vehicle' / 'contour'
+            )
+            contour_dir.mkdir(parents=True)
+            (contour_dir / 'ussr-R155_Object_277.png').write_bytes(
+                b'\\x89PNG\\r\\n\\x1a\\n'
+            )
+
+            hook_source = root / 'hook' / 'mod_contour_png_fallback.pyc'
             hook_source.parent.mkdir(parents=True)
             hook_payload = b'compiled-python-27-hook'
             hook_source.write_bytes(hook_payload)
 
-            status = merge_files._ensure_contour_hook(
-                res_mods, hook_source=hook_source
-            )
-            target = (
-                res_mods / 'scripts' / 'client' / 'gui' / 'mods' /
-                'mod_contour_png_fallback.pyc'
-            )
-            self.assertEqual(status, 'copied')
-            self.assertEqual(target.read_bytes(), hook_payload)
+            with patch.object(merge_files, 'SCRIPT_DIR', root):
+                merge_files._copy_gui_resources(output, res_mods)
 
-            hook_source.write_bytes(b'new-source-must-not-overwrite-installed-hook')
-            status = merge_files._ensure_contour_hook(
-                res_mods, hook_source=hook_source
-            )
-            self.assertEqual(status, 'already-present')
-            self.assertEqual(target.read_bytes(), hook_payload)
+                target = (
+                    res_mods / 'scripts' / 'client' / 'gui' / 'mods' /
+                    'mod_contour_png_fallback.pyc'
+                )
+                self.assertTrue(target.is_file())
+                self.assertEqual(target.read_bytes(), hook_payload)
+
+                hook_source.write_bytes(b'changed-source')
+                merge_files._copy_gui_resources(output, res_mods)
+                self.assertEqual(target.read_bytes(), hook_payload)
 
 
 
