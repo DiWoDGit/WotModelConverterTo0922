@@ -650,8 +650,16 @@ class HavokTag0Graph:
 
         def walk_shape(shape_ref: int, body: dict, visited: set[int], out: set[int],
                        shape_rows: list[dict], instance_path: Optional[list[dict]] = None):
-            if not shape_ref or shape_ref in visited or len(visited) > 48:
+            if not shape_ref:
                 return
+            if shape_ref in visited:
+                raise ValueError(
+                    f"Havok collision shape graph contains a cycle at ITEM {shape_ref}"
+                )
+            if len(visited) >= 48:
+                raise ValueError(
+                    f"Havok collision shape graph exceeds maximum depth of 48 at ITEM {shape_ref}"
+                )
             visited = visited | {shape_ref}
             shape_item = self.item(shape_ref)
             entries = self.read(shape_ref)
