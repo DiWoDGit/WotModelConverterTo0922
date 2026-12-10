@@ -568,6 +568,35 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             self.assertEqual(old_tank_a_model.read_bytes(), b"old-existing-tank-a-model")
             self.assertFalse((special_dir / "res_mods" / "_special_state" / version).exists())
 
+            # Without --vehicle, enable every completed bundle into the CLIENT res_mods.
+            self.assertEqual(
+                converter.activate_res_mods(client_dir, special_dir, version),
+                0,
+            )
+            self.assertEqual((game_root / tank_a_model).read_bytes(), b"event-tank-a-model")
+            self.assertEqual((game_root / tank_b_model).read_bytes(), b"event-tank-b-model")
+            bulk_state_path = (
+                special_dir / "res_mods" / "_special_state" / version / "activation.json"
+            )
+            bulk_state = json.loads(bulk_state_path.read_text(encoding="utf-8"))
+            self.assertEqual(set(bulk_state["active_vehicles"]), {"TestTank", "SecondTank"})
+            bulk_list = converter.decode_vehicle_xml(list_path.read_bytes())
+            self.assertIsNotNone(bulk_list.find("TestTank"))
+            self.assertIsNotNone(bulk_list.find("SecondTank"))
+
+            # Without --vehicle, disable every active SPECIAL bundle at once.
+            self.assertEqual(
+                converter.deactivate_res_mods(client_dir, special_dir, version),
+                0,
+            )
+            self.assertFalse((game_root / tank_a_config).exists())
+            self.assertFalse((game_root / tank_b_config).exists())
+            self.assertEqual((game_root / tank_a_model).read_bytes(), b"old-existing-tank-a-model")
+            self.assertFalse((game_root / tank_b_model).exists())
+            self.assertFalse(list_path.exists())
+            self.assertFalse(engines_path.exists())
+            self.assertFalse((special_dir / "res_mods" / "_special_state" / version).exists())
+
     def test_legacy_audio_extractor_accepts_loose_source_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

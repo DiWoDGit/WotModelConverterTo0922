@@ -9,9 +9,9 @@ from special_converter import CLIENT_DIR, TARGET_VERSION, activate_res_mods
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Enable exactly one SPECIAL vehicle and merge only its catalogue entries."
+        description="Enable all SPECIAL vehicles, or one vehicle selected with --vehicle."
     )
-    parser.add_argument("--vehicle", required=True, help="Vehicle directory ID, for example A00_T110E5")
+    parser.add_argument("--vehicle", help="Enable only this vehicle; omit to enable every completed SPECIAL bundle")
     parser.add_argument("--client-dir", type=Path, default=CLIENT_DIR)
     parser.add_argument("--version", default=TARGET_VERSION)
     args = parser.parse_args()

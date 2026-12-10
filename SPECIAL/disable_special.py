@@ -9,9 +9,9 @@ from special_converter import CLIENT_DIR, TARGET_VERSION, deactivate_res_mods
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Disable exactly one SPECIAL vehicle and retain all other active vehicles."
+        description="Disable all active SPECIAL vehicles, or one selected with --vehicle."
     )
-    parser.add_argument("--vehicle", required=True, help="Vehicle directory ID, for example A00_T110E5")
+    parser.add_argument("--vehicle", help="Disable only this vehicle; omit to disable every active SPECIAL vehicle")
     parser.add_argument("--client-dir", type=Path, default=CLIENT_DIR)
     parser.add_argument("--version", default=TARGET_VERSION)
     args = parser.parse_args()

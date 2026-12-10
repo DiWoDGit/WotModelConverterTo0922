@@ -2369,6 +2369,38 @@ def _rebuild_vehicle_catalogues(
     return lists_written, modules_written, errors
 
 
+def _discover_vehicle_bundle_ids(data_root: Path) -> list[str]:
+    """Return every vehicle that has a completed isolated bundle."""
+    if not data_root.is_dir():
+        return []
+
+    vehicle_ids = []
+    seen = {}
+    for bundle_dir in sorted(data_root.iterdir(), key=lambda path: path.name.casefold()):
+        if not bundle_dir.is_dir():
+            continue
+        metadata_path = bundle_dir / "bundle.json"
+        if not metadata_path.is_file():
+            continue
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Cannot read SPECIAL bundle manifest {metadata_path}: {exc}") from exc
+
+        vehicle_id = str(metadata.get("vehicle_id", bundle_dir.name)).strip()
+        key = normalize_key(vehicle_id)
+        if not key:
+            raise ValueError(f"Invalid vehicle ID in SPECIAL bundle: {metadata_path}")
+        if key in seen:
+            raise ValueError(
+                f"Duplicate SPECIAL vehicle bundle IDs: {seen[key]} and {vehicle_id}"
+            )
+        seen[key] = vehicle_id
+        vehicle_ids.append(vehicle_id)
+
+    return sorted(vehicle_ids, key=str.casefold)
+
+
 def activate_res_mods(
     client_dir: Path = CLIENT_DIR,
     special_dir: Path = SCRIPT_DIR,
@@ -2379,10 +2411,6 @@ def activate_res_mods(
     client_dir = Path(client_dir).resolve()
     special_dir = Path(special_dir).resolve()
     version = _safe_version(version)
-    if not vehicle_id:
-        print("Specify exactly one vehicle with --vehicle VEHICLE_ID.")
-        return 2
-
     res_mods_root = special_dir / "res_mods"
     data_root = res_mods_root / "_special_data"
     state_root = res_mods_root / "_special_state" / version
@@ -2395,11 +2423,18 @@ def activate_res_mods(
     logger.addHandler(logging.StreamHandler())
 
     try:
-        bundle_dir, metadata = _load_vehicle_bundle(data_root, vehicle_id)
+        requested_ids = [vehicle_id] if vehicle_id else _discover_vehicle_bundle_ids(data_root)
+        if not requested_ids:
+            logger.error("No completed SPECIAL vehicle bundles found under %s", data_root)
+            return 2
+        requested_bundles = {}
+        for requested_id in requested_ids:
+            bundle_dir, metadata = _load_vehicle_bundle(data_root, requested_id)
+            canonical_id = str(metadata.get("vehicle_id", bundle_dir.name))
+            requested_bundles[canonical_id] = (bundle_dir, metadata)
     except Exception as exc:
-        logger.error("SPECIAL_ENABLE_FAILED vehicle=%s error=%s", vehicle_id, exc)
+        logger.error("SPECIAL_ENABLE_FAILED vehicle=%s error=%s", vehicle_id or "all", exc)
         return 2
-    canonical_id = str(metadata.get("vehicle_id", bundle_dir.name))
 
     if state_path.is_file():
         try:
@@ -2431,11 +2466,15 @@ def activate_res_mods(
     active_ids = {
         str(item) for item in state["active_vehicles"]
     }
-    active_ids.add(canonical_id)
+    active_ids.update(requested_bundles)
     active_bundles: dict[str, tuple[Path, dict]] = {}
     try:
         for active_id in sorted(active_ids, key=str.casefold):
-            active_bundles[active_id] = _load_vehicle_bundle(data_root, active_id)
+            active_bundles[active_id] = (
+                requested_bundles[active_id]
+                if active_id in requested_bundles
+                else _load_vehicle_bundle(data_root, active_id)
+            )
     except Exception as exc:
         logger.error("Cannot load active SPECIAL vehicle bundle: %s", exc)
         return 2
@@ -2454,8 +2493,8 @@ def activate_res_mods(
     _write_activation_state(state_path, state)
 
     logger.info(
-        "SPECIAL_ENABLE_END vehicle=%s active_vehicles=%d files=%d lists=%d modules=%d errors=%d",
-        canonical_id, len(active_ids), copied, lists_written, modules_written, len(errors),
+        "SPECIAL_ENABLE_END vehicles=%s active_vehicles=%d files=%d lists=%d modules=%d errors=%d",
+        ",".join(sorted(requested_bundles, key=str.casefold)), len(active_ids), copied, lists_written, modules_written, len(errors),
     )
     for error in errors:
         logger.error("SPECIAL_ENABLE_CONFLICT %s", error)
@@ -2503,15 +2542,22 @@ def deactivate_res_mods(
         return 2
 
     active_ids = {str(item) for item in state.get("active_vehicles", [])}
-    matched = next(
-        (item for item in active_ids if normalize_key(item) == normalize_key(vehicle_id)),
-        None,
-    )
-    if matched is None:
-        print(f"SPECIAL vehicle is not enabled: {vehicle_id}")
-        return 0
+    if vehicle_id:
+        matched = next(
+            (item for item in active_ids if normalize_key(item) == normalize_key(vehicle_id)),
+            None,
+        )
+        if matched is None:
+            print(f"SPECIAL vehicle is not enabled: {vehicle_id}")
+            return 0
+        removed_ids = {matched}
+    else:
+        removed_ids = set(active_ids)
+        if not removed_ids:
+            print("No SPECIAL vehicles are enabled for this client/version.")
+            return 0
 
-    active_ids.remove(matched)
+    active_ids.difference_update(removed_ids)
     active_bundles: dict[str, tuple[Path, dict]] = {}
     try:
         for active_id in sorted(active_ids, key=str.casefold):
@@ -2532,8 +2578,8 @@ def deactivate_res_mods(
     _write_activation_state(state_path, state)
 
     logger.info(
-        "SPECIAL_DISABLE_END vehicle=%s remaining=%d files_refreshed=%d lists=%d modules=%d errors=%d",
-        matched, len(active_ids), copied, lists_written, modules_written, len(errors),
+        "SPECIAL_DISABLE_END vehicles=%s remaining=%d files_refreshed=%d lists=%d modules=%d errors=%d",
+        ",".join(sorted(removed_ids, key=str.casefold)), len(active_ids), copied, lists_written, modules_written, len(errors),
     )
     for error in errors:
         logger.error("SPECIAL_DISABLE_CONFLICT %s", error)
