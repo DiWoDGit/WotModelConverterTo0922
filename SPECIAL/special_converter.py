@@ -1629,6 +1629,57 @@ def extract_legacy_audio_sources(
         if not wanted or not directory.is_dir():
             continue
         found: set[str] = set()
+        loose_audio = directory / "audio"
+        for filename in sorted(wanted):
+            loose_file = next(
+                (
+                    path for path in loose_audio.glob("*")
+                    if path.is_file() and path.name.casefold() == filename
+                ),
+                None,
+            ) if loose_audio.is_dir() else None
+            if loose_file is None:
+                continue
+            found.add(filename)
+            destination = output_root / directory.name / "audio" / loose_file.name
+            payload = loose_file.read_bytes()
+            item = {
+                "source_directory": directory.name,
+                "package": "(loose file)",
+                "member": f"audio/{loose_file.name}",
+                "path": destination.relative_to(special_dir / "res_mods").as_posix(),
+                "format": destination.suffix.casefold().lstrip("."),
+                "bytes": len(payload),
+                "sample_count": 0,
+                "sample_extract_status": "not-applicable",
+            }
+            if not dry_run:
+                atomic_write(destination, payload)
+                if destination.suffix.casefold() == ".fsb":
+                    if fsbext:
+                        samples_dir = destination.parent / (destination.stem + "_samples")
+                        process = subprocess.run(
+                            [str(fsbext), "-d", str(samples_dir), "-a", str(destination)],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        item["sample_count"] = sum(
+                            1 for path in samples_dir.rglob("*") if path.is_file()
+                        ) if samples_dir.is_dir() else 0
+                        item["sample_extract_status"] = (
+                            "complete" if process.returncode == 0
+                            else f"failed: exit {process.returncode}"
+                        )
+                        if process.returncode != 0:
+                            logger.warning(
+                                "FSB_SPLIT_FAILED file=%s stderr=%s",
+                                destination, (process.stderr or process.stdout or "").strip()[:500],
+                            )
+                    else:
+                        item["sample_extract_status"] = "fsbext-not-installed"
+            report["files"].append(item)
+
         archives = sorted(
             (
                 path for path in directory.iterdir()
@@ -1757,7 +1808,8 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
                 if not path.is_file() or path.suffix.casefold() not in {".bnk", ".pck"}:
                     continue
                 try:
-                    signature = path.open("rb").read(4).decode("ascii", errors="replace")
+                    with path.open("rb") as stream:
+                        signature = stream.read(4).decode("ascii", errors="replace")
                     inventory["files"].append({
                         "path": path.relative_to(package_path).as_posix(),
                         "bytes": path.stat().st_size,
@@ -1819,6 +1871,8 @@ def activate_res_mods(
     version: str = TARGET_VERSION,
 ) -> int:
     """Copy the SPECIAL overlay and merge isolated per-vehicle list/module entries."""
+    client_dir = Path(client_dir).resolve()
+    special_dir = Path(special_dir).resolve()
     source_root = special_dir / "res_mods" / version
     data_root = special_dir / "res_mods" / "_special_data"
     state_root = special_dir / "res_mods" / "_special_state"
@@ -1996,6 +2050,8 @@ def deactivate_res_mods(
     version: str = TARGET_VERSION,
 ) -> int:
     """Restore files overwritten during enable and remove only files created by it."""
+    client_dir = Path(client_dir).resolve()
+    special_dir = Path(special_dir).resolve()
     state_root = special_dir / "res_mods" / "_special_state"
     state_path = state_root / "activation.json"
     if not state_path.is_file():
