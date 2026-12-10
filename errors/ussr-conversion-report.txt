@@ -57,7 +57,7 @@ Full report (JSON):
       "collision_vertex_layout": "BPVTxyznuvtb / set3/xyznuvtbpc / stride 32",
       "primitives_magic": "0x42A14E65"
     },
-    "legacy_xml_removed_elements": 4117,
+    "legacy_xml_removed_elements": 4005,
     "legacy_xml_removed_tag_values": 10,
     "legacy_xml_tag_value_aliases": 2,
     "missing_models": [],
