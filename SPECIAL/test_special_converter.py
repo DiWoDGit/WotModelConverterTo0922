@@ -633,7 +633,7 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             self.assertEqual(report["count"], 1)
             self.assertEqual(report["sample_extractor"], str(special_dir / "audscan.exe"))
             self.assertEqual(report["files"][0]["sample_count"], 1)
-            self.assertEqual(report["files"][0]["sample_extract_status"], "complete")
+            self.assertTrue(report["files"][0]["sample_extract_status"].startswith("complete:"))
             self.assertEqual(run_mock.call_args.args[0][1], "extract")
             self.assertTrue(
                 (
