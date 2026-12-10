@@ -167,7 +167,9 @@ class CollisionBuilderTests(unittest.TestCase):
             ((-1.0, -1.0, -12.0), (1.0, 1.0, 12.0)),
             [0] * len(triangles),
         )
-        stats = model_converter.validate_bsp2_v2(payload)
+        stats = model_converter.validate_bsp2_v2(
+            payload, strict_partition_planes=True
+        )
         self.assertGreater(stats["shared_triangle_pointers"], 0)
 
         def line_triangle_fraction(start, stop, triangle):

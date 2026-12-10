@@ -3026,7 +3026,9 @@ def make_bsp2_v2(triangles: list[tuple[tuple[float, float, float], ...]],
     return bytes(body)
 
 
-def validate_bsp2_v2(data: bytes) -> dict:
+def validate_bsp2_v2(
+    data: bytes, *, strict_partition_planes: bool = False
+) -> dict:
     if len(data) < 100:
         raise ValueError("BSP2 v2 too short")
     magic, plane_size, triangle_size, node_size, triangle_count, node_count, shared_count = struct.unpack_from(
@@ -3132,7 +3134,7 @@ def validate_bsp2_v2(data: bytes) -> dict:
                     for point in triangle
                 ]
                 max_distance = max(abs(value) for value in distances)
-                if max_distance > BSP2_PLANE_TOLERANCE + 1e-4:
+                if strict_partition_planes and max_distance > BSP2_PLANE_TOLERANCE + 1e-4:
                     reference_kind = (
                         "shared" if triangle_index in shared_references else "direct"
                     )

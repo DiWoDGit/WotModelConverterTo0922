@@ -786,7 +786,9 @@ def write_bsp2_v2(triangles, bounds, triangle_material_indices):
 
     result = bytes(body)
     try:
-        stats = legacy.validate_bsp2_v2(result)
+        stats = legacy.validate_bsp2_v2(
+            result, strict_partition_planes=True
+        )
     except ValueError as error:
         diagnostics = []
         for node_index, node in enumerate(serialized_nodes):
