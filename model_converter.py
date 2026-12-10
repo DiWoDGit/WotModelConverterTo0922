@@ -4415,6 +4415,10 @@ def build_vehicle_icon_index(
                     rel_name = PurePosixPath(*rel_parts).as_posix()
                     kind_parts = [part.casefold() for part in rel_parts]
                     if 'contour' in kind_parts:
+                        # Battle contour icons are requested by the 0.9.22
+                        # client with a hard-coded .png extension.
+                        if suffix != '.png':
+                            continue
                         kind = 'contour'
                     elif 'small' in kind_parts:
                         kind = 'small'
@@ -4447,6 +4451,10 @@ def write_vehicle_icons(
             parts = list(clean_parts(member))
             if parts and parts[0].casefold() == 'res':
                 parts = parts[1:]
+            if kind == 'contour':
+                # Normalize the extension to the only format requested by
+                # the legacy battle UI.
+                parts[-1] = PurePosixPath(parts[-1]).stem + '.png'
             destination = output_dir.joinpath(*parts)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(payload)
@@ -4466,250 +4474,6 @@ def write_vehicle_icons(
         })
 
 
-
-
-def _vehicle_atlas_key(value: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", str(value).casefold())
-
-
-def _gui_battle_atlas_index(
-    packages: list[Path],
-) -> dict[str, dict[str, tuple[Path, str, tuple[str, ...]]]]:
-    """Index the two atlases used by the legacy battle UI from GUI packages."""
-    wanted = {"battleatlas", "vehiclemarkeratlas"}
-    found: dict[str, dict[str, tuple[Path, str, tuple[str, ...]]]] = defaultdict(dict)
-    for package in sorted((Path(p) for p in packages), key=lambda p: p.as_posix().casefold()):
-        if "gui" not in package.stem.casefold():
-            continue
-        try:
-            with zipfile.ZipFile(package, "r") as archive:
-                for info in archive.infolist():
-                    if info.is_dir():
-                        continue
-                    parts = clean_parts(info.filename)
-                    low = tuple(part.casefold() for part in parts)
-                    atlas_index = next(
-                        (
-                            index for index in range(max(0, len(low) - 2))
-                            if low[index:index + 3] == ("gui", "flash", "atlases")
-                        ),
-                        None,
-                    )
-                    if atlas_index is None or atlas_index + 4 != len(parts):
-                        continue
-                    stem = PurePosixPath(parts[-1]).stem.casefold()
-                    suffix = PurePosixPath(parts[-1]).suffix.casefold()
-                    if stem not in wanted or suffix not in {".xml", ".png", ".dds"}:
-                        continue
-                    # Later GUI package parts override earlier duplicate paths.
-                    found[stem][suffix] = (package, info.filename, parts[atlas_index:])
-        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
-            print(f"[WARN] Не удалось просканировать GUI-атласы в {package}: {exc}", file=sys.stderr)
-    return found
-
-
-def _read_gui_atlas_member(
-    record: tuple[Path, str, tuple[str, ...]],
-) -> bytes:
-    package, member, _relative_parts = record
-    with zipfile.ZipFile(package, "r") as archive:
-        return archive.read(member)
-
-
-def _png_chunk(kind: bytes, payload: bytes) -> bytes:
-    body = kind + payload
-    return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
-
-
-def _encode_rgba_png(width: int, height: int, rgba: bytes) -> bytes:
-    if width < 1 or height < 1 or len(rgba) != width * height * 4:
-        raise ValueError("invalid RGBA image dimensions or payload length")
-    rows = b"".join(
-        b"\0" + rgba[row * width * 4:(row + 1) * width * 4]
-        for row in range(height)
-    )
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _png_chunk(b"IHDR", header)
-        + _png_chunk(b"IDAT", zlib.compress(rows, 9))
-        + _png_chunk(b"IEND", b"")
-    )
-
-
-def _gui_atlas_subtexture_names(payload: bytes) -> set[str]:
-    """Read SubTexture names from the atlas DataSection XML."""
-    try:
-        root = ET.fromstring(payload)
-    except ET.ParseError as exc:
-        raise ValueError(f"atlas descriptor is not readable XML: {exc}") from exc
-    names: set[str] = set()
-    for node in root.iter():
-        if str(node.tag).rsplit("}", 1)[-1].casefold() != "subtexture":
-            continue
-        name = (node.get("name") or "").strip()
-        if not name:
-            name = next(
-                (
-                    (child.text or "").strip()
-                    for child in list(node)
-                    if str(child.tag).rsplit("}", 1)[-1].casefold() == "name"
-                    and (child.text or "").strip()
-                ),
-                "",
-            )
-        if name:
-            names.add(name)
-    return names
-
-
-def write_vehicle_battle_atlases(
-    new_packages: list[Path],
-    old_packages: list[Path],
-    output_dir: Path,
-    model_ids: list[str],
-) -> dict:
-    """Install new battle atlases in the PNG format required by WoT 0.9.22.
-
-    Loose contour PNGs are not sufficient for the 0.9.22 player panels and
-    vehicle markers: those widgets resolve SubTexture names from BattleAtlas
-    and vehicleMarkerAtlas. Reusing the new atlas is safe only when it remains
-    a superset of the target client's existing descriptor entries.
-    """
-    report = {
-        "status": "skipped",
-        "atlases": [],
-        "vehicle_ids": list(model_ids),
-        "target_texture_format": "PNG (WoT 0.9.22)",
-        "note": (
-            "Battle UI vehicle icons are resolved through BattleAtlas and "
-            "vehicleMarkerAtlas; standalone contour images are not substitutes."
-        ),
-    }
-    source_index = _gui_battle_atlas_index(new_packages)
-    target_index = _gui_battle_atlas_index(old_packages)
-    if not source_index:
-        report["reason"] = "new GUI packages do not contain BattleAtlas/vehicleMarkerAtlas"
-        return report
-    if not target_index:
-        report["reason"] = "legacy GUI packages do not contain reference battle atlases"
-        return report
-
-    installed = 0
-    for atlas_name in ("battleatlas", "vehiclemarkeratlas"):
-        source = source_index.get(atlas_name, {})
-        target = target_index.get(atlas_name, {})
-        source_texture_ext = ".dds" if ".dds" in source else ".png"
-        missing_files = []
-        if ".xml" not in source or source_texture_ext not in source:
-            missing_files.append("new XML + PNG/DDS texture")
-        if ".xml" not in target or ".png" not in target:
-            missing_files.append("legacy XML + PNG texture")
-        atlas_record = {"atlas": atlas_name, "status": "skipped"}
-        if missing_files:
-            atlas_record["reason"] = (
-                "atlas files are incomplete: " + "; ".join(missing_files)
-            )
-            report["atlases"].append(atlas_record)
-            continue
-
-        try:
-            new_xml = _read_gui_atlas_member(source[".xml"])
-            old_xml = _read_gui_atlas_member(target[".xml"])
-            new_names = _gui_atlas_subtexture_names(new_xml)
-            old_names = _gui_atlas_subtexture_names(old_xml)
-            if not new_names or not old_names:
-                raise ValueError("atlas descriptor contains no named SubTexture entries")
-
-            normalized_new_names = {_vehicle_atlas_key(item) for item in new_names}
-            missing_legacy = sorted(
-                name for name in old_names
-                if _vehicle_atlas_key(name) not in normalized_new_names
-            )
-            missing_vehicles = [
-                model_id for model_id in model_ids
-                if not any(
-                    _vehicle_atlas_key(model_id) in _vehicle_atlas_key(name)
-                    for name in new_names
-                )
-            ]
-            if missing_legacy:
-                atlas_record["reason"] = (
-                    "new atlas is not backward-compatible; legacy SubTexture "
-                    "entries are missing"
-                )
-                atlas_record["missing_legacy_subtextures"] = missing_legacy[:20]
-                atlas_record["missing_legacy_subtexture_count"] = len(missing_legacy)
-                report["atlases"].append(atlas_record)
-                continue
-            if missing_vehicles:
-                atlas_record["reason"] = (
-                    "new atlas does not contain named contour entries for every "
-                    "selected vehicle"
-                )
-                atlas_record["missing_vehicle_ids"] = missing_vehicles
-                report["atlases"].append(atlas_record)
-                continue
-
-            texture_payload = _read_gui_atlas_member(source[source_texture_ext])
-            if source_texture_ext == ".dds":
-                dds_info, dds_mips = _decode_dds_mips(texture_payload)
-                width, height, rgba = dds_mips[0]
-                png_payload = _encode_rgba_png(width, height, rgba)
-                texture_conversion = {
-                    "source_format": dds_info["format"],
-                    "method": "built-in DDS decode to RGBA PNG",
-                    "width": width,
-                    "height": height,
-                }
-            else:
-                if not texture_payload.startswith(b"\x89PNG\r\n\x1a\n"):
-                    raise ValueError("source atlas texture has an invalid PNG signature")
-                png_payload = texture_payload
-                texture_conversion = {"method": "PNG copied unchanged"}
-
-            xml_parts = source[".xml"][2]
-            png_name = PurePosixPath(xml_parts[-1]).with_suffix(".png").name
-            output_parts = (*xml_parts[:-1], png_name)
-            xml_path = output_dir.joinpath(*xml_parts)
-            png_path = output_dir.joinpath(*output_parts)
-            xml_path.parent.mkdir(parents=True, exist_ok=True)
-            png_path.parent.mkdir(parents=True, exist_ok=True)
-            xml_path.write_bytes(new_xml)
-            png_path.write_bytes(png_payload)
-
-            atlas_record.update({
-                "status": "installed",
-                "subtextures": len(new_names),
-                "legacy_subtextures_preserved": len(old_names),
-                "vehicles_found": [
-                    model_id for model_id in model_ids
-                    if any(
-                        _vehicle_atlas_key(model_id) in _vehicle_atlas_key(name)
-                        for name in new_names
-                    )
-                ],
-                "xml_resource": PurePosixPath(*xml_parts).as_posix(),
-                "png_resource": PurePosixPath(*output_parts).as_posix(),
-                "source_xml": f"{source['.xml'][0].name}::{source['.xml'][1]}",
-                "source_texture": (
-                    f"{source[source_texture_ext][0].name}::"
-                    f"{source[source_texture_ext][1]}"
-                ),
-                "texture_conversion": texture_conversion,
-            })
-            installed += 1
-        except Exception as exc:
-            atlas_record["reason"] = f"{type(exc).__name__}: {exc}"
-        report["atlases"].append(atlas_record)
-
-    if installed == 2:
-        report["status"] = "installed"
-    elif installed:
-        report["status"] = "partial"
-    else:
-        report["reason"] = "no compatible battle atlas pair could be installed"
-    return report
 
 
 def write_vehicle(
