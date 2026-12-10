@@ -647,7 +647,8 @@ class HavokTag0Graph:
                     found.extend(reference_paths(child, f"{prefix}[{index}]"))
             return found
 
-        def walk_shape(shape_ref: int, body: dict, visited: set[int], out: set[int], shape_rows: list[dict]):
+        def walk_shape(shape_ref: int, body: dict, visited: set[int], out: set[int],
+                       shape_rows: list[dict], instance_path: Optional[list[dict]] = None):
             if not shape_ref or shape_ref in visited or len(visited) > 48:
                 return
             visited = visited | {shape_ref}
@@ -656,15 +657,20 @@ class HavokTag0Graph:
             shape_row = {
                 "item": shape_ref,
                 "type": shape_item["type"],
-                "item_refs": reference_paths(entries[:4]),
+                "item_refs": reference_paths(entries),
+                "entries": entries,
                 "first_entry": entries[0] if entries else {},
+                "instance_path": list(instance_path or []),
             }
             shape_rows.append(shape_row)
             if shape_item["type"] == "hknpCompressedMeshShape":
+                data_refs = []
                 for entry in entries:
                     data_ref = self.ref(entry, "data")
                     if data_ref:
                         out.add(data_ref)
+                        if data_ref not in data_refs:
+                            data_refs.append(data_ref)
                     interior = entry.get("triangleIsInterior", {})
                     words_ref = self.ref(interior, "words")
                     num_bits = int(interior.get("numBits", 0) or 0)
@@ -698,6 +704,7 @@ class HavokTag0Graph:
                         "tail_set_bits": set_bits - first_triangle_set_bits,
                         "first_words": masked_words[:16],
                     }
+                shape_row["data_items"] = data_refs
             elif shape_item["type"] == "hknpCompoundShape":
                 shape_row["instances"] = []
                 for entry in entries:
@@ -712,7 +719,10 @@ class HavokTag0Graph:
                             "shape_type": self.type_name(child_shape) if child_shape else "",
                             "fields": instance,
                         })
-                        walk_shape(child_shape, body, visited, out, shape_rows)
+                        walk_shape(
+                            child_shape, body, visited, out, shape_rows,
+                            (instance_path or []) + [instance],
+                        )
 
         for root_index in roots:
             for variant in self.read(root_index)[0:1]:
@@ -3544,187 +3554,18 @@ def select_legacy_collision_bodies(candidates: list[dict],
 
 def generate_collision_resources(havok_payload: bytes, source_name: str,
                                  rel_havok: PurePosixPath, output_vehicle: Path,
-                                 canonical_root: PurePosixPath, havok_parser) -> dict:
-    # Convert new Havok collision bodies into the legacy BSP2 static collision.
-    # All geometry and material data comes only from this vehicle's own Havok payload.
-    _convex_shapes, convex_metadata = havok_parser.extract_convex_pieces(havok_payload)
-    collision_inventory = (
-        havok_parser.extract_collision_shape_data_items(havok_payload)
-        if hasattr(havok_parser, "extract_collision_shape_data_items") else {}
-    )
-    selected_data_items = set(collision_inventory.get("collision_shape_data_items", []))
-    body_aware = bool(collision_inventory.get("modules"))
-    if hasattr(havok_parser, "extract_collision_shape_data_items") and not selected_data_items and not body_aware:
-        raise ValueError(f"{source_name}: Collision Physics Data has no reachable compressed-mesh shapes")
+                                 canonical_root: PurePosixPath, havok_parser=None) -> dict:
+    """Generate client collision resources with the independent collision builder."""
+    from collision_builder import build_collision_resources
 
-    # Decode the Collision Physics Data bodies plus any possible lower-detail
-    # gun proxy in Physics Physics Data. Compound-shape transforms are applied
-    # by body_geometry_candidates() before writing the legacy BSP2.
-    if body_aware:
-        for module in collision_inventory.get("modules", []):
-            if str(module.get("resource_name", "")).casefold() != "physics physics data":
-                continue
-            for system in module.get("systems", []):
-                for body in system.get("bodies", []):
-                    body_name = str(body.get("name", "")).casefold()
-                    if body_name.startswith("s_"):
-                        body_name = body_name[2:]
-                    if body_name == "gun" or body_name.startswith("gun_"):
-                        selected_data_items.update(body.get("shape_data_items", []))
-        pieces, metadata = havok_parser.extract_compressed_mesh_pieces(
-            havok_payload, selected_data_items=selected_data_items
-        )
-    else:
-        pieces, metadata = havok_parser.extract_compressed_mesh_pieces(havok_payload)
-
-    metadata["collision_graph"] = collision_inventory
-    if metadata.get("compressed_mesh_errors"):
-        raise ValueError(
-            "Havok compressed static-mesh decode was partial; refusing to emit an incomplete collision: "
-            + json.dumps(metadata["compressed_mesh_errors"], ensure_ascii=False)
-        )
-
-    raw_material_names = metadata.get("legacy_material_names") or convex_metadata.get("legacy_material_names") or []
-    raw_material_names = [str(x).strip() for x in raw_material_names if str(x).strip()]
-    if not raw_material_names:
-        raise ValueError(
-            f"{source_name}: Havok material-name table is empty or was not decoded; "
-            "refusing to invent a legacy collision material"
-        )
-    material_names = normalize_collision_material_names(raw_material_names)
-    if not body_aware:
-        raise ValueError(
-            f"{source_name}: HKBodyFlagsData is unavailable; refusing to emit "
-            "collision materials with guessed collisionFlags/materialKind values"
-        )
-    material_properties = extract_collision_material_properties(
-        collision_inventory, material_names
-    )
-    material_flags_source = "HKBodyFlagsData.collisionFlags/normalMatKind"
-
-    triangles: list[tuple[tuple[float, float, float], ...]] = []
-    triangle_material_indices: list[int] = []
-    selected_body_sources = []
-    material_mapping_mode = "compressed_mesh_object_order_matches_bsp2_material_table"
-    material_mapping_warning = ""
-
-    if body_aware:
-        candidates = collision_body_geometry_candidates(
-            collision_inventory, pieces, _convex_shapes
-        )
-        selected_bodies = select_legacy_collision_bodies(candidates, material_names)
-        if not selected_bodies:
-            raise ValueError(f"{source_name}: no Collision Physics Data body geometry was decoded")
-        for selected in selected_bodies:
-            candidate = selected["candidate"]
-            material_index = selected["material_index"]
-            triangles.extend(
-                tuple(tuple(float(value) for value in point) for point in tri)
-                for tri in candidate["triangles"]
-            )
-            triangle_material_indices.extend([material_index] * len(candidate["triangles"]))
-            selected_body_sources.append({
-                "body": candidate.get("key"),
-                "material": selected["material_name"],
-                "triangles": len(candidate["triangles"]),
-                "source_pieces": candidate.get("source_pieces", []),
-            })
-        material_mapping_mode = "Havok body material names; simplified Physics Physics Data gun proxy when available"
-    else:
-        if len(pieces) == len(material_names):
-            for piece_index, piece in enumerate(pieces):
-                for face in piece.triangles:
-                    if len(face) != 3 or min(face) < 0 or max(face) >= len(piece.vertices):
-                        raise ValueError(f"{source_name}: compressed-mesh triangle index is invalid")
-                    triangles.append(tuple(tuple(float(x) for x in piece.vertices[i]) for i in face))
-                    triangle_material_indices.append(piece_index)
-        else:
-            for piece in pieces:
-                for face in piece.triangles:
-                    if len(face) != 3 or min(face) < 0 or max(face) >= len(piece.vertices):
-                        raise ValueError(f"{source_name}: compressed-mesh triangle index is invalid")
-                    triangles.append(tuple(tuple(float(x) for x in piece.vertices[i]) for i in face))
-                    triangle_material_indices.append(0)
-            material_mapping_mode = "single_material_fallback_due_to_unmatched_shape_and_material_counts"
-            material_mapping_warning = (
-                f"Decoded compressed-mesh objects ({len(pieces)}) do not match material-name entries "
-                f"({len(material_names)}); fallback material assignment was used."
-            )
-
-    if not triangles:
-        raise ValueError(f"{source_name}: no Havok collision triangles were decoded")
-
-    all_points = [point for triangle in triangles for point in triangle]
-    bounds = calculate_bounds(all_points)
-    vertices_section, vertex_count = make_legacy_vertex_section(triangles)
-    indices_section, index_count = make_legacy_index_section(
-        vertex_count, triangle_material_indices, len(material_names)
-    )
-    bsp2 = make_bsp2_v2(triangles, bounds, triangle_material_indices)
-    materials = make_bsp2_materials(material_names)
-    visual_payload = make_collision_visual(
-        bounds,
-        vertex_count,
-        index_count,
-        material_names,
-        material_properties,
-        bounds_type=1 if rel_havok.stem.casefold().startswith("turret") else 3,
-    )
-    visual_root = decode_datasection(visual_payload, preserve_types=True)
-    primitive_sections = add_visual_primitive_blob_aliases(
-        visual_root,
-        [
-            PrimitiveSection("indices", indices_section),
-            PrimitiveSection("vertices", vertices_section),
-            PrimitiveSection("bsp2", bsp2),
-            PrimitiveSection("bsp2_materials", materials),
-        ],
-    )
-    primitive = write_primitive_file(primitive_sections)
-
-    model_rel = rel_havok.with_suffix(".model")
-    visual_rel = rel_havok.with_suffix(".visual_processed")
-    primitive_rel = rel_havok.with_suffix(".primitives_processed")
-    stem = rel_havok.with_suffix("")
-    resources = {
-        model_rel: make_collision_model(bounds, canonical_root, stem, material_names),
-        visual_rel: visual_payload,
-        primitive_rel: primitive,
-    }
-    for rel, payload in resources.items():
-        destination = output_vehicle.joinpath(*rel.parts)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(payload)
-
-    # Validate what the old client's Model::decompose() will actually follow,
-    # even when the vehicle XML has no collisionModelClient entry to check.
-    collision_model_validation = validate_collision_model_resource_chain(
-        resources[model_rel], output_vehicle, canonical_root
+    return build_collision_resources(
+        havok_payload,
+        source_name,
+        rel_havok,
+        output_vehicle,
+        canonical_root,
     )
 
-    return {
-        "havok_source": rel_havok.as_posix(),
-        "generated": [x.as_posix() for x in resources],
-        "compressed_mesh_objects": metadata.get("compressed_mesh_data_objects", 0),
-        "compressed_mesh_sections": metadata.get("compressed_mesh_sections", 0),
-        "compressed_mesh_triangles": len(triangles),
-        "decoded_compressed_mesh_triangles": metadata.get("compressed_mesh_triangles", 0),
-        "compressed_mesh_decode_errors": metadata.get("compressed_mesh_errors", []),
-        "compressed_mesh_custom_primitives_not_emitted": metadata.get("compressed_mesh_custom_primitives", 0),
-        "bounds_min": bounds[0],
-        "bounds_max": bounds[1],
-        "bsp2_v2": validate_bsp2_v2(bsp2),
-        "collision_model_validation": collision_model_validation,
-        "legacy_vertex_layout": "BPVTxyznuvtb / set3/xyznuvtbpc / stride 32",
-        "legacy_index_layout": "list / uint16",
-        "material_ids": material_names,
-        "material_properties": material_properties,
-        "material_flags_source": material_flags_source,
-        "triangle_material_assignment": material_mapping_mode,
-        "material_mapping_warning": material_mapping_warning,
-        "selected_body_sources": selected_body_sources,
-        "note": "New Havok collision bodies are converted to legacy BSP2; body transforms and selected gun proxy geometry are preserved.",
-    }
 
 def output_vehicle_resource_root(group: dict) -> PurePosixPath:
     """Return the physical output directory belonging to this source archive.
