@@ -4371,12 +4371,8 @@ def _vehicle_icon_stem_matches(stem: str, model_id: str) -> bool:
 def build_vehicle_icon_index(
     packages: list[Path], model_ids: list[str]
 ) -> dict[str, list[tuple[Path, str, str]]]:
-    """Find separate vehicle-specific GUI icon images in all game packages.
+    """Find PNG vehicle icons in root, small and contour directories."""
 
-    Includes the vehicle root (carousel), ``small`` (tech tree/statistics), and
-    ``contour`` (crew dossier) icon directories. Some resources are prefixed
-    with a nation name, e.g. ``ussr-R125_T_45.png``.
-    """
     wanted = {item.casefold(): item for item in model_ids}
     image_suffixes = {'.png'}
     found: dict[str, dict[str, tuple[Path, str, str]]] = defaultdict(dict)
@@ -4414,10 +4410,6 @@ def build_vehicle_icon_index(
                     rel_name = PurePosixPath(*rel_parts).as_posix()
                     kind_parts = [part.casefold() for part in rel_parts]
                     if 'contour' in kind_parts:
-                        # Battle contour icons are requested by the 0.9.22
-                        # client with a hard-coded .png extension.
-                        if suffix != '.png':
-                            continue
                         kind = 'contour'
                     elif 'small' in kind_parts:
                         kind = 'small'
@@ -4440,10 +4432,12 @@ def write_vehicle_icons(
     icon_index: dict[str, list[tuple[Path, str, str]]],
     report: dict,
 ) -> None:
-    """Copy all matching contour/interface vehicle icon image files."""
+    """Copy only PNG vehicle icon resources."""
     report['vehicle_icons'] = []
     records = icon_index.get(model_id.casefold(), [])
     for package, member, kind in records:
+        if PurePosixPath(member).suffix.casefold() != '.png':
+            continue
         try:
             with zipfile.ZipFile(package, 'r') as archive:
                 payload = archive.read(member)
