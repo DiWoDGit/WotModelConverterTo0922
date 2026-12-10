@@ -536,17 +536,20 @@ def _merge_component_records(
             if (value := _numeric_id(direct_text(child, "id"))) is not None
         }
         next_id = max(used_ids, default=-1) + 1
-        added = updated = unchanged = 0
+        added = updated = 0
         for source in source_nodes:
             incoming = deepcopy(source)
             key = incoming.tag.casefold()
             existing = next((node for node in list(target_root) if node.tag.casefold() == key), None)
             old_id = _numeric_id(direct_text(existing, "id")) if existing is not None else None
             wanted_id = _numeric_id(direct_text(incoming, "id"))
-            assigned = old_id if old_id is not None else (
-                wanted_id if wanted_id is not None and wanted_id not in used_ids else next_id
-            )
-            while assigned in used_ids:
+            if old_id is not None:
+                assigned = old_id
+            elif wanted_id is not None and wanted_id not in used_ids:
+                assigned = wanted_id
+            else:
+                while next_id in used_ids:
+                    next_id += 1
                 assigned = next_id
                 next_id += 1
             id_node = incoming.find("id")
@@ -562,7 +565,7 @@ def _merge_component_records(
                 target_root.remove(existing)
                 target_root.insert(index, incoming)
                 updated += 1
-        return {"added": added, "updated": updated, "unchanged": unchanged}
+        return {"added": added, "updated": updated, "unchanged": 0}
 
     ids_section = target_root.find("ids")
     if ids_section is None:
@@ -616,6 +619,7 @@ def merge_component_catalogues(
     special_dir: Path,
     discovered: dict,
     vehicle_config: ET.Element,
+    source_index: "PackageIndex",
     target_index: "PackageIndex",
     target_root: Path,
     logger: logging.Logger,
@@ -636,8 +640,8 @@ def merge_component_catalogues(
         source_file = COMPONENT_FILES[category]
         source_name = "fueltanks.xml" if category == "fueltanks" else source_file
         source_path = source_components / source_name
-        source_catalog_payload = source_path.read_bytes() if source_path.is_file() else target_index.read(
-            (VEHICLE_XML_ROOT / nation / "components" / source_file).as_posix()
+        source_catalog_payload = source_path.read_bytes() if source_path.is_file() else source_index.read(
+            (VEHICLE_XML_ROOT / nation / "components" / source_name).as_posix()
         )
         source_map: dict[str, ET.Element] = {}
         if source_catalog_payload:
@@ -669,7 +673,9 @@ def merge_component_catalogues(
         shells.update(shell_references(gun))
     if shells:
         source_file = source_components / "shells.xml"
-        source_payload = source_file.read_bytes() if source_file.is_file() else None
+        source_payload = source_file.read_bytes() if source_file.is_file() else source_index.read(
+            (VEHICLE_XML_ROOT / nation / "components" / "shells.xml").as_posix()
+        )
         shell_map = _catalog_node_map(decode_vehicle_xml(source_payload), "shells") if source_payload else {}
         missing = sorted(shells - set(shell_map), key=str.casefold)
         errors.extend(f"shells:{key}: no source shell definition" for key in missing)
@@ -985,14 +991,20 @@ def install_vehicle_config_and_list(
     config_relative = (VEHICLE_XML_ROOT / nation / f"{stem}.xml").as_posix()
     list_relative = (VEHICLE_XML_ROOT / nation / "list.xml").as_posix()
 
-    source_config = source_index.read(config_relative) or discovered["path"].read_bytes()
+    source_config = discovered["path"].read_bytes()
+    if not source_config:
+        source_config = source_index.read(config_relative) or b""
+    if not source_config:
+        return {"vehicle_id": vehicle_id, "status": "failed", "reason": "Source vehicle XML is missing"}
+
     try:
         incoming_config = decode_vehicle_xml(source_config)
     except Exception as exc:
         return {"vehicle_id": vehicle_id, "status": "failed", "reason": f"Cannot decode source config: {exc}"}
 
     component_report = merge_component_catalogues(
-        special_dir, discovered, incoming_config, target_index, target_root, logger, dry_run=dry_run
+        special_dir, discovered, incoming_config, source_index, target_index,
+        target_root, logger, dry_run=dry_run
     )
 
     target_config_path = target_root.joinpath(*PurePosixPath(config_relative).parts)
@@ -1012,10 +1024,8 @@ def install_vehicle_config_and_list(
     if not dry_run:
         atomic_write(target_config_path, xml_bytes(merged_config))
 
-    source_list = source_index.read(list_relative)
     local_list = discovered["path"].parent / "list.xml"
-    if source_list is None and local_list.is_file():
-        source_list = local_list.read_bytes()
+    source_list = local_list.read_bytes() if local_list.is_file() else source_index.read(list_relative)
     target_list_path = target_root.joinpath(*PurePosixPath(list_relative).parts)
     target_list_payload = target_list_path.read_bytes() if target_list_path.is_file() else target_index.read(list_relative)
     list_action = "skipped"
@@ -1045,7 +1055,12 @@ def install_vehicle_config_and_list(
         vehicle_id, nation, discovered["version"], config_action, list_action,
     )
     config_status = "complete" if config_action == "merged-with-0.9.22-base" else "partial"
-    if component_report["errors"] or list_action not in {"added", "updated", "unchanged"} and not list_action.startswith(("added:", "updated:", "unchanged:")):
+    if component_report["errors"]:
+        config_status = "partial"
+    if not (
+        list_action in {"added", "updated", "unchanged"}
+        or list_action.startswith(("added:", "updated:", "unchanged:"))
+    ):
         config_status = "partial"
     return {
         "vehicle_id": vehicle_id,
