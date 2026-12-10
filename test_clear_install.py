@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """Build a clean USSR conversion and, on Windows, restore/merge the 0.9.22 baseline.
 
+Collision resources follow the normal converter pipeline:
+run_legacy_convert -> model_converter -> collision_builder.
+
 Normal operation reads resources directly from --new-client/res/packages and
 writes converted resources to the neighbouring output/ directory. The explicit
 fixture mode is reserved for CI and never performs a game installation.
