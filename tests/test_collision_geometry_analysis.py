@@ -46,6 +46,31 @@ class CollisionGeometryAnalysisTests(unittest.TestCase):
         self.assertEqual(23, hits[0]["material_kind"])
         self.assertEqual("armor", hits[0]["material_name"])
 
+    def test_material_kind_mapping_is_compared_for_every_material(self):
+        old_triangles = [
+            _triangle(((0, 0, 0), (1, 0, 0), (0, 1, 0)))
+        ]
+        new_triangles = [
+            _triangle(((0, 0, 0), (1, 0, 0), (0, 1, 0)))
+        ]
+        old_geometry = {
+            "source": "old",
+            "triangles": old_triangles,
+            "metrics": analyze_triangles(old_triangles),
+            "materials": [{"name": "metal", "material_kind": 3}],
+        }
+        new_geometry = {
+            "source": "new",
+            "triangles": new_triangles,
+            "metrics": analyze_triangles(new_triangles),
+            "materials": [{"name": "metal", "material_kind": 4}],
+        }
+        result = compare_collision_geometry(old_geometry, new_geometry)
+        self.assertEqual(
+            [{"material": "metal", "old": 3, "new": 4}],
+            result["material_kind_mapping_mismatches"],
+        )
+
     def test_same_rays_compare_old_and_new_geometry(self):
         vertices = (
             (0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0),
