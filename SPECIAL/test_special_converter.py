@@ -559,12 +559,6 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                 "germany": ("vehicles0900", 900, 504),
             }
             logger = logging.getLogger("special-nation-component-test")
-            source_index = converter.PackageIndex(
-                (packages_0950, packages_0900),
-                logger,
-                top_level_pkg_only=True,
-                loose_script_dirs=(scripts_0950, scripts_0900),
-            )
             empty_index = converter.PackageIndex((), logger)
 
             for nation, (version, expected_power, fallback_power) in nations.items():
@@ -622,6 +616,12 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                         converter.xml_bytes(local_guns)
                     )
 
+                source_index = converter.PackageIndex(
+                    (packages_0950, packages_0900),
+                    logger,
+                    top_level_pkg_only=True,
+                    loose_script_dirs=(scripts_0950, scripts_0900),
+                )
                 config = ET.fromstring(
                     "<root><engines><EngineLocal>shared</EngineLocal>"
                     "<EngineFallback>shared</EngineFallback></engines>"
