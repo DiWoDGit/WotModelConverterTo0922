@@ -1569,6 +1569,7 @@ def run(
         "pixel_mo_messages": localization_report["messages"],
         "legacy_audio_archives": audio_report["count"],
         "target_wwise_banks": wwise_inventory["bnk_count"] + wwise_inventory["pck_count"],
+        "target_wwise_wems": wwise_inventory["wem_count"],
         "vehicle_reports": reports,
     }
     report_path = special_dir / "special_converter_report.json"
@@ -1814,8 +1815,10 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
                 extraction_root = (
                     output_root / "_extracted"
                     / PurePosixPath(safe_relative).parent
-                    / (destination.stem + "_files")
+                    / (destination.name + "_files")
                 )
+                if extraction_root.exists():
+                    shutil.rmtree(extraction_root)
                 extraction_root.mkdir(parents=True, exist_ok=True)
                 extraction_input = extraction_root / destination.name
                 shutil.copy2(destination, extraction_input)
