@@ -296,12 +296,12 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> list[tuple]:
     for section_index in range(sections["count"]):
         section_offset = section_start + section_index * 0x60
         codec = struct.unpack_from("<6f", graph.buf, section_offset + 0x30)
-        if not all(math.isfinite(value) for value in codec):
-            raise ValueError("Compressed-mesh section has invalid quantization codec")
         first_packed, first_shared, first_primitive, first_run = struct.unpack_from(
             "<4I", graph.buf, section_offset + 0x48
         )
         packed_count, primitive_count = struct.unpack_from("<BB", graph.buf, section_offset + 0x58)
+        if packed_count and not all(math.isfinite(value) for value in codec):
+            raise ValueError("Compressed-mesh section has invalid quantization codec")
         page = struct.unpack_from("<H", graph.buf, section_offset + 0x5E)[0]
         next_shared = (
             struct.unpack_from("<I", graph.buf, section_start + (section_index + 1) * 0x60 + 0x4C)[0]
