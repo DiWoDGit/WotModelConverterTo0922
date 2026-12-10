@@ -1,6 +1,6 @@
 == mods
        22528  0.9.22.0.1/offline_instance_guard_native.pyd
-     8725122  0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod
+     8746365  0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod
            -  configs/offline_lan_0922/  (131 files, installed by this launcher)
 == res_mods
            4  .git/COMMIT_EDITMSG
@@ -10,7 +10,7 @@
          540  .git/config
           73  .git/description
        56560  .git/index
-         462  .git/sourcetreeconfig.json
+         520  .git/sourcetreeconfig.json
          478  .git/hooks/applypatch-msg.sample
         1972  .git/hooks/commit-msg.sample
         4611  .git/hooks/fsmonitor-watchman.sample
