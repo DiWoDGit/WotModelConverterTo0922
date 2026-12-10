@@ -84,7 +84,7 @@ class ContourPngFallbackTests(unittest.TestCase):
                 prefix = 'res/gui/maps/icons/vehicle/contour/'
                 archive.writestr(
                     prefix + 'ussr-R155_Object_277.PNG',
-                    b'\\x89PNG\\r\\n\\x1a\\n'
+                    b'\x89PNG\r\n\x1a\n'
                 )
                 archive.writestr(
                     prefix + 'ussr-R155_Object_277.dds',
@@ -114,7 +114,7 @@ class ContourPngFallbackTests(unittest.TestCase):
                 'contour' / 'ussr-R155_Object_277.png'
             )
             self.assertTrue(output_png.is_file())
-            self.assertEqual(output_png.read_bytes(), b'\\x89PNG\\r\\n\\x1a\\n')
+            self.assertEqual(output_png.read_bytes(), b'\x89PNG\r\n\x1a\n')
 
 
 if __name__ == '__main__':
