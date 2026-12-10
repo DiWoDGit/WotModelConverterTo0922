@@ -598,6 +598,91 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
             )
 
 
+    def test_audscan_extracts_legacy_fsb_tracks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            special_dir = root / "SPECIAL"
+            special_dir.mkdir()
+            (special_dir / "audscan.exe").write_bytes(b"test executable")
+            packages_0950 = root / "res" / "packages0950"
+            packages_0950.mkdir(parents=True)
+            source_fsb = packages_0950 / "ambient_birds_eagle.fsb"
+            source_fsb.write_bytes(b"FSB5")
+
+            def fake_audscan(args, **kwargs):
+                output_dir = Path(args[args.index("-d") + 1])
+                output_dir.mkdir(parents=True, exist_ok=True)
+                (output_dir / "seagull.wav").write_bytes(b"WAVE")
+                return type(
+                    "ProcessResult",
+                    (),
+                    {"returncode": 0, "stdout": "", "stderr": ""},
+                )()
+
+            with patch.object(converter, "SCRIPT_DIR", special_dir), patch.object(
+                converter.subprocess, "run", side_effect=fake_audscan
+            ) as run_mock:
+                report = converter.extract_legacy_audio_sources(
+                    (packages_0950,),
+                    special_dir,
+                    logging.getLogger("special-audscan-fsb-test"),
+                )
+
+            self.assertEqual(report["count"], 1)
+            self.assertEqual(report["sample_extractor"], str(special_dir / "audscan.exe"))
+            self.assertEqual(report["files"][0]["sample_count"], 1)
+            self.assertEqual(report["files"][0]["sample_extract_status"], "complete")
+            self.assertEqual(run_mock.call_args.args[0][1], "extract")
+            self.assertTrue(
+                (
+                    special_dir / "res_mods" / "_special_sources" / "audio"
+                    / "packages0950" / "audio" / "ambient_birds_eagle_samples"
+                    / "seagull.wav"
+                ).is_file()
+            )
+
+    def test_audscan_extracts_wwise_bnk_and_pck_media(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            client_dir = root / "Client"
+            audio_dir = client_dir / "res" / "packages" / "audioww.pkg" / "audioww"
+            audio_dir.mkdir(parents=True)
+            (audio_dir / "Init.bnk").write_bytes(b"BKHD" + b"\x00" * 12)
+            (audio_dir / "battle.pck").write_bytes(b"AKPK" + b"\x00" * 12)
+            special_dir = root / "SPECIAL"
+            special_dir.mkdir()
+            (special_dir / "audscan.exe").write_bytes(b"test executable")
+
+            def fake_audscan(args, **kwargs):
+                output_dir = Path(args[args.index("-d") + 1])
+                output_dir.mkdir(parents=True, exist_ok=True)
+                (output_dir / "1001.wem").write_bytes(b"WEM1")
+                return type(
+                    "ProcessResult",
+                    (),
+                    {"returncode": 0, "stdout": "", "stderr": ""},
+                )()
+
+            with patch.object(converter, "SCRIPT_DIR", special_dir), patch.object(
+                converter.subprocess, "run", side_effect=fake_audscan
+            ) as run_mock:
+                report = converter.inventory_target_wwise(
+                    client_dir, special_dir, dry_run=False
+                )
+
+            output_root = (
+                special_dir / "res_mods" / "_special_sources" / "audio" / "0.9.22"
+            )
+            self.assertEqual((report["bnk_count"], report["pck_count"]), (1, 1))
+            self.assertEqual(report["wem_count"], 2)
+            self.assertEqual(report["extractor"], str(special_dir / "audscan.exe"))
+            self.assertTrue(all(call.args[0][1] == "extract" for call in run_mock.call_args_list))
+            self.assertEqual(
+                len(list((output_root / "_extracted").rglob("*.wem"))),
+                2,
+            )
+
+
 class WwiseAudioExtractionTests(unittest.TestCase):
     def test_target_bnk_and_pck_are_copied_and_wem_media_is_unpacked(self):
         with tempfile.TemporaryDirectory() as temporary:
