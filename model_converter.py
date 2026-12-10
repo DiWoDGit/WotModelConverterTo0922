@@ -1237,6 +1237,13 @@ def _package_member_parts(package: Path, parts: tuple[str, ...]) -> tuple[str, .
     model_id = canonical_vehicle_id(package.stem)
     if model_id is None or not parts:
         return parts
+    # Vehicle example ZIPs also store their own textures directly at the
+    # archive root. The visual DataSections still reference those textures
+    # through vehicles/russian/<vehicle-id>/..., so put root-level DDS files
+    # under the same virtual vehicle root as normal/crash/track resources.
+    if len(parts) == 1 and PurePosixPath(parts[0]).suffix.casefold() == ".dds":
+        return ("vehicles", "russian", model_id, *parts)
+
     first_branch = next(
         (index for index, part in enumerate(parts) if part.casefold() in VEHICLE_BRANCHES),
         None,
@@ -4254,7 +4261,16 @@ def build_external_resource_index(packages: list[Path]) -> dict[str, tuple[Path,
                     suffix = PurePosixPath(info.filename).suffix.casefold()
                     if suffix not in EXTERNAL_ASSET_EXTENSIONS:
                         continue
-                    for key in _resource_lookup_keys(info.filename):
+                    # Apply the same virtual vehicle root used by model
+                    # discovery. In particular, root-level DDS files in a
+                    # vehicle-named example ZIP must be indexable by the full
+                    # vehicles/<nation>/<vehicle-id>/<texture>.dds path stored
+                    # inside its visual DataSections.
+                    member_parts = _package_member_parts(
+                        package, clean_parts(info.filename)
+                    )
+                    normalized_member = "/".join(member_parts)
+                    for key in _resource_lookup_keys(normalized_member):
                         # Keep the first package entry consistently. The selected
                         # vehicle's own file always takes precedence in its tree.
                         index.setdefault(key, (package, info.filename))
