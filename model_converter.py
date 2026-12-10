@@ -656,9 +656,9 @@ class HavokTag0Graph:
                 raise ValueError(
                     f"Havok collision shape graph contains a cycle at ITEM {shape_ref}"
                 )
-            if len(visited) >= 48:
+            if len(visited) > 48:
                 raise ValueError(
-                    f"Havok collision shape graph exceeds maximum depth of 48 at ITEM {shape_ref}"
+                    f"Havok collision shape graph exceeds maximum depth of 49 at ITEM {shape_ref}"
                 )
             visited = visited | {shape_ref}
             shape_item = self.item(shape_ref)
