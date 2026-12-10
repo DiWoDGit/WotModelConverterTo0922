@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root><ids /><shared><Saurer_NY><userString>#france_vehicles:Saurer_NY</userString><tags>diesel</tags><level>1</level><price>99800</price><notInShop>true</notInShop><soundPC>/d70d_ny/d70d_sfx/engine_pc</soundPC><soundNPC>/d70d_ny/d70d_sfx/engine_npc</soundNPC><power>1500</power><weight>750</weight><maxHealth>260</maxHealth><maxRegenHealth>129</maxRegenHealth><repairCost>8</repairCost><fireStartingChance>0.15</fireStartingChance></Saurer_NY></shared></root>
