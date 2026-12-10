@@ -81,36 +81,59 @@ def _install_hook():
 
     def _patched_set_vehicle_data(self, vehicle_descr=None):
         original_method(self, vehicle_descr)
-        if vehicle_descr is None:
-            return
 
         icon_name = getattr(self, 'iconName', None)
+        icon_path = getattr(self, 'iconPath', None)
+        print(
+            '[ContourPNG] VehicleTypeInfoVO called: descr=%r name=%r path=%r'
+            % (vehicle_descr is not None, icon_name, icon_path)
+        )
+
+        if vehicle_descr is None:
+            return
         if not icon_name or icon_name == settings.UNKNOWN_CONTOUR_ICON_NAME:
+            print('[ContourPNG] Skipped unknown vehicle icon')
             return
 
-        cache_key = (str(icon_name).lower(), str(self.iconPath).lower())
+        cache_key = (str(icon_name).lower(), str(icon_path).lower())
         resolved_path = _ICON_PATH_CACHE.get(cache_key)
         if resolved_path is None:
             def _is_file(resource_path):
                 try:
-                    return ResMgr.isFile(resource_path)
-                except Exception:
+                    exists = ResMgr.isFile(resource_path)
+                    print(
+                        '[ContourPNG] ResMgr.isFile(%s) -> %r'
+                        % (resource_path, exists)
+                    )
+                    return exists
+                except Exception as error:
+                    print(
+                        '[ContourPNG] ResMgr.isFile(%s) raised %r'
+                        % (resource_path, error)
+                    )
                     return False
 
             resolved_path = resolve_contour_icon_path(
                 icon_name,
-                self.iconPath,
+                icon_path,
                 _is_file,
                 settings.UNKNOWN_CONTOUR_ICON_SF_PATH
             )
             _ICON_PATH_CACHE[cache_key] = resolved_path
-            if resolved_path == settings.UNKNOWN_CONTOUR_ICON_SF_PATH:
-                print('[ContourPNG] No contour PNG for %s; using unknown.png' % icon_name)
+            print(
+                '[ContourPNG] Selected icon: name=%s path=%s'
+                % (icon_name, resolved_path)
+            )
 
         self.iconPath = resolved_path
+        print('[ContourPNG] Applied iconPath=%s' % self.iconPath)
 
     _patched_set_vehicle_data._contour_png_fallback_hook = True
     setattr(vehicle_type_info_class, method_name, _patched_set_vehicle_data)
+    print(
+        '[ContourPNG] Hook patched: %s.%s'
+        % (vehicle_type_info_class.__name__, method_name)
+    )
     print('[ContourPNG] WoT 0.9.22 contour fallback hook loaded')
 
 
