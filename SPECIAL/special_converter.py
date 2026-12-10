@@ -1999,10 +1999,8 @@ def inventory_target_wwise(client_dir: Path, special_dir: Path, dry_run: bool = 
                 if extraction_root.exists():
                     shutil.rmtree(extraction_root)
                 extraction_root.mkdir(parents=True, exist_ok=True)
-                extraction_input = extraction_root / destination.name
-                shutil.copy2(destination, extraction_input)
                 item["wem_count"], item["extract_status"], item["extract_error"] = (
-                    _extract_wwise_media(extraction_input, extraction_root, audscan, bnkextr)
+                    _extract_wwise_media(destination, extraction_root, audscan, bnkextr)
                 )
                 if item["extract_status"].startswith("failed:"):
                     logging.warning(
