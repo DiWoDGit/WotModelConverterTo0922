@@ -500,8 +500,28 @@ def _validate_compressed_shape_features(shape, graph):
                             "Compressed mesh contains unsupported externShapes data"
                         )
             elif value not in (None, 0, False, [], {}):
+                shape_item = graph.item(shape.get("item"))
+                shape_type_info = graph.types[shape_item["type_index"]]
+                extern_member = [
+                    member for member in graph._all_members(shape_type_info)
+                    if member["name"].casefold() == "externshapes"
+                ]
+                member_details = []
+                for member in extern_member:
+                    member_type = graph.types[member["type_index"]]
+                    member_details.append({
+                        "offset": member["offset"],
+                        "type_index": member["type_index"],
+                        "type": member_type.get("name"),
+                        "size": member_type.get("resolved_size"),
+                        "format": member_type.get("resolved_format"),
+                        "subtype": member_type.get("subtype"),
+                        "members": graph._all_members(member_type),
+                    })
                 raise ValueError(
-                    "Compressed mesh contains an undecoded externShapes value"
+                    "Compressed mesh contains an undecoded externShapes value: "
+                    "shape_type=%s value=%r reflected=%r"
+                    % (shape_item.get("type"), value, member_details)
                 )
 
 
