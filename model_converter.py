@@ -50,7 +50,7 @@ LEGACY_COLLISION_VERTEX_BLOB_DATA = _decode_datasection_blob_text(
     LEGACY_COLLISION_VERTEX_BLOB_TEXT
 )
 
-VEHICLE_BRANCHES = {"normal", "crash", "track", "collision_client"}
+VEHICLE_BRANCHES = {"normal", "crash", "track", "collision", "collision_client"}
 
 VEHICLE_ID_RE = re.compile(r"^[A-Za-z]{1,4}\d{1,5}(?:[_-][A-Za-z0-9][A-Za-z0-9_-]*)?$")
 
