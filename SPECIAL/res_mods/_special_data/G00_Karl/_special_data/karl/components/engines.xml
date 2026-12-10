@@ -1,2 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<root><ids /><shared><Karlengine><userString>#germany_vehicles:Karlengine</userString><tags>gasoline</tags><level>1</level><price>0</price><notInShop>true</notInShop><sound>/vehicles/tanks/light/tiger</sound><power>1200</power><weight>500</weight><maxHealth>44</maxHealth><maxRegenHealth>22</maxRegenHealth><repairCost>0</repairCost><fireStartingChance>0.1</fireStartingChance></Karlengine></shared></root>
