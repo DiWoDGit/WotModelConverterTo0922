@@ -7,9 +7,11 @@ new-to-legacy converter and installs only into res_mods2/0.9.22.0.1.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import logging
+import math
 import re
 import struct
 import zipfile
@@ -169,6 +171,53 @@ class BigWorldDataSectionReader:
         return root
 
 
+class PackedXmlReader(BigWorldDataSectionReader):
+    """Decode BigWorld Packed XML with the XML-specific value conventions."""
+
+    def _value(self, descriptor: int, previous: int, node: ET.Element, depth: int) -> None:
+        kind = (descriptor >> 28) & 0xF
+        end = descriptor & 0x0FFFFFFF
+        length = end - previous
+        if length < 0:
+            raise ValueError("Non-monotonic Packed XML offsets")
+        if kind == 0:
+            self._section(node, depth + 1)
+            return
+        raw = self._read(length)
+        if self.preserve_types:
+            node.set("_bw_type", str(kind))
+        if kind == 1:
+            node.text = raw.decode("utf-8")
+        elif kind == 2:
+            node.text = str(self._decode_int(raw))
+        elif kind == 3:
+            if length % 4:
+                raise ValueError("Packed XML float-array size is not divisible by 4")
+            values = struct.unpack("<" + "f" * (length // 4), raw) if raw else ()
+            if not all(math.isfinite(value) for value in values):
+                raise ValueError("Packed XML contains a non-finite float")
+            if len(values) == 12:
+                for row_index in range(4):
+                    row = ET.SubElement(node, f"row{row_index}")
+                    row.text = " ".join(
+                        format(value, ".9g")
+                        for value in values[row_index * 3:row_index * 3 + 3]
+                    )
+            else:
+                node.text = " ".join(format(value, ".9g") for value in values)
+        elif kind == 4:
+            if length not in (0, 1):
+                raise ValueError(f"Packed XML boolean payload must be 0 or 1 byte, got {length}")
+            node.text = "true" if raw and raw[0] == 1 else "false"
+        elif kind == 5:
+            node.text = base64.b64encode(raw).decode("ascii")
+        elif kind == 6:
+            node.set("encoding", "encrypted-base64")
+            node.text = base64.b64encode(raw).decode("ascii")
+        else:
+            raise ValueError(f"Unsupported Packed XML value type {kind}")
+
+
 def decode_datasection(payload: bytes, preserve_types: bool = False) -> ET.Element:
     return BigWorldDataSectionReader(payload, preserve_types=preserve_types).decode()
 
@@ -318,7 +367,7 @@ def write_primitive_file(sections: list[tuple[str, bytes, bytes]]) -> bytes:
 
 
 def decode_vehicle_xml(payload: bytes) -> ET.Element:
-    return decode_datasection(payload, preserve_types=True)
+    return PackedXmlReader(payload, preserve_types=True).decode()
 
 
 def xml_bytes(root: ET.Element) -> bytes:
