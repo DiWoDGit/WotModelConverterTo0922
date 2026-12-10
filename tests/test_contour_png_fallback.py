@@ -145,6 +145,8 @@ class ContourPngFallbackTests(unittest.TestCase):
                 b'\x89PNG\r\n\x1a\n'
             )
 
+            (contour_dir / 'must-not-copy.dds').write_bytes(b'DDS ')
+
             hook_source = root / 'hook' / 'mod_contour_png_fallback.pyc'
             hook_source.parent.mkdir(parents=True)
             hook_payload = b'compiled-python-27-hook'
@@ -159,6 +161,10 @@ class ContourPngFallbackTests(unittest.TestCase):
                 )
                 self.assertTrue(target.is_file())
                 self.assertEqual(target.read_bytes(), hook_payload)
+                self.assertFalse(
+                    (res_mods / 'gui' / 'maps' / 'icons' / 'vehicle' /
+                     'contour' / 'must-not-copy.dds').exists()
+                )
 
                 hook_source.write_bytes(b'changed-source')
                 merge_files._copy_gui_resources(output, res_mods)
