@@ -235,6 +235,8 @@ def main(archive_path: Path) -> int:
                 return 0
 
             parser = model_converter.load_havok_parser()
+            canonical_root = PurePosixPath("vehicles", "russian", "R155_Object_277")
+            output_vehicle = temp_root / "R155_Object_277"
             for member in havok_members:
                 payload = archive.read(member)
                 inventory = parser.extract_collision_shape_data_items(payload)
@@ -270,8 +272,6 @@ def main(archive_path: Path) -> int:
                     if part.casefold() == "collision_client"
                 )
                 relative_havok = PurePosixPath(*parts[branch_index:])
-                canonical_root = PurePosixPath(*parts[:branch_index])
-                output_vehicle = temp_root / path.stem
                 report = model_converter.generate_collision_resources(
                     payload,
                     member,
@@ -291,6 +291,27 @@ def main(archive_path: Path) -> int:
                     f"material_properties={report.get('material_properties')} "
                     f"body_material_assignments={report.get('body_material_assignments')}"
                 )
+
+            collision_records, collision_errors = (
+                model_converter.validate_collision_model_client_references(
+                    transformed.xml_bytes,
+                    output_vehicle,
+                    canonical_root,
+                    require_local=True,
+                )
+            )
+            if collision_errors or len(collision_records) != len(converted_hit_testers):
+                raise RuntimeError(
+                    "Object 277 collisionModelClient references do not all resolve "
+                    f"to generated collision resources: records={len(collision_records)}, "
+                    f"hit_testers={len(converted_hit_testers)}, errors={collision_errors}"
+                )
+            print(
+                "OBJECT_277_HIT_TESTER_COLLISION_CHAIN "
+                f"hit_testers={len(converted_hit_testers)} "
+                f"resolved={len(collision_records)} "
+                f"resources={[record.get('model') for record in collision_records]}"
+            )
 
     return 0
 
