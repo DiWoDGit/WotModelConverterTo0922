@@ -269,6 +269,12 @@ def load_collision_geometry(primitive_payload, visual_payload, source_name):
         triangle["material_kind"] = material_kinds[material_index]
 
     metrics = analyze_triangles(triangles)
+    metrics["material_name_triangle_counts"] = dict(sorted(
+        Counter(triangle["material_name"] for triangle in triangles).items()
+    ))
+    metrics["material_kind_triangle_counts"] = dict(sorted(
+        Counter(triangle["material_kind"] for triangle in triangles).items()
+    ))
     if metrics["degenerate_triangles"]:
         # Report degenerates, but do not silently discard geometry. The BSP2
         # validator and native probe remain responsible for loadability.
@@ -403,6 +409,23 @@ def compare_collision_geometry(old_geometry, new_geometry):
     )
     old_triangles = old_geometry["triangles"]
     new_triangles = new_geometry["triangles"]
+    old_material_kinds = {
+        item["name"]: item["material_kind"]
+        for item in old_geometry.get("materials", [])
+    }
+    new_material_kinds = {
+        item["name"]: item["material_kind"]
+        for item in new_geometry.get("materials", [])
+    }
+    material_kind_mapping_mismatches = [
+        {
+            "material": name,
+            "old": old_material_kinds.get(name),
+            "new": new_material_kinds.get(name),
+        }
+        for name in sorted(set(old_material_kinds) | set(new_material_kinds))
+        if old_material_kinds.get(name) != new_material_kinds.get(name)
+    ]
 
     old_hit_rays = 0
     new_hit_rays = 0
@@ -477,6 +500,9 @@ def compare_collision_geometry(old_geometry, new_geometry):
         "nearest_distance_delta": delta_stats(distance_deltas),
         "nearest_normal_angle_degrees": delta_stats(normal_angles),
         "nearest_material_kind_disagreements": material_kind_disagreements,
+        "material_kind_mapping_mismatches": material_kind_mapping_mismatches,
+        "old_material_kind_mapping": old_material_kinds,
+        "new_material_kind_mapping": new_material_kinds,
         "per_ray": per_ray,
     }
 
@@ -493,6 +519,7 @@ def format_geometry_comparison(old_geometry, new_geometry, comparison):
         "rays=%d old_hits=%d new_hits=%d hit_mismatch=%d "
         "distance_delta_mean=%s distance_delta_max=%s "
         "normal_angle_mean=%s material_kind_mismatch=%d "
+        "material_map_mismatches=%d "
         "consistent_winding=%d->%d inconsistent_winding=%d->%d "
         "boundary_edges=%d->%d nonmanifold_edges=%d->%d"
         % (
@@ -507,6 +534,7 @@ def format_geometry_comparison(old_geometry, new_geometry, comparison):
             "n/a" if distance["max"] is None else "%.5f" % distance["max"],
             "n/a" if angle["mean"] is None else "%.1fdeg" % angle["mean"],
             comparison["nearest_material_kind_disagreements"],
+            len(comparison["material_kind_mapping_mismatches"]),
             old["consistent_winding_edges"], new["consistent_winding_edges"],
             old["inconsistent_winding_edges"], new["inconsistent_winding_edges"],
             old["boundary_edges"], new["boundary_edges"],
