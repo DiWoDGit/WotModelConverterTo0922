@@ -180,6 +180,50 @@ class ResourceTests(unittest.TestCase):
                 ["vehicles/american/TestTank/model.model"],
             )
 
+    def test_package_index_reads_loose_scripts_in_snapshot_priority(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            packages_0950 = root / "packages0950"
+            packages_0900 = root / "packages0900"
+            scripts_0950 = root / "scripts0950"
+            scripts_0900 = root / "scripts0900"
+            for directory in (packages_0950, packages_0900, scripts_0950, scripts_0900):
+                directory.mkdir()
+
+            member_root = "res/scripts/item_defs/vehicles/usa/components/"
+            with zipfile.ZipFile(packages_0950 / "vehicles_usa.pkg", "w") as archive:
+                archive.writestr(member_root + "shells.xml", b"package-0950")
+                archive.writestr(member_root + "guns.xml", b"package-guns-0950")
+            with zipfile.ZipFile(packages_0900 / "vehicles_usa.pkg", "w") as archive:
+                archive.writestr(member_root + "shells.xml", b"package-0900")
+                archive.writestr(member_root + "guns.xml", b"package-guns-0900")
+
+            shells_path = (
+                scripts_0950 / "item_defs" / "vehicles" / "usa" / "components" / "shells.xml"
+            )
+            shells_path.parent.mkdir(parents=True)
+            shells_path.write_bytes(b"loose-0950")
+            old_guns_path = (
+                scripts_0900 / "item_defs" / "vehicles" / "usa" / "components" / "guns.xml"
+            )
+            old_guns_path.parent.mkdir(parents=True)
+            old_guns_path.write_bytes(b"loose-0900")
+
+            index = converter.PackageIndex(
+                (packages_0950, packages_0900),
+                logging.getLogger("special-converter-test"),
+                top_level_pkg_only=True,
+                loose_script_dirs=(scripts_0950, scripts_0900),
+            )
+            self.assertEqual(
+                index.read("scripts/item_defs/vehicles/usa/components/shells.xml"),
+                b"loose-0950",
+            )
+            self.assertEqual(
+                index.read("scripts/item_defs/vehicles/usa/components/guns.xml"),
+                b"package-guns-0950",
+            )
+
     def test_collision_resource_paths_use_collision_client(self):
         self.assertEqual(
             converter.normalize_collision_client_path(
