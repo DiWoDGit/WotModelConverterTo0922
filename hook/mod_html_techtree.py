@@ -8,27 +8,62 @@ import json
 import os
 import urllib
 import urlparse
+import time
+import traceback
 
-import GUI
-import nations
 
-from gui.Scaleform.daapi.settings.views import VIEW_ALIAS
-from gui.Scaleform.daapi.view.lobby.hangar.BrowserView import BrowserView
-from gui.Scaleform.daapi.view.lobby.techtree import dumpers
-from gui.Scaleform.daapi.view.lobby.techtree.data import NationTreeData
-from gui.Scaleform.daapi.view.lobby.techtree.listeners import TTListenerDecorator
-from gui.Scaleform.daapi.view.lobby.techtree.settings import SelectedNation
-from gui.Scaleform.daapi.view.lobby.techtree.techtree_dp import g_techTreeDP
-from gui.Scaleform.framework import ConditionalViewSettings, ScopeTemplates, ViewTypes
-from gui.game_control.browser_filters import BrowserFilterResult
-from gui.shared import EVENT_BUS_SCOPE, events
-from gui.shared.gui_items.items_actions import factory as ItemsActionsFactory
-from gui.shared.gui_items.items_actions import factory as _ItemsActionsFactory
-from gui.shared.gui_items import GUI_ITEM_TYPE
-from gui.shared import event_dispatcher as shared_events
-from gui.Scaleform.daapi.view.lobby.vehicle_compare.formatters import getTreeNodeCompareData
-from helpers import dependency
-from skeletons.gui.game_control import IVehicleComparisonBasket
+def _html_log(message):
+    """Append one UTF-8 diagnostic record to html.log in the game root."""
+    try:
+        mods_dir = os.path.dirname(os.path.abspath(__file__))
+        version_dir = os.path.abspath(os.path.join(
+            mods_dir, '..', '..', '..', '..'))
+        game_root = os.path.dirname(os.path.dirname(version_dir))
+        if isinstance(message, unicode):
+            text = message
+        elif isinstance(message, str):
+            text = message.decode('utf-8', 'replace')
+        else:
+            text = unicode(message)
+        line = u'[%s] %s\\n' % (
+            time.strftime('%Y-%m-%d %H:%M:%S'), text)
+        stream = open(os.path.join(game_root, 'html.log'), 'ab')
+        try:
+            stream.write(line.encode('utf-8', 'replace'))
+        finally:
+            stream.close()
+    except Exception:
+        pass
+
+
+def _html_log_exception(context):
+    _html_log('%s\\n%s' % (context, traceback.format_exc()))
+
+
+try:
+    import GUI
+    import nations
+
+    from gui.Scaleform.daapi.settings.views import VIEW_ALIAS
+    from gui.Scaleform.daapi.view.lobby.hangar.BrowserView import BrowserView
+    from gui.Scaleform.daapi.view.lobby.techtree import dumpers
+    from gui.Scaleform.daapi.view.lobby.techtree.data import NationTreeData
+    from gui.Scaleform.daapi.view.lobby.techtree.listeners import TTListenerDecorator
+    from gui.Scaleform.daapi.view.lobby.techtree.settings import SelectedNation
+    from gui.Scaleform.daapi.view.lobby.techtree.techtree_dp import g_techTreeDP
+    from gui.Scaleform.framework import ConditionalViewSettings, ScopeTemplates, ViewTypes
+    from gui.game_control.browser_filters import BrowserFilterResult
+    from gui.shared import EVENT_BUS_SCOPE, events
+    from gui.shared.gui_items.items_actions import factory as ItemsActionsFactory
+    from gui.shared.gui_items.items_actions import factory as _ItemsActionsFactory
+    from gui.shared.gui_items import GUI_ITEM_TYPE
+    from gui.shared import event_dispatcher as shared_events
+    from gui.Scaleform.daapi.view.lobby.vehicle_compare.formatters import getTreeNodeCompareData
+    from helpers import dependency
+    from skeletons.gui.game_control import IVehicleComparisonBasket
+except Exception:
+    _html_log_exception('HTML Tech Tree hook import failed')
+    raise
 
 try:
     basestring
@@ -81,6 +116,7 @@ class HTMLTechTreeView(BrowserView):
 
     def __init__(self, ctx=None):
         ctx = dict(ctx or {})
+        _html_log('view init start ctx=%s' % repr(ctx))
         self._data = NationTreeData(dumpers.NationObjDumper())
         self._listener = TTListenerDecorator()
         self._currentNation = None
@@ -91,6 +127,8 @@ class HTMLTechTreeView(BrowserView):
         ctx['url'] = _html_page_url()
         ctx.setdefault('returnAlias', VIEW_ALIAS.LOBBY_HANGAR)
         super(HTMLTechTreeView, self).__init__(ctx)
+        _html_log('view init complete nation=%s url=%s' % (
+            self._currentNation, ctx.get('url')))
 
     def _resolve_load_ctx(self, ctx):
         nation = ctx.get('nation')
@@ -137,48 +175,61 @@ class HTMLTechTreeView(BrowserView):
             raise ValueError('Nation is not available in this client: %s' % nation)
         self._currentNation = nation
         SelectedNation.select(nations.INDICES[nation])
-        self._data.load(nations.INDICES[nation], override=self._get_override())
+        override = self._get_override()
+        _html_log('load tree start nation=%s override=%s' % (nation, override))
+        self._data.load(nations.INDICES[nation], override=override)
+        tree = _json_safe(self._data.dump())
+        nodes = tree.get('nodes', []) if isinstance(tree, dict) else []
+        _html_log('load tree complete nation=%s nodes=%s' % (
+            nation, len(nodes) if isinstance(nodes, (list, tuple)) else 'unknown'))
         return {
             'nation': nation,
-            'tree': _json_safe(self._data.dump())
+            'tree': tree
         }
 
     def _send(self, message):
         encoded = json.dumps(_json_safe(message), ensure_ascii=True)
         browser = getattr(self, '_BrowserView__browser', None)
         if browser is None:
+            _html_log('send skipped: BrowserView browser is not ready')
             return
         try:
             browser.sendMessage(encoded)
+            _html_log('browser.sendMessage ok bytes=%s' % len(encoded))
         except Exception:
-            pass
+            _html_log_exception('browser.sendMessage failed')
         try:
             browser.executeJavascript(
                 'if (window.__wotTreeReceive) { window.__wotTreeReceive(%s); }' % encoded,
                 None
             )
         except Exception:
+            _html_log_exception('browser.executeJavascript(None) failed')
             try:
                 browser.executeJavascript(
                     'if (window.__wotTreeReceive) { window.__wotTreeReceive(%s); }' % encoded,
                     ''
                 )
+                _html_log('browser.executeJavascript fallback ok')
             except Exception:
-                pass
+                _html_log_exception('browser.executeJavascript fallback failed')
 
     def _refresh_tree(self):
         if not self._currentNation:
+            _html_log('refresh skipped: no current nation')
             return
         try:
             result = self._load_tree(self._currentNation)
             self._send({'type': 'push', 'event': 'tree', 'data': result})
         except Exception:
+            _html_log_exception('refresh tree failed nation=%s' % self._currentNation)
             from debug_utils import LOG_CURRENT_EXCEPTION
             LOG_CURRENT_EXCEPTION()
 
     def __filter_navigation(self, url, tags):
         if _QUERY_TAG not in tags:
             return BrowserFilterResult()
+        _html_log('browser request url=%s' % url)
         parsed = urlparse.urlparse(url)
         params = urlparse.parse_qs(parsed.query)
         action = params.get('action', [''])[0]
@@ -187,9 +238,13 @@ class HTMLTechTreeView(BrowserView):
         try:
             payload = json.loads(raw_payload) if raw_payload else {}
         except Exception:
+            _html_log_exception('invalid JSON request payload action=%s' % action)
             payload = {}
+        _html_log('dispatch start action=%s id=%s payload=%s' % (
+            action, request_id, repr(payload)))
         try:
             data = self.__dispatch(action, payload)
+            _html_log('dispatch complete action=%s id=%s' % (action, request_id))
             self._send({
                 'type': 'response',
                 'id': request_id,
@@ -198,6 +253,7 @@ class HTMLTechTreeView(BrowserView):
                 'data': data
             })
         except Exception as error:
+            _html_log_exception('dispatch failed action=%s id=%s' % (action, request_id))
             from debug_utils import LOG_CURRENT_EXCEPTION
             LOG_CURRENT_EXCEPTION()
             self._send({
@@ -210,6 +266,10 @@ class HTMLTechTreeView(BrowserView):
         return BrowserFilterResult(stopNavigation=True)
 
     def __dispatch(self, action, payload):
+        if action == 'log':
+            _html_log('javascript %s: %s' % (
+                payload.get('level', 'INFO'), payload.get('message', '')))
+            return {'accepted': True}
         if action == 'get_nations':
             return self._get_nations()
         if action in ('get_tree', 'select_nation'):
@@ -234,6 +294,7 @@ class HTMLTechTreeView(BrowserView):
             return {'accepted': True}
         if action == 'research':
             veh_cd = int(payload.get('vehCD', 0))
+            _html_log('open research view vehicleCD=%s' % veh_cd)
             exit_event = events.LoadViewEvent(
                 VIEW_ALIAS.LOBBY_TECHTREE,
                 ctx={'nation': self._currentNation}
@@ -297,35 +358,49 @@ class HTMLTechTreeView(BrowserView):
         self._refresh_tree()
 
     def _populate(self):
-        self.browserCtrl.addFilterHandler(self._filterHandler)
-        self._listener.startListen(self)
-        super(HTMLTechTreeView, self)._populate()
+        _html_log('populate start nation=%s' % self._currentNation)
+        try:
+            self.browserCtrl.addFilterHandler(self._filterHandler)
+            _html_log('browser navigation filter installed')
+            self._listener.startListen(self)
+            _html_log('tech tree listener started')
+            super(HTMLTechTreeView, self)._populate()
+            _html_log('populate complete')
+        except Exception:
+            _html_log_exception('populate failed')
+            raise
 
     def _dispose(self):
+        _html_log('dispose start')
         try:
             self.browserCtrl.removeFilterHandler(self._filterHandler)
         except Exception:
-            pass
+            _html_log_exception('remove browser navigation filter failed')
         try:
             self._listener.stopListen()
         except Exception:
-            pass
+            _html_log_exception('stop tech tree listener failed')
         if self._data is not None:
             self._data.clear(full=True)
             self._data = None
         super(HTMLTechTreeView, self)._dispose()
+        _html_log('dispose complete')
 
 
 def _install_hook():
+    _html_log('install hook start')
     try:
         import gui.Scaleform.daapi.view.lobby.techtree as tech_tree_package
         if getattr(tech_tree_package, '_html_techtree_installed', False):
+            _html_log('install hook skipped: already installed')
             return
         original_get_view_settings = tech_tree_package.getViewSettings
 
         def get_view_settings():
             settings = list(original_get_view_settings())
+            _html_log('getViewSettings original count=%s' % len(settings))
             if not settings:
+                _html_log('getViewSettings returned no view settings')
                 return tuple(settings)
             settings[0] = ConditionalViewSettings(
                 VIEW_ALIAS.LOBBY_TECHTREE,
@@ -341,7 +416,9 @@ def _install_hook():
 
         tech_tree_package.getViewSettings = get_view_settings
         tech_tree_package._html_techtree_installed = True
+        _html_log('install hook complete: LOBBY_TECHTREE replaced')
     except Exception:
+        _html_log_exception('install hook failed')
         from debug_utils import LOG_CURRENT_EXCEPTION
         LOG_CURRENT_EXCEPTION()
 

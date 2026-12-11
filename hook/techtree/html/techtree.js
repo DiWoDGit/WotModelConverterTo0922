@@ -38,6 +38,10 @@
     }, 350);
   }
 
+  function reportError(level, message) {
+    try { request('log', {level:level, message:String(message)}); } catch (ignore) {}
+  }
+
   function receive(message) {
     if (typeof message === 'string') {
       try { message = JSON.parse(message); } catch (ignore) { return; }
@@ -51,6 +55,7 @@
     var callback = state.requests[String(message.id)];
     delete state.requests[String(message.id)];
     if (!message.ok) {
+      reportError('ERROR', 'request ' + message.action + ' failed: ' + (message.error || 'unknown error'));
       showError(message.error || 'Tech Tree request failed');
       return;
     }
@@ -76,6 +81,12 @@
 
   window.__wotTreeReceive = receive;
   window.addEventListener('message', function (event) { receive(event.data); }, false);
+  window.onerror = function (message, source, line, column, error) {
+    var details = String(message) + ' at ' + String(source) + ':' + String(line) + ':' + String(column);
+    if (error && error.stack) details += '\\n' + error.stack;
+    reportError('ERROR', details);
+    return false;
+  };
 
   function renderTabs() {
     tabs.innerHTML = '';
@@ -348,5 +359,6 @@
   window.addEventListener('resize', fitStage, false);
   fitStage();
 
+  reportError('INFO', 'HTML Tech Tree page loaded: ' + window.location.href);
   request('get_nations', {});
 })();
