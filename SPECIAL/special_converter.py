@@ -82,7 +82,7 @@ def normalize_collision_client_path(value: str) -> str:
 def normalize_0922_sound_fields(root: ET.Element) -> int:
     """Convert split 0.9.50 soundPC/soundNPC fields to the 0.9.22 sound field."""
     converted = 0
-    for parent in root.iter():
+    for parent in list(root.iter()):
         sound_pc = next(
             (child for child in list(parent) if child.tag.casefold() == "soundpc"),
             None,
