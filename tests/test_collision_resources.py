@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from model_converter import (
+from modules.model_converter import (
     ConvexPiece,
     HavokTag0Graph,
     PrimitiveSection,

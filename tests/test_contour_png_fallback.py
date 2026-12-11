@@ -10,8 +10,8 @@ import sys
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
-import merge_files
-import model_converter
+from modules import pack_engine as merge_files
+from modules import model_converter
 from hook.mod_contour_png_fallback import resolve_contour_icon_path
 
 

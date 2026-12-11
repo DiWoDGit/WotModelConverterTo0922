@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from file_operation_log import configure_file_logger, install_path_audit
+from modules.file_operation_log import configure_file_logger, install_path_audit
 
 
 class PathAuditTests(unittest.TestCase):
