@@ -16,13 +16,81 @@ import sys
 _HTML_LOG_PATH = None
 
 
-def _html_log_path():
-    """Return html.log in the World of Tanks game root."""
+def _game_root():
+    """Resolve the actual Client directory from either supported mod location."""
     mods_dir = os.path.dirname(os.path.abspath(__file__))
-    version_dir = os.path.abspath(os.path.join(
+    install_root = os.path.abspath(os.path.join(
         mods_dir, '..', '..', '..', '..'))
-    game_root = os.path.dirname(os.path.dirname(version_dir))
-    return os.path.join(game_root, 'html.log')
+    parent_name = os.path.basename(os.path.dirname(install_root)).lower()
+    if parent_name == 'res_mods':
+        return os.path.dirname(os.path.dirname(install_root))
+    return install_root
+
+
+def _html_log_path():
+    """Return html.log in the World of Tanks Client root, never the drive root."""
+    return os.path.join(_game_root(), 'html.log')
+
+
+def _html_page_path():
+    """Find installed HTML Tech Tree page under the active res_mods version."""
+    game_root = _game_root()
+    relative_page = os.path.join(
+        'gui', 'flash', 'techtree', 'html', 'index.html')
+    searched = []
+    matches = []
+
+    install_root = os.path.abspath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        '..', '..', '..', '..'))
+    if os.path.basename(os.path.dirname(install_root)).lower() == 'res_mods':
+        candidate = os.path.join(install_root, relative_page)
+        searched.append(candidate)
+        if os.path.isfile(candidate):
+            matches.append(candidate)
+
+    res_mods_root = os.path.join(game_root, 'res_mods')
+    if os.path.isdir(res_mods_root):
+        try:
+            versions = sorted(
+                os.listdir(res_mods_root),
+                key=lambda value: value.lower(),
+                reverse=True)
+        except Exception as error:
+            _html_log_exception(
+                'HTML PAGE SEARCH failed to list res_mods directory=%s' % res_mods_root,
+                error)
+            versions = []
+        for version in versions:
+            version_dir = os.path.join(res_mods_root, version)
+            if not os.path.isdir(version_dir):
+                continue
+            candidate = os.path.join(version_dir, relative_page)
+            searched.append(candidate)
+            if os.path.isfile(candidate) and candidate not in matches:
+                matches.append(candidate)
+
+    direct_candidate = os.path.join(game_root, relative_page)
+    searched.append(direct_candidate)
+    if os.path.isfile(direct_candidate) and direct_candidate not in matches:
+        matches.append(direct_candidate)
+
+    if matches:
+        selected = matches[0]
+        _html_log('HTML PAGE FILE FOUND path=%s size=%s modified=%s candidates=%s' % (
+            selected, os.path.getsize(selected),
+            time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(selected))),
+            repr(matches)))
+        return selected
+
+    _html_log(
+        'HTML PAGE FILE MISSING game_root=%s res_mods_root=%s searched_paths=%s; '
+        'expected install destination is Client\\\\res_mods\\\\<version>\\\\gui\\\\flash\\\\techtree\\\\html\\\\index.html. '
+        'Run the project pack/install step before opening the HTML Tech Tree.' % (
+            game_root, res_mods_root, repr(searched)),
+        level='ERROR')
+    return None
+
 
 
 def _html_log_fallback(message):
@@ -179,16 +247,9 @@ def _json_safe(value):
 
 
 def _html_page_url():
-    mods_dir = os.path.dirname(os.path.abspath(__file__))
-    version_dir = os.path.abspath(os.path.join(mods_dir, '..', '..', '..', '..'))
-    page_path = os.path.join(version_dir, 'gui', 'flash', 'techtree', 'html', 'index.html')
-    if not os.path.isfile(page_path):
-        _html_log('HTML PAGE FILE MISSING path=%s; CEF will not be able to load the Tech Tree UI' % page_path,
-                  level='ERROR')
-    else:
-        _html_log('HTML PAGE FILE FOUND path=%s size=%s modified=%s' % (
-            page_path, os.path.getsize(page_path),
-            time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(page_path)))))
+    page_path = _html_page_path()
+    if page_path is None:
+        return None
     normalised_path = page_path.replace('\\', '/')
     url = 'file:///' + urllib.quote(normalised_path, safe='/:')
     _html_log('HTML PAGE URL resolved url=%s' % url)
@@ -214,6 +275,7 @@ class HTMLTechTreeView(BrowserView):
             self._listener = TTListenerDecorator()
             _html_log('VIEW INIT created TTListenerDecorator=%s' % self._listener.__class__.__name__)
             self._currentNation = None
+            self._viewSizeSeen = False
             self._filterHandler = self.__filter_navigation
             self._canBeClosed = True
             self._override = ''
@@ -221,6 +283,8 @@ class HTMLTechTreeView(BrowserView):
             self._resolve_load_ctx(ctx)
             stage = 'resolve local HTML page URL'
             ctx['url'] = _html_page_url()
+            if not ctx.get('url'):
+                raise IOError('HTML Tech Tree index.html was not found in the installed res_mods directories')
             ctx.setdefault('returnAlias', VIEW_ALIAS.LOBBY_HANGAR)
             _html_log('VIEW INIT BrowserView context url=%s returnAlias=%s nation=%s' % (
                 ctx.get('url'), ctx.get('returnAlias'), self._currentNation))
@@ -233,6 +297,21 @@ class HTMLTechTreeView(BrowserView):
         except Exception as error:
             _html_log_exception(
                 'VIEW INIT FAILED stage=%s ctx=%s' % (stage, repr(ctx)), error)
+            raise
+
+    def viewSize(self, width, height):
+        self._viewSizeSeen = True
+        _html_log('BROWSER VIEW SIZE CALLBACK received width=%s height=%s; BrowserView will start asynchronous browser creation' % (
+            width, height))
+        try:
+            result = super(HTMLTechTreeView, self).viewSize(width, height)
+            _html_log('BROWSER VIEW SIZE CALLBACK dispatched BrowserView.viewSize successfully')
+            return result
+        except Exception as error:
+            _html_log_exception(
+                'BROWSER VIEW SIZE CALLBACK FAILED width=%s height=%s; BrowserView could not start browser creation' % (
+                    width, height),
+                error)
             raise
 
     def _resolve_load_ctx(self, ctx):
@@ -588,9 +667,10 @@ class HTMLTechTreeView(BrowserView):
             _html_log('VIEW POPULATE stage=BrowserView._populate')
             super(HTMLTechTreeView, self)._populate()
             browser = getattr(self, '_BrowserView__browser', None)
-            _html_log('VIEW POPULATE base completed browser_ready=%s browser_type=%s' % (
+            _html_log('VIEW POPULATE base completed browser_ready=%s browser_type=%s viewSize_seen=%s; browser_ready=False is expected until the asynchronous BrowserView.viewSize/load callback completes' % (
                 browser is not None,
-                type(browser).__name__ if browser is not None else 'None'))
+                type(browser).__name__ if browser is not None else 'None',
+                self._viewSizeSeen))
             _html_log('VIEW POPULATE COMPLETE nation=%s' % self._currentNation)
         except Exception as error:
             _html_log_exception(
@@ -602,7 +682,18 @@ class HTMLTechTreeView(BrowserView):
             raise
 
     def _dispose(self):
-        _html_log('VIEW DISPOSE START nation=%s' % self._currentNation)
+        browser = getattr(self, '_BrowserView__browser', None)
+        _html_log('VIEW DISPOSE START nation=%s viewSize_seen=%s browser_ready=%s browser_type=%s' % (
+            self._currentNation, self._viewSizeSeen, browser is not None,
+            type(browser).__name__ if browser is not None else 'None'))
+        if not self._viewSizeSeen:
+            _html_log(
+                'VIEW LIFECYCLE ERROR: BrowserView.viewSize was never called; Scaleform did not request browser creation before this view was disposed',
+                level='ERROR')
+        elif browser is None:
+            _html_log(
+                'VIEW LIFECYCLE ERROR: BrowserView.viewSize was called but BrowserView.__browser is still None; inspect BrowserController.load / getBrowser and CEF creation logs',
+                level='ERROR')
         try:
             _html_log('VIEW DISPOSE stage=remove navigation filter')
             try:
@@ -701,3 +792,6 @@ try:
 except Exception as error:
     _html_log_exception('MODULE INITIALIZATION FAILED while installing HTML Tech Tree hook', error)
     raise
+
+
+class HTMLTechTreeView

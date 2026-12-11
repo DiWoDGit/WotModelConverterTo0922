@@ -81,6 +81,38 @@ class HtmlTechTreeHookTests(unittest.TestCase):
             for node in ast.walk(tree)
         ))
 
+    def test_game_root_and_html_asset_path_match_packaging_layout(self):
+        source = HOOK.read_text(encoding="utf-8")
+        self.assertIn("def _game_root():", source)
+        self.assertIn("if parent_name == 'res_mods':", source)
+        self.assertIn("return os.path.dirname(os.path.dirname(install_root))", source)
+        self.assertIn("return install_root", source)
+        self.assertIn("def _html_page_path():", source)
+        self.assertIn("res_mods_root = os.path.join(game_root, 'res_mods')", source)
+        self.assertIn("'gui', 'flash', 'techtree', 'html', 'index.html'", source)
+        self.assertIn("return os.path.join(_game_root(), 'html.log')", source)
+
+    def test_browser_view_creation_callback_is_logged(self):
+        tree = ast.parse(HOOK.read_text(encoding="utf-8"))
+        view_class = next(
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == "HTMLTechTreeView"
+        )
+        view_size = next(
+            node for node in view_class.body
+            if isinstance(node, ast.FunctionDef) and node.name == "viewSize"
+        )
+        calls = [
+            node for node in ast.walk(view_size)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        ]
+        self.assertTrue(any(node.func.id == "_html_log" for node in calls))
+        self.assertTrue(any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "viewSize"
+            for node in ast.walk(view_size)
+        ))
+
     def test_exception_logger_records_traceback_and_exception_type(self):
         tree = ast.parse(HOOK.read_text(encoding="utf-8"))
         logger = next(
