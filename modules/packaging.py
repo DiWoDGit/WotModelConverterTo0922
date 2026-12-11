@@ -183,12 +183,6 @@ def install_hook_files(res_mods_version: Path | None = None) -> int:
     if not hook_root.is_dir():
         raise FileNotFoundError(f"Hook directory not found: {hook_root}")
 
-    vehicle_override = hook_root / "scripts" / "common" / "items" / "vehicles.pyc"
-    if not vehicle_override.is_file():
-        raise FileNotFoundError(
-            f"Compiled vehicle override not found: {vehicle_override}"
-        )
-
     installed = _install_techtree(destination, _selected_techtree_files())
     techtree_destination = destination / "gui" / "flash" / "techtree"
 

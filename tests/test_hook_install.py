@@ -9,7 +9,7 @@ from modules import packaging
 
 
 class HookInstallTests(unittest.TestCase):
-    def test_installs_tree_overlay_html_assets_and_python_mods(self):
+    def test_installs_tree_overlay_html_assets_and_python_mods_without_vehicle_override(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             hook = root / "hook"
@@ -19,8 +19,7 @@ class HookInstallTests(unittest.TestCase):
             html = tech / "html"
             gui = hook / "gui" / "maps" / "icons" / "test"
             scripts = hook / "scripts" / "client" / "custom"
-            vehicle_scripts = hook / "scripts" / "common" / "items"
-            for folder in (original, modified, html / "assets", gui, scripts, vehicle_scripts):
+            for folder in (original, modified, html / "assets", gui, scripts):
                 folder.mkdir(parents=True, exist_ok=True)
 
             (original / "tree-shared.xml").write_text("stock", encoding="utf-8")
@@ -30,7 +29,6 @@ class HookInstallTests(unittest.TestCase):
             (html / "assets" / "node.png").write_bytes(b"png")
             (gui / "icon.png").write_bytes(b"gui")
             (scripts / "helper.py").write_text("pass", encoding="utf-8")
-            (vehicle_scripts / "vehicles.pyc").write_bytes(b"vehicle-bytecode")
             (hook / "mod_html_techtree.py").write_text("source", encoding="utf-8")
             (hook / "mod_html_techtree.pyc").write_bytes(b"compiled")
             (hook / "mod_contour_png_fallback.pyc").write_bytes(b"contour")
@@ -56,9 +54,8 @@ class HookInstallTests(unittest.TestCase):
                 (destination / "scripts" / "client" / "custom" / "helper.py").read_text(encoding="utf-8"),
                 "pass"
             )
-            self.assertEqual(
-                (destination / "scripts" / "common" / "items" / "vehicles.pyc").read_bytes(),
-                b"vehicle-bytecode"
+            self.assertFalse(
+                (destination / "scripts" / "common" / "items" / "vehicles.pyc").exists()
             )
             mods_dest = destination / "scripts" / "client" / "gui" / "mods"
             self.assertEqual((mods_dest / "mod_html_techtree.py").read_text(encoding="utf-8"), "source")
