@@ -32,14 +32,14 @@ from collections import defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Optional
 
-import config
+from modules import config
 from modules.localization import read_po_file
-from file_operation_log import (
+from modules.file_operation_log import (
     configure_file_logger,
     install_console_tee,
     install_path_audit,
 )
-from vehicle_atlas_merger import merge_vehicle_icon_atlases
+from modules.vehicle_atlas_merger import merge_vehicle_icon_atlases
 
 NEW_CLIENT_DIR = config.RU_CLIENT_PATH
 OLD_CLIENT_DIR = config.LEGACY_CLIENT_PATH

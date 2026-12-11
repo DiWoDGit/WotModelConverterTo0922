@@ -4,7 +4,7 @@ import shutil
 import tempfile
 from pathlib import Path, PurePosixPath
 
-import config
+from modules import config
 from modules import model_converter as models
 from modules import pack_engine
 from modules.hashing import read_json
