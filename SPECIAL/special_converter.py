@@ -79,6 +79,61 @@ def normalize_collision_client_path(value: str) -> str:
     )
 
 
+def normalize_0922_sound_fields(root: ET.Element) -> int:
+    """Convert split 0.9.50 soundPC/soundNPC fields to the 0.9.22 sound field."""
+    converted = 0
+    for parent in root.iter():
+        sound_pc = next(
+            (child for child in list(parent) if child.tag.casefold() == "soundpc"),
+            None,
+        )
+        sound_npc = next(
+            (child for child in list(parent) if child.tag.casefold() == "soundnpc"),
+            None,
+        )
+        if sound_pc is None and sound_npc is None:
+            continue
+
+        sound = next(
+            (child for child in list(parent) if child.tag.casefold() == "sound"),
+            None,
+        )
+        first_index = min(
+            list(parent).index(child)
+            for child in (sound_pc, sound_npc)
+            if child is not None
+        )
+        if sound is None:
+            sound = ET.Element("sound")
+            parent.insert(first_index, sound)
+        sound.text = (
+            sound_pc.text if sound_pc is not None else sound_npc.text
+        )
+        for child in (sound_pc, sound_npc):
+            if child is not None:
+                parent.remove(child)
+        converted += 1
+    return converted
+
+
+def rewrite_collision_client_references(root: ET.Element) -> int:
+    """Keep XML resource references aligned with converted collision_client paths."""
+    pattern = re.compile(r"(^|[\\\\/])collision(?=$|[\\\\/])", re.IGNORECASE)
+    rewritten = 0
+    for node in root.iter():
+        if node.text:
+            updated = pattern.sub(r"\\1collision_client", node.text)
+            if updated != node.text:
+                node.text = updated
+                rewritten += 1
+        for key, value in list(node.attrib.items()):
+            updated = pattern.sub(r"\\1collision_client", value)
+            if updated != value:
+                node.set(key, updated)
+                rewritten += 1
+    return rewritten
+
+
 def normalize_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value.casefold())
 
@@ -814,6 +869,10 @@ def merge_component_catalogues(
                 for key in sorted(shells, key=str.casefold)
                 if key in shell_map
             }
+
+    for nodes in selected.values():
+        for node in nodes.values():
+            normalize_0922_sound_fields(node)
 
     bundle_root = Path(bundle_root)
     result = {
@@ -1591,6 +1650,13 @@ def install_vehicle_config_and_list(
     else:
         merged_config = incoming_config
         config_action = "source-only"
+    sound_fields_converted = normalize_0922_sound_fields(merged_config)
+    collision_paths_rewritten = rewrite_collision_client_references(merged_config)
+    if sound_fields_converted or collision_paths_rewritten:
+        logger.info(
+            "CONFIG_0922_COMPAT vehicle=%s sound_fields=%d collision_paths=%d",
+            vehicle_id, sound_fields_converted, collision_paths_rewritten,
+        )
     if not dry_run:
         atomic_write(target_config_path, xml_bytes(merged_config))
 
