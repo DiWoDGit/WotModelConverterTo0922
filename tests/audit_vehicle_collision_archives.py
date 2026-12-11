@@ -303,7 +303,7 @@ def audit_new_vehicle_hit_tester_refs(
         repository_root / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg" /
         "scripts" / "item_defs" / "vehicles"
     )
-    package_root = repository_root / "xml_demo" / "new" / "scripts.pkg"
+    package_root = repository_root / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
     component_package = temp_root / "component-catalogs.zip"
     with zipfile.ZipFile(component_package, "w", zipfile.ZIP_DEFLATED) as archive:
         for component_file in vehicles_root.rglob("*.xml"):
