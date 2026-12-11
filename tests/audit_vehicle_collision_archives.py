@@ -300,7 +300,7 @@ def audit_new_vehicle_hit_tester_refs(
     """Run the converter's XML + hitTester cleanup/validation on real new Havok IDs."""
     repository_root = Path(__file__).resolve().parents[1]
     vehicles_root = (
-        repository_root / "xml_demo" / "new" / "scripts.pkg" /
+        repository_root / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg" /
         "scripts" / "item_defs" / "vehicles"
     )
     package_root = repository_root / "xml_demo" / "new" / "scripts.pkg"

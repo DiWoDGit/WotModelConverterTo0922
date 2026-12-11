@@ -14,7 +14,7 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
     def test_new_vehicle_xml_preserves_old_hit_tester_links_for_archive_pairs(self):
         repository_root = Path(__file__).resolve().parents[1]
         new_xml_root = (
-            repository_root / "xml_demo" / "new" / "scripts.pkg" /
+            repository_root / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg" /
             "scripts" / "item_defs" / "vehicles" / "china"
         )
         old_xml_root = (

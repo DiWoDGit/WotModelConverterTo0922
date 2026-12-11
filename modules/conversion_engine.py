@@ -8,6 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import config
 import model_converter as models
 import xml_converter as xml
 from file_operation_log import (
@@ -16,14 +17,13 @@ from file_operation_log import (
     install_path_audit,
 )
 
-# Client roots requested for this setup. Packages are always res/packages.
-NEW_CLIENT_DIR = Path(r"C:\Games\Tanki")
-OLD_CLIENT_DIR = Path(r"C:\Tanki0922\Client")
-NEW_PACKAGES_DIR = NEW_CLIENT_DIR / "res" / "packages"
+NEW_CLIENT_DIR = config.RU_CLIENT_PATH
+OLD_CLIENT_DIR = config.LEGACY_CLIENT_PATH
+NEW_PACKAGES_DIR = config.RU_PACKAGES_PATH
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-INPUT_CSV = SCRIPT_DIR / "input.csv"
-OUTPUT_DIR = SCRIPT_DIR / "output"
+SCRIPT_DIR = config.PROJECT_ROOT
+INPUT_CSV = config.INPUT_CSV
+OUTPUT_DIR = config.CONVERTED_DIR
 
 
 def _list_packages(packages_dir: Path) -> list[Path]:
@@ -46,7 +46,7 @@ def main(
     active_packages_dir = Path(packages_dir) if packages_dir is not None else NEW_PACKAGES_DIR
     active_output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     active_model_ids = list(model_ids) if model_ids is not None else None
-    logger = configure_file_logger(SCRIPT_DIR / "errors" / "convert.log", "wot-convert")
+    logger = configure_file_logger(config.LOG_DIR / "convert.log", "wot-convert")
     restore_console = install_console_tee(logger)
     restore_audit = install_path_audit(logger, [active_output_dir])
     logger.info("CONVERT_START script_dir=%s", SCRIPT_DIR)
@@ -170,7 +170,7 @@ def main(
     )
     localization_catalog_index = xml.build_localization_catalog_index(
         packages, groups,
-        extracted_res_root=extracted_res_root if extracted_res_root is not None else NEW_CLIENT_DIR / "res",
+        extracted_res_root=(extracted_res_root if extracted_res_root is not None else (None if package_files is not None else NEW_CLIENT_DIR / "res")),
     )
     print(f"Каталогов локализации найдено: {len(localization_catalog_index)}")
     localization_cache: dict[str, dict[str, str]] = {}
@@ -401,5 +401,4 @@ def main(
     return result
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+

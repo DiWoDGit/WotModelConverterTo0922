@@ -58,7 +58,7 @@ def _component_weight_archive(root: Path, destination: Path) -> None:
 
 def main(archive_path: Path) -> int:
     config_path = (
-        REPOSITORY_ROOT / "xml_demo" / "new" / "scripts.pkg" / "scripts" /
+        REPOSITORY_ROOT / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg" / "scripts" /
         "item_defs" / "vehicles" / "ussr" / "R155_Object_277.xml"
     )
     if not config_path.is_file():

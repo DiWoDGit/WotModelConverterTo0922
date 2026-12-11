@@ -24,11 +24,11 @@ import model_converter
 import xml_converter
 import run_legacy_convert
 
-ROOT = Path(__file__).resolve().parent
-XML_SOURCE_ROOT = ROOT / "xml_demo" / "new" / "scripts.pkg"
-MODEL_ARCHIVES_DIR = ROOT / "model_examples" / "all_ussr_actual_new"
-INPUT_CSV = ROOT / "input.csv"
-OUTPUT_DIR = ROOT / "output"
+ROOT = Path(__file__).resolve().parents[1]
+XML_SOURCE_ROOT = ROOT / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
+MODEL_ARCHIVES_DIR = ROOT / "tests" / "fixtures" / "model_examples" / "all_ussr_actual_new"
+INPUT_CSV = ROOT / "Input.csv"
+OUTPUT_DIR = ROOT / "Output" / "Converted"
 CONVERSION_REPORT_PATH = ROOT / "errors" / "clean-install-conversion.json"
 DEFAULT_REPORT_PATH = ROOT / "errors" / "ussr-conversion-report.log"
 

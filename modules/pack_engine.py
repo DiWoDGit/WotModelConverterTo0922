@@ -32,6 +32,8 @@ from collections import defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Optional
 
+import config
+from modules.localization import read_po_file
 from file_operation_log import (
     configure_file_logger,
     install_console_tee,
@@ -39,16 +41,14 @@ from file_operation_log import (
 )
 from vehicle_atlas_merger import merge_vehicle_icon_atlases
 
-# ---------------------------------------------------------------------------
-# Hard-coded installation paths (as requested)
-# ---------------------------------------------------------------------------
-NEW_CLIENT_DIR = Path(r"C:\Games\Tanki")
-OLD_CLIENT_DIR = Path(r"C:\Tanki0922\Client")
-RES_MODS_VERSION = Path(r"C:\Tanki0922\Client\res_mods\0.9.22.0.1")
-SCRIPT_DIR = Path(__file__).resolve().parent
-OUTPUT_DIR = SCRIPT_DIR / "output"
-NEW_MO_DIR = NEW_CLIENT_DIR / "res" / "text" / "ru" / "lc_messages"
-OLD_PACKAGES_DIR = OLD_CLIENT_DIR / "res" / "packages"
+NEW_CLIENT_DIR = config.RU_CLIENT_PATH
+OLD_CLIENT_DIR = config.LEGACY_CLIENT_PATH
+RES_MODS_VERSION = config.LEGACY_RES_MODS_VERSION
+SCRIPT_DIR = config.PROJECT_ROOT
+OUTPUT_DIR = config.CONVERTED_DIR
+NEW_MO_DIR = config.EXTRACTED_DIR
+EXTRACTED_DIR = config.EXTRACTED_DIR
+OLD_PACKAGES_DIR = config.LEGACY_CLIENT_PATH / "res" / "packages"
 CONTOUR_HOOK_NAME = "mod_contour_png_fallback.pyc"
 
 VEHICLE_XML_ROOT = Path("scripts") / "item_defs" / "vehicles"
@@ -324,33 +324,41 @@ def _write_mo(messages: dict[str, str]) -> bytes:
 
 
 class SourceMOIndex:
-    """Current-client Russian .mo catalogs indexed by gettext domain."""
-    def __init__(self, directory: Path):
-        self.directory = directory
-        self._catalogs: dict[str, dict[str, str]] = {}
-        self._paths: dict[str, Path] = {}
-        self._loaded: set[str] = set()
-        if directory.is_dir():
-            for path in sorted(directory.rglob("*.mo"), key=lambda p: p.as_posix().casefold()):
-                self._paths.setdefault(path.stem.casefold(), path)
+    """Lazy translation reader for each extracted vehicle's editable text.po."""
 
-    def get(self, domain: str) -> Optional[dict[str, str]]:
-        key = domain.casefold()
-        path = self._paths.get(key)
+    def __init__(self, extracted_root: Path):
+        self.extracted_root = Path(extracted_root)
+        self._catalogs: dict[tuple[str, str], dict[str, str]] = {}
+        self._paths: dict[str, Path] = {}
+        if self.extracted_root.is_dir():
+            for tank_dir in self.extracted_root.iterdir():
+                po_path = tank_dir / "text.po"
+                if tank_dir.is_dir() and po_path.is_file():
+                    self._paths[tank_dir.name.casefold()] = po_path
+
+    def get(self, domain: str, vehicle_id: Optional[str] = None) -> Optional[dict[str, str]]:
+        if not vehicle_id:
+            return None
+        vehicle_key = vehicle_id.casefold()
+        path = self._paths.get(vehicle_key)
         if path is None:
             return None
-        if key not in self._loaded:
+        cache_key = (vehicle_key, domain.casefold())
+        if cache_key not in self._catalogs:
             try:
-                self._catalogs[key] = _read_mo(path.read_bytes())
-                self._loaded.add(key)
+                entries = read_po_file(path)
+                self._catalogs[cache_key] = {
+                    msgid: msgstr
+                    for (context, msgid), msgstr in entries.items()
+                    if context.casefold() == domain.casefold()
+                }
             except Exception as exc:
-                print(f"[MO WARN] cannot read source catalogue {path}: {type(exc).__name__}: {exc}", file=sys.stderr)
-                self._catalogs[key] = {}
-                self._loaded.add(key)
-        return self._catalogs[key]
+                print(f"[PO WARN] cannot read {path}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                self._catalogs[cache_key] = {}
+        return self._catalogs[cache_key]
 
-    def path_for(self, domain: str) -> Optional[Path]:
-        return self._paths.get(domain.casefold())
+    def path_for(self, domain: str, vehicle_id: Optional[str] = None) -> Optional[Path]:
+        return self._paths.get(vehicle_id.casefold()) if vehicle_id else None
 
 
 # ---------------------------------------------------------------------------
@@ -484,7 +492,7 @@ def _replace_domain_and_collect(node: ET.Element, owner_vehicle: str,
             # source client's global domain directory.
             if domain.casefold() == owner_vehicle.casefold():
                 return match.group(0)
-            catalog = source_mos.get(domain)
+            catalog = source_mos.get(domain, owner_vehicle)
             if catalog is None:
                 warnings.append(f"{owner_vehicle}: no source .mo catalog for domain '{domain}' (key '{msgid}')")
                 return match.group(0)
@@ -1333,8 +1341,18 @@ def _validate_installed_collision_references(
         logger.info("COLLISION_REFERENCE_CHECK_END checked=%d failed=%d", checked, len(errors))
     return checked, errors
 
-def run() -> int:
-    logger = configure_file_logger(SCRIPT_DIR / "errors" / "merge.log", "wot-merge")
+def run(
+    output_dir: Optional[Path] = None,
+    res_mods_version: Optional[Path] = None,
+    old_packages_dir: Optional[Path] = None,
+    extracted_dir: Optional[Path] = None,
+) -> int:
+    global OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, EXTRACTED_DIR
+    OUTPUT_DIR = Path(output_dir) if output_dir is not None else config.CONVERTED_DIR
+    RES_MODS_VERSION = Path(res_mods_version) if res_mods_version is not None else config.LEGACY_RES_MODS_VERSION
+    OLD_PACKAGES_DIR = Path(old_packages_dir) if old_packages_dir is not None else config.LEGACY_CLIENT_PATH / "res" / "packages"
+    EXTRACTED_DIR = Path(extracted_dir) if extracted_dir is not None else config.EXTRACTED_DIR
+    logger = configure_file_logger(config.LOG_DIR / "pack.log", "wot-merge")
     restore_console = install_console_tee(logger)
     restore_audit = install_path_audit(logger, [OUTPUT_DIR, RES_MODS_VERSION])
     logger.info("MERGE_START script_dir=%s", SCRIPT_DIR)
@@ -1374,7 +1392,7 @@ def run() -> int:
     nation_by_vehicle = _vehicle_nation_map(OUTPUT_DIR)
     print(f"Найдено преобразованных машин: {len(nation_by_vehicle)}")
     package_index = LegacyPackageIndex(OLD_PACKAGES_DIR)
-    source_mos = SourceMOIndex(NEW_MO_DIR)
+    source_mos = SourceMOIndex(EXTRACTED_DIR)
     if not source_mos._paths:
         print(f"[WARN] Russian .mo source folder is empty or missing: {NEW_MO_DIR}", file=sys.stderr)
 
@@ -1641,5 +1659,4 @@ def run() -> int:
     return result
 
 
-if __name__ == "__main__":
-    raise SystemExit(run())
+
