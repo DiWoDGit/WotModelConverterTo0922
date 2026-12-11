@@ -329,7 +329,7 @@ def _install_hook():
                 return tuple(settings)
             settings[0] = ConditionalViewSettings(
                 VIEW_ALIAS.LOBBY_TECHTREE,
-                HTMLTechTreeView,
+                lambda: HTMLTechTreeView,
                 'browserView.swf',
                 ViewTypes.LOBBY_SUB,
                 None,
