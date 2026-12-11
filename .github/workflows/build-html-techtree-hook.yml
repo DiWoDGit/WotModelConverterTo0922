@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "hook/mod_html_techtree.py"
+      - "hook/techtree/html/techtree.js"
       - ".github/workflows/build-html-techtree-hook.yml"
 
 permissions:

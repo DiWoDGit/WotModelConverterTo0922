@@ -116,7 +116,10 @@ class HtmlTechTreeHookTests(unittest.TestCase):
         source = JS.read_text(encoding="utf-8")
         self.assertIn("window.onerror", source)
         self.assertIn("request('log'", source)
-        self.assertIn("HTML Tech Tree page loaded", source)
+        self.assertIn("HTML TECH TREE PAGE LOADED", source)
+        self.assertIn("CEF JS RESPONSE RECEIVED", source)
+        self.assertIn("CEF JS UNCAUGHT ERROR", source)
+        self.assertIn("TREE RENDER COMPLETE", source)
 
     def test_python_response_uses_supported_browser_message_bridge(self):
         tree = ast.parse(HOOK.read_text(encoding="utf-8"))

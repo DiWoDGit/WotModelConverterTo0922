@@ -44,22 +44,61 @@
 
   function receive(message) {
     if (typeof message === 'string') {
-      try { message = JSON.parse(message); } catch (ignore) { return; }
+      try {
+        message = JSON.parse(message);
+      } catch (error) {
+        reportError('ERROR', 'CEF JS MESSAGE JSON PARSE FAILED: ' + String(error) +
+          '; payload=' + message.slice(0, 512));
+        return;
+      }
     }
-    if (!message) return;
+    if (!message || typeof message !== 'object') {
+      reportError('ERROR', 'CEF JS MESSAGE REJECTED: expected an object, received ' +
+        (message === null ? 'null' : typeof message));
+      return;
+    }
     if (message.type === 'push' && message.event === 'tree') {
+      var pushData = message.data || {};
+      var pushTree = pushData.tree || {};
+      var pushNodes = pushTree.nodes || [];
+      reportError('INFO', 'CEF JS MESSAGE RECEIVED type=push event=tree nation=' +
+        String(pushData.nation || '') + ' nodes=' + String(pushNodes.length));
       drawTree(message.data);
       return;
     }
-    if (message.type !== 'response') return;
-    var callback = state.requests[String(message.id)];
-    delete state.requests[String(message.id)];
-    if (!message.ok) {
-      reportError('ERROR', 'request ' + message.action + ' failed: ' + (message.error || 'unknown error'));
-      showError(message.error || 'Tech Tree request failed');
+    if (message.type !== 'response') {
+      reportError('WARNING', 'CEF JS MESSAGE IGNORED: unknown message type=' +
+        String(message.type));
       return;
     }
-    if (callback) callback(message.data);
+
+    var requestId = String(message.id);
+    var callback = state.requests[requestId];
+    delete state.requests[requestId];
+
+    if (!message.ok) {
+      var errorText = message.error || 'unknown Python-side error';
+      reportError('ERROR', 'CEF JS RESPONSE FAILED action=' + String(message.action) +
+        ' id=' + requestId + ' error=' + String(errorText));
+      showError(errorText);
+      return;
+    }
+
+    if (message.action !== 'log') {
+      reportError('INFO', 'CEF JS RESPONSE RECEIVED action=' + String(message.action) +
+        ' id=' + requestId + ' ok=true callback=' + String(!!callback));
+    }
+
+    if (callback) {
+      try {
+        callback(message.data);
+      } catch (error) {
+        reportError('ERROR', 'CEF JS REQUEST CALLBACK FAILED action=' +
+          String(message.action) + ' id=' + requestId + ': ' +
+          String(error && error.stack ? error.stack : error));
+        throw error;
+      }
+    }
     if (message.action === 'get_nations') {
       state.nations = message.data.nations || [];
       renderTabs();
@@ -68,9 +107,17 @@
       for (var i = 0; i < state.nations.length; i++) {
         if (state.nations[i].id === selected) exists = true;
       }
+      reportError('INFO', 'CEF JS NATIONS INITIALIZED count=' +
+        String(state.nations.length) + ' selected=' + String(selected));
       selectNation(exists ? selected : (state.nations.length ? state.nations[0].id : null));
     }
     if (message.action === 'get_tree' || message.action === 'select_nation' || message.action === 'refresh') {
+      var responseData = message.data || {};
+      var responseTree = responseData.tree || {};
+      var responseNodes = responseTree.nodes || [];
+      reportError('INFO', 'CEF JS TREE DATA RECEIVED action=' +
+        String(message.action) + ' nation=' + String(responseData.nation || '') +
+        ' nodes=' + String(responseNodes.length));
       drawTree(message.data);
     }
     if (message.action === 'unlock' || message.action === 'buy' ||
@@ -80,13 +127,38 @@
   }
 
   window.__wotTreeReceive = receive;
-  window.addEventListener('message', function (event) { receive(event.data); }, false);
+  window.addEventListener('message', function (event) {
+    receive(event.data);
+  }, false);
   window.onerror = function (message, source, line, column, error) {
-    var details = String(message) + ' at ' + String(source) + ':' + String(line) + ':' + String(column);
+    var details = String(message) + ' at ' + String(source) + ':' +
+      String(line) + ':' + String(column);
     if (error && error.stack) details += '\n' + error.stack;
-    reportError('ERROR', details);
+    reportError('ERROR', 'CEF JS UNCAUGHT ERROR: ' + details);
     return false;
   };
+  window.addEventListener('unhandledrejection', function (event) {
+    var reason = event && event.reason;
+    var details = reason && reason.stack ? reason.stack : String(reason);
+    reportError('ERROR', 'CEF JS UNHANDLED PROMISE REJECTION: ' + details);
+  }, false);
+
+  var missingElements = [];
+  if (!stage) missingElements.push('#stage');
+  if (!viewport) missingElements.push('#tree-viewport');
+  if (!plane) missingElements.push('#tree-plane');
+  if (!lines) missingElements.push('#tree-lines');
+  if (!nodeLayer) missingElements.push('#tree-nodes');
+  if (!tabs) missingElements.push('#nation-bar');
+  if (!header) missingElements.push('#header');
+  if (!tooltip) missingElements.push('#tooltip');
+  if (missingElements.length) {
+    reportError('ERROR', 'HTML INITIALIZATION FAILED: missing DOM elements ' +
+      missingElements.join(', '));
+  } else {
+    reportError('INFO', 'HTML DOM INITIALIZATION COMPLETE: all required elements found');
+  }
+
 
   function renderTabs() {
     tabs.innerHTML = '';
@@ -119,14 +191,25 @@
   }
 
   function drawTree(result) {
-    if (!result || !result.tree) return;
+    if (!result || !result.tree) {
+      reportError('ERROR', 'TREE DRAW FAILED: Python response has no tree object; result=' +
+        String(result));
+      return;
+    }
     state.nation = result.nation || state.nation;
     state.tree = result.tree;
     state.nodes = result.tree.nodes || [];
+    if (!state.nodes || typeof state.nodes.length !== 'number') {
+      reportError('ERROR', 'TREE DRAW FAILED: tree.nodes is not an array; type=' +
+        typeof state.nodes);
+      state.nodes = [];
+    }
     state.selectedNode = null;
     header.innerHTML = escapeHtml((SHORT_NAMES[state.nation] || state.nation || '').toUpperCase());
     renderTabs();
     renderNodes();
+    reportError('INFO', 'TREE RENDER COMPLETE nation=' + String(state.nation) +
+      ' nodes=' + String(state.nodes.length));
   }
 
   function nodePosition(node) {
@@ -359,6 +442,8 @@
   window.addEventListener('resize', fitStage, false);
   fitStage();
 
-  reportError('INFO', 'HTML Tech Tree page loaded: ' + window.location.href);
+  reportError('INFO', 'HTML TECH TREE PAGE LOADED url=' + window.location.href +
+    ' userAgent=' + navigator.userAgent);
+  reportError('INFO', 'HTML INITIALIZATION: requesting available nations from Python');
   request('get_nations', {});
 })();
