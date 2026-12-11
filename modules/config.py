@@ -15,7 +15,7 @@ EU_PACKAGES_PATH = EU_CLIENT_PATH / PACKAGES_RELATIVE_PATH
 RU_LOCALIZATION_PATH = RU_CLIENT_PATH / "res" / "text" / "ru" / "lc_messages"
 EU_LOCALIZATION_PATH = EU_CLIENT_PATH / "res" / "text" / "ru" / "lc_messages"
 
-INPUT_CSV = PROJECT_ROOT / "Input.csv"
+INPUT_CSV = PROJECT_ROOT / "input.csv"
 OUTPUT_DIR = PROJECT_ROOT / "Output"
 EXTRACTED_DIR = OUTPUT_DIR / "Extracted"
 CONVERTED_DIR = OUTPUT_DIR / "Converted"
