@@ -8,10 +8,10 @@ import shutil
 import sys
 from pathlib import Path
 
-import config
-import model_converter as models
-import xml_converter as xml
-from file_operation_log import (
+from modules import config
+from modules import model_converter as models
+from modules import xml_converter as xml
+from modules.file_operation_log import (
     configure_file_logger,
     install_console_tee,
     install_path_audit,
@@ -71,7 +71,7 @@ def main(
     if active_model_ids is None:
         if not INPUT_CSV.is_file():
             raise SystemExit(
-                f"Не найден обязательный файл input.csv рядом с run_legacy_convert.py:\n{INPUT_CSV}"
+                f"Не найден обязательный файл input.csv рядом с convert.py:\n{INPUT_CSV}"
             )
         active_model_ids = models.read_model_ids(INPUT_CSV)
     model_ids = active_model_ids

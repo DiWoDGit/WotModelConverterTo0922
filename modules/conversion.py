@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
-import config
+from modules import config
 from modules import conversion_engine, xml_converter
 from modules.hashing import directory_hashes, read_json, write_json_atomic
 from modules.localization import read_po, domains_from_po
