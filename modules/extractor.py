@@ -30,26 +30,226 @@ def _packages(client_path: Path) -> list[Path]:
     )
 
 
+VEHICLE_CLASS_TAGS = {"lighttank", "mediumtank", "heavytank", "at-spg", "spg"}
+
+
+def _normalise_model_resource_path(value: str) -> str:
+    parts = models.clean_parts(value)
+    while parts and parts[0].casefold() == "res":
+        parts = parts[1:]
+    return "/".join(parts).casefold()
+
+
+def _model_target_id(value: str) -> str | None:
+    parts = models.clean_parts(value)
+    lowered = tuple(part.casefold() for part in parts)
+    for index, part in enumerate(lowered[:-2]):
+        if part != "vehicles":
+            continue
+        return models.canonical_vehicle_id(parts[index + 2])
+    return None
+
+
+def _is_machine_list_entry(node: ET.Element) -> bool:
+    numeric_id = (node.findtext("id") or "").strip()
+    if not numeric_id.isdigit():
+        return False
+    tags = set((node.findtext("tags") or "").casefold().replace(",", " ").split())
+    return bool(tags & VEHICLE_CLASS_TAGS)
+
+
+def _hull_model_reference(payload: bytes, description: str) -> str | None:
+    try:
+        readable, _representation = xml.unpack_xml_with_namespace_recovery(payload)
+        root = xml.parse_xml_document(readable)
+        reference = root.findtext("./hull/models/undamaged")
+    except Exception as exc:
+        print(
+            f"[WARN] {description}: invalid vehicle config "
+            f"({type(exc).__name__}: {exc})"
+        )
+        return None
+
+    value = (reference or "").strip()
+    if not value.casefold().endswith(".model"):
+        return None
+    normalised = _normalise_model_resource_path(value)
+    if not normalised:
+        return None
+    return value
+
+
 def _discover_ids(packages: list[Path]) -> dict[str, str]:
-    found: dict[str, str] = {}
+    """Discover actual list-backed vehicles and omit duplicate model variants.
+
+    A resource directory named vehicles/<nation>/<ID> is not enough to prove
+    that the ID is a tank. An ID must have a national list.xml entry with a
+    known vehicle-class tag and its own top-level vehicle config containing a
+    hull model reference.
+    """
+    list_entries: dict[tuple[str, str], str] = {}
+    configs: dict[tuple[str, str], tuple[str, str]] = {}
+
     for package in packages:
         try:
             with zipfile.ZipFile(package, "r") as archive:
                 for info in archive.infolist():
                     if info.is_dir():
                         continue
-                    parts = models.clean_parts(info.filename)
-                    vehicle_root = models.find_vehicle_root(parts)
-                    if vehicle_root:
-                        model_id, _root = vehicle_root
-                        found.setdefault(model_id.casefold(), model_id)
+
+                    list_match = xml.vehicle_list_path_parts(info.filename)
+                    if list_match:
+                        nation, _relative = list_match
+                        try:
+                            readable, _representation = xml.unpack_xml_with_namespace_recovery(
+                                archive.read(info)
+                            )
+                            list_root = xml.parse_xml_document(readable)
+                        except Exception as exc:
+                            print(
+                                f"[WARN] Не удалось прочитать список машин "
+                                f"{package.name}::{info.filename}: "
+                                f"{type(exc).__name__}: {exc}"
+                            )
+                        else:
+                            for entry in list(list_root):
+                                model_id = models.canonical_vehicle_id(
+                                    xml._xml_local_name(entry.tag)
+                                )
+                                if model_id is None or not _is_machine_list_entry(entry):
+                                    continue
+                                list_entries.setdefault(
+                                    (nation.casefold(), model_id.casefold()),
+                                    model_id,
+                                )
+
                     config_match = xml.vehicle_config_path_parts(info.filename)
                     if config_match:
-                        model_id, _relative = config_match
-                        found.setdefault(model_id.casefold(), model_id)
+                        model_id, relative = config_match
+                        nation = relative.parts[-2]
+                        key = (nation.casefold(), model_id.casefold())
+                        if key not in configs:
+                            configs[key] = (
+                                model_id,
+                                archive.read(info),
+                            )
         except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
             print(f"[WARN] Не удалось просканировать {package}: {exc}")
-    return found
+
+    candidates: list[dict] = []
+    for key, model_id in list_entries.items():
+        config_record = configs.get(key)
+        if config_record is None:
+            continue
+        config_id, config_payload = config_record
+        reference = _hull_model_reference(
+            config_payload,
+            f"{key[0]}/{config_id}",
+        )
+        if reference is None:
+            continue
+        candidates.append({
+            "model_id": model_id,
+            "family": model_id.split("_", 1)[0].casefold(),
+            "reference": reference,
+            "reference_key": _normalise_model_resource_path(reference),
+            "target_id": _model_target_id(reference),
+        })
+
+    if not candidates:
+        return {}
+
+    # Read only the Hull.model resources actually referenced by candidate
+    # vehicle configs. This avoids loading every model/skin/map object.
+    wanted_paths = {item["reference_key"] for item in candidates}
+    model_payloads: dict[str, bytes] = {}
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir() or not info.filename.casefold().endswith(".model"):
+                        continue
+                    resource_key = _normalise_model_resource_path(info.filename)
+                    if resource_key not in wanted_paths or resource_key in model_payloads:
+                        continue
+                    try:
+                        model_payloads[resource_key] = archive.read(info)
+                    except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+                        print(
+                            f"[WARN] Не удалось прочитать модель "
+                            f"{package.name}::{info.filename}: {exc}"
+                        )
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"[WARN] Не удалось просканировать модели в {package}: {exc}")
+
+    family_members: dict[str, set[str]] = {}
+    for item in candidates:
+        family_members.setdefault(item["family"], set()).add(
+            item["model_id"].casefold()
+        )
+
+    # Prefer the shortest ID (usually the canonical/base vehicle) within each
+    # prefix group. Longer variants are retained only when they have their own
+    # hull link and a byte-distinct Hull.model.
+    candidates.sort(
+        key=lambda item: (
+            item["family"],
+            len(item["model_id"]),
+            item["model_id"].casefold(),
+        )
+    )
+    selected: dict[str, str] = {}
+    seen_links: dict[str, str] = {}
+    seen_models: dict[str, list[tuple[bytes, str]]] = {}
+    excluded = []
+
+    for item in candidates:
+        model_id = item["model_id"]
+        key = model_id.casefold()
+        family = item["family"]
+        reference_key = item["reference_key"]
+        target_id = item["target_id"]
+
+        if (
+            target_id
+            and target_id.casefold() != key
+            and target_id.casefold() in family_members[family]
+        ):
+            excluded.append((model_id, f"hull link points to sibling {target_id}"))
+            continue
+
+        linked_owner = seen_links.get(reference_key)
+        if linked_owner is not None:
+            excluded.append((model_id, f"same hull link as {linked_owner}"))
+            continue
+
+        payload = model_payloads.get(reference_key)
+        if payload is not None:
+            identical_owner = next(
+                (
+                    owner for existing, owner in seen_models.get(family, [])
+                    if existing == payload
+                ),
+                None,
+            )
+            if identical_owner is not None:
+                excluded.append((model_id, f"Hull.model is byte-identical to {identical_owner}"))
+                continue
+
+        selected[key] = model_id
+        seen_links[reference_key] = model_id
+        if payload is not None:
+            seen_models.setdefault(family, []).append((payload, model_id))
+
+    if excluded:
+        print(
+            f"[INFO] Excluded {len(excluded)} clone vehicle(s): "
+            + "; ".join(f"{model_id} ({reason})" for model_id, reason in excluded[:20])
+        )
+        if len(excluded) > 20:
+            print(f"[INFO] ...and {len(excluded) - 20} more clone vehicle(s)")
+
+    return selected
 
 
 def read_extract_sources(path: Path) -> dict[str, tuple[str, str]]:
