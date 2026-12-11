@@ -1239,3 +1239,41 @@ class ConversionActivationFlowTests(unittest.TestCase):
         self.assertEqual(2, result)
         self.assertEqual(["disable"], events)
         enable.assert_not_called()
+
+
+class VehicleXmlErrorCountTests(unittest.TestCase):
+    def test_source_only_config_with_stored_list_is_not_a_blocking_error(self):
+        report = {
+            "vehicle_xml": {
+                "status": "partial",
+                "config": "source-only",
+                "list": "stored:R00_T_50_2",
+                "components": {"errors": [], "warnings": []},
+            }
+        }
+        self.assertEqual(0, converter.vehicle_xml_error_count(report))
+
+    def test_component_errors_remain_blocking_for_source_only_config(self):
+        report = {
+            "vehicle_xml": {
+                "status": "partial",
+                "config": "source-only",
+                "list": "stored:R00_T_50_2",
+                "components": {
+                    "errors": ["engines:V-16M_NY: no source module definition"],
+                    "warnings": [],
+                },
+            }
+        }
+        self.assertEqual(1, converter.vehicle_xml_error_count(report))
+
+    def test_missing_vehicle_list_remains_a_blocking_error(self):
+        report = {
+            "vehicle_xml": {
+                "status": "partial",
+                "config": "source-only",
+                "list": "entry-not-found",
+                "components": {"errors": [], "warnings": []},
+            }
+        }
+        self.assertEqual(1, converter.vehicle_xml_error_count(report))
