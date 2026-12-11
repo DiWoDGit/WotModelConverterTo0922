@@ -89,16 +89,15 @@ class ConvertedPackagingTests(unittest.TestCase):
                 captured["source_catalog_dir"] = kwargs["source_catalog_dir"]
                 return 0
 
-            with patch.object(config, "ORIGINAL_TECHTREE_DIR", original_tree), patch.object(
-                config, "MODIFIED_TECHTREE_DIR", modified_tree
-            ), patch.object(
+            with patch.object(config, "INPUT_CSV", input_csv), patch.object(
+                config, "ORIGINAL_TECHTREE_DIR", original_tree
+            ), patch.object(config, "MODIFIED_TECHTREE_DIR", modified_tree), patch.object(
                 packaging.pack_engine, "run", side_effect=fake_pack_engine
             ):
                 result = packaging.pack_all(
                     converted_dir=converted,
                     res_mods_version=res_mods,
                     old_packages_dir=old_packages,
-                    input_csv=input_csv,
                 )
 
             self.assertEqual(result, 0)
