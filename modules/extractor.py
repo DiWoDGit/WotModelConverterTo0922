@@ -88,7 +88,7 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
     hull model reference.
     """
     list_entries: dict[tuple[str, str], str] = {}
-    configs: dict[tuple[str, str], tuple[str, str]] = {}
+    configs: dict[tuple[str, str], tuple[str, bytes]] = {}
 
     for package in packages:
         try:
