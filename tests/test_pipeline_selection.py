@@ -211,6 +211,40 @@ class ExtractSelectionTests(unittest.TestCase):
         self.assertEqual(len(excluded), 1)
         self.assertIn("longer name than shortest ID R155_Object_277", excluded[0][1])
 
+    def test_only_shortest_length_ties_require_hull_comparison(self):
+        candidates = [
+            {
+                "model_id": "A01_A",
+                "text_id_group": "a01",
+                "reference_key": "vehicles/usa/a01_a/normal/lod0/hull.model",
+            },
+            {
+                "model_id": "A01_B",
+                "text_id_group": "a01",
+                "reference_key": "vehicles/usa/a01_b/normal/lod0/hull.model",
+            },
+            {
+                "model_id": "A01_Long",
+                "text_id_group": "a01",
+                "reference_key": "vehicles/usa/a01_long/normal/lod0/hull.model",
+            },
+        ]
+
+        shortest, tied_shortest, excluded = extractor._shortest_name_candidates(
+            candidates
+        )
+
+        self.assertEqual(
+            {item["model_id"] for item in shortest},
+            {"A01_A", "A01_B"},
+        )
+        self.assertEqual(
+            {item["model_id"] for item in tied_shortest},
+            {"A01_A", "A01_B"},
+        )
+        self.assertEqual(len(excluded), 1)
+        self.assertEqual(excluded[0][0], "A01_Long")
+
     def test_equal_length_names_with_same_hull_are_deduplicated(self):
         candidates = [
             {
