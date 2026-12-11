@@ -734,6 +734,54 @@ class IsolatedBundleAndModScriptTests(unittest.TestCase):
                     shells.findtext("ShellFallback/damage"), "700", nation
                 )
 
+    def test_component_engine_sound_fields_are_converted_for_0922(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            special_dir = Path(temporary) / "SPECIAL"
+            components_dir = (
+                special_dir / "vehicles0950" / "ussr" / "components"
+            )
+            components_dir.mkdir(parents=True)
+            source = ET.fromstring(
+                "<root><ids><EngineNY>12</EngineNY></ids><shared>"
+                "<EngineNY><id>12</id><soundPC>/ny/engine_pc</soundPC>"
+                "<soundNPC>/ny/engine_npc</soundNPC><power>1200</power>"
+                "</EngineNY></shared></root>"
+            )
+            (components_dir / "engines.xml").write_bytes(
+                converter.xml_bytes(source)
+            )
+            config = ET.fromstring(
+                "<root><engines><EngineNY>shared</EngineNY></engines></root>"
+            )
+            logger = logging.getLogger("special-engine-sound-compat-test")
+            empty_index = converter.PackageIndex((), logger)
+            bundle_root = (
+                special_dir / "res_mods" / "_special_data" / "TestEngineTank"
+            )
+
+            report = converter.merge_component_catalogues(
+                special_dir,
+                {"nation": "ussr", "version": "vehicles0950", "stem": "TestEngineTank"},
+                config,
+                empty_index,
+                empty_index,
+                bundle_root,
+                logger,
+            )
+            self.assertEqual(report["errors"], [])
+
+            isolated = converter.decode_vehicle_xml(
+                (bundle_root / "components" / "engines.xml").read_bytes()
+            )
+            self.assertEqual(
+                isolated.findtext("shared/EngineNY/sound"), "/ny/engine_pc"
+            )
+            self.assertIsNone(isolated.find("shared/EngineNY/soundPC"))
+            self.assertIsNone(isolated.find("shared/EngineNY/soundNPC"))
+            self.assertEqual(
+                isolated.findtext("shared/EngineNY/power"), "1200"
+            )
+
     def test_enable_and_disable_affect_only_selected_vehicle(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
