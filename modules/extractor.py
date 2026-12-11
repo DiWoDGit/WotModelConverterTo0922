@@ -62,7 +62,7 @@ def _component_nodes(group: dict, component_index: dict) -> dict[str, list[ET.El
         return {}
     rel, payload, _source = next(iter(config_resources.values()))
     readable, _representation = xml.unpack_xml_with_namespace_recovery(payload)
-    vehicle_root = ET.fromstring(readable)
+    vehicle_root = xml.parse_xml_document(readable)
     nation = rel.parts[-2].casefold() if len(rel.parts) >= 2 else "common"
     references = xml._component_refs_from_vehicle_config(vehicle_root)
     resolved: dict[str, dict[str, ET.Element]] = {}
@@ -280,8 +280,15 @@ def extract_all(
     extracted_dir: Path | None = None,
     client_paths: dict[str, Path] | None = None,
     priority: str | None = None,
+    input_csv: Path | None = None,
 ) -> dict:
     extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
+    input_csv = Path(input_csv or config.INPUT_CSV)
+    requested_ids = models.read_model_ids(input_csv)
+    if not requested_ids:
+        raise ValueError(f"No valid vehicle IDs in {input_csv}")
+    requested_by_key = {model_id.casefold(): model_id for model_id in requested_ids}
+
     client_paths = client_paths or {
         "RU": config.RU_CLIENT_PATH,
         "EU": config.EU_CLIENT_PATH,
@@ -297,10 +304,26 @@ def extract_all(
         if not packages_by_client[client_name]:
             continue
         for key, model_id in _discover_ids(packages_by_client[client_name]).items():
-            selected.setdefault(key, (model_id, client_name))
+            if key in requested_by_key:
+                selected.setdefault(key, (requested_by_key[key], client_name))
 
+    missing_ids = [
+        model_id for model_id in requested_ids
+        if model_id.casefold() not in selected
+    ]
     extracted_dir.mkdir(parents=True, exist_ok=True)
-    summary = {"found": len(selected), "extracted": 0, "unchanged": 0, "preserved": 0, "clients": {}, "errors": []}
+    summary = {
+        "requested": len(requested_ids),
+        "found": len(selected),
+        "missing": missing_ids,
+        "extracted": 0,
+        "unchanged": 0,
+        "preserved": 0,
+        "clients": {},
+        "errors": [],
+    }
+    for model_id in missing_ids:
+        print(f"[WARN] {model_id}: not found in configured client packages")
 
     for client_name in order:
         model_ids = [
