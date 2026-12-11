@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Convert isolated SPECIAL vehicle resources for World of Tanks 0.9.22.0.1.
+"""Convert and install SPECIAL vehicle resources for World of Tanks 0.9.22.0.1.
 
-The converter writes only under SPECIAL/res_mods and keeps each vehicle's list
-entry and component definitions in a private bundle until the enable script merges
-them into the client's common catalogues.
+The conversion stage writes isolated per-vehicle bundles under SPECIAL/res_mods.
+The command-line entry point then replaces the active SPECIAL overlay and installs
+the generated bundles into the client's versioned res_mods catalogues.
 """
 from __future__ import annotations
 
