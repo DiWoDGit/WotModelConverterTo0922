@@ -1,2 +1,3 @@
-stage=worker_exited_before_ready exit_code=0
-stage=worker_process_exit_before_ready exit_code=0
+stage=worker_exited_before_ready exit_code=3
+stage=worker_process_exit_before_ready exit_code=3
+stage=worker_dump_missing win32_error=2
