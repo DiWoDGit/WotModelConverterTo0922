@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
+import os
 import re
 import shutil
 import tempfile
@@ -88,7 +91,7 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
     hull model reference.
     """
     list_entries: dict[tuple[str, str], str] = {}
-    configs: dict[tuple[str, str], tuple[str, bytes]] = {}
+    configs: dict[tuple[str, str], tuple[str, str]] = {}
 
     for package in packages:
         try:
@@ -129,10 +132,19 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
                         nation = relative.parts[-2]
                         key = (nation.casefold(), model_id.casefold())
                         if key not in configs:
-                            configs[key] = (
-                                model_id,
-                                archive.read(info),
-                            )
+                            try:
+                                payload = archive.read(info)
+                                reference = _hull_model_reference(
+                                    payload, f"{key[0]}/{model_id}"
+                                )
+                            except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+                                print(
+                                    f"[WARN] Не удалось прочитать конфиг "
+                                    f"{package.name}::{info.filename}: {exc}"
+                                )
+                            else:
+                                if reference is not None:
+                                    configs[key] = (model_id, reference)
         except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
             print(f"[WARN] Не удалось просканировать {package}: {exc}")
 
@@ -141,13 +153,7 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
         config_record = configs.get(key)
         if config_record is None:
             continue
-        config_id, config_payload = config_record
-        reference = _hull_model_reference(
-            config_payload,
-            f"{key[0]}/{config_id}",
-        )
-        if reference is None:
-            continue
+        config_id, reference = config_record
         candidates.append({
             "model_id": model_id,
             "family": model_id.split("_", 1)[0].casefold(),
@@ -162,7 +168,7 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
     # Read only the Hull.model resources actually referenced by candidate
     # vehicle configs. This avoids loading every model/skin/map object.
     wanted_paths = {item["reference_key"] for item in candidates}
-    model_payloads: dict[str, bytes] = {}
+    model_fingerprints: dict[str, str] = {}
     for package in packages:
         try:
             with zipfile.ZipFile(package, "r") as archive:
@@ -170,10 +176,11 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
                     if info.is_dir() or not info.filename.casefold().endswith(".model"):
                         continue
                     resource_key = _normalise_model_resource_path(info.filename)
-                    if resource_key not in wanted_paths or resource_key in model_payloads:
+                    if resource_key not in wanted_paths or resource_key in model_fingerprints:
                         continue
                     try:
-                        model_payloads[resource_key] = archive.read(info)
+                        payload = archive.read(info)
+                        model_fingerprints[resource_key] = hashlib.sha256(payload).hexdigest()
                     except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
                         print(
                             f"[WARN] Не удалось прочитать модель "
@@ -200,7 +207,7 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
     )
     selected: dict[str, str] = {}
     seen_links: dict[str, str] = {}
-    seen_models: dict[str, list[tuple[bytes, str]]] = {}
+    seen_models: dict[str, list[tuple[str, str]]] = {}
     excluded = []
 
     for item in candidates:
@@ -223,12 +230,12 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
             excluded.append((model_id, f"same hull link as {linked_owner}"))
             continue
 
-        payload = model_payloads.get(reference_key)
-        if payload is not None:
+        fingerprint = model_fingerprints.get(reference_key)
+        if fingerprint is not None:
             identical_owner = next(
                 (
                     owner for existing, owner in seen_models.get(family, [])
-                    if existing == payload
+                    if existing == fingerprint
                 ),
                 None,
             )
@@ -238,8 +245,8 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
 
         selected[key] = model_id
         seen_links[reference_key] = model_id
-        if payload is not None:
-            seen_models.setdefault(family, []).append((payload, model_id))
+        if fingerprint is not None:
+            seen_models.setdefault(family, []).append((fingerprint, model_id))
 
     if excluded:
         print(
@@ -258,6 +265,7 @@ def read_extract_sources(path: Path) -> dict[str, tuple[str, str]]:
         raise FileNotFoundError(f"Не найден {path}. Запустите extract_gen.py для создания extract.csv.")
 
     result: dict[str, tuple[str, str]] = {}
+    excluded_ids: list[str] = []
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
         for line_number, row in enumerate(csv.reader(stream), 1):
             if not row or not any(cell.strip() for cell in row):
@@ -274,6 +282,9 @@ def read_extract_sources(path: Path) -> dict[str, tuple[str, str]]:
             model_id = models.canonical_vehicle_id(raw_id)
             if model_id is None:
                 raise ValueError(f"{path}:{line_number}: invalid vehicle ID {raw_id!r}")
+            if models.is_excluded_vehicle_id(model_id):
+                excluded_ids.append(model_id)
+                continue
             if raw_client not in {"RU", "EU"}:
                 raise ValueError(
                     f"{path}:{line_number}: client must be RU or EU, got {row[1]!r}"
@@ -287,6 +298,11 @@ def read_extract_sources(path: Path) -> dict[str, tuple[str, str]]:
                 )
             result.setdefault(key, (model_id, raw_client))
 
+    if excluded_ids:
+        print(
+            f"[INFO] Excluded {len(excluded_ids)} training/story/onboarding/test IDs "
+            f"from {path}"
+        )
     if not result:
         raise ValueError(f"No valid vehicle IDs in {path}")
     return result
@@ -309,6 +325,7 @@ def generate_extract_csv(
     order = [preferred] + [name for name in client_paths if name != preferred]
 
     selected: dict[str, tuple[str, str]] = {}
+    excluded_count = 0
     for client_name in order:
         if client_name not in {"RU", "EU"}:
             continue
@@ -317,6 +334,9 @@ def generate_extract_csv(
             print(f"[WARN] {client_name}: packages directory not found or empty")
             continue
         for key, model_id in _discover_ids(packages).items():
+            if models.is_excluded_vehicle_id(model_id):
+                excluded_count += 1
+                continue
             selected.setdefault(key, (model_id, client_name))
 
     if not selected:
@@ -342,7 +362,14 @@ def generate_extract_csv(
         f"extract.csv generated: {len(rows)} vehicles "
         f"(RU={per_client['RU']}, EU={per_client['EU']}) -> {output_csv}"
     )
-    return {"generated": len(rows), "clients": per_client, "output": str(output_csv)}
+    if excluded_count:
+        print(f"Excluded {excluded_count} training/story/onboarding/test vehicle IDs")
+    return {
+        "generated": len(rows),
+        "excluded": excluded_count,
+        "clients": per_client,
+        "output": str(output_csv),
+    }
 
 
 def _xml_bytes(root: ET.Element) -> bytes:
@@ -570,6 +597,51 @@ def _extract_group(
     return files, metadata
 
 
+def _read_archive_json(path: Path, member: str) -> dict:
+    try:
+        with zipfile.ZipFile(path, "r") as archive:
+            return json.loads(archive.read(member).decode("utf-8"))
+    except (
+        OSError, KeyError, UnicodeDecodeError, json.JSONDecodeError, zipfile.BadZipFile
+    ):
+        return {}
+
+
+def _write_extracted_archive(
+    target: Path,
+    payloads: dict[str, bytes],
+    metadata: dict,
+    hashes: dict[str, str],
+) -> None:
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.stem}.", suffix=".tmp", dir=target.parent
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        with zipfile.ZipFile(
+            temporary, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
+        ) as archive:
+            for name, payload in sorted(
+                payloads.items(), key=lambda item: item[0].casefold()
+            ):
+                archive.writestr(
+                    name, payload,
+                    compress_type=zipfile.ZIP_DEFLATED, compresslevel=6,
+                )
+            manifest = json.dumps(
+                {"metadata": metadata, "files": hashes},
+                ensure_ascii=False, sort_keys=True, indent=2,
+            ).encode("utf-8")
+            archive.writestr(
+                config.EXTRACTED_SHA_NAME, manifest,
+                compress_type=zipfile.ZIP_DEFLATED, compresslevel=6,
+            )
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def extract_all(
     extracted_dir: Path | None = None,
     client_paths: dict[str, Path] | None = None,
@@ -602,104 +674,131 @@ def extract_all(
         name: _packages(client_paths[name])
         for name in order if name in requested_by_client
     }
-    selected: dict[str, tuple[str, str]] = {}
-    for client_name in order:
-        if client_name not in requested_by_client:
-            continue
-        packages = packages_by_client.get(client_name, [])
-        if not packages:
-            print(f"[WARN] {client_name}: packages directory not found or empty")
-            continue
-        discovered = _discover_ids(packages)
-        for key, model_id in requested_by_client[client_name]:
-            if key in discovered:
-                selected[key] = (model_id, client_name)
-
-    missing_ids = [
-        model_id for key, (model_id, _client) in requested.items()
-        if key not in selected
-    ]
     extracted_dir.mkdir(parents=True, exist_ok=True)
     summary = {
         "requested": len(requested),
-        "found": len(selected),
-        "missing": missing_ids,
+        "found": 0,
+        "missing": [],
         "extracted": 0,
         "unchanged": 0,
         "preserved": 0,
         "clients": {},
         "errors": [],
     }
-    for model_id in missing_ids:
-        source = requested[model_id.casefold()][1]
-        print(f"[WARN] {model_id}: not found in {source} client packages")
 
     for client_name in order:
-        model_ids = [
-            model_id for model_id, source in selected.values() if source == client_name
-        ]
-        if not model_ids:
+        client_requested = requested_by_client.get(client_name, [])
+        if not client_requested:
             continue
-        packages = packages_by_client[client_name]
-        print(f"[{client_name}] extraction IDs: {len(model_ids)}")
+        packages = packages_by_client.get(client_name, [])
+        if not packages:
+            print(f"[WARN] {client_name}: packages directory not found or empty")
+            summary["missing"].extend(model_id for _key, model_id in client_requested)
+            continue
+
+        model_ids = [model_id for _key, model_id in client_requested]
         try:
-            groups = models.load_groups_from_package_files(
-                packages, {item.casefold() for item in model_ids}
+            groups = models.index_group_resources_from_package_files(
+                packages, {model_id.casefold() for model_id in model_ids}
             )
         except FileNotFoundError:
             groups = {}
+
+        # Use the existing extract.csv; only extract_gen.py runs ID discovery.
         xml.attach_vehicle_config_xml(groups, packages, model_ids)
         xml.attach_vehicle_list_entries(groups, packages, model_ids)
+
+        found_ids = {
+            group["model_id"].casefold()
+            for group in groups.values()
+            if (
+                group.get("resource_refs")
+                or group.get("resources")
+                or group.get("config_resources")
+                or group.get("list_entry")
+            )
+        }
+        for key, model_id in client_requested:
+            if key not in found_ids:
+                summary["missing"].append(model_id)
+                print(
+                    f"[WARN] {model_id}: no selected vehicle resources/config/list "
+                    f"in {client_name} packages"
+                )
+        summary["found"] += len(found_ids)
+        selected_ids = {key for key, _model_id in client_requested} & found_ids
+        if not selected_ids:
+            continue
+
+        print(f"[{client_name}] extraction IDs: {len(selected_ids)}")
         component_index = xml.build_component_definition_index(packages)
-        icon_index = models.build_vehicle_icon_index(packages, model_ids)
+        selected_model_ids = [
+            model_id for key, model_id in client_requested if key in selected_ids
+        ]
+        icon_index = models.build_vehicle_icon_index(packages, selected_model_ids)
         external_index = models.build_external_resource_index(packages)
-        localization_index = _build_source_mo_index(Path(client_paths[client_name]), packages)
+        localization_index = _build_source_mo_index(
+            Path(client_paths[client_name]), packages
+        )
         localization_cache: dict[str, dict[str, str]] = {}
 
         best_groups: dict[str, dict] = {}
         for candidate in groups.values():
             key = candidate["model_id"].casefold()
-            previous = best_groups.get(key)
+            if key not in selected_ids:
+                continue
+            resources = candidate.get("resource_refs") or candidate.get("resources", {})
             candidate_score = (
                 bool(candidate.get("config_resources")),
-                bool(candidate.get("resources")),
-                len(candidate.get("resources", {})),
+                bool(resources),
+                len(resources),
                 bool(candidate.get("list_entry")),
+            )
+            previous = best_groups.get(key)
+            previous_resources = (
+                previous.get("resource_refs") or previous.get("resources", {})
+                if previous else {}
             )
             previous_score = (
                 bool(previous and previous.get("config_resources")),
-                bool(previous and previous.get("resources")),
-                len(previous.get("resources", {})) if previous else -1,
+                bool(previous_resources),
+                len(previous_resources),
                 bool(previous and previous.get("list_entry")),
             )
             if previous is None or candidate_score > previous_score:
                 best_groups[key] = candidate
 
-        for group in sorted(best_groups.values(), key=lambda item: item["model_id"].casefold()):
+        for key, group in sorted(
+            best_groups.items(), key=lambda item: item[1]["model_id"].casefold()
+        ):
             model_id = group["model_id"]
-            key = model_id.casefold()
-            if selected.get(key, (None, None))[1] != client_name:
-                continue
-            target = extracted_dir / model_id
+            payloads = None
             try:
+                models.load_group_resources(group)
                 payloads, metadata = _extract_group(
                     group, client_name, Path(client_paths[client_name]), packages,
                     component_index, icon_index, external_index,
-                    localization_index, localization_cache, target,
+                    localization_index, localization_cache, extracted_dir,
                 )
                 hashes = {
                     name: sha256_bytes(payload)
-                    for name, payload in sorted(payloads.items(), key=lambda item: item[0].casefold())
+                    for name, payload in sorted(
+                        payloads.items(), key=lambda item: item[0].casefold()
+                    )
                 }
-                if target.exists():
-                    existing = read_json(target / config.EXTRACTED_SHA_NAME)
+                target = extracted_dir / f"{model_id}.zip"
+                if target.is_file():
+                    existing = _read_archive_json(target, config.EXTRACTED_SHA_NAME)
                     previous_hashes = existing.get("files", {})
                     if not isinstance(previous_hashes, dict):
                         previous_hashes = {}
 
                     if previous_hashes == hashes and existing.get("metadata") == metadata:
                         summary["unchanged"] += 1
-                        print(f"[{client_name}] {model_id}: already extracted; SHA matches")
+                        print(f"[{client_name}] {model_id}: archive SHA matches")
+                        legacy_target = extracted_dir / model_id
+                        if legacy_target.is_dir() and not legacy_target.is_symlink():
+                            shutil.rmtree(legacy_target)
                     else:
                         changed = sorted(
                             name for name in previous_hashes.keys() & hashes.keys()
@@ -709,44 +808,32 @@ def extract_all(
                         removed = sorted(previous_hashes.keys() - hashes.keys())
                         summary.setdefault("source_changes", []).append(model_id)
                         print(
-                            f"[SHA MISMATCH] {model_id}: "
-                            f"changed={len(changed)}, added={len(added)}, removed={len(removed)}, "
+                            f"[SHA MISMATCH] {model_id}: changed={len(changed)}, "
+                            f"added={len(added)}, removed={len(removed)}, "
                             f"metadata_changed={existing.get('metadata') != metadata}. "
-                            "Existing Extracted files were preserved."
+                            "Existing archive preserved."
                         )
-                        for name in changed:
-                            print(
-                                f"  [SHA] {name}: saved={previous_hashes[name]} "
-                                f"source={hashes[name]}"
-                            )
-                        for name in added:
-                            print(f"  [SHA ADDED] {name}: source={hashes[name]}")
-                        for name in removed:
-                            print(f"  [SHA REMOVED] {name}: saved={previous_hashes[name]}")
-                    summary["preserved"] = summary.get("preserved", 0) + 1
+                    summary["preserved"] += 1
                     continue
 
-                temporary = Path(tempfile.mkdtemp(prefix=f".{model_id}.", dir=extracted_dir))
-                try:
-                    for name, payload in payloads.items():
-                        destination = temporary.joinpath(*PurePosixPath(name).parts)
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        destination.write_bytes(payload)
-                    write_json_atomic(temporary / config.EXTRACTED_SHA_NAME, {
-                        "metadata": metadata,
-                        "files": hashes,
-                    })
-                    if target.exists():
-                        shutil.rmtree(target)
-                    temporary.replace(target)
-                finally:
-                    if temporary.exists():
-                        shutil.rmtree(temporary, ignore_errors=True)
+                _write_extracted_archive(target, payloads, metadata, hashes)
+                legacy_target = extracted_dir / model_id
+                if legacy_target.is_dir() and not legacy_target.is_symlink():
+                    shutil.rmtree(legacy_target)
                 summary["extracted"] += 1
+                print(f"[{client_name}] {model_id}: saved {target.name}")
             except Exception as exc:
-                summary["errors"].append({"model_id": model_id, "error": f"{type(exc).__name__}: {exc}"})
+                summary["errors"].append({
+                    "model_id": model_id,
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
                 print(f"[ERROR] {model_id}: {type(exc).__name__}: {exc}")
-        summary["clients"][client_name] = len(model_ids)
+            finally:
+                # Release each vehicle's payload memory before processing the next one.
+                group["resources"] = {}
+                payloads = None
+
+        summary["clients"][client_name] = len(selected_ids)
 
     print(
         f"Extraction finished: extracted={summary['extracted']}, "

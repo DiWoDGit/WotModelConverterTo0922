@@ -33,7 +33,7 @@ from pathlib import Path, PurePosixPath
 from typing import Optional
 
 from modules import config
-from modules.localization import read_po_file
+from modules.localization import read_po, read_po_file
 from modules.file_operation_log import (
     configure_file_logger,
     install_console_tee,
@@ -323,41 +323,54 @@ def _write_mo(messages: dict[str, str]) -> bytes:
 
 
 class SourceMOIndex:
-    """Lazy translation reader for each extracted vehicle's editable text.po."""
+    """Lazy translation reader for per-vehicle PO files stored in folders or ZIPs."""
 
     def __init__(self, extracted_root: Path):
         self.extracted_root = Path(extracted_root)
         self._catalogs: dict[tuple[str, str], dict[str, str]] = {}
         self._paths: dict[str, Path] = {}
+        self._archives: dict[str, Path] = {}
         if self.extracted_root.is_dir():
             for tank_dir in self.extracted_root.iterdir():
-                po_path = tank_dir / "text.po"
-                if tank_dir.is_dir() and po_path.is_file():
-                    self._paths[tank_dir.name.casefold()] = po_path
+                if tank_dir.is_dir():
+                    po_path = tank_dir / "text.po"
+                    if po_path.is_file():
+                        self._paths[tank_dir.name.casefold()] = po_path
+                elif tank_dir.is_file() and tank_dir.suffix.casefold() == ".zip":
+                    self._archives[tank_dir.stem.casefold()] = tank_dir
 
     def get(self, domain: str, vehicle_id: Optional[str] = None) -> Optional[dict[str, str]]:
         if not vehicle_id:
             return None
         vehicle_key = vehicle_id.casefold()
         path = self._paths.get(vehicle_key)
-        if path is None:
+        archive_path = self._archives.get(vehicle_key)
+        if path is None and archive_path is None:
             return None
         cache_key = (vehicle_key, domain.casefold())
         if cache_key not in self._catalogs:
             try:
-                entries = read_po_file(path)
+                if path is not None:
+                    entries = read_po_file(path)
+                else:
+                    with zipfile.ZipFile(archive_path, "r") as archive:
+                        entries = read_po(archive.read("text.po"))
                 self._catalogs[cache_key] = {
                     msgid: msgstr
                     for (context, msgid), msgstr in entries.items()
                     if context.casefold() == domain.casefold()
                 }
             except Exception as exc:
-                print(f"[PO WARN] cannot read {path}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                source = path if path is not None else archive_path
+                print(f"[PO WARN] cannot read {source}: {type(exc).__name__}: {exc}", file=sys.stderr)
                 self._catalogs[cache_key] = {}
         return self._catalogs[cache_key]
 
     def path_for(self, domain: str, vehicle_id: Optional[str] = None) -> Optional[Path]:
-        return self._paths.get(vehicle_id.casefold()) if vehicle_id else None
+        if not vehicle_id:
+            return None
+        key = vehicle_id.casefold()
+        return self._paths.get(key) or self._archives.get(key)
 
 
 # ---------------------------------------------------------------------------

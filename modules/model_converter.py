@@ -1200,6 +1200,15 @@ def find_vehicle_root(parts: tuple[str, ...]) -> Optional[tuple[str, tuple[str, 
     return None
 
 
+def is_excluded_vehicle_id(value: str) -> bool:
+    """Return whether an ID is a training/story/onboarding or test variant."""
+    lowered = value.casefold()
+    return lowered.endswith("_t") or any(
+        marker in lowered
+        for marker in ("dummy", "mapstraining", "storymode", "newonboarding")
+    )
+
+
 def read_model_ids(path: Path) -> list[str]:
     if not path.is_file():
         raise FileNotFoundError(f"Не найден {path}. Создайте input.csv в корне проекта.")
@@ -1216,6 +1225,9 @@ def read_model_ids(path: Path) -> list[str]:
             normalized = canonical_vehicle_id(value)
             if normalized is None:
                 print(f"[WARN] Пропущен некорректный vehicle ID в input.csv: {value!r}", file=sys.stderr)
+                continue
+            if is_excluded_vehicle_id(normalized):
+                print(f"[INFO] Исключена служебная машина из input.csv: {normalized}", file=sys.stderr)
                 continue
             key = normalized.casefold()
             if key not in seen:
@@ -1244,6 +1256,120 @@ def _package_member_parts(package: Path, parts: tuple[str, ...]) -> tuple[str, .
     if first_branch != 0:
         return parts
     return ("vehicles", "russian", model_id, *parts)
+
+
+def index_group_resources_from_package_files(
+    packages: list[Path], selected_ids: set[str]
+) -> dict[str, dict]:
+    """Index selected vehicle resources without retaining their payload bytes."""
+    packages = sorted(
+        (Path(path) for path in packages if Path(path).is_file()
+         and Path(path).suffix.casefold() in {".pkg", ".zip"}),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    if not packages:
+        raise FileNotFoundError("Не найдены исходные архивы .pkg/.zip.")
+
+    selected_low = {item.casefold() for item in selected_ids}
+    roots: dict[str, tuple[str, tuple[str, ...]]] = {}
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    parts = _package_member_parts(package, clean_parts(info.filename))
+                    found = find_vehicle_root(parts)
+                    if found is None:
+                        continue
+                    model_id, root_parts = found
+                    if model_id.casefold() in selected_low:
+                        roots.setdefault(
+                            "/".join(root_parts).casefold(), (model_id, root_parts)
+                        )
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"Не удалось просканировать {package}: {exc}", file=sys.stderr)
+
+    groups: dict[str, dict] = {
+        key: {
+            "model_id": model_id,
+            "raw_root": PurePosixPath(*parts),
+            "resources": {},
+            "resource_refs": {},
+            "sources": [],
+        }
+        for key, (model_id, parts) in roots.items()
+    }
+
+    # Keep only path metadata. Large model and texture payloads are read for
+    # one vehicle at a time by load_group_resources().
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    parts = _package_member_parts(package, clean_parts(info.filename))
+                    if is_excluded_path("/".join(parts)):
+                        continue
+                    if PurePosixPath(info.filename).suffix.casefold() not in SOURCE_EXTENSIONS:
+                        continue
+
+                    group = None
+                    root_length = 0
+                    for end in range(len(parts) - 1, 0, -1):
+                        candidate = groups.get("/".join(parts[:end]).casefold())
+                        if candidate is not None:
+                            group = candidate
+                            root_length = end
+                            break
+                    if group is None:
+                        continue
+
+                    relative_parts = parts[root_length:]
+                    if not relative_parts or ".." in relative_parts:
+                        continue
+                    relative = PurePosixPath(*relative_parts)
+                    resource_key = relative.as_posix().casefold()
+                    refs = group["resource_refs"]
+                    if resource_key in refs:
+                        continue
+                    refs[resource_key] = (
+                        relative, package, info.filename,
+                        f"{package.name}::{info.filename}",
+                    )
+                    if package.name not in group["sources"]:
+                        group["sources"].append(package.name)
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"Не удалось индексировать ресурсы в {package}: {exc}", file=sys.stderr)
+    return groups
+
+
+def load_group_resources(group: dict) -> dict:
+    """Load resource bytes for only one indexed vehicle."""
+    references = group.pop("resource_refs", {})
+    resources: dict[str, tuple[PurePosixPath, bytes, str]] = {}
+    by_package: dict[Path, list[tuple[str, PurePosixPath, str, str]]] = {}
+    for key, (relative, package, member, source) in references.items():
+        by_package.setdefault(Path(package), []).append(
+            (key, relative, member, source)
+        )
+
+    for package, items in by_package.items():
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for key, relative, member, source in items:
+                    try:
+                        resources[key] = (relative, archive.read(member), source)
+                    except (OSError, RuntimeError, KeyError, zipfile.BadZipFile) as exc:
+                        print(
+                            f"Не удалось прочитать {package.name}::{member}: {exc}",
+                            file=sys.stderr,
+                        )
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"Не удалось открыть архив {package}: {exc}", file=sys.stderr)
+    group["resources"] = resources
+    return resources
 
 
 def load_groups_from_packages(packages_dir: Path, selected_ids: set[str]) -> dict[str, dict]:

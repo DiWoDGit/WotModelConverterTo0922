@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path, PurePosixPath
 
 from modules import config
@@ -24,12 +26,82 @@ def _copy_tree(source: Path, destination: Path) -> int:
     return count
 
 
+def _copy_zip_member(archive: zipfile.ZipFile, member: str, destination: Path) -> None:
+    relative = PurePosixPath(member)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError(f"Unsafe path inside converted archive: {member}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with archive.open(member, "r") as source, destination.open("wb") as target:
+        shutil.copyfileobj(source, target, length=1024 * 1024)
+
+
+def _assemble_converted_archive(
+    archive_path: Path, staging: Path, model_id: str
+) -> bool:
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        try:
+            manifest = json.loads(archive.read(config.CONVERTED_SHA_NAME).decode("utf-8"))
+        except (KeyError, UnicodeDecodeError, json.JSONDecodeError):
+            print(f"[SKIP] {model_id}: converted archive manifest missing or invalid")
+            return False
+        if not manifest.get("sha256"):
+            print(f"[SKIP] {model_id}: converted archive sha256 missing")
+            return False
+
+        metadata = manifest.get("metadata", {})
+        nation = str(metadata.get("nation") or "common")
+        names = set(archive.namelist())
+
+        for member in names:
+            if member.startswith("model/") and not member.endswith("/"):
+                destination = staging.joinpath(*PurePosixPath(member).parts[1:])
+                _copy_zip_member(archive, member, destination)
+
+        vehicle_member = "vehicle.xml"
+        if vehicle_member in names:
+            destination = (
+                staging / "scripts" / "item_defs" / "vehicles" / nation
+                / f"{model_id}.xml"
+            )
+            _copy_zip_member(archive, vehicle_member, destination)
+
+        if "list.xml" in names:
+            _copy_zip_member(
+                archive, "list.xml", staging / "_lists" / f"{model_id}.xml"
+            )
+
+        for member in names:
+            parts = PurePosixPath(member).parts
+            if len(parts) == 2 and parts[0] == "components" and member.endswith(".xml"):
+                category = PurePosixPath(parts[1]).stem.casefold()
+                _copy_zip_member(
+                    archive, member, staging / f"_{category}" / f"{model_id}.xml"
+                )
+
+        if "text.mo" in names:
+            _copy_zip_member(
+                archive, "text.mo",
+                staging / "text" / "lc_messages" / f"{model_id}.mo",
+            )
+    return True
+
+
 def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str]) -> int:
     assembled = 0
     for model_id in model_ids:
+        archive_path = converted_dir / f"{model_id}.zip"
+        if archive_path.is_file():
+            try:
+                if _assemble_converted_archive(archive_path, staging, model_id):
+                    assembled += 1
+            except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
+                print(f"[SKIP] {model_id}: cannot read converted archive: {exc}")
+            continue
+
+        # Backwards compatibility for older output folders.
         tank_dir = converted_dir / model_id
         if not tank_dir.is_dir():
-            print(f"[SKIP] {model_id}: converted data folder missing")
+            print(f"[SKIP] {model_id}: converted data archive/folder missing")
             continue
         manifest = read_json(tank_dir / config.CONVERTED_SHA_NAME)
         if not manifest.get("sha256"):
@@ -66,7 +138,6 @@ def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str]
             shutil.copy2(mo_file, target)
         assembled += 1
     return assembled
-
 
 def _clear_directory(path: Path) -> None:
     """Remove the entire target res_mods version directory for a clean install."""

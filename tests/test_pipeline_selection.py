@@ -92,10 +92,14 @@ class ExtractSelectionTests(unittest.TestCase):
                     return {
                         "r144_k_91": "R144_K_91",
                         "r155_object_277": "R155_Object_277",
+                        "a01_storymode": "A01_StoryMode",
+                        "a02_onboarding": "A02_NewOnBoarding",
+                        "a03_test": "A03_Test_T",
                     }
                 return {
                     "r155_object_277": "R155_Object_277",
                     "gb01_medium_mark_i": "GB01_Medium_Mark_I",
+                    "gb02_dummy": "GB02_Dummy",
                 }
 
             with patch.object(extractor, "_packages", side_effect=lambda client: (
@@ -111,6 +115,7 @@ class ExtractSelectionTests(unittest.TestCase):
                 rows = list(csv.reader(stream))
 
             self.assertEqual(summary["generated"], 3)
+            self.assertEqual(summary["excluded"], 4)
             self.assertEqual(rows[0], ["ID", "Client"])
             self.assertEqual(
                 {row[0]: row[1] for row in rows[1:]},
@@ -138,15 +143,23 @@ class ExtractSelectionTests(unittest.TestCase):
             def packages(client):
                 return expected_packages["RU"] if client == paths["RU"] else expected_packages["EU"]
 
-            def discover(found_packages):
-                if found_packages == [Path("ru.pkg")]:
-                    return {"r144_k_91": "R144_K_91", "r155_object_277": "R155_Object_277"}
-                return {"gb01_medium_mark_i": "GB01_Medium_Mark_I", "gb02_a":"GB02_A"}
+            def index_groups(_packages, selected_ids):
+                return {
+                    model_id: {
+                        "model_id": model_id,
+                        "resources": {},
+                        "resource_refs": {},
+                        "config_resources": {"config": (Path("vehicle.xml"), b"<root/>", "fixture")},
+                        "sources": [],
+                    }
+                    for model_id in selected_ids
+                }
 
             with (
                 patch.object(extractor, "_packages", side_effect=packages),
-                patch.object(extractor, "_discover_ids", side_effect=discover),
-                patch.object(extractor.models, "load_groups_from_package_files", return_value={}) as load_groups,
+                patch.object(extractor.models, "index_group_resources_from_package_files", side_effect=index_groups) as index_groups_mock,
+                patch.object(extractor.models, "load_group_resources"),
+                patch.object(extractor, "_extract_group", return_value=({}, {"model_id": "test"})),
                 patch.object(extractor.xml, "attach_vehicle_config_xml"),
                 patch.object(extractor.xml, "attach_vehicle_list_entries"),
                 patch.object(extractor.xml, "build_component_definition_index", return_value={}),
@@ -163,7 +176,7 @@ class ExtractSelectionTests(unittest.TestCase):
 
             self.assertEqual(summary["requested"], 2)
             self.assertEqual(summary["found"], 2)
-            load_calls = [call.args[1] for call in load_groups.call_args_list]
+            load_calls = [call.args[1] for call in index_groups_mock.call_args_list]
             self.assertEqual(
                 load_calls,
                 [

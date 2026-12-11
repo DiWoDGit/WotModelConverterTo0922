@@ -154,6 +154,69 @@ def _clear_directory(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
 
 
+def _digest_from_hashes(files: dict, metadata: dict) -> str:
+    import hashlib
+    import json
+    payload = json.dumps(
+        {"files": files, "metadata": metadata},
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _read_zip_manifest(path: Path) -> dict:
+    try:
+        with zipfile.ZipFile(path, "r") as archive:
+            import json
+            return json.loads(archive.read(config.EXTRACTED_SHA_NAME).decode("utf-8"))
+    except (
+        OSError, KeyError, UnicodeDecodeError, ValueError, zipfile.BadZipFile
+    ):
+        return {}
+
+
+def _extract_zip_safely(archive_path: Path, destination: Path) -> None:
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        for info in archive.infolist():
+            member = PurePosixPath(info.filename)
+            if member.is_absolute() or ".." in member.parts:
+                raise ValueError(f"Unsafe path in {archive_path.name}: {info.filename}")
+            if info.is_dir():
+                continue
+            target = destination.joinpath(*member.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(info, "r") as source, target.open("wb") as output:
+                shutil.copyfileobj(source, output, length=1024 * 1024)
+
+
+def _write_converted_archive(
+    source: Path, destination: Path, source_digest: str, metadata: dict
+) -> None:
+    import json
+    import os
+
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.stem}.", suffix=".tmp", dir=destination.parent
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        with zipfile.ZipFile(
+            temporary, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
+        ) as archive:
+            for path in sorted(
+                source.rglob("*"), key=lambda item: item.as_posix().casefold()
+            ):
+                if path.is_file():
+                    archive.write(
+                        path, path.relative_to(source).as_posix(),
+                        compress_type=zipfile.ZIP_DEFLATED, compresslevel=6,
+                    )
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def convert_all(
     extracted_dir: Path | None = None,
     converted_dir: Path | None = None,
@@ -179,33 +242,55 @@ def convert_all(
         )
 
     _clear_directory(converted_dir)
-    summary = {"requested": len(model_ids), "converted": 0, "unchanged": 0, "missing": [], "failed": []}
+    summary = {
+        "requested": len(model_ids), "converted": 0, "unchanged": 0,
+        "missing": [], "failed": [],
+    }
 
     for index, model_id in enumerate(model_ids, 1):
-        source = extracted_dir / model_id
-        if not source.is_dir():
+        source_folder = extracted_dir / model_id
+        source_archive = extracted_dir / f"{model_id}.zip"
+        converted_archive = converted_dir / f"{model_id}.zip"
+        converted_folder = converted_dir / model_id
+
+        if not source_archive.is_file() and not source_folder.is_dir():
             summary["missing"].append(model_id)
             print(f"[{index}/{len(model_ids)}] {model_id}: no extracted data, skipped")
             continue
 
-        source_sha_data = read_json(source / config.EXTRACTED_SHA_NAME)
-        if not source_sha_data.get("files"):
-            summary["failed"].append({"model_id": model_id, "error": "missing or invalid Extracted sha.json"})
-            continue
-        source_digest = _source_digest(source, source_sha_data)
-        destination = converted_dir / model_id
-        current = read_json(destination / config.CONVERTED_SHA_NAME)
-        if current.get("sha256") == source_digest:
-            summary["unchanged"] += 1
-            print(f"[{index}/{len(model_ids)}] {model_id}: unchanged")
-            continue
-
-        metadata = source_sha_data.get("metadata", {})
         try:
             with tempfile.TemporaryDirectory(prefix=f"wot_convert_{model_id}_") as temp_name:
                 temporary_root = Path(temp_name)
+                if source_archive.is_file():
+                    source_sha_data = _read_zip_manifest(source_archive)
+                    source_hashes = source_sha_data.get("files", {})
+                    metadata = source_sha_data.get("metadata", {})
+                    if not isinstance(source_hashes, dict) or not source_hashes:
+                        raise ValueError("missing or invalid Extracted zip manifest")
+                    source_digest = _digest_from_hashes(source_hashes, metadata)
+                    source = temporary_root / "extracted"
+                    source.mkdir(parents=True, exist_ok=True)
+                    _extract_zip_safely(source_archive, source)
+                else:
+                    source = source_folder
+                    source_sha_data = read_json(source / config.EXTRACTED_SHA_NAME)
+                    if not source_sha_data.get("files"):
+                        raise ValueError("missing or invalid Extracted sha.json")
+                    metadata = source_sha_data.get("metadata", {})
+                    source_digest = _source_digest(source, source_sha_data)
+
+                current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
+                if (
+                    current.get("sha256") == source_digest
+                    and current.get("metadata") == metadata
+                ):
+                    summary["unchanged"] += 1
+                    print(f"[{index}/{len(model_ids)}] {model_id}: archive unchanged")
+                    continue
+
                 package_path = temporary_root / "extracted_vehicle.zip"
                 engine_output = temporary_root / "converted"
+                reshaped_output = temporary_root / "reshaped"
                 _write_synthetic_package(source, package_path, model_id, metadata)
                 result = conversion_engine.main(
                     model_ids=[model_id],
@@ -219,11 +304,15 @@ def convert_all(
                 if not engine_output.exists():
                     raise RuntimeError("legacy conversion engine produced no output")
                 _reshape_output(
-                    engine_output, destination, model_id, metadata,
+                    engine_output, reshaped_output, model_id, metadata,
                     source, source_digest,
                 )
+                _write_converted_archive(
+                    reshaped_output, converted_archive, source_digest, metadata
+                )
+
             summary["converted"] += 1
-            print(f"[{index}/{len(model_ids)}] {model_id}: converted")
+            print(f"[{index}/{len(model_ids)}] {model_id}: saved {converted_archive.name}")
         except Exception as exc:
             summary["failed"].append({
                 "model_id": model_id,
