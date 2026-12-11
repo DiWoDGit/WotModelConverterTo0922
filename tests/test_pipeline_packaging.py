@@ -9,6 +9,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from modules import packaging
+from modules import config
 from modules.pack_engine import SourceMOIndex
 
 
@@ -40,7 +41,7 @@ class ConvertedPackagingTests(unittest.TestCase):
             self._write_vehicle(converted, "R155_Object_277")
             self._write_vehicle(converted, "R144_K_91")
 
-            input_csv = root / "Input.csv"
+            input_csv = root / "input.csv"
             input_csv.write_text(
                 "model_id\nR155_Object_277\n",
                 encoding="utf-8",
@@ -62,12 +63,13 @@ class ConvertedPackagingTests(unittest.TestCase):
                 captured["source_catalog_dir"] = kwargs["source_catalog_dir"]
                 return 0
 
-            with patch.object(packaging.pack_engine, "run", side_effect=fake_pack_engine):
+            with patch.object(config, "INPUT_CSV", input_csv), patch.object(
+                packaging.pack_engine, "run", side_effect=fake_pack_engine
+            ):
                 result = packaging.pack_all(
                     converted_dir=converted,
                     res_mods_version=res_mods,
                     old_packages_dir=old_packages,
-                    input_csv=input_csv,
                 )
 
             self.assertEqual(result, 0)
