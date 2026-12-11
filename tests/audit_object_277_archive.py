@@ -19,8 +19,8 @@ sys.path.insert(0, str(REPOSITORY_ROOT))
 sys.path.insert(0, str(REPOSITORY_ROOT / "tests"))
 
 import collision_geometry_analysis
-import model_converter
-import xml_converter
+from modules import model_converter
+from modules import xml_converter
 
 
 def _simple_values(root: ET.Element) -> dict[str, str]:

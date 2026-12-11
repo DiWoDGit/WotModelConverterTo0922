@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from xml_converter import (
+from modules.xml_converter import (
     LegacySchema,
     _filter_node,
     _flatten_modern_wrappers,

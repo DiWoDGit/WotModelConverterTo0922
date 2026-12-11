@@ -25,10 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import config
-import model_converter
-import xml_converter
-import run_legacy_convert
+from modules import config
+from modules import model_converter
+from modules import xml_converter
+from modules import conversion_engine as run_legacy_convert
 
 XML_SOURCE_ROOT = ROOT / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
 MODEL_ARCHIVES_DIR = ROOT / "tests" / "fixtures" / "model_examples" / "all_ussr_actual_new"
@@ -370,7 +370,7 @@ def _tree_digest(root: Path) -> str:
 def validate_merged_component_keys(output_dir: Path, target_components: Path) -> list[str]:
     errors = []
     ids_only = {"chassis", "turrets"}
-    from merge_files import CATEGORY_FILES
+    from modules.pack_engine import CATEGORY_FILES
     for category_dir in sorted(output_dir.glob("_*"), key=lambda p: p.name.casefold()):
         if not category_dir.is_dir() or category_dir.name.casefold() == "_lists":
             continue
@@ -445,7 +445,7 @@ def install_clean_ussr_baseline(
     for name, payload in baseline_components.items():
         (target_components / name).write_bytes(payload)
 
-    import merge_files
+    from modules import pack_engine as merge_files
     previous_settings = {
         "OLD_CLIENT_DIR": merge_files.OLD_CLIENT_DIR,
         "OLD_PACKAGES_DIR": merge_files.OLD_PACKAGES_DIR,

@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from model_converter import (
+from modules.model_converter import (
     ConvexPiece,
     HavokTag0Graph,
     PrimitiveSection,
@@ -703,7 +703,7 @@ class CollisionInitializationTests(unittest.TestCase):
                     payload = bytearray(section.data)
                     struct.pack_into("<H", payload, 96, 7)
                     section.data = bytes(payload)
-            from model_converter import write_primitive_file
+            from modules.model_converter import write_primitive_file
             primitive_path.write_bytes(write_primitive_file(sections))
             model_path = vehicle_root / "collision_client" / "Chassis.model"
             with self.assertRaisesRegex(ValueError, "references material 7"):

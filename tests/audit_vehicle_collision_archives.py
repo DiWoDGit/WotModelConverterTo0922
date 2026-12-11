@@ -12,8 +12,8 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import model_converter
-import xml_converter
+from modules import model_converter
+from modules import xml_converter
 from collision_geometry_analysis import (
     compare_collision_geometry, format_geometry_comparison,
     load_collision_geometry,

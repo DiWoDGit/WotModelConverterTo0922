@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from typing import Any, BinaryIO, Dict, Iterable, Optional, Set, Tuple
 
-from xml_converter import write_vehicle_config_xml, write_vehicle_list_and_localization
+from modules.xml_converter import write_vehicle_config_xml, write_vehicle_list_and_localization
 
 
 BIGWORLD_PACKED_MAGIC = 0x62A14E45
@@ -3580,7 +3580,7 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
                                  rel_havok: PurePosixPath, output_vehicle: Path,
                                  canonical_root: PurePosixPath, havok_parser=None) -> dict:
     """Generate client collision resources with the independent collision builder."""
-    from collision_builder import build_collision_resources
+    from modules.collision_builder import build_collision_resources
 
     return build_collision_resources(
         havok_payload,

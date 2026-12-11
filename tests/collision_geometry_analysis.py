@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from pathlib import PurePosixPath
 from xml.etree import ElementTree as ET
 
-import model_converter
+from modules import model_converter
 
 
 _EPSILON = 1.0e-10

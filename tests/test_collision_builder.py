@@ -5,8 +5,8 @@ import random
 import struct
 import unittest
 
-import collision_builder
-import model_converter
+from modules import collision_builder
+from modules import model_converter
 
 
 class _FakeGraph:

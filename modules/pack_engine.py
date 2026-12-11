@@ -32,14 +32,14 @@ from collections import defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Optional
 
-import config
+from modules import config
 from modules.localization import read_po_file
-from file_operation_log import (
+from modules.file_operation_log import (
     configure_file_logger,
     install_console_tee,
     install_path_audit,
 )
-from vehicle_atlas_merger import merge_vehicle_icon_atlases
+from modules.vehicle_atlas_merger import merge_vehicle_icon_atlases
 
 NEW_CLIENT_DIR = config.RU_CLIENT_PATH
 OLD_CLIENT_DIR = config.LEGACY_CLIENT_PATH
@@ -91,7 +91,7 @@ def _parse_xml(payload: bytes, description: str) -> ET.Element:
     except ET.ParseError as first_error:
         # BigWorld-packed XML and old dump files can contain undeclared prefixes.
         try:
-            import xml_converter  # kept alongside this script in the converter project
+            from modules import xml_converter  # kept alongside this script in the converter project
 
             readable, _kind = xml_converter.unpack_xml_with_namespace_recovery(payload)
             try:
@@ -1110,7 +1110,7 @@ def _validate_installed_collision_resources(output_dir: Path,
                                                res_mods_version: Path,
                                                logger=None) -> tuple[int, list[str]]:
     """Verify installed collision models with the same chain used by #1513 ModelHitTester."""
-    from model_converter import validate_collision_model_resource_chain
+    from modules.model_converter import validate_collision_model_resource_chain
 
     source_root = output_dir / "vehicles"
     if not source_root.is_dir():
@@ -1180,7 +1180,7 @@ def _validate_installed_collision_references(
     """
     import tempfile
 
-    from model_converter import (
+    from modules.model_converter import (
         decode_datasection,
         resource_link_relative,
         validate_collision_model_resource_chain,
@@ -1375,7 +1375,7 @@ def run(
         return 2
 
     try:
-        from xml_converter import load_embedded_legacy_schema, transform_component_definition
+        from modules.xml_converter import load_embedded_legacy_schema, transform_component_definition
         component_schema = load_embedded_legacy_schema()
         print("Legacy component schema: embedded generic 0.9.22 rules; no old same-ID modules consulted")
     except Exception as exc:

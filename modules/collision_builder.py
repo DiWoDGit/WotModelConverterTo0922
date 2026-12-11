@@ -13,7 +13,7 @@ import struct
 from pathlib import PurePosixPath
 from typing import Any
 
-import model_converter as legacy
+from modules import model_converter as legacy
 
 
 _SENTINEL = 0xFFFFFFFF

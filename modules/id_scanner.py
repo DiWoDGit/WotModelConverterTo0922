@@ -16,7 +16,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-import config
+from modules import config
 
 PACKAGES_PATH = config.RU_PACKAGES_PATH
 OUTPUT_CSV = config.INPUT_CSV

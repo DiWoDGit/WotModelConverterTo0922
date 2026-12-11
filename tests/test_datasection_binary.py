@@ -4,7 +4,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 
-from model_converter import (
+from modules.model_converter import (
     BIGWORLD_PACKED_MAGIC,
     _leaf_bytes,
     _leaf_type,

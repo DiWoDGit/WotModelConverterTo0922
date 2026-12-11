@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 from typing import Iterable
 
-import config
+from modules import config
 from modules import model_converter as models
 from modules import xml_converter as xml
 from modules.hashing import sha256_bytes, read_json, write_json_atomic

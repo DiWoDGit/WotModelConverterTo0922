@@ -205,7 +205,7 @@ def _dds_dxt5_header(width, height):
 
 
 def _paint_icon_blocks(block_data, blocks_x, icon, x, y):
-    from model_converter import _encode_dxt5_alpha_block, _encode_dxt_color_block
+    from modules.model_converter import _encode_dxt5_alpha_block, _encode_dxt_color_block
 
     width, height, rgba = icon["width"], icon["height"], icon["rgba"]
     start_block_x, start_block_y = x // 4, y // 4
@@ -229,7 +229,7 @@ def _paint_icon_blocks(block_data, blocks_x, icon, x, y):
 
 
 def _build_atlas_dds(source_dds, icons):
-    from model_converter import DDSConversionError, _decode_dds_mips, _encode_dds_from_mips, _parse_dds
+    from modules.model_converter import DDSConversionError, _decode_dds_mips, _encode_dds_from_mips, _parse_dds
 
     info = _parse_dds(source_dds)
     old_width, old_height = info["width"], info["height"]
