@@ -1155,3 +1155,82 @@ class WwiseAudioExtractionTests(unittest.TestCase):
             self.assertTrue((output_root / "audioww" / "Init.bnk").is_file())
             self.assertTrue((output_root / "audioww" / "streams" / "ambient.pck").is_file())
             self.assertIn("bnkextr.exe", report["extractor_note"])
+
+
+class ConversionActivationFlowTests(unittest.TestCase):
+    def test_converter_disables_rebuilds_and_activates_in_order(self):
+        events = []
+        client_dir = Path("client")
+        special_dir = Path("special")
+
+        def disable(client, special, version, vehicle):
+            events.append(("disable", client, special, version, vehicle))
+            return 0
+
+        def convert(client, special, dry_run, vehicle_filter):
+            events.append(("convert", client, special, dry_run, vehicle_filter))
+            return 0
+
+        def enable(client, special, version, vehicle):
+            events.append(("enable", client, special, version, vehicle))
+            return 0
+
+        with patch.object(converter, "deactivate_res_mods", side_effect=disable), \\
+                patch.object(converter, "run", side_effect=convert), \\
+                patch.object(converter, "activate_res_mods", side_effect=enable):
+            result = converter.convert_and_activate(
+                client_dir, special_dir, "R11_MS-1"
+            )
+
+        self.assertEqual(0, result)
+        self.assertEqual(
+            [
+                ("disable", client_dir, special_dir, converter.TARGET_VERSION, "R11_MS-1"),
+                ("convert", client_dir, special_dir, False, "R11_MS-1"),
+                ("enable", client_dir, special_dir, converter.TARGET_VERSION, "R11_MS-1"),
+            ],
+            events,
+        )
+
+    def test_failed_conversion_does_not_activate_partial_bundles(self):
+        events = []
+
+        def disable(*args):
+            events.append("disable")
+            return 0
+
+        def convert(*args, **kwargs):
+            events.append("convert")
+            return 1
+
+        def enable(*args):
+            events.append("enable")
+            return 0
+
+        with patch.object(converter, "deactivate_res_mods", side_effect=disable), \\
+                patch.object(converter, "run", side_effect=convert), \\
+                patch.object(converter, "activate_res_mods", side_effect=enable):
+            result = converter.convert_and_activate(Path("client"), Path("special"))
+
+        self.assertEqual(1, result)
+        self.assertEqual(["disable", "convert"], events)
+
+    def test_failed_deactivation_does_not_rebuild_active_bundles(self):
+        events = []
+
+        def disable(*args):
+            events.append("disable")
+            return 2
+
+        def convert(*args, **kwargs):
+            events.append("convert")
+            return 0
+
+        with patch.object(converter, "deactivate_res_mods", side_effect=disable), \\
+                patch.object(converter, "run", side_effect=convert), \\
+                patch.object(converter, "activate_res_mods") as enable:
+            result = converter.convert_and_activate(Path("client"), Path("special"))
+
+        self.assertEqual(2, result)
+        self.assertEqual(["disable"], events)
+        enable.assert_not_called()
