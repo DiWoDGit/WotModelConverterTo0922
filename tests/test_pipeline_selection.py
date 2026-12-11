@@ -1,0 +1,161 @@
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+import sys
+sys.path.insert(0, str(REPOSITORY_ROOT))
+
+from modules import config, conversion, extractor
+
+
+class ExtractSelectionTests(unittest.TestCase):
+    def test_extract_csv_generator_deduplicates_using_priority(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output = root / "extract.csv"
+            paths = {"RU": root / "RU", "EU": root / "EU"}
+
+            def discover(packages):
+                if packages == [Path("ru.pkg")]:
+                    return {
+                        "r144_k_91": "R144_K_91",
+                        "r155_object_277": "R155_Object_277",
+                    }
+                return {
+                    "r155_object_277": "R155_Object_277",
+                    "gb01_medium_mark_i": "GB01_Medium_Mark_I",
+                }
+
+            with patch.object(extractor, "_packages", side_effect=lambda client: (
+                [Path("ru.pkg")] if client == paths["RU"] else [Path("eu.pkg")]
+            )), patch.object(extractor, "_discover_ids", side_effect=discover):
+                summary = extractor.generate_extract_csv(
+                    output_csv=output,
+                    client_paths=paths,
+                    priority="RU",
+                )
+
+            with output.open("r", encoding="utf-8-sig", newline="") as stream:
+                rows = list(csv.reader(stream))
+
+            self.assertEqual(summary["generated"], 3)
+            self.assertEqual(rows[0], ["ID", "Client"])
+            self.assertEqual(
+                {row[0]: row[1] for row in rows[1:]},
+                {
+                    "R144_K_91": "RU",
+                    "R155_Object_277": "RU",
+                    "GB01_Medium_Mark_I": "EU",
+                },
+            )
+
+    def test_extract_uses_client_column_from_extract_csv(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            extract_csv = root / "extract.csv"
+            extract_csv.write_text(
+                "ID,Client\nR144_K_91,RU\nGB01_Medium_Mark_I,EU\n",
+                encoding="utf-8",
+            )
+            paths = {"RU": root / "RU", "EU": root / "EU"}
+            expected_packages = {
+                "RU": [Path("ru.pkg")],
+                "EU": [Path("eu.pkg")],
+            }
+
+            def packages(client):
+                return expected_packages["RU"] if client == paths["RU"] else expected_packages["EU"]
+
+            def discover(found_packages):
+                if found_packages == [Path("ru.pkg")]:
+                    return {"r144_k_91": "R144_K_91", "r155_object_277": "R155_Object_277"}
+                return {"gb01_medium_mark_i": "GB01_Medium_Mark_I", "gb02_a":"GB02_A"}
+
+            with (
+                patch.object(extractor, "_packages", side_effect=packages),
+                patch.object(extractor, "_discover_ids", side_effect=discover),
+                patch.object(extractor.models, "load_groups_from_package_files", return_value={}) as load_groups,
+                patch.object(extractor.xml, "attach_vehicle_config_xml"),
+                patch.object(extractor.xml, "attach_vehicle_list_entries"),
+                patch.object(extractor.xml, "build_component_definition_index", return_value={}),
+                patch.object(extractor.models, "build_vehicle_icon_index", return_value={}),
+                patch.object(extractor.models, "build_external_resource_index", return_value={}),
+                patch.object(extractor, "_build_source_mo_index", return_value={}),
+            ):
+                summary = extractor.extract_all(
+                    extracted_dir=root / "Output" / "Extracted",
+                    client_paths=paths,
+                    priority="RU",
+                    input_csv=extract_csv,
+                )
+
+            self.assertEqual(summary["requested"], 2)
+            self.assertEqual(summary["found"], 2)
+            load_calls = {call.args[1] for call in load_groups.call_args_list}
+            self.assertEqual(
+                load_calls,
+                [
+                    {"r144_k_91"},
+                    {"gb01_medium_mark_i"},
+                ],
+            )
+
+    def test_component_parser_recovers_unbound_prefixes(self):
+        payload = (
+            b'<?xml version="1.0" encoding="utf-8"?>\n'
+            b'<vehicle>\n'
+            b'  <broken:chassis />\n'
+            b'</vehicle>'
+        )
+        group = {
+            "config_resources": {
+                "config": (
+                    Path("scripts/item_defs/vehicles/ussr/R155_Object_277.xml"),
+                    payload,
+                    "fixture",
+                )
+            }
+        }
+        with patch.object(
+            extractor.xml,
+            "_component_refs_from_vehicle_config",
+            return_value={},
+        ):
+            self.assertEqual(extractor._component_nodes(group, {}), {})
+
+    def test_convert_uses_input_csv_and_clears_only_converted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            input_csv = root / "input.csv"
+            input_csv.write_text("model_id\nR155_Object_277\n", encoding="utf-8")
+            extracted = root / "Output" / "Extracted"
+            converted = root / "Output" / "Converted"
+            extracted.mkdir(parents=True)
+            converted.mkdir(parents=True)
+            (extracted / "original.keep").write_text("original", encoding="utf-8")
+            (converted / "stale.converted").write_text("stale", encoding="utf-8")
+
+            with patch.object(
+                conversion.conversion_engine.models,
+                "read_model_ids",
+                return_value=["R155_Object_277"],
+            ) as read_ids:
+                summary = conversion.convert_all(
+                    extracted_dir=extracted,
+                    converted_dir=converted,
+                    input_csv=input_csv,
+                )
+
+            read_ids.assert_called_once_with(input_csv)
+            self.assertEqual(summary["requested"], 1)
+            self.assertEqual(summary["missing"], ["R155_Object_277"])
+            self.assertTrue((extracted / "original.keep").is_file())
+            self.assertFalse((converted / "stale.converted").exists())
+            self.assertEqual(list(converted.iterdir()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
