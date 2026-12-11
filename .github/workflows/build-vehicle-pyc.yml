@@ -1,0 +1,39 @@
+name: Build Python 2.7 vehicle override
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "hook_source/vehicles.py"
+      - ".github/workflows/build-vehicle-pyc.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Compile replacement module with the game's Python 2.7 bytecode format
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo" \
+            -w /repo \
+            python:2.7.18-buster \
+            python -c "import py_compile; py_compile.compile('hook_source/vehicles.py', 'hook/scripts/common/items/vehicles.pyc', 'scripts/common/items/vehicles.py', True)"
+      - name: Commit replacement bytecode
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hook/scripts/common/items/vehicles.pyc
+          if git diff --cached --quiet; then
+            echo "vehicle.pyc is already up to date"
+            exit 0
+          fi
+          git commit -m "Add compiled vehicle ID compatibility override"
+          git push origin HEAD:main
