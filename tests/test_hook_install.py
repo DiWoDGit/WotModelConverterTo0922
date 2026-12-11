@@ -16,10 +16,10 @@ class HookInstallTests(unittest.TestCase):
             tech = hook / "techtree"
             original = tech / "original"
             modified = tech / "modified"
-            html = tech / "html" / "assets"
+            html = tech / "html"
             gui = hook / "gui" / "maps" / "icons" / "test"
             scripts = hook / "scripts" / "client" / "custom"
-            for folder in (original, modified, html, gui, scripts):
+            for folder in (original, modified, html / "assets", gui, scripts):
                 folder.mkdir(parents=True, exist_ok=True)
 
             (original / "tree-shared.xml").write_text("stock", encoding="utf-8")

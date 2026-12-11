@@ -105,6 +105,42 @@ def _install_techtree(res_mods_version: Path, tree_files: dict[str, Path]) -> in
     return len(tree_files)
 
 
+def install_hook_files(res_mods_version: Path | None = None) -> int:
+    """Install the complete hook payload into its matching res_mods paths."""
+    destination = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)
+    hook_root = config.PROJECT_ROOT / "hook"
+    if not hook_root.is_dir():
+        raise FileNotFoundError(f"Hook directory not found: {hook_root}")
+
+    installed = _install_techtree(destination, _selected_techtree_files())
+    techtree_destination = destination / "gui" / "flash" / "techtree"
+
+    for source in sorted(config.TECHTREE_ROOT.iterdir(), key=lambda item: item.name.casefold()):
+        if source.name.casefold() in {"original", "modified"}:
+            continue
+        target = techtree_destination / source.name
+        if source.is_dir():
+            installed += _copy_tree(source, target)
+        elif source.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            installed += 1
+
+    for folder in ("gui", "scripts"):
+        source = hook_root / folder
+        if source.is_dir():
+            installed += _copy_tree(source, destination / folder)
+
+    mods_destination = destination / "scripts" / "client" / "gui" / "mods"
+    for source in sorted(hook_root.glob("mod_*"), key=lambda item: item.name.casefold()):
+        if source.is_file() and source.suffix.casefold() in {".py", ".pyc"}:
+            mods_destination.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, mods_destination / source.name)
+            installed += 1
+
+    return installed
+
+
 def pack_all(
     converted_dir: Path | None = None,
     res_mods_version: Path | None = None,
@@ -133,8 +169,8 @@ def pack_all(
             raise ValueError("No converted vehicles were found to pack")
 
         _clear_directory(res_mods_version)
-        tree_count = _install_techtree(res_mods_version, tree_files)
-        print(f"[TECHTREE] installed={tree_count}; modified files override original by filename")
+        hook_count = install_hook_files(res_mods_version)
+        print(f"[HOOK] installed={hook_count}; modified XML files override original by filename")
         return pack_engine.run(
             output_dir=staging,
             res_mods_version=res_mods_version,
