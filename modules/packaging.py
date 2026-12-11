@@ -68,6 +68,43 @@ def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str]
     return assembled
 
 
+def _clear_directory(path: Path) -> None:
+    """Remove the entire target res_mods version directory for a clean install."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def _selected_techtree_files() -> dict[str, Path]:
+    """Collect all original tree files, then overlay modified files by filename."""
+    original_dir = config.ORIGINAL_TECHTREE_DIR
+    modified_dir = config.MODIFIED_TECHTREE_DIR
+    if not original_dir.is_dir():
+        raise FileNotFoundError(f"Original tech-tree directory not found: {original_dir}")
+
+    selected: dict[str, Path] = {}
+    for source_dir in (original_dir, modified_dir):
+        if not source_dir.is_dir():
+            continue
+        for path in sorted(source_dir.iterdir(), key=lambda item: item.name.casefold()):
+            if path.is_file():
+                selected[path.name.casefold()] = path
+
+    if not selected:
+        raise ValueError("No tech-tree files found in original/modified directories")
+    return selected
+
+
+def _install_techtree(res_mods_version: Path, tree_files: dict[str, Path]) -> int:
+    destination = res_mods_version / "gui" / "flash" / "techtree"
+    destination.mkdir(parents=True, exist_ok=True)
+    for source in tree_files.values():
+        shutil.copy2(source, destination / source.name)
+    return len(tree_files)
+
+
 def pack_all(
     converted_dir: Path | None = None,
     res_mods_version: Path | None = None,
@@ -84,10 +121,9 @@ def pack_all(
 
     if not converted_dir.is_dir():
         raise FileNotFoundError(f"Converted directory not found: {converted_dir}")
-    if not res_mods_version.is_dir():
-        raise FileNotFoundError(f"Legacy res_mods directory not found: {res_mods_version}")
     if not old_packages_dir.is_dir():
         raise FileNotFoundError(f"Legacy packages directory not found: {old_packages_dir}")
+    tree_files = _selected_techtree_files()
 
     with tempfile.TemporaryDirectory(prefix="wot_pack_") as temporary:
         staging = Path(temporary) / "legacy_layout"
@@ -95,6 +131,10 @@ def pack_all(
         count = _assemble_converted(converted_dir, staging, model_ids)
         if not count:
             raise ValueError("No converted vehicles were found to pack")
+
+        _clear_directory(res_mods_version)
+        tree_count = _install_techtree(res_mods_version, tree_files)
+        print(f"[TECHTREE] installed={tree_count}; modified files override original by filename")
         return pack_engine.run(
             output_dir=staging,
             res_mods_version=res_mods_version,
