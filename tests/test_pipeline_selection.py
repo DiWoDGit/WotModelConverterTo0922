@@ -185,7 +185,7 @@ class ExtractSelectionTests(unittest.TestCase):
                 ],
             )
 
-    def test_duplicate_text_vehicle_ids_prefer_shortest_name_for_same_hull(self):
+    def test_shorter_name_wins_before_hull_comparison(self):
         candidates = [
             {
                 "model_id": "R155_Object_277_3Dst",
@@ -199,8 +199,8 @@ class ExtractSelectionTests(unittest.TestCase):
             },
         ]
         fingerprints = {
-            candidates[0]["reference_key"]: "same-hull",
-            candidates[1]["reference_key"]: "same-hull",
+            candidates[0]["reference_key"]: "different-longer-hull",
+            candidates[1]["reference_key"]: "shorter-hull",
         }
 
         selected, excluded = extractor._select_text_id_candidates(
@@ -209,7 +209,33 @@ class ExtractSelectionTests(unittest.TestCase):
 
         self.assertEqual(selected, {"r155_object_277": "R155_Object_277"})
         self.assertEqual(len(excluded), 1)
-        self.assertIn("shorter ID R155_Object_277", excluded[0][1])
+        self.assertIn("longer name than shortest ID R155_Object_277", excluded[0][1])
+
+    def test_equal_length_names_with_same_hull_are_deduplicated(self):
+        candidates = [
+            {
+                "model_id": "A01_Alpha",
+                "text_id_group": "a01",
+                "reference_key": "vehicles/usa/a01_alpha/normal/lod0/hull.model",
+            },
+            {
+                "model_id": "A01_Bravo",
+                "text_id_group": "a01",
+                "reference_key": "vehicles/usa/a01_bravo/normal/lod0/hull.model",
+            },
+        ]
+        fingerprints = {
+            candidates[0]["reference_key"]: "same-hull",
+            candidates[1]["reference_key"]: "same-hull",
+        }
+
+        selected, excluded = extractor._select_text_id_candidates(
+            candidates, fingerprints
+        )
+
+        self.assertEqual(selected, {"a01_alpha": "A01_Alpha"})
+        self.assertEqual(len(excluded), 1)
+        self.assertIn("same-length ID A01_Alpha", excluded[0][1])
 
     def test_equal_length_text_vehicle_ids_keep_different_hulls(self):
         candidates = [
