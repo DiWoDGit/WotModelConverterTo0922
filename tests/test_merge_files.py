@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from merge_files import _copy_gui_resources, _copy_vehicle_resources
+from modules.pack_engine import _copy_gui_resources, _copy_vehicle_resources
 
 
 class VehicleResourceInstallTests(unittest.TestCase):

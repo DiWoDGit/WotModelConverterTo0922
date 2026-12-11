@@ -10,8 +10,8 @@ import sys
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
-import model_converter
-from vehicle_atlas_merger import merge_vehicle_icon_atlases
+from modules import model_converter
+from modules.vehicle_atlas_merger import merge_vehicle_icon_atlases
 
 
 def _png_chunk(kind, payload):

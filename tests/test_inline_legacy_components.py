@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from xml_converter import load_embedded_legacy_schema, write_vehicle_component_fragments
+from modules.xml_converter import load_embedded_legacy_schema, write_vehicle_component_fragments
 
 
 class InlineLegacyComponentTests(unittest.TestCase):
