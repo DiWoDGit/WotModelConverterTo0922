@@ -8,12 +8,12 @@ from xml.etree import ElementTree as ET
 
 import config
 from modules import conversion_engine, xml_converter
-from modules.hashing import sha256_mapping, read_json, write_json_atomic
+from modules.hashing import directory_hashes, read_json, write_json_atomic
 from modules.localization import read_po, domains_from_po
 
 
-def _source_digest(sha_data: dict) -> str:
-    files = sha_data.get("files", {})
+def _source_digest(source: Path, sha_data: dict) -> str:
+    files = directory_hashes(source, excluded={config.EXTRACTED_SHA_NAME})
     metadata = sha_data.get("metadata", {})
     import hashlib
     import json
@@ -171,7 +171,7 @@ def convert_all(
         if not source_sha_data.get("files"):
             summary["failed"].append({"model_id": model_id, "error": "missing or invalid Extracted sha.json"})
             continue
-        source_digest = _source_digest(source_sha_data)
+        source_digest = _source_digest(source, source_sha_data)
         destination = converted_dir / model_id
         current = read_json(destination / config.CONVERTED_SHA_NAME)
         if current.get("sha256") == source_digest:

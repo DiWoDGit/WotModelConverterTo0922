@@ -300,7 +300,7 @@ def extract_all(
             selected.setdefault(key, (model_id, client_name))
 
     extracted_dir.mkdir(parents=True, exist_ok=True)
-    summary = {"found": len(selected), "extracted": 0, "unchanged": 0, "clients": {}, "errors": []}
+    summary = {"found": len(selected), "extracted": 0, "unchanged": 0, "preserved": 0, "clients": {}, "errors": []}
 
     for client_name in order:
         model_ids = [
@@ -359,9 +359,18 @@ def extract_all(
                     name: sha256_bytes(payload)
                     for name, payload in sorted(payloads.items(), key=lambda item: item[0].casefold())
                 }
-                existing = read_json(target / config.EXTRACTED_SHA_NAME)
-                if existing.get("files") == hashes and existing.get("metadata") == metadata:
-                    summary["unchanged"] += 1
+                if target.exists():
+                    existing = read_json(target / config.EXTRACTED_SHA_NAME)
+                    if existing.get("files") == hashes and existing.get("metadata") == metadata:
+                        summary["unchanged"] += 1
+                        print(f"[{client_name}] {model_id}: already extracted; SHA matches")
+                    else:
+                        summary.setdefault("source_changes", []).append(model_id)
+                        print(
+                            f"[SHA MISMATCH] {model_id}: source files differ from Extracted/{model_id}/sha.json. "
+                            "Existing Extracted files were preserved."
+                        )
+                    summary["preserved"] = summary.get("preserved", 0) + 1
                     continue
 
                 temporary = Path(tempfile.mkdtemp(prefix=f".{model_id}.", dir=extracted_dir))
@@ -388,6 +397,8 @@ def extract_all(
 
     print(
         f"Extraction finished: extracted={summary['extracted']}, "
-        f"unchanged={summary['unchanged']}, errors={len(summary['errors'])}"
+        f"already present={summary['preserved']}, "
+        f"source SHA mismatches={len(summary.get('source_changes', []))}, "
+        f"errors={len(summary['errors'])}"
     )
     return summary
