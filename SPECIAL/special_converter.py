@@ -1704,6 +1704,19 @@ def install_vehicle_config_and_list(
     }
 
 
+def vehicle_xml_error_count(report: dict) -> int:
+    """Count blocking XML conversion errors, not an intentional source-only config."""
+    vehicle_xml = report.get("vehicle_xml") or {}
+    components = vehicle_xml.get("components") or {}
+    errors = len(components.get("errors", []))
+    status = vehicle_xml.get("status")
+    if status in {"failed", "not-found"}:
+        errors += 1
+    elif not str(vehicle_xml.get("list", "")).startswith("stored:"):
+        errors += 1
+    return errors
+
+
 def run(
     client_dir: Path,
     special_dir: Path,
@@ -1854,9 +1867,11 @@ def run(
         "vehicles": len(reports),
         "resource_errors": sum(len(item["resources"]["errors"]) for item in reports),
         "vehicle_xml_errors": sum(
-            len(item["vehicle_xml"].get("components", {}).get("errors", []))
-            + (1 if item["vehicle_xml"].get("status") != "complete" else 0)
-            for item in reports
+            vehicle_xml_error_count(item) for item in reports
+        ),
+        "vehicle_xml_partial": sum(
+            1 for item in reports
+            if item["vehicle_xml"].get("status") != "complete"
         ),
         "resources_written": sum(len(item["resources"]["written_resources"]) for item in reports),
         "icons_extracted": icon_count,
