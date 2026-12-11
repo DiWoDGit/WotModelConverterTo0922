@@ -2748,6 +2748,14 @@ def parse_xml_with_namespace_recovery(payload: bytes) -> tuple[ET.Element, list[
         ) from repaired_error
 
 
+def parse_xml_document(payload: bytes) -> ET.Element:
+    """Parse readable XML and recover undeclared BigWorld prefixes."""
+    root, recovered = parse_xml_with_namespace_recovery(payload)
+    if recovered:
+        _strip_recovered_list_namespaces(root)
+    return root
+
+
 def unpack_xml_with_namespace_recovery(payload: bytes) -> tuple[bytes, str]:
     """Unpack BigWorld XML; also accept readable dumps with undeclared prefixes."""
     if len(payload) >= 4 and struct.unpack_from("<I", payload, 0)[0] == BIGWORLD_PACKED_MAGIC:
