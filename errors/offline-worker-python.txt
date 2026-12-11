@@ -1,14 +1,15 @@
 
 
 /------------------------------------------------------------------------------------------\
-WorldOfTanks 0.9.22.0 (compiled at 11:34:21 Jan 29 2018) starting on Fri Dec 11 06:22:44 2026
+WorldOfTanks 0.9.22.0 (compiled at 11:34:21 Jan 29 2018) starting on Fri Dec 11 06:24:55 2026
 
-2026-12-11 06:22:44.220: INFO: [Config] Command line: C:/Tanki0922/Client/WorldOfTanks.exe --config engine_config.offline-worker.xml --logFilePrefix offline-worker-
-2026-12-11 06:22:46.472: INFO: [Config] Default encoding set to utf-8
-2026-12-11 06:22:46.501: INFO: [PY_DEBUG] Release Client - Content Type: hd
+2026-12-11 06:24:55.941: INFO: [Config] Command line: C:/Tanki0922/Client/WorldOfTanks.exe --config engine_config.offline-worker.xml --logFilePrefix offline-worker-
+2026-12-11 06:24:57.716: INFO: [Config] Default encoding set to utf-8
+2026-12-11 06:24:57.733: INFO: [PY_DEBUG] Release Client - Content Type: hd
 
-2026-12-11 06:22:46.501: INFO: [PY_DEBUG] Checking ./res_mods/0.9.22.0.1: mods found
-2026-12-11 06:22:46.501: INFO: [PY_DEBUG] Mod file 'mods/0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod' loaded
-2026-12-11 06:22:47.354: ERROR: Traceback (most recent call last):
-2026-12-11 06:22:47.354: ERROR:   File "scripts/client/Avatar.py", line 12, in <module>
-2026-12-11 06:22:47.354: ERROR: ImportError: No module named Vehicle
+2026-12-11 06:24:57.733: INFO: [PY_DEBUG] Checking ./res_mods/0.9.22.0.1: mods found
+2026-12-11 06:24:57.733: INFO: [PY_DEBUG] Mod file 'mods/0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod' loaded
+2026-12-11 06:24:58.445: ERROR: Traceback (most recent call last):
+2026-12-11 06:24:58.445: ERROR:   File "scripts/client/Avatar.py", line 12, in <module>
+2026-12-11 06:24:58.445: ERROR:   File "res/packages/scripts.pkg/scripts/common/items/vehicles.py", line 25, in <module>
+2026-12-11 06:24:58.445: ERROR: ImportError: No module named deepUpdate

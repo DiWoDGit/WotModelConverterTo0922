@@ -5,8 +5,8 @@ Session identity: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=s
 Listening on 127.0.0.1, port 28782.
 Press Ctrl+C to stop the server.
 
-[06:22:42] VEHICLE OVERLAY none; the room runs stock data
-[06:22:42] LAN battle server listening on 127.0.0.1:28782 (map=28_desert, max_players=30, team_sizes=15:15)
-[06:22:42] Ready: clients click Battle! to join, choose a map, then click START BATTLE
-[06:22:42] TCP connection from 127.0.0.1:63362
-[06:22:42] PROBE OK 127.0.0.1:63362
+[06:24:54] VEHICLE OVERLAY none; the room runs stock data
+[06:24:54] LAN battle server listening on 127.0.0.1:28782 (map=08_ruinberg, max_players=30, team_sizes=15:15)
+[06:24:54] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[06:24:54] TCP connection from 127.0.0.1:60395
+[06:24:54] PROBE OK 127.0.0.1:60395
