@@ -261,8 +261,11 @@ def main(
                 reason = omitted.get("reason", "omitted")
                 if "havok" in resource.casefold() or "collision" in resource.casefold():
                     print(f"  [OMITTED] {resource}: {reason}")
-            for config in report.get("config_xml_files", []):
-                print(f"  [CONFIG XML] {config['resource']} ({config['representation']})")
+            for config_record in report.get("config_xml_files", []):
+                print(
+                    f"  [CONFIG XML] {config_record['resource']} "
+                    f"({config_record['representation']})"
+                )
             if report.get("list_xml_entry"):
                 print(f"  [LIST XML] {report['list_xml_entry']['resource']}")
                 recovered = report["list_xml_entry"].get("recovered_unbound_prefixes", [])
