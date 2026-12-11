@@ -27,9 +27,9 @@ class ConvertedPackagingTests(unittest.TestCase):
         (vehicle_dir / "model" / "vehicles" / f"{model_id}.model").write_bytes(b"model")
         (vehicle_dir / "text.mo").write_bytes(b"compiled-mo")
         (vehicle_dir / "text.po").write_text(
-            'msgctxt "vehicle"\\n'
-            'msgid "Vehicle name"\\n'
-            'msgstr "Edited vehicle name"\\n',
+            'msgctxt "vehicle"\n'
+            'msgid "Vehicle name"\n'
+            'msgstr "Edited vehicle name"\n',
             encoding="utf-8",
         )
 
@@ -42,7 +42,7 @@ class ConvertedPackagingTests(unittest.TestCase):
 
             input_csv = root / "Input.csv"
             input_csv.write_text(
-                "model_id\\nR155_Object_277\\n",
+                "model_id\nR155_Object_277\n",
                 encoding="utf-8",
             )
             res_mods = root / "legacy" / "res_mods" / "0.9.22.0.1"
