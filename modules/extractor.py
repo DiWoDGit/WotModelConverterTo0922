@@ -279,7 +279,7 @@ def _select_text_id_candidates(
             group = model_id.split("_", 1)[0].casefold()
         grouped.setdefault(group, []).append(item)
 
-    selected: dict[str, str] = []
+    selected: dict[str, str] = {}
 
     for items in grouped.values():
         items.sort(
