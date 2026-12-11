@@ -10,9 +10,9 @@ from xml.etree import ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import importlib.util
-import merge_files
-import collision_builder
-import model_converter
+from modules import pack_engine as merge_files
+from modules import collision_builder
+from modules import model_converter
 
 SCRIPT_PATH = Path(__file__).resolve().parent / "clean_install.py"
 SPEC = importlib.util.spec_from_file_location("clean_install_script", SCRIPT_PATH)
