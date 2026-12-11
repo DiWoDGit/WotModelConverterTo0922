@@ -21,7 +21,7 @@ class ExtractSelectionTests(unittest.TestCase):
                 ("A01_Base", "lightTank"),
                 ("A01_Clone", "lightTank"),
                 ("A01_ReferenceClone", "lightTank"),
-                ("A01_Different", "mediumTank"),
+                ("A01_Hull", "mediumTank"),
                 ("A02_Artilleriebunker", "artilleryBunker"),
                 ("A03_MissingConfig", "heavyTank"),
             ]
@@ -29,7 +29,7 @@ class ExtractSelectionTests(unittest.TestCase):
                 "A01_Base": "vehicles/american/A01_Base/normal/lod0/Hull.model",
                 "A01_Clone": "vehicles/american/A01_Clone/normal/lod0/Hull.model",
                 "A01_ReferenceClone": "vehicles/american/A01_Base/normal/lod0/Hull.model",
-                "A01_Different": "vehicles/american/A01_Different/normal/lod0/Hull.model",
+                "A01_Hull": "vehicles/american/A01_Hull/normal/lod0/Hull.model",
                 "A02_Artilleriebunker": "vehicles/american/A02_Artilleriebunker/normal/lod0/Hull.model",
             }
             list_xml = "<root>" + "".join(
@@ -59,7 +59,7 @@ class ExtractSelectionTests(unittest.TestCase):
                     b"shared hull model",
                 )
                 archive.writestr(
-                    "vehicles/american/A01_Different/normal/lod0/Hull.model",
+                    "vehicles/american/A01_Hull/normal/lod0/Hull.model",
                     b"different hull model",
                 )
                 archive.writestr(
@@ -77,7 +77,7 @@ class ExtractSelectionTests(unittest.TestCase):
                 discovered,
                 {
                     "a01_base": "A01_Base",
-                    "a01_different": "A01_Different",
+                    "a01_different": "A01_Hull",
                 },
             )
 
