@@ -94,7 +94,7 @@ class ExtractSelectionTests(unittest.TestCase):
 
             self.assertEqual(summary["requested"], 2)
             self.assertEqual(summary["found"], 2)
-            load_calls = {call.args[1] for call in load_groups.call_args_list}
+            load_calls = [call.args[1] for call in load_groups.call_args_list]
             self.assertEqual(
                 load_calls,
                 [
