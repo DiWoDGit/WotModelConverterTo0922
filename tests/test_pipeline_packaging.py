@@ -8,7 +8,7 @@ from unittest.mock import patch
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from modules import packaging
+from modules import packaging, config
 from modules.pack_engine import SourceMOIndex
 
 
@@ -40,7 +40,7 @@ class ConvertedPackagingTests(unittest.TestCase):
             self._write_vehicle(converted, "R155_Object_277")
             self._write_vehicle(converted, "R144_K_91")
 
-            input_csv = root / "Input.csv"
+            input_csv = root / "input.csv"
             input_csv.write_text(
                 "model_id\nR155_Object_277\n",
                 encoding="utf-8",
@@ -62,16 +62,55 @@ class ConvertedPackagingTests(unittest.TestCase):
                 captured["source_catalog_dir"] = kwargs["source_catalog_dir"]
                 return 0
 
-            with patch.object(packaging.pack_engine, "run", side_effect=fake_pack_engine):
+            original_tree = root / "techtree" / "original"
+            modified_tree = root / "techtree" / "modified"
+            original_tree.mkdir(parents=True)
+            modified_tree.mkdir(parents=True)
+            (original_tree / "ussr-tree.xml").write_text("original", encoding="utf-8")
+            (original_tree / "usa-tree.xml").write_text("usa", encoding="utf-8")
+            (modified_tree / "ussr-tree.xml").write_text("modified", encoding="utf-8")
+            (modified_tree / "custom-tree.xml").write_text("custom", encoding="utf-8")
+            (res_mods / "stale.bin").write_bytes(b"old installation")
+
+            def fake_pack_engine(**kwargs):
+                installed_tree = res_mods / "gui" / "flash" / "techtree"
+                captured["tree"] = {
+                    path.name: path.read_text(encoding="utf-8")
+                    for path in installed_tree.iterdir()
+                    if path.is_file()
+                }
+                captured["stale_exists"] = (res_mods / "stale.bin").exists()
+                staging = kwargs["output_dir"]
+                captured["files"] = {
+                    path.relative_to(staging).as_posix()
+                    for path in staging.rglob("*")
+                    if path.is_file()
+                }
+                captured["source_catalog_dir"] = kwargs["source_catalog_dir"]
+                return 0
+
+            with patch.object(config, "INPUT_CSV", input_csv), patch.object(
+                config, "ORIGINAL_TECHTREE_DIR", original_tree
+            ), patch.object(config, "MODIFIED_TECHTREE_DIR", modified_tree), patch.object(
+                packaging.pack_engine, "run", side_effect=fake_pack_engine
+            ):
                 result = packaging.pack_all(
                     converted_dir=converted,
                     res_mods_version=res_mods,
                     old_packages_dir=old_packages,
-                    input_csv=input_csv,
                 )
 
             self.assertEqual(result, 0)
             self.assertEqual(captured["source_catalog_dir"], converted)
+            self.assertEqual(
+                captured["tree"],
+                {
+                    "ussr-tree.xml": "modified",
+                    "usa-tree.xml": "usa",
+                    "custom-tree.xml": "custom",
+                },
+            )
+            self.assertFalse(captured["stale_exists"])
             self.assertIn(
                 "scripts/item_defs/vehicles/ussr/R155_Object_277.xml",
                 captured["files"],

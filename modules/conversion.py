@@ -145,6 +145,15 @@ def _reshape_output(
             shutil.rmtree(temporary, ignore_errors=True)
 
 
+def _clear_directory(path: Path) -> None:
+    """Remove only the generated output directory, never the Extracted source tree."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+    path.mkdir(parents=True, exist_ok=True)
+
+
 def convert_all(
     extracted_dir: Path | None = None,
     converted_dir: Path | None = None,
@@ -157,7 +166,19 @@ def convert_all(
     if not model_ids:
         raise ValueError(f"No valid vehicle IDs in {input_csv}")
 
-    converted_dir.mkdir(parents=True, exist_ok=True)
+    extracted_resolved = extracted_dir.resolve()
+    converted_resolved = converted_dir.resolve()
+    if (
+        extracted_resolved == converted_resolved
+        or extracted_resolved in converted_resolved.parents
+        or converted_resolved in extracted_resolved.parents
+    ):
+        raise ValueError(
+            "Extracted and Converted paths must be separate; "
+            "clean conversion must never delete extracted originals"
+        )
+
+    _clear_directory(converted_dir)
     summary = {"requested": len(model_ids), "converted": 0, "unchanged": 0, "missing": [], "failed": []}
 
     for index, model_id in enumerate(model_ids, 1):

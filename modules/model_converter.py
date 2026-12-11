@@ -1202,7 +1202,7 @@ def find_vehicle_root(parts: tuple[str, ...]) -> Optional[tuple[str, tuple[str, 
 
 def read_model_ids(path: Path) -> list[str]:
     if not path.is_file():
-        raise FileNotFoundError(f"Не найден {path}. Сначала создайте input.csv рядом с convert_vehicles_to_legacy.py.")
+        raise FileNotFoundError(f"Не найден {path}. Создайте input.csv в корне проекта.")
     result, seen = [], set()
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
         for row in csv.reader(stream):
