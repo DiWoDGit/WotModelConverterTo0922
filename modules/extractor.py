@@ -102,27 +102,19 @@ def _referenced_localization(payloads: Iterable[bytes]) -> set[tuple[str, str]]:
     return result
 
 
-def _read_source_catalogs(
-    client_path: Path,
-    packages: list[Path],
-    references: set[tuple[str, str]],
-) -> dict[tuple[str, str], str]:
-    wanted = {domain.casefold() for domain, _msgid in references}
-    if not wanted:
-        return {}
-    candidates: dict[str, list[tuple[int, str, Path | None, str | None]]] = {
-        domain: [] for domain in wanted
-    }
-
+def _build_source_mo_index(
+    client_path: Path, packages: list[Path]
+) -> dict[str, tuple[Path, str | None]]:
+    """Index source catalogs once per client; extraction never rescans archives per tank."""
+    candidates: dict[str, list[tuple[int, str, Path, str | None]]] = {}
     direct_root = Path(client_path) / "res" / "text"
     if direct_root.is_dir():
         for path in direct_root.rglob("*.mo"):
             domain = path.stem.casefold()
-            if domain not in wanted:
-                continue
             parts = [part.casefold() for part in path.parts]
-            priority = 0 if "ru" in parts else 1
-            candidates[domain].append((priority, path.as_posix().casefold(), path, None))
+            candidates.setdefault(domain, []).append((
+                0 if "ru" in parts else 1, path.as_posix().casefold(), path, None,
+            ))
 
     for package in packages:
         try:
@@ -131,47 +123,63 @@ def _read_source_catalogs(
                     if info.is_dir() or PurePosixPath(info.filename).suffix.casefold() != ".mo":
                         continue
                     domain = PurePosixPath(info.filename).stem.casefold()
-                    if domain not in wanted:
-                        continue
                     parts = [part.casefold() for part in PurePosixPath(info.filename).parts]
                     if "lc_messages" not in parts or "text" not in parts:
                         continue
-                    priority = 0 if "ru" in parts else 1
-                    candidates[domain].append((
-                        priority, f"{package.as_posix().casefold()}::{info.filename.casefold()}",
+                    candidates.setdefault(domain, []).append((
+                        0 if "ru" in parts else 1,
+                        f"{package.as_posix().casefold()}::{info.filename.casefold()}",
                         package, info.filename,
                     ))
         except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
-            print(f"[WARN] Не удалось найти локализацию в {package}: {exc}")
+            print(f"[WARN] Не удалось построить индекс локализации {package}: {exc}")
 
-    catalogs: dict[str, dict[str, str]] = {}
+    result: dict[str, tuple[Path, str | None]] = {}
     for domain, records in candidates.items():
-        if not records:
-            catalogs[domain] = {}
+        _priority, _sort_key, path, member = sorted(
+            records, key=lambda item: (item[0], item[1])
+        )[0]
+        result[domain] = (path, member)
+    return result
+
+
+def _read_source_catalogs(
+    references: set[tuple[str, str]],
+    source_index: dict[str, tuple[Path, str | None]],
+    catalog_cache: dict[str, dict[str, str]],
+) -> dict[tuple[str, str], str]:
+    wanted = {domain.casefold() for domain, _msgid in references}
+    for domain in wanted:
+        if domain in catalog_cache:
             continue
-        _priority, _sort_key, path, member = sorted(records, key=lambda item: (item[0], item[1]))[0]
+        source = source_index.get(domain)
+        if source is None:
+            catalog_cache[domain] = {}
+            continue
+        path, member = source
         try:
-            if member is None and path is not None:
+            if member is None:
                 payload = path.read_bytes()
             else:
                 with zipfile.ZipFile(path, "r") as archive:
                     payload = archive.read(member)
-            catalogs[domain] = xml._read_gnu_mo_catalog(payload)
+            catalog_cache[domain] = xml._read_gnu_mo_catalog(payload)
         except Exception as exc:
             print(f"[WARN] Не удалось прочитать локализацию {domain}.mo: {exc}")
-            catalogs[domain] = {}
+            catalog_cache[domain] = {}
 
     return {
-        (domain, msgid): catalogs.get(domain.casefold(), {}).get(msgid, "")
+        (domain, msgid): catalog_cache.get(domain.casefold(), {}).get(msgid, "")
         for domain, msgid in references
     }
 
 
-def _raw_external_resources(group: dict, packages: list[Path]) -> dict[str, bytes]:
+def _raw_external_resources(
+    group: dict, index: dict[str, tuple[Path, str]]
+) -> dict[str, bytes]:
     references = models.external_references_from_datasections(group.get("resources", {}))
     if not references:
         return {}
-    index = models.build_external_resource_index(packages)
     result: dict[str, bytes] = {}
     for reference in sorted(references, key=str.casefold):
         keys = models._resource_lookup_keys(reference)
@@ -195,6 +203,9 @@ def _extract_group(
     packages: list[Path],
     component_index: dict,
     icon_index: dict,
+    external_index: dict[str, tuple[Path, str]],
+    localization_index: dict[str, tuple[Path, str | None]],
+    localization_cache: dict[str, dict[str, str]],
     target_root: Path,
 ) -> tuple[dict[str, bytes], dict]:
     model_id = group["model_id"]
@@ -223,7 +234,7 @@ def _extract_group(
         relative = PurePosixPath("model", *raw_root.parts, *rel.parts).as_posix()
         files[relative] = payload
 
-    for reference, payload in _raw_external_resources(group, packages).items():
+    for reference, payload in _raw_external_resources(group, external_index).items():
         relative = PurePosixPath("model", *PurePosixPath(reference).parts).as_posix()
         files.setdefault(relative, payload)
 
@@ -251,7 +262,7 @@ def _extract_group(
         except Exception:
             pass
     if refs:
-        translations = _read_source_catalogs(client_path, packages, refs)
+        translations = _read_source_catalogs(refs, localization_index, localization_cache)
         files["text.po"] = write_po(translations)
     else:
         files["text.po"] = write_po({})
@@ -309,19 +320,40 @@ def extract_all(
         xml.attach_vehicle_list_entries(groups, packages, model_ids)
         component_index = xml.build_component_definition_index(packages)
         icon_index = models.build_vehicle_icon_index(packages, model_ids)
-        processed: set[str] = set()
+        external_index = models.build_external_resource_index(packages)
+        localization_index = _build_source_mo_index(Path(client_paths[client_name]), packages)
+        localization_cache: dict[str, dict[str, str]] = {}
 
-        for group in sorted(groups.values(), key=lambda item: item["model_id"].casefold()):
+        best_groups: dict[str, dict] = {}
+        for candidate in groups.values():
+            key = candidate["model_id"].casefold()
+            previous = best_groups.get(key)
+            candidate_score = (
+                bool(candidate.get("config_resources")),
+                bool(candidate.get("resources")),
+                len(candidate.get("resources", {})),
+                bool(candidate.get("list_entry")),
+            )
+            previous_score = (
+                bool(previous and previous.get("config_resources")),
+                bool(previous and previous.get("resources")),
+                len(previous.get("resources", {})) if previous else -1,
+                bool(previous and previous.get("list_entry")),
+            )
+            if previous is None or candidate_score > previous_score:
+                best_groups[key] = candidate
+
+        for group in sorted(best_groups.values(), key=lambda item: item["model_id"].casefold()):
             model_id = group["model_id"]
             key = model_id.casefold()
-            if key in processed or selected.get(key, (None, None))[1] != client_name:
+            if selected.get(key, (None, None))[1] != client_name:
                 continue
-            processed.add(key)
             target = extracted_dir / model_id
             try:
                 payloads, metadata = _extract_group(
                     group, client_name, Path(client_paths[client_name]), packages,
-                    component_index, icon_index, target,
+                    component_index, icon_index, external_index,
+                    localization_index, localization_cache, target,
                 )
                 hashes = {
                     name: sha256_bytes(payload)
