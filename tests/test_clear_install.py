@@ -14,7 +14,7 @@ import merge_files
 import collision_builder
 import model_converter
 
-SCRIPT_PATH = Path(__file__).resolve().parents[1] / "test_clear_install.py"
+SCRIPT_PATH = Path(__file__).resolve().parent / "clean_install.py"
 SPEC = importlib.util.spec_from_file_location("clean_install_script", SCRIPT_PATH)
 clean_install = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(clean_install)
