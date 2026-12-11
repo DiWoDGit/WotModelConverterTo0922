@@ -2810,14 +2810,52 @@ def deactivate_res_mods(
         shutil.rmtree(state_root, ignore_errors=True)
     return 1 if errors else 0
 
+def convert_and_activate(
+    client_dir: Path,
+    special_dir: Path,
+    vehicle_filter: Optional[str] = None,
+) -> int:
+    """Rebuild and install SPECIAL in one operation.
+
+    The converter's bundles are not visible to the game until activation writes
+    their vehicle resources and component catalogues into the client's
+    versioned res_mods directory. Replacing an active bundle must therefore be
+    done in this order: disable the previous overlay, convert, then activate
+    the newly generated bundles.
+    """
+    disabled = deactivate_res_mods(
+        client_dir, special_dir, TARGET_VERSION, vehicle_filter
+    )
+    if disabled:
+        return disabled
+
+    converted = run(
+        client_dir, special_dir, dry_run=False, vehicle_filter=vehicle_filter
+    )
+    if converted:
+        return converted
+
+    return activate_res_mods(
+        client_dir, special_dir, TARGET_VERSION, vehicle_filter
+    )
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Convert SPECIAL event tanks to isolated WoT 0.9.22 res_mods data")
+    parser = argparse.ArgumentParser(description="Convert and install SPECIAL event tanks for WoT 0.9.22")
     parser.add_argument("--client-dir", type=Path, default=CLIENT_DIR)
     parser.add_argument("--special-dir", type=Path, default=SCRIPT_DIR)
     parser.add_argument("--dry-run", action="store_true", help="Validate and report without writing game files")
+    parser.add_argument("--no-activate", action="store_true", help="Build isolated bundles without installing them in the client")
     parser.add_argument("--vehicle", help="Convert only this vehicle directory name")
     args = parser.parse_args()
-    return run(args.client_dir, args.special_dir, dry_run=args.dry_run, vehicle_filter=args.vehicle)
+    if args.dry_run or args.no_activate:
+        return run(
+            args.client_dir, args.special_dir,
+            dry_run=args.dry_run, vehicle_filter=args.vehicle,
+        )
+    return convert_and_activate(
+        args.client_dir, args.special_dir, vehicle_filter=args.vehicle
+    )
 
 
 if __name__ == "__main__":
