@@ -78,7 +78,7 @@ class HtmlTechTreeHookTests(unittest.TestCase):
         self.assertTrue(any(
             isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
             and node.func.id == "_html_log_reset"
-            for node in tree.body
+            for node in ast.walk(tree)
         ))
 
     def test_exception_logger_records_traceback_and_exception_type(self):
@@ -101,6 +101,7 @@ class HtmlTechTreeHookTests(unittest.TestCase):
     def test_lifecycle_and_cef_failure_stages_are_logged(self):
         source = HOOK.read_text(encoding="utf-8")
         for marker in (
+            "IMPORT START",
             "VIEW INIT FAILED stage=",
             "VIEW POPULATE FAILED",
             "VIEW DISPOSE FAILED",

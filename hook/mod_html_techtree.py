@@ -115,6 +115,7 @@ _html_log_reset()
 _html_log('MODULE LOAD START file=%s' % os.path.abspath(__file__))
 
 
+_html_log('IMPORT START: loading World of Tanks GUI and Tech Tree dependencies')
 try:
     import GUI
     import nations
