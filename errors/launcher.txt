@@ -1,144 +1,29 @@
-[2026-12-11 00:27:10] Installing the 0.9.22 mod into C:\Tanki0922\Client...
-[2026-12-11 00:27:11] Bundled 0.9.22 payload: version=0.7.7 build=local-20261210T192541Z-da4711173431.
-[2026-12-11 00:27:11] Installed 0.9.22 payload before installation: version=0.7.7 build=local-20261210T180709Z-cf8e7dfe7b21.
-[2026-12-11 00:27:11] Install decision: reinstall the bundled 0.9.22 payload.
-[2026-12-11 00:27:11] Replaced the old mods\configs\offline_lan_0922\navgraphs
-[2026-12-11 00:27:11] Replaced the old mods\configs\offline_lan_0922\foliage
-[2026-12-11 00:27:11] Replaced the old mods\configs\offline_lan_0922\destructibles
-[2026-12-11 00:27:11] Replaced the old mods\0.9.22.0.1\offline_instance_guard_native.pyd
-[2026-12-11 00:27:11] Replaced the old mods\0.9.22.0.1\org.peng.offline_lan_0922_0.7.7.wotmod
-[2026-12-11 00:27:11] Replaced the old mods\configs\offline_lan_0922\build_identity.json
-[2026-12-11 00:27:11] Replaced the old res_mods\0.9.22.0.1\engine_config.offline-player.xml
-[2026-12-11 00:27:11] Replaced the old res_mods\0.9.22.0.1\engine_config.offline-worker.xml
-[2026-12-11 00:27:11] Replaced the old offline_worker_starter.exe
-[2026-12-11 00:27:11] Source trees: copied 0, unchanged 117, removed 0 file(s).
-[2026-12-11 00:27:11] Installed 9 0.9.22 mod paths
-[2026-12-11 00:27:11] Installed 0.9.22 payload after installation: version=0.7.7 build=local-20261210T192541Z-da4711173431.
-[2026-12-11 00:27:12] No launcher-owned vehicle profile is active; other installed mods are unchanged.
-[2026-12-11 00:27:12] Kept the existing custom engine_config.xml overlay unchanged. Applied its settings to the offline player and worker configs.
-[2026-12-11 00:27:12] Wrote C:\Tanki0922\Client\mods\configs\offline_lan_0922\server_endpoint.json
-[2026-12-11 00:27:12] Wrote C:\Tanki0922\Client\mods\configs\offline_lan_0922\config.json
-[2026-12-11 00:27:13] Starting the 0.9.22 LAN server...
-[2026-12-11 00:27:13] Server log: C:\Users\DiWoD\AppData\Local\WoTOfflineBattles\session-logs\20261210T192710Z-4def2015b3c6\server.log
-[2026-12-11 00:27:13] [server] Server session: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
-[2026-12-11 00:27:13] [server] Starting the 0.9.22 LAN server from C:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
-[2026-12-11 00:27:13] [server] WoT 0.9.22 Offline LAN Server
-[2026-12-11 00:27:13] [server] Session identity: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
-[2026-12-11 00:27:13] [server] Listening on 127.0.0.1, port 28782.
-[2026-12-11 00:27:13] [server] Press Ctrl+C to stop the server.
-[2026-12-11 00:27:13] [server]
-[2026-12-11 00:27:13] [server] [00:27:13] VEHICLE OVERLAY none; the room runs stock data
-[2026-12-11 00:27:13] [server] [00:27:13] LAN battle server listening on 127.0.0.1:28782 (map=37_caucasus, max_players=30, team_sizes=15:15)
-[2026-12-11 00:27:13] [server] [00:27:13] Ready: clients click Battle! to join, choose a map, then click START BATTLE
-[2026-12-11 00:27:14] [server] [00:27:14] TCP connection from 127.0.0.1:56910
-[2026-12-11 00:27:14] The LAN server listens on port 28782.
-[2026-12-11 00:27:14] [server] [00:27:14] PROBE OK 127.0.0.1:56910
-[2026-12-11 00:27:14] Starting the hidden simulation worker...
-[2026-12-11 00:27:14] Hidden worker resources: the client's own paths.xml.
-[2026-12-11 00:27:27] [server] [00:27:27] TCP connection from 127.0.0.1:54870
-[2026-12-11 00:27:27] [server] [00:27:27] WORKER JOIN id=-1 build=wot-0.9.22.0.1-ru-788 address=127.0.0.1:54870
-[2026-12-11 00:27:27] The hidden simulation worker is ready.
-[2026-12-11 00:27:27] Starting WorldOfTanks.exe...
-[2026-12-11 00:27:43] [server] [00:27:43] TCP connection from 127.0.0.1:50663
-[2026-12-11 00:27:46] [server] [00:27:46] JOIN id=1 name=DWD build=wot-0.9.22.0.1-ru-788 vehicle=ussr:R144_K_91 max_hp=1950 team=1 address=127.0.0.1:50663 phase=waiting players=1
-[2026-12-11 00:27:47] [server] [00:27:47] DESCRIPTOR CATALOG stored id=1 rows=583
-[2026-12-11 00:27:47] [server] [00:27:47] TEAM SIZE id=1 team=1 size=1
-[2026-12-11 00:27:47] [server] [00:27:47] TEAM SIZE id=1 team=2 size=2
-[2026-12-11 00:27:49] [server] [00:27:49] BOT TIER MODE id=1 mode=same
-[2026-12-11 00:27:51] [server] [00:27:51] BOT SKILL MODE id=1 mode=hard
-[2026-12-11 00:27:51] [server] [00:27:51] BOT SKILL MODE id=1 mode=brutal
-[2026-12-11 00:27:52] [server] [00:27:52] BOT SKILL MODE id=1 mode=easy
-[2026-12-11 00:27:52] [server] [00:27:52] BOT SKILL MODE id=1 mode=relaxed
-[2026-12-11 00:27:53] [server] [00:27:53] BOT SKILL MODE id=1 mode=easy
-[2026-12-11 00:27:54] [server] [00:27:54] BOT SKILL MODE id=1 mode=brutal
-[2026-12-11 00:28:02] [server] [00:28:02] TEAM SIZE id=1 team=1 size=2
-[2026-12-11 00:28:02] [server] [00:28:02] TEAM SIZE id=1 team=1 size=3
-[2026-12-11 00:28:02] [server] [00:28:02] TEAM SIZE id=1 team=1 size=4
-[2026-12-11 00:28:02] [server] [00:28:02] TEAM SIZE id=1 team=1 size=5
-[2026-12-11 00:28:03] [server] [00:28:03] TEAM SIZE id=1 team=1 size=6
-[2026-12-11 00:28:03] [server] [00:28:03] TEAM SIZE id=1 team=1 size=7
-[2026-12-11 00:28:03] [server] [00:28:03] TEAM SIZE id=1 team=1 size=8
-[2026-12-11 00:28:03] [server] [00:28:03] TEAM SIZE id=1 team=1 size=9
-[2026-12-11 00:28:03] [server] [00:28:03] TEAM SIZE id=1 team=1 size=10
-[2026-12-11 00:28:04] [server] [00:28:04] TEAM SIZE id=1 team=1 size=11
-[2026-12-11 00:28:04] [server] [00:28:04] TEAM SIZE id=1 team=1 size=12
-[2026-12-11 00:28:04] [server] [00:28:04] TEAM SIZE id=1 team=1 size=13
-[2026-12-11 00:28:04] [server] [00:28:04] TEAM SIZE id=1 team=1 size=14
-[2026-12-11 00:28:04] [server] [00:28:04] TEAM SIZE id=1 team=1 size=15
-[2026-12-11 00:28:07] [server] [00:28:07] TEAM SIZE id=1 team=2 size=3
-[2026-12-11 00:28:07] [server] [00:28:07] TEAM SIZE id=1 team=2 size=4
-[2026-12-11 00:28:07] [server] [00:28:07] TEAM SIZE id=1 team=2 size=5
-[2026-12-11 00:28:07] [server] [00:28:07] TEAM SIZE id=1 team=2 size=6
-[2026-12-11 00:28:07] [server] [00:28:07] TEAM SIZE id=1 team=2 size=7
-[2026-12-11 00:28:07] [server] [00:28:07] TEAM SIZE id=1 team=2 size=8
-[2026-12-11 00:28:08] [server] [00:28:08] TEAM SIZE id=1 team=2 size=9
-[2026-12-11 00:28:08] [server] [00:28:08] TEAM SIZE id=1 team=2 size=10
-[2026-12-11 00:28:08] [server] [00:28:08] TEAM SIZE id=1 team=2 size=11
-[2026-12-11 00:28:08] [server] [00:28:08] TEAM SIZE id=1 team=2 size=12
-[2026-12-11 00:28:08] [server] [00:28:08] TEAM SIZE id=1 team=2 size=13
-[2026-12-11 00:28:08] [server] [00:28:08] TEAM SIZE id=1 team=2 size=14
-[2026-12-11 00:28:09] [server] [00:28:09] TEAM SIZE id=1 team=2 size=15
-[2026-12-11 00:28:14] [server] [00:28:14] TEAM id=1 team=0 slot=-1
-[2026-12-11 00:28:20] [server] [00:28:20] BATTLE LOADING round=1 map=47_canada_a players=1 requested_by=DWD
-[2026-12-11 00:28:24] [server] [00:28:24] CREW NAMES loaded nation=ussr first=179 surnames=1256 source=C:\Tanki0922\Client\res\text\lc_messages\ussr_tankmen.mo
-[2026-12-11 00:28:24] [server] [00:28:24] CREW NAMES loaded nation=uk first=534 surnames=1761 source=C:\Tanki0922\Client\res\text\lc_messages\gb_tankmen.mo
-[2026-12-11 00:28:24] [server] [00:28:24] CREW NAMES loaded nation=china first=60 surnames=78 source=C:\Tanki0922\Client\res\text\lc_messages\china_tankmen.mo
-[2026-12-11 00:28:24] [server] [00:28:24] CREW NAMES loaded nation=usa first=554 surnames=1829 source=C:\Tanki0922\Client\res\text\lc_messages\usa_tankmen.mo
-[2026-12-11 00:28:24] [server] [00:28:24] CREW NAMES loaded nation=germany first=316 surnames=1046 source=C:\Tanki0922\Client\res\text\lc_messages\germany_tankmen.mo
-[2026-12-11 00:28:24] [server] [00:28:24] CREW NAMES loaded nation=japan first=229 surnames=274 source=C:\Tanki0922\Client\res\text\lc_messages\japan_tankmen.mo
-[2026-12-11 00:28:24] [server] [00:28:24] CREW NAMES loaded nation=france first=467 surnames=1078 source=C:\Tanki0922\Client\res\text\lc_messages\france_tankmen.mo
-[2026-12-11 00:28:24] [server] [00:28:24] BOT MANIFEST authority=-1 bots=29
-[2026-12-11 00:28:33] [server] [00:28:33] BATTLE LEAVE id=1 round=1
-[2026-12-11 00:28:33] [server] [00:28:33] HEALTH target=1 damage=1950 health=0 dead=True source=player_left
-[2026-12-11 00:28:33] [server] [00:28:33] BATTLE RESULT winner=2 reason=team_eliminated base_team=0
-[2026-12-11 00:28:43] [server] [00:28:43] VEHICLE id=1 vehicle=ussr:R155_Object_277 hp=2200
-[2026-12-11 00:28:45] [server] [00:28:45] BATTLE LOADING round=2 map=114_czech players=1 requested_by=DWD
-[2026-12-11 00:28:48] [server] [00:28:48] CREW NAMES loaded nation=sweden first=185 surnames=148 source=C:\Tanki0922\Client\res\text\lc_messages\sweden_tankmen.mo
-[2026-12-11 00:28:48] [server] [00:28:48] BOT MANIFEST authority=-1 bots=29
-[2026-12-11 00:28:51] [server] [00:28:51] BATTLE LIVE round=2 countdown=10.0s players=1
-[2026-12-11 00:29:00] [server] [00:29:00] BATTLE LEAVE id=1 round=2
-[2026-12-11 00:29:00] [server] [00:29:00] HEALTH target=1 damage=2200 health=0 dead=True source=player_left
-[2026-12-11 00:29:00] [server] [00:29:00] BATTLE RESULT winner=1 reason=team_eliminated base_team=0
-[2026-12-11 00:29:09] [server] [00:29:09] VEHICLE id=1 vehicle=ussr:R97_Object_140 hp=1900
-[2026-12-11 00:29:10] [server] [00:29:10] BATTLE LOADING round=3 map=06_ensk players=1 requested_by=DWD
-[2026-12-11 00:29:14] [server] [00:29:14] BOT MANIFEST authority=-1 bots=29
-[2026-12-11 00:29:17] [server] [00:29:17] BATTLE LIVE round=3 countdown=10.0s players=1
-[2026-12-11 00:29:24] [server] [00:29:24] BATTLE LEAVE id=1 round=3
-[2026-12-11 00:29:24] [server] [00:29:24] HEALTH target=1 damage=1900 health=0 dead=True source=player_left
-[2026-12-11 00:29:24] [server] [00:29:24] BATTLE RESULT winner=1 reason=team_eliminated base_team=0
-[2026-12-11 00:29:34] [server] [00:29:34] VEHICLE id=1 vehicle=ussr:R148_Object_430_U hp=2000
-[2026-12-11 00:29:36] [server] [00:29:36] BATTLE LOADING round=4 map=31_airfield players=1 requested_by=DWD
-[2026-12-11 00:29:39] [server] [00:29:39] BOT MANIFEST authority=-1 bots=29
-[2026-12-11 00:29:42] [server] [00:29:42] BATTLE LIVE round=4 countdown=10.0s players=1
-[2026-12-11 00:29:49] [server] [00:29:49] BATTLE LEAVE id=1 round=4
-[2026-12-11 00:29:49] [server] [00:29:49] HEALTH target=1 damage=2000 health=0 dead=True source=player_left
-[2026-12-11 00:29:49] [server] [00:29:49] BATTLE RESULT winner=2 reason=team_eliminated base_team=0
-[2026-12-11 00:29:49] [server] [00:29:49] WORKER COMMAND rejected type=simulation_progress
-[2026-12-11 00:29:58] [server] [00:29:58] VEHICLE id=1 vehicle=ussr:R95_Object_907 hp=2000
-[2026-12-11 00:29:59] [server] [00:29:59] BATTLE LOADING round=5 map=100_thepit players=1 requested_by=DWD
-[2026-12-11 00:30:02] [server] [00:30:02] BOT MANIFEST authority=-1 bots=29
-[2026-12-11 00:30:11] [server] [00:30:11] BATTLE LEAVE id=1 round=5
-[2026-12-11 00:30:11] [server] [00:30:11] HEALTH target=1 damage=2000 health=0 dead=True source=player_left
-[2026-12-11 00:30:11] [server] [00:30:11] BATTLE RESULT winner=1 reason=team_eliminated base_team=0
-[2026-12-11 00:30:21] [server] [00:30:21] VEHICLE id=1 vehicle=ussr:R45_IS-7 hp=2400
-[2026-12-11 00:30:22] [server] [00:30:22] BATTLE LOADING round=6 map=35_steppes players=1 requested_by=DWD
-[2026-12-11 00:30:25] [server] [00:30:25] BOT MANIFEST authority=-1 bots=29
-[2026-12-11 00:30:28] [server] [00:30:28] BATTLE LIVE round=6 countdown=10.0s players=1
-[2026-12-11 00:30:34] [server] [00:30:34] BATTLE LEAVE id=1 round=6
-[2026-12-11 00:30:34] [server] [00:30:34] HEALTH target=1 damage=2400 health=0 dead=True source=player_left
-[2026-12-11 00:30:34] [server] [00:30:34] BATTLE RESULT winner=1 reason=team_eliminated base_team=0
-[2026-12-11 00:30:42] [server] [00:30:42] VEHICLE id=1 vehicle=ussr:R110_Object_260 hp=2100
-[2026-12-11 00:30:43] [server] [00:30:43] BATTLE LOADING round=7 map=18_cliff players=1 requested_by=DWD
-[2026-12-11 00:30:47] [server] [00:30:47] CREW NAMES loaded nation=czech first=226 surnames=2091 source=C:\Tanki0922\Client\res\text\lc_messages\czech_tankmen.mo
-[2026-12-11 00:30:47] [server] [00:30:47] BOT MANIFEST authority=-1 bots=29
-[2026-12-11 00:30:56] [server] [00:30:56] BATTLE LEAVE id=1 round=7
-[2026-12-11 00:30:56] [server] [00:30:56] HEALTH target=1 damage=2100 health=0 dead=True source=player_left
-[2026-12-11 00:30:56] [server] [00:30:56] BATTLE RESULT winner=2 reason=team_eliminated base_team=0
-[2026-12-11 00:31:03] Closing every WorldOfTanks.exe process...
-[2026-12-11 00:31:03] Stopping the hidden simulation worker...
-[2026-12-11 00:31:03] [server] [00:31:03] Connection closed by 127.0.0.1:50663
-[2026-12-11 00:31:03] Stopping the LAN server...
-[2026-12-11 00:31:03] [server] [00:31:03] LEAVE id=1 name=DWD remaining=0
-[2026-12-11 00:31:03] [server] [00:31:03] WORKER LEAVE id=-1 players=0
-[2026-12-11 00:31:03] [server] [00:31:03] Connection closed by 127.0.0.1:54870
-[2026-12-11 00:31:03] The game closed.
+[2026-12-11 05:08:00] Installing the 0.9.22 mod into C:\Tanki0922\Client...
+[2026-12-11 05:08:01] Bundled 0.9.22 payload: version=0.7.7 build=local-20261210T192541Z-da4711173431.
+[2026-12-11 05:08:01] Installed 0.9.22 payload before installation: version=0.7.7 build=local-20261210T192541Z-da4711173431.
+[2026-12-11 05:08:01] Source trees: copied 0, unchanged 117, removed 0 file(s).
+[2026-12-11 05:08:01] Install decision: keep the installed 0.9.22 package; the payload identity and package-owned files are current.
+[2026-12-11 05:08:01] No launcher-owned vehicle profile is active; other installed mods are unchanged.
+[2026-12-11 05:08:01] Kept the existing custom engine_config.xml overlay unchanged. Applied its settings to the offline player and worker configs.
+[2026-12-11 05:08:01] Wrote C:\Tanki0922\Client\mods\configs\offline_lan_0922\server_endpoint.json
+[2026-12-11 05:08:01] Wrote C:\Tanki0922\Client\mods\configs\offline_lan_0922\config.json
+[2026-12-11 05:08:02] Starting the 0.9.22 LAN server...
+[2026-12-11 05:08:02] Server log: C:\Users\DiWoD\AppData\Local\WoTOfflineBattles\session-logs\20261211T000800Z-21e17973ab1f\server.log
+[2026-12-11 05:08:03] [server] Server session: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
+[2026-12-11 05:08:03] [server] Starting the 0.9.22 LAN server from C:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
+[2026-12-11 05:08:03] [server] WoT 0.9.22 Offline LAN Server
+[2026-12-11 05:08:03] [server] Session identity: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
+[2026-12-11 05:08:03] [server] Listening on 127.0.0.1, port 28782.
+[2026-12-11 05:08:03] [server] Press Ctrl+C to stop the server.
+[2026-12-11 05:08:03] [server]
+[2026-12-11 05:08:03] [server] [05:08:03] VEHICLE OVERLAY none; the room runs stock data
+[2026-12-11 05:08:03] [server] [05:08:03] LAN battle server listening on 127.0.0.1:28782 (map=59_asia_great_wall, max_players=30, team_sizes=15:15)
+[2026-12-11 05:08:03] [server] [05:08:03] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[2026-12-11 05:08:03] [server] [05:08:03] TCP connection from 127.0.0.1:62658
+[2026-12-11 05:08:03] The LAN server listens on port 28782.
+[2026-12-11 05:08:03] [server] [05:08:03] PROBE OK 127.0.0.1:62658
+[2026-12-11 05:08:03] Starting the hidden simulation worker...
+[2026-12-11 05:08:03] Hidden worker resources: the client's own paths.xml.
+[2026-12-11 05:08:10] The hidden simulation worker stopped with exit code 0.
+[2026-12-11 05:08:10] [worker] stage=worker_exited_before_ready exit_code=0 | stage=worker_process_exit_before_ready exit_code=0
+[2026-12-11 05:08:10] Stopping the LAN server...
