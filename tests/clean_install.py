@@ -32,7 +32,7 @@ from modules import conversion_engine as run_legacy_convert
 
 XML_SOURCE_ROOT = ROOT / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
 MODEL_ARCHIVES_DIR = ROOT / "tests" / "fixtures" / "model_examples" / "all_ussr_actual_new"
-INPUT_CSV = ROOT / "Input.csv"
+INPUT_CSV = config.INPUT_CSV
 OUTPUT_DIR = ROOT / "Output" / "Converted"
 CONVERSION_REPORT_PATH = config.LOG_DIR / "clean-install-conversion.json"
 DEFAULT_REPORT_PATH = config.LOG_DIR / "ussr-conversion-report.log"
