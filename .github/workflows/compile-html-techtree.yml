@@ -1,0 +1,32 @@
+name: Compile Python 2.7 HTML Tech Tree hook
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hook/mod_html_techtree.py"
+      - ".github/workflows/compile-html-techtree.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Compile Python 2.7 bytecode
+        run: |
+          docker run --rm -v "$PWD/hook:/hook" -w /hook python:2.7.18-buster \
+            python -m py_compile mod_html_techtree.py
+          test -s hook/mod_html_techtree.pyc
+      - name: Commit bytecode and remove one-time workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hook/mod_html_techtree.pyc
+          git rm .github/workflows/compile-html-techtree.yml
+          git commit -m "Recompile HTML Tech Tree hook for Python 2.7"
+          git push origin HEAD:main
