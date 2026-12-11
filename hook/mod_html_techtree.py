@@ -25,7 +25,7 @@ def _html_log(message):
             text = message.decode('utf-8', 'replace')
         else:
             text = unicode(message)
-        line = u'[%s] %s\\n' % (
+        line = u'[%s] %s\n' % (
             time.strftime('%Y-%m-%d %H:%M:%S'), text)
         stream = open(os.path.join(game_root, 'html.log'), 'ab')
         try:
@@ -37,7 +37,7 @@ def _html_log(message):
 
 
 def _html_log_exception(context):
-    _html_log('%s\\n%s' % (context, traceback.format_exc()))
+    _html_log('%s\n%s' % (context, traceback.format_exc()))
 
 
 try:

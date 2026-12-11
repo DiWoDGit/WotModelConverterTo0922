@@ -83,7 +83,7 @@
   window.addEventListener('message', function (event) { receive(event.data); }, false);
   window.onerror = function (message, source, line, column, error) {
     var details = String(message) + ' at ' + String(source) + ':' + String(line) + ':' + String(column);
-    if (error && error.stack) details += '\\n' + error.stack;
+    if (error && error.stack) details += '\n' + error.stack;
     reportError('ERROR', details);
     return false;
   };
