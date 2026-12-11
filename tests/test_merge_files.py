@@ -65,7 +65,7 @@ class VehicleResourceInstallTests(unittest.TestCase):
             self.assertEqual(_copy_gui_resources(root / "output", root / "res_mods"), (0, 0, 0))
 
     def test_missing_collision_model_client_resource_fails_merge_validation(self):
-        from merge_files import _validate_installed_collision_references
+        from modules.pack_engine import _validate_installed_collision_references
 
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -92,7 +92,7 @@ class VehicleResourceInstallTests(unittest.TestCase):
             self.assertIn("resource is absent", errors[0])
 
     def test_collision_reference_validator_ignores_configs_without_hit_tester(self):
-        from merge_files import _validate_installed_collision_references
+        from modules.pack_engine import _validate_installed_collision_references
 
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
