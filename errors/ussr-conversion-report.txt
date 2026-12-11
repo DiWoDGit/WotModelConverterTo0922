@@ -1,0 +1,78 @@
+USSR clean-install report
+Source packages: C:\Games\Tanki\res\packages
+Selected vehicles (3): R144_K_91, R155_Object_277, R213_TET_100
+Converted vehicles: 3
+Failed vehicles: 0
+Collision models validated: 12
+Installation: failed
+ERROR: Установка в res_mods не завершена: RuntimeError: merge_files.run() завершился с кодом 1
+
+Full report (JSON):
+{
+  "collision_models_validated": 12,
+  "conversion_summary": {
+    "complete": 3,
+    "component_definitions_exported": 27,
+    "component_xml_fragment_files_written": 21,
+    "config_only_models": [],
+    "dds_files_recompressed": 1,
+    "external_dependencies_copied": 96,
+    "external_dependencies_missing": 0,
+    "failed": 0,
+    "found_models": 3,
+    "havok_files_converted": 12,
+    "input_csv": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\input.csv",
+    "legacy_binary_formats": {
+      "bigworld_datasection_magic": "0x62A14E45",
+      "bsp2_signature": "BSP\\x02",
+      "bsp2_version_header": [
+        16,
+        40,
+        40
+      ],
+      "collision_index_layout": "list / uint16",
+      "collision_vertex_layout": "BPVTxyznuvtb / set3/xyznuvtbpc / stride 32",
+      "primitives_magic": "0x42A14E65"
+    },
+    "legacy_xml_removed_elements": 5881,
+    "legacy_xml_removed_tag_values": 13,
+    "legacy_xml_tag_value_aliases": 3,
+    "missing_models": [],
+    "new_client": "C:\\Games\\Tanki",
+    "no_fallback": true,
+    "old_client": "C:\\Tanki0922\\Client",
+    "output_dir": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\output",
+    "packages_path": "C:\\Games\\Tanki\\res\\packages",
+    "partial": 0,
+    "per_vehicle_mo_catalogs_written": 3,
+    "requested_models": 3,
+    "static_mesh_triangles_written": 11129,
+    "track_files_converted": 6,
+    "track_files_found": 6,
+    "vehicle_config_xml_files_written": 3,
+    "vehicle_icons_extracted": 12,
+    "vehicle_icons_missing": [],
+    "vehicle_list_xml_entries_written": 3,
+    "vehicles_without_track_files": []
+  },
+  "converted_vehicles": 3,
+  "errors": [
+    "Установка в res_mods не завершена: RuntimeError: merge_files.run() завершился с кодом 1"
+  ],
+  "failed_vehicles": 0,
+  "installation": {
+    "error": "RuntimeError: merge_files.run() завершился с кодом 1",
+    "status": "failed"
+  },
+  "missing_requested_models": [],
+  "selected_model_ids": [
+    "R144_K_91",
+    "R155_Object_277",
+    "R213_TET_100"
+  ],
+  "selected_vehicles": 3,
+  "source_packages_dir": "C:\\Games\\Tanki\\res\\packages",
+  "source_packages_indexed": 200,
+  "source_xml": null,
+  "warnings": []
+}

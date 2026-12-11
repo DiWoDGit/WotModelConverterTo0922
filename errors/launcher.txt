@@ -1,29 +1,29 @@
-[2026-12-11 05:33:19] Installing the 0.9.22 mod into C:\Tanki0922\Client...
-[2026-12-11 05:33:20] Bundled 0.9.22 payload: version=0.7.7 build=local-20261210T192541Z-da4711173431.
-[2026-12-11 05:33:20] Installed 0.9.22 payload before installation: version=0.7.7 build=local-20261210T192541Z-da4711173431.
-[2026-12-11 05:33:20] Source trees: copied 0, unchanged 117, removed 0 file(s).
-[2026-12-11 05:33:20] Install decision: keep the installed 0.9.22 package; the payload identity and package-owned files are current.
-[2026-12-11 05:33:20] No launcher-owned vehicle profile is active; other installed mods are unchanged.
-[2026-12-11 05:33:20] Kept the existing custom engine_config.xml overlay unchanged. Applied its settings to the offline player and worker configs.
-[2026-12-11 05:33:20] Wrote C:\Tanki0922\Client\mods\configs\offline_lan_0922\server_endpoint.json
-[2026-12-11 05:33:20] Wrote C:\Tanki0922\Client\mods\configs\offline_lan_0922\config.json
-[2026-12-11 05:33:22] Starting the 0.9.22 LAN server...
-[2026-12-11 05:33:22] Server log: C:\Users\DiWoD\AppData\Local\WoTOfflineBattles\session-logs\20261211T003319Z-78b1e242d03a\server.log
-[2026-12-11 05:33:22] [server] Server session: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
-[2026-12-11 05:33:22] [server] Starting the 0.9.22 LAN server from C:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
-[2026-12-11 05:33:22] [server] WoT 0.9.22 Offline LAN Server
-[2026-12-11 05:33:22] [server] Session identity: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
-[2026-12-11 05:33:22] [server] Listening on 127.0.0.1, port 28782.
-[2026-12-11 05:33:22] [server] Press Ctrl+C to stop the server.
-[2026-12-11 05:33:22] [server]
-[2026-12-11 05:33:22] [server] [05:33:22] VEHICLE OVERLAY none; the room runs stock data
-[2026-12-11 05:33:22] [server] [05:33:22] LAN battle server listening on 127.0.0.1:28782 (map=73_asia_korea, max_players=30, team_sizes=15:15)
-[2026-12-11 05:33:22] [server] [05:33:22] Ready: clients click Battle! to join, choose a map, then click START BATTLE
-[2026-12-11 05:33:22] [server] [05:33:22] TCP connection from 127.0.0.1:63549
-[2026-12-11 05:33:22] The LAN server listens on port 28782.
-[2026-12-11 05:33:22] [server] [05:33:22] PROBE OK 127.0.0.1:63549
-[2026-12-11 05:33:22] Starting the hidden simulation worker...
-[2026-12-11 05:33:22] Hidden worker resources: the client's own paths.xml.
-[2026-12-11 05:33:29] The hidden simulation worker stopped with exit code 0.
-[2026-12-11 05:33:29] [worker] stage=worker_exited_before_ready exit_code=0 | stage=worker_process_exit_before_ready exit_code=0
-[2026-12-11 05:33:29] Stopping the LAN server...
+[2026-12-11 05:47:11] Installing the 0.9.22 mod into C:\Tanki0922\Client...
+[2026-12-11 05:47:12] Bundled 0.9.22 payload: version=0.7.7 build=local-20261210T192541Z-da4711173431.
+[2026-12-11 05:47:12] Installed 0.9.22 payload before installation: version=0.7.7 build=local-20261210T192541Z-da4711173431.
+[2026-12-11 05:47:12] Source trees: copied 0, unchanged 117, removed 0 file(s).
+[2026-12-11 05:47:12] Install decision: keep the installed 0.9.22 package; the payload identity and package-owned files are current.
+[2026-12-11 05:47:12] No launcher-owned vehicle profile is active; other installed mods are unchanged.
+[2026-12-11 05:47:12] Kept the existing custom engine_config.xml overlay unchanged. Applied its settings to the offline player and worker configs.
+[2026-12-11 05:47:12] Wrote C:\Tanki0922\Client\mods\configs\offline_lan_0922\server_endpoint.json
+[2026-12-11 05:47:12] Wrote C:\Tanki0922\Client\mods\configs\offline_lan_0922\config.json
+[2026-12-11 05:47:13] Starting the 0.9.22 LAN server...
+[2026-12-11 05:47:13] Server log: C:\Users\DiWoD\AppData\Local\WoTOfflineBattles\session-logs\20261211T004711Z-b100037b4e3f\server.log
+[2026-12-11 05:47:14] [server] Server session: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
+[2026-12-11 05:47:14] [server] Starting the 0.9.22 LAN server from C:\Tanki0922\Server\launcher\dist\WoT-Offline-Battles-Launcher\_internal\servers
+[2026-12-11 05:47:14] [server] WoT 0.9.22 Offline LAN Server
+[2026-12-11 05:47:14] [server] Session identity: version=0.7.7 build=local-20261210T192541Z-da4711173431 role=server
+[2026-12-11 05:47:14] [server] Listening on 127.0.0.1, port 28782.
+[2026-12-11 05:47:14] [server] Press Ctrl+C to stop the server.
+[2026-12-11 05:47:14] [server]
+[2026-12-11 05:47:14] [server] [05:47:14] VEHICLE OVERLAY none; the room runs stock data
+[2026-12-11 05:47:14] [server] [05:47:14] LAN battle server listening on 127.0.0.1:28782 (map=17_munchen, max_players=30, team_sizes=15:15)
+[2026-12-11 05:47:14] [server] [05:47:14] Ready: clients click Battle! to join, choose a map, then click START BATTLE
+[2026-12-11 05:47:14] [server] [05:47:14] TCP connection from 127.0.0.1:49550
+[2026-12-11 05:47:14] The LAN server listens on port 28782.
+[2026-12-11 05:47:14] [server] [05:47:14] PROBE OK 127.0.0.1:49550
+[2026-12-11 05:47:14] Starting the hidden simulation worker...
+[2026-12-11 05:47:14] Hidden worker resources: the client's own paths.xml.
+[2026-12-11 05:47:20] The hidden simulation worker stopped with exit code 0.
+[2026-12-11 05:47:20] [worker] stage=worker_exited_before_ready exit_code=0 | stage=worker_process_exit_before_ready exit_code=0
+[2026-12-11 05:47:20] Stopping the LAN server...
