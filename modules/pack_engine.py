@@ -1348,10 +1348,10 @@ def run(
     extracted_dir: Optional[Path] = None,
 ) -> int:
     global OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, EXTRACTED_DIR
-    OUTPUT_DIR = Path(output_dir) if output_dir is not None else config.CONVERTED_DIR
-    RES_MODS_VERSION = Path(res_mods_version) if res_mods_version is not None else config.LEGACY_RES_MODS_VERSION
-    OLD_PACKAGES_DIR = Path(old_packages_dir) if old_packages_dir is not None else config.LEGACY_CLIENT_PATH / "res" / "packages"
-    EXTRACTED_DIR = Path(extracted_dir) if extracted_dir is not None else config.EXTRACTED_DIR
+    OUTPUT_DIR = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    RES_MODS_VERSION = Path(res_mods_version) if res_mods_version is not None else RES_MODS_VERSION
+    OLD_PACKAGES_DIR = Path(old_packages_dir) if old_packages_dir is not None else OLD_PACKAGES_DIR
+    EXTRACTED_DIR = Path(extracted_dir) if extracted_dir is not None else EXTRACTED_DIR
     logger = configure_file_logger(config.LOG_DIR / "pack.log", "wot-merge")
     restore_console = install_console_tee(logger)
     restore_audit = install_path_audit(logger, [OUTPUT_DIR, RES_MODS_VERSION])

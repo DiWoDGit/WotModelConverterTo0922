@@ -21,7 +21,7 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Audit Object 277 collision and legacy physics conversion
-        run: python tests/audit_object_277_archive.py model_examples/all_ussr_actual_new/R155_Object_277.zip
+        run: python tests/audit_object_277_archive.py tests/fixtures/model_examples/all_ussr_actual_new/R155_Object_277.zip
       - name: Audit old.7z module bundle layout
         run: |
           ARCHIVER="$(command -v 7zz || command -v 7z || true)"
@@ -30,7 +30,7 @@ jobs:
             sudo apt-get install -y p7zip-full
             ARCHIVER="$(command -v 7zz || command -v 7z)"
           fi
-          python - "$ARCHIVER" model_examples/old.7z <<'PY'
+          python - "$ARCHIVER" tests/fixtures/model_examples/old.7z <<'PY'
           import subprocess
           import sys
           from collections import defaultdict
@@ -114,11 +114,11 @@ jobs:
       - name: Compare new Havok inputs with old legacy collision resources
         run: |
           ARCHIVER="$(command -v 7zz || command -v 7z)"
-          python tests/audit_vehicle_collision_archives.py "$ARCHIVER" model_examples/new.7z model_examples/old.7z
+          python tests/audit_vehicle_collision_archives.py "$ARCHIVER" tests/fixtures/model_examples/new.7z tests/fixtures/model_examples/old.7z
       - name: Inspect stock legacy visual geometry references
         run: |
           ARCHIVER="$(command -v 7zz || command -v 7z)"
-          python - "$ARCHIVER" model_examples/old.7z <<'PY'
+          python - "$ARCHIVER" tests/fixtures/model_examples/old.7z <<'PY'
           import subprocess
           import sys
 
@@ -249,7 +249,7 @@ jobs:
       - name: Compare old/new shader availability for reported missing effects
         run: |
           ARCHIVER="$(command -v 7zz || command -v 7z)"
-          python - "$ARCHIVER" shaders_examples/shaders_new.7z shaders_examples/shaders_old.7z <<'PY'
+          python - "$ARCHIVER" tests/fixtures/shaders_examples/shaders_new.7z tests/fixtures/shaders_examples/shaders_old.7z <<'PY'
           import subprocess
           import sys
 
@@ -291,11 +291,11 @@ jobs:
           PY
       - name: Validate conversion output from repository fixtures (no client installation)
         run: |
-          python test_clear_install.py --validate-only --fixture-source --report "$RUNNER_TEMP/ussr-conversion-report.json"
+          python tests/clean_install.py --validate-only --fixture-source --report "$RUNNER_TEMP/ussr-conversion-report.json"
       - name: Compare stock 0.9.22 and converted collision material properties
         run: |
           ARCHIVER="$(command -v 7zz || command -v 7z)"
-          python - "$ARCHIVER" model_examples/old.7z <<'PY'
+          python - "$ARCHIVER" tests/fixtures/model_examples/old.7z <<'PY'
           import subprocess
           import sys
           from pathlib import Path
@@ -356,7 +356,7 @@ jobs:
               except Exception as exc:
                   print(f"STOCK_COLLISION_MATERIALS_FAILED {name}: {type(exc).__name__}: {exc}")
 
-          converted_root = Path("output/vehicles/russian/R155_Object_277/collision_client")
+          converted_root = Path("Output/Converted/vehicles/russian/R155_Object_277/collision_client")
           converted_visuals = sorted(converted_root.glob("*.visual_processed"))
           if not converted_visuals:
               raise RuntimeError("fixture conversion did not generate R155_Object_277 collision visuals")
