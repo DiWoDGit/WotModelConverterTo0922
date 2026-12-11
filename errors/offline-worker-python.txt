@@ -1,15 +1,15 @@
 
 
 /------------------------------------------------------------------------------------------\
-WorldOfTanks 0.9.22.0 (compiled at 11:34:21 Jan 29 2018) starting on Fri Dec 11 05:08:05 2026
+WorldOfTanks 0.9.22.0 (compiled at 11:34:21 Jan 29 2018) starting on Fri Dec 11 05:14:57 2026
 
-2026-12-11 05:08:05.074: INFO: [Config] Command line: C:/Tanki0922/Client/WorldOfTanks.exe --config engine_config.offline-worker.xml --logFilePrefix offline-worker-
-2026-12-11 05:08:06.866: INFO: [Config] Default encoding set to utf-8
-2026-12-11 05:08:06.890: INFO: [PY_DEBUG] Release Client - Content Type: hd
+2026-12-11 05:14:57.171: INFO: [Config] Command line: C:/Tanki0922/Client/WorldOfTanks.exe --config engine_config.offline-worker.xml --logFilePrefix offline-worker-
+2026-12-11 05:14:59.285: INFO: [Config] Default encoding set to utf-8
+2026-12-11 05:14:59.315: INFO: [PY_DEBUG] Release Client - Content Type: hd
 
-2026-12-11 05:08:06.890: INFO: [PY_DEBUG] Checking ./res_mods/0.9.22.0.1: mods found
-2026-12-11 05:08:06.890: INFO: [PY_DEBUG] Mod file 'mods/0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod' loaded
-2026-12-11 05:08:08.596: ERROR: [EXCEPTION] (scripts/client/game.py, 194):
+2026-12-11 05:14:59.315: INFO: [PY_DEBUG] Checking ./res_mods/0.9.22.0.1: mods found
+2026-12-11 05:14:59.315: INFO: [PY_DEBUG] Mod file 'mods/0.9.22.0.1/org.peng.offline_lan_0922_0.7.7.wotmod' loaded
+2026-12-11 05:15:01.222: ERROR: [EXCEPTION] (scripts/client/game.py, 194):
 Traceback (most recent call last):
   File "scripts/client/game.py", line 136, in init
   File "scripts/common/items/__init__.py", line 263, in init
@@ -25,14 +25,14 @@ Traceback (most recent call last):
   File "scripts/common/items/_xml.py", line 12, in raiseWrongXml
 Exception: error in 'scripts/item_defs/vehicles/ussr/components/engines.xml/shared/V-16M_NY': chassis sound tags are wrong
 
-2026-12-11 05:08:08.596: ERROR: Traceback (most recent call last):
-2026-12-11 05:08:08.596: ERROR:   File "scripts/client/game.py", line 208, in start
-2026-12-11 05:08:08.596: ERROR:   File "scripts/client/helpers/dependency.py", line 83, in instance
-2026-12-11 05:08:08.597: ERROR: helpers.dependency.DependencyError: Manager of dependencies is not created and configured
-2026-12-11 05:08:09.958: ERROR: Traceback (most recent call last):
-2026-12-11 05:08:09.958: ERROR:   File "scripts/client/game.py", line 341, in fini
-2026-12-11 05:08:09.958: ERROR:   File "scripts/client/helpers/dependency.py", line 83, in instance
-2026-12-11 05:08:09.959: ERROR: helpers.dependency.DependencyError: Manager of dependencies is not created and configured
+2026-12-11 05:15:01.222: ERROR: Traceback (most recent call last):
+2026-12-11 05:15:01.222: ERROR:   File "scripts/client/game.py", line 208, in start
+2026-12-11 05:15:01.222: ERROR:   File "scripts/client/helpers/dependency.py", line 83, in instance
+2026-12-11 05:15:01.222: ERROR: helpers.dependency.DependencyError: Manager of dependencies is not created and configured
+2026-12-11 05:15:02.545: ERROR: Traceback (most recent call last):
+2026-12-11 05:15:02.545: ERROR:   File "scripts/client/game.py", line 341, in fini
+2026-12-11 05:15:02.545: ERROR:   File "scripts/client/helpers/dependency.py", line 83, in instance
+2026-12-11 05:15:02.545: ERROR: helpers.dependency.DependencyError: Manager of dependencies is not created and configured
 
 \------------------------------------------------------------------------------------------/
 
