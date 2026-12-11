@@ -63,6 +63,19 @@ class HtmlTechTreeHookTests(unittest.TestCase):
         self.assertIn("request('log'", source)
         self.assertIn("HTML Tech Tree page loaded", source)
 
+    def test_python_response_uses_supported_browser_message_bridge(self):
+        tree = ast.parse(HOOK.read_text(encoding="utf-8"))
+        send_method = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_send"
+        )
+        calls = [
+            node for node in ast.walk(send_method)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        ]
+        self.assertTrue(any(node.func.attr == "sendMessage" for node in calls))
+        self.assertFalse(any(node.func.attr == "executeJavascript" for node in calls))
+
 
 if __name__ == "__main__":
     unittest.main()

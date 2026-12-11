@@ -198,21 +198,6 @@ class HTMLTechTreeView(BrowserView):
             _html_log('browser.sendMessage ok bytes=%s' % len(encoded))
         except Exception:
             _html_log_exception('browser.sendMessage failed')
-        try:
-            browser.executeJavascript(
-                'if (window.__wotTreeReceive) { window.__wotTreeReceive(%s); }' % encoded,
-                None
-            )
-        except Exception:
-            _html_log_exception('browser.executeJavascript(None) failed')
-            try:
-                browser.executeJavascript(
-                    'if (window.__wotTreeReceive) { window.__wotTreeReceive(%s); }' % encoded,
-                    ''
-                )
-                _html_log('browser.executeJavascript fallback ok')
-            except Exception:
-                _html_log_exception('browser.executeJavascript fallback failed')
 
     def _refresh_tree(self):
         if not self._currentNation:
