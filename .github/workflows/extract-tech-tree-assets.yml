@@ -1,0 +1,44 @@
+name: Extract legacy tech tree SWF assets
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hook/tmp/techtree.swf"
+      - ".github/workflows/extract-tech-tree-assets.yml"
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download JPEXS FFDec
+        run: |
+          curl --fail --location --retry 3 https://github.com/jindrapetrik/jpexs-decompiler/releases/download/version26.6.0/ffdec_26.6.0.zip -o "$RUNNER_TEMP/ffdec.zip"
+          mkdir "$RUNNER_TEMP/ffdec"
+          unzip -q "$RUNNER_TEMP/ffdec.zip" -d "$RUNNER_TEMP/ffdec"
+          echo "FFDEC_JAR=$(find "$RUNNER_TEMP/ffdec" -name ffdec.jar -print -quit)" >> "$GITHUB_ENV"
+      - name: Export SWF resources and structure
+        run: |
+          mkdir -p hook/techtree/html/assets
+          java -Xmx4G -Djava.awt.headless=true -jar "$FFDEC_JAR" -format script:as,shape:svg -export all hook/techtree/html/assets hook/tmp/techtree.swf
+          java -Xmx4G -Djava.awt.headless=true -jar "$FFDEC_JAR" -swf2xml hook/tmp/techtree.swf hook/techtree/html/assets/structure.xml
+          test -d hook/techtree/html/assets/images
+          test -f hook/techtree/html/assets/scripts/TechTreeUI.as
+      - name: Commit exported resources and remove temporary build inputs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm hook/tmp/techtree.swf .github/workflows/extract-tech-tree-assets.yml
+          rmdir hook/tmp 2>/dev/null || true
+          git add hook/techtree/html/assets
+          git commit -m "Add extracted legacy tech tree HTML assets"
+          git push origin HEAD:main
