@@ -166,9 +166,10 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
     if not candidates:
         return {}
 
-    # Read only the Hull.model resources actually referenced by candidate
-    # vehicle configs. This avoids loading every model/skin/map object.
-    wanted_paths = {item["reference_key"] for item in candidates}
+    # Hull.model data is needed only for ties among the shortest textual
+    # vehicle IDs in a group. Longer names are rejected by name length alone.
+    _shortest, tied_shortest, _length_excluded = _shortest_name_candidates(candidates)
+    wanted_paths = {item["reference_key"] for item in tied_shortest}
     model_fingerprints: dict[str, str] = {}
     for package in packages:
         try:
@@ -195,7 +196,7 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
     )
     if excluded:
         print(
-            f"[INFO] Excluded {len(excluded)} duplicate vehicle resource(s): "
+            f"[INFO] Excluded {len(excluded)} vehicle candidate(s): "
             + "; ".join(
                 f"{model_id} ({reason})" for model_id, reason in excluded[:20]
             )
@@ -206,21 +207,14 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
     return selected
 
 
-def _select_text_id_candidates(
-    candidates: list[dict], model_fingerprints: dict[str, str]
-) -> tuple[dict[str, str], list[tuple[str, str]]]:
-    """Resolve duplicate textual vehicle IDs by name length and hull identity.
+def _shortest_name_candidates(
+    candidates: list[dict],
+) -> tuple[list[dict], list[dict], list[tuple[str, str]]]:
+    """Keep only minimum-length names in each textual vehicle-ID group.
 
-    The text-ID group is the prefix before the first underscore (e.g. R155
-    from R155_Object_277). Numeric <id> values from XML are deliberately not
-    considered here.
-
-    Within one text-ID group, candidates are considered from the shortest
-    textual ID to the longest. If two names resolve to the same Hull.model
-    resource or identical Hull.model bytes, keep the shortest name. If their
-    hulls differ, retain both vehicles even when the names have equal length.
-    Identical hulls from different text-ID groups are independent vehicles and
-    are not deduplicated.
+    Returns all shortest candidates, the subset belonging to groups with a
+    shortest-name tie (the only candidates whose Hull.model needs inspection),
+    and longer-name exclusions.
     """
     grouped: dict[str, list[dict]] = {}
     for item in candidates:
@@ -230,13 +224,66 @@ def _select_text_id_candidates(
             group = model_id.split("_", 1)[0].casefold()
         grouped.setdefault(group, []).append(item)
 
-    selected: dict[str, str] = {}
+    shortest_candidates: list[dict] = []
+    tied_shortest: list[dict] = []
     excluded: list[tuple[str, str]] = []
 
-    for group, items in grouped.items():
+    for items in grouped.values():
+        min_length = min(len(item["model_id"]) for item in items)
+        shortest = sorted(
+            (item for item in items if len(item["model_id"]) == min_length),
+            key=lambda item: (
+                item["model_id"].casefold(),
+                item["reference_key"].casefold(),
+            ),
+        )
+        shortest_candidates.extend(shortest)
+        if len(shortest) > 1:
+            tied_shortest.extend(shortest)
+
+        preferred_id = shortest[0]["model_id"]
+        for item in items:
+            if len(item["model_id"]) > min_length:
+                excluded.append((
+                    item["model_id"],
+                    f"longer name than shortest ID {preferred_id}",
+                ))
+
+    return shortest_candidates, tied_shortest, excluded
+
+
+def _select_text_id_candidates(
+    candidates: list[dict], model_fingerprints: dict[str, str]
+) -> tuple[dict[str, str], list[tuple[str, str]]]:
+    """Choose shortest textual IDs first; compare hulls only for length ties.
+
+    The text-ID group is the prefix before the first underscore (e.g. R155
+    from R155_Object_277). Numeric <id> values from XML are deliberately not
+    considered here.
+
+    Within each group, every name longer than the minimum-length name is
+    excluded immediately, regardless of its hull. Only when multiple shortest
+    names have the same length are their Hull.model links/bytes compared:
+    identical hulls are collapsed, while different hulls remain separate.
+    Identical hulls from different text-ID groups are independent vehicles.
+    """
+    shortest_candidates, _tied_shortest, excluded = _shortest_name_candidates(
+        candidates
+    )
+
+    grouped: dict[str, list[dict]] = {}
+    for item in shortest_candidates:
+        model_id = item["model_id"]
+        group = item.get("text_id_group")
+        if not group:
+            group = model_id.split("_", 1)[0].casefold()
+        grouped.setdefault(group, []).append(item)
+
+    selected: dict[str, str] = []
+
+    for items in grouped.values():
         items.sort(
             key=lambda item: (
-                len(item["model_id"]),
                 item["model_id"].casefold(),
                 item["reference_key"].casefold(),
             )
@@ -259,7 +306,7 @@ def _select_text_id_candidates(
                 previous = seen_hulls.get(fingerprint)
                 if previous is not None:
                     excluded.append(
-                        (model_id, f"identical Hull.model to shorter ID {previous}")
+                        (model_id, f"identical Hull.model to same-length ID {previous}")
                     )
                     continue
 
