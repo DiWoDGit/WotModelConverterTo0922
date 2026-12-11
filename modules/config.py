@@ -1,6 +1,6 @@
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 RU_CLIENT_PATH = Path(r"C:\Games\Tanki")
 EU_CLIENT_PATH = Path(r"D:\World_of_Tanks_EU")
