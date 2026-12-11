@@ -185,6 +185,88 @@ class ExtractSelectionTests(unittest.TestCase):
                 ],
             )
 
+    def test_duplicate_text_vehicle_ids_prefer_shortest_name_for_same_hull(self):
+        candidates = [
+            {
+                "model_id": "R155_Object_277_3Dst",
+                "text_id_group": "r155",
+                "reference_key": "vehicles/russian/r155_variant/normal/lod0/hull.model",
+            },
+            {
+                "model_id": "R155_Object_277",
+                "text_id_group": "r155",
+                "reference_key": "vehicles/russian/r155_base/normal/lod0/hull.model",
+            },
+        ]
+        fingerprints = {
+            candidates[0]["reference_key"]: "same-hull",
+            candidates[1]["reference_key"]: "same-hull",
+        }
+
+        selected, excluded = extractor._select_text_id_candidates(
+            candidates, fingerprints
+        )
+
+        self.assertEqual(selected, {"r155_object_277": "R155_Object_277"})
+        self.assertEqual(len(excluded), 1)
+        self.assertIn("shorter ID R155_Object_277", excluded[0][1])
+
+    def test_equal_length_text_vehicle_ids_keep_different_hulls(self):
+        candidates = [
+            {
+                "model_id": "A01_Alpha",
+                "text_id_group": "a01",
+                "reference_key": "vehicles/usa/a01_alpha/normal/lod0/hull.model",
+            },
+            {
+                "model_id": "A01_Bravo",
+                "text_id_group": "a01",
+                "reference_key": "vehicles/usa/a01_bravo/normal/lod0/hull.model",
+            },
+        ]
+        fingerprints = {
+            candidates[0]["reference_key"]: "alpha-hull",
+            candidates[1]["reference_key"]: "bravo-hull",
+        }
+
+        selected, excluded = extractor._select_text_id_candidates(
+            candidates, fingerprints
+        )
+
+        self.assertEqual(
+            selected,
+            {
+                "a01_alpha": "A01_Alpha",
+                "a01_bravo": "A01_Bravo",
+            },
+        )
+        self.assertEqual(excluded, [])
+
+    def test_identical_hulls_in_different_text_id_groups_are_not_merged(self):
+        candidates = [
+            {
+                "model_id": "A01_Alpha",
+                "text_id_group": "a01",
+                "reference_key": "vehicles/usa/a01_alpha/normal/lod0/hull.model",
+            },
+            {
+                "model_id": "A02_Bravo",
+                "text_id_group": "a02",
+                "reference_key": "vehicles/usa/a02_bravo/normal/lod0/hull.model",
+            },
+        ]
+        fingerprints = {
+            candidates[0]["reference_key"]: "same-bytes",
+            candidates[1]["reference_key"]: "same-bytes",
+        }
+
+        selected, excluded = extractor._select_text_id_candidates(
+            candidates, fingerprints
+        )
+
+        self.assertEqual(len(selected), 2)
+        self.assertEqual(excluded, [])
+
     def test_component_parser_recovers_unbound_prefixes(self):
         payload = (
             b'<?xml version="1.0" encoding="utf-8"?>\n'

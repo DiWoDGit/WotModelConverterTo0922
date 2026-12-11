@@ -156,10 +156,11 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
         config_id, reference = config_record
         candidates.append({
             "model_id": model_id,
-            "family": model_id.split("_", 1)[0].casefold(),
+            # This grouping comes from the textual vehicle ID (for example
+            # R155_Object_277), never from the numeric <id> inside list.xml.
+            "text_id_group": model_id.split("_", 1)[0].casefold(),
             "reference": reference,
             "reference_key": _normalise_model_resource_path(reference),
-            "target_id": _model_target_id(reference),
         })
 
     if not candidates:
@@ -189,74 +190,85 @@ def _discover_ids(packages: list[Path]) -> dict[str, str]:
         except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
             print(f"[WARN] Не удалось просканировать модели в {package}: {exc}")
 
-    family_members: dict[str, set[str]] = {}
-    for item in candidates:
-        family_members.setdefault(item["family"], set()).add(
-            item["model_id"].casefold()
-        )
-
-    # Prefer the shortest ID (usually the canonical/base vehicle) within each
-    # prefix group. Longer variants are retained only when they have their own
-    # hull link and a byte-distinct Hull.model.
-    candidates.sort(
-        key=lambda item: (
-            item["family"],
-            len(item["model_id"]),
-            item["model_id"].casefold(),
-        )
+    selected, excluded = _select_text_id_candidates(
+        candidates, model_fingerprints
     )
-    selected: dict[str, str] = {}
-    seen_links: dict[str, str] = {}
-    seen_models: dict[str, list[tuple[str, str]]] = {}
-    excluded = []
-
-    for item in candidates:
-        model_id = item["model_id"]
-        key = model_id.casefold()
-        family = item["family"]
-        reference_key = item["reference_key"]
-        target_id = item["target_id"]
-
-        if (
-            target_id
-            and target_id.casefold() != key
-            and target_id.casefold() in family_members[family]
-        ):
-            excluded.append((model_id, f"hull link points to sibling {target_id}"))
-            continue
-
-        linked_owner = seen_links.get(reference_key)
-        if linked_owner is not None:
-            excluded.append((model_id, f"same hull link as {linked_owner}"))
-            continue
-
-        fingerprint = model_fingerprints.get(reference_key)
-        if fingerprint is not None:
-            identical_owner = next(
-                (
-                    owner for existing, owner in seen_models.get(family, [])
-                    if existing == fingerprint
-                ),
-                None,
-            )
-            if identical_owner is not None:
-                excluded.append((model_id, f"Hull.model is byte-identical to {identical_owner}"))
-                continue
-
-        selected[key] = model_id
-        seen_links[reference_key] = model_id
-        if fingerprint is not None:
-            seen_models.setdefault(family, []).append((fingerprint, model_id))
-
     if excluded:
         print(
-            f"[INFO] Excluded {len(excluded)} clone vehicle(s): "
-            + "; ".join(f"{model_id} ({reason})" for model_id, reason in excluded[:20])
+            f"[INFO] Excluded {len(excluded)} duplicate vehicle resource(s): "
+            + "; ".join(
+                f"{model_id} ({reason})" for model_id, reason in excluded[:20]
+            )
         )
         if len(excluded) > 20:
-            print(f"[INFO] ...and {len(excluded) - 20} more clone vehicle(s)")
+            print(f"[INFO] ...and {len(excluded) - 20} more duplicates")
 
     return selected
+
+
+def _select_text_id_candidates(
+    candidates: list[dict], model_fingerprints: dict[str, str]
+) -> tuple[dict[str, str], list[tuple[str, str]]]:
+    """Resolve duplicate textual vehicle IDs by name length and hull identity.
+
+    The text-ID group is the prefix before the first underscore (e.g. R155
+    from R155_Object_277). Numeric <id> values from XML are deliberately not
+    considered here.
+
+    Within one text-ID group, candidates are considered from the shortest
+    textual ID to the longest. If two names resolve to the same Hull.model
+    resource or identical Hull.model bytes, keep the shortest name. If their
+    hulls differ, retain both vehicles even when the names have equal length.
+    Identical hulls from different text-ID groups are independent vehicles and
+    are not deduplicated.
+    """
+    grouped: dict[str, list[dict]] = {}
+    for item in candidates:
+        model_id = item["model_id"]
+        group = item.get("text_id_group")
+        if not group:
+            group = model_id.split("_", 1)[0].casefold()
+        grouped.setdefault(group, []).append(item)
+
+    selected: dict[str, str] = {}
+    excluded: list[tuple[str, str]] = []
+
+    for group, items in grouped.items():
+        items.sort(
+            key=lambda item: (
+                len(item["model_id"]),
+                item["model_id"].casefold(),
+                item["reference_key"].casefold(),
+            )
+        )
+        seen_links: dict[str, str] = {}
+        seen_hulls: dict[str, str] = {}
+
+        for item in items:
+            model_id = item["model_id"]
+            key = model_id.casefold()
+            reference_key = item["reference_key"]
+
+            previous = seen_links.get(reference_key)
+            if previous is not None:
+                excluded.append((model_id, f"same Hull.model link as {previous}"))
+                continue
+
+            fingerprint = model_fingerprints.get(reference_key)
+            if fingerprint is not None:
+                previous = seen_hulls.get(fingerprint)
+                if previous is not None:
+                    excluded.append(
+                        (model_id, f"identical Hull.model to shorter ID {previous}")
+                    )
+                    continue
+
+            selected[key] = model_id
+            seen_links[reference_key] = model_id
+            if fingerprint is not None:
+                seen_hulls[fingerprint] = model_id
+
+    return selected, excluded
 
 
 def read_extract_sources(path: Path) -> dict[str, tuple[str, str]]:
