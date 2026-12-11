@@ -18,11 +18,11 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
             "scripts" / "item_defs" / "vehicles" / "china"
         )
         old_xml_root = (
-            repository_root / "xml_demo" / "old" / "scripts.pkg" /
+            repository_root / "tests" / "fixtures" / "xml_demo" / "old" / "scripts.pkg" /
             "scripts" / "item_defs" / "vehicles" / "china"
         )
         package_root = (
-            repository_root / "xml_demo" / "new" /
+            repository_root / "tests" / "fixtures" / "xml_demo" / "new" /
             "scripts.pkg" / "scripts" / "item_defs" / "vehicles"
         )
         vehicle_ids = (
@@ -81,7 +81,7 @@ class VehicleHitTesterXmlTests(unittest.TestCase):
                     if component_file.parent.name != "components":
                         continue
                     relative = component_file.relative_to(
-                        repository_root / "xml_demo" / "new" / "scripts.pkg"
+                        repository_root / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
                     )
                     archive.write(component_file, relative.as_posix())
             weight_index = xml_converter.build_component_weight_index([package])
