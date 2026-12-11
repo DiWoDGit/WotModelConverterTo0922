@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: html-techtree-hook-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   compile:
     runs-on: ubuntu-latest
@@ -36,4 +40,6 @@ jobs:
             exit 0
           fi
           git commit -m "Compile HTML Tech Tree hook for Python 2.7"
+          git fetch origin main
+          git rebase origin/main
           git push origin HEAD:main
