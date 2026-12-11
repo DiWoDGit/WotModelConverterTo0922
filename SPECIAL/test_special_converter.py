@@ -366,6 +366,42 @@ class XmlMergeTests(unittest.TestCase):
         status, assigned = converter.merge_list_entry(target, incoming)
         self.assertEqual((status, assigned), ("added", 6))
 
+    def test_0922_vehicle_components_normalize_sound_and_collision_paths(self):
+        root = ET.fromstring(
+            "<root><chassis><ChassisA>"
+            "<soundPC>/ny/engine_pc</soundPC>"
+            "<soundNPC>/ny/engine_npc</soundNPC>"
+            "<hitTester><collisionModel>"
+            "vehicles/american/TestTank/collision/Hull.model"
+            "</collisionModel></hitTester>"
+            "</ChassisA></chassis>"
+            "<engines><EngineA><soundNPC>npc-only</soundNPC></EngineA></engines>"
+            "<asset path='vehicles/american/TestTank/collision/Gun.model' />"
+            "</root>"
+        )
+
+        converted = converter.normalize_0922_sound_fields(root)
+        rewritten = converter.rewrite_collision_client_references(root)
+
+        self.assertEqual(converted, 2)
+        self.assertEqual(rewritten, 2)
+        self.assertEqual(
+            root.findtext("chassis/ChassisA/sound"), "/ny/engine_pc"
+        )
+        self.assertIsNone(root.find("chassis/ChassisA/soundPC"))
+        self.assertIsNone(root.find("chassis/ChassisA/soundNPC"))
+        self.assertEqual(
+            root.findtext("engines/EngineA/sound"), "npc-only"
+        )
+        self.assertEqual(
+            root.findtext("chassis/ChassisA/hitTester/collisionModel"),
+            "vehicles/american/TestTank/collision_client/Hull.model",
+        )
+        self.assertEqual(
+            root.find("asset").get("path"),
+            "vehicles/american/TestTank/collision_client/Gun.model",
+        )
+
     def test_component_merge_preserves_ids_and_adds_definition(self):
         target = ET.fromstring(
             "<root><ids><stock>7</stock></ids><shared><stock><weight>1</weight></stock></shared></root>"
