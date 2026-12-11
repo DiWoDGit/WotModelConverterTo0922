@@ -3580,7 +3580,7 @@ def generate_collision_resources(havok_payload: bytes, source_name: str,
                                  rel_havok: PurePosixPath, output_vehicle: Path,
                                  canonical_root: PurePosixPath, havok_parser=None) -> dict:
     """Generate client collision resources with the independent collision builder."""
-    from collision_builder import build_collision_resources
+    from modules.collision_builder import build_collision_resources
 
     return build_collision_resources(
         havok_payload,
