@@ -21,4 +21,4 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Audit Object 277 conversion
-        run: python tests/audit_object_277_archive.py model_examples/all_ussr_actual_new/R155_Object_277.zip
+        run: python tests/audit_object_277_archive.py tests/fixtures/model_examples/all_ussr_actual_new/R155_Object_277.zip

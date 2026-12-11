@@ -16,8 +16,10 @@ import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-PACKAGES_PATH = Path(r"C:\Games\Tanki\res\packages")
-OUTPUT_CSV = Path(__file__).resolve().with_name("gen_input.csv")
+import config
+
+PACKAGES_PATH = config.RU_PACKAGES_PATH
+OUTPUT_CSV = config.INPUT_CSV
 
 # Реальные WoT vehicle IDs имеют буквенный код нации/семейства и цифровой
 # номер: R144_K_91, A103_T71E1, Ch19_121, Un02_Merkava_LP и т.п.
@@ -221,5 +223,3 @@ def main() -> int:
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())

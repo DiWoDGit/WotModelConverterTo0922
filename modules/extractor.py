@@ -1,0 +1,425 @@
+from __future__ import annotations
+
+import re
+import shutil
+import tempfile
+import zipfile
+import xml.etree.ElementTree as ET
+from pathlib import Path, PurePosixPath
+from typing import Iterable
+
+import config
+from modules import model_converter as models
+from modules import xml_converter as xml
+from modules.hashing import sha256_bytes, read_json, write_json_atomic
+from modules.localization import write_po
+
+
+LOCALIZATION_REFERENCE = re.compile(r"""#([A-Za-z0-9_.-]+):([^\s<>'"]+)""")
+
+
+def _packages(client_path: Path) -> list[Path]:
+    package_root = Path(client_path) / config.PACKAGES_RELATIVE_PATH
+    if not package_root.is_dir():
+        return []
+    return sorted(
+        (item for item in package_root.rglob("*")
+         if item.is_file() and item.suffix.casefold() in {".pkg", ".zip"}),
+        key=lambda item: item.as_posix().casefold(),
+    )
+
+
+def _discover_ids(packages: list[Path]) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    parts = models.clean_parts(info.filename)
+                    vehicle_root = models.find_vehicle_root(parts)
+                    if vehicle_root:
+                        model_id, _root = vehicle_root
+                        found.setdefault(model_id.casefold(), model_id)
+                    config_match = xml.vehicle_config_path_parts(info.filename)
+                    if config_match:
+                        model_id, _relative = config_match
+                        found.setdefault(model_id.casefold(), model_id)
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"[WARN] Не удалось просканировать {package}: {exc}")
+    return found
+
+
+def _xml_bytes(root: ET.Element) -> bytes:
+    ET.indent(root, space="  ")
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True, short_empty_elements=True)
+
+
+def _component_nodes(group: dict, component_index: dict) -> dict[str, list[ET.Element]]:
+    config_resources = group.get("config_resources", {})
+    if not config_resources:
+        return {}
+    rel, payload, _source = next(iter(config_resources.values()))
+    readable, _representation = xml.unpack_xml_with_namespace_recovery(payload)
+    vehicle_root = ET.fromstring(readable)
+    nation = rel.parts[-2].casefold() if len(rel.parts) >= 2 else "common"
+    references = xml._component_refs_from_vehicle_config(vehicle_root)
+    resolved: dict[str, dict[str, ET.Element]] = {}
+
+    for category, category_refs in references.items():
+        for component_id, inline_node in category_refs.items():
+            record = xml._lookup_component_definition(component_index, nation, category, component_id)
+            if record is not None:
+                resolved.setdefault(category, {})[component_id.casefold()] = ET.fromstring(
+                    ET.tostring(record["node"], encoding="utf-8")
+                )
+            elif list(inline_node) and (inline_node.text or "").strip().casefold() != "shared":
+                resolved.setdefault(category, {})[component_id.casefold()] = ET.fromstring(
+                    ET.tostring(inline_node, encoding="utf-8")
+                )
+
+    for gun in resolved.get("guns", {}).values():
+        for shell_id in xml._shell_references_from_gun(gun):
+            record = xml._lookup_component_definition(component_index, nation, "shells", shell_id)
+            if record is not None:
+                resolved.setdefault("shells", {})[shell_id.casefold()] = ET.fromstring(
+                    ET.tostring(record["node"], encoding="utf-8")
+                )
+
+    return {
+        category: [node for _key, node in sorted(nodes.items())]
+        for category, nodes in resolved.items() if nodes
+    }
+
+
+def _referenced_localization(payloads: Iterable[bytes]) -> set[tuple[str, str]]:
+    result: set[tuple[str, str]] = set()
+    for payload in payloads:
+        text = payload.decode("utf-8", errors="ignore")
+        for match in LOCALIZATION_REFERENCE.finditer(text):
+            result.add((match.group(1), match.group(2)))
+    return result
+
+
+def _build_source_mo_index(
+    client_path: Path, packages: list[Path]
+) -> dict[str, tuple[Path, str | None]]:
+    """Index source catalogs once per client; extraction never rescans archives per tank."""
+    candidates: dict[str, list[tuple[int, str, Path, str | None]]] = {}
+    direct_root = Path(client_path) / "res" / "text"
+    if direct_root.is_dir():
+        for path in direct_root.rglob("*.mo"):
+            domain = path.stem.casefold()
+            parts = [part.casefold() for part in path.parts]
+            candidates.setdefault(domain, []).append((
+                0 if "ru" in parts else 1, path.as_posix().casefold(), path, None,
+            ))
+
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir() or PurePosixPath(info.filename).suffix.casefold() != ".mo":
+                        continue
+                    domain = PurePosixPath(info.filename).stem.casefold()
+                    parts = [part.casefold() for part in PurePosixPath(info.filename).parts]
+                    if "lc_messages" not in parts or "text" not in parts:
+                        continue
+                    candidates.setdefault(domain, []).append((
+                        0 if "ru" in parts else 1,
+                        f"{package.as_posix().casefold()}::{info.filename.casefold()}",
+                        package, info.filename,
+                    ))
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"[WARN] Не удалось построить индекс локализации {package}: {exc}")
+
+    result: dict[str, tuple[Path, str | None]] = {}
+    for domain, records in candidates.items():
+        _priority, _sort_key, path, member = sorted(
+            records, key=lambda item: (item[0], item[1])
+        )[0]
+        result[domain] = (path, member)
+    return result
+
+
+def _read_source_catalogs(
+    references: set[tuple[str, str]],
+    source_index: dict[str, tuple[Path, str | None]],
+    catalog_cache: dict[str, dict[str, str]],
+) -> dict[tuple[str, str], str]:
+    wanted = {domain.casefold() for domain, _msgid in references}
+    for domain in wanted:
+        if domain in catalog_cache:
+            continue
+        source = source_index.get(domain)
+        if source is None:
+            catalog_cache[domain] = {}
+            continue
+        path, member = source
+        try:
+            if member is None:
+                payload = path.read_bytes()
+            else:
+                with zipfile.ZipFile(path, "r") as archive:
+                    payload = archive.read(member)
+            catalog_cache[domain] = xml._read_gnu_mo_catalog(payload)
+        except Exception as exc:
+            print(f"[WARN] Не удалось прочитать локализацию {domain}.mo: {exc}")
+            catalog_cache[domain] = {}
+
+    return {
+        (domain, msgid): catalog_cache.get(domain.casefold(), {}).get(msgid, "")
+        for domain, msgid in references
+    }
+
+
+def _raw_external_resources(
+    group: dict, index: dict[str, tuple[Path, str]]
+) -> dict[str, bytes]:
+    references = models.external_references_from_datasections(group.get("resources", {}))
+    if not references:
+        return {}
+    result: dict[str, bytes] = {}
+    for reference in sorted(references, key=str.casefold):
+        keys = models._resource_lookup_keys(reference)
+        source = next((index[key] for key in keys if key in index), None)
+        if source is None:
+            print(f"[WARN] Не найдена внешняя зависимость: {reference}")
+            continue
+        package, member = source
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                result[reference] = archive.read(member)
+        except Exception as exc:
+            print(f"[WARN] Не удалось извлечь {reference}: {exc}")
+    return result
+
+
+def _extract_group(
+    group: dict,
+    client_name: str,
+    client_path: Path,
+    packages: list[Path],
+    component_index: dict,
+    icon_index: dict,
+    external_index: dict[str, tuple[Path, str]],
+    localization_index: dict[str, tuple[Path, str | None]],
+    localization_cache: dict[str, dict[str, str]],
+    target_root: Path,
+) -> tuple[dict[str, bytes], dict]:
+    model_id = group["model_id"]
+    files: dict[str, bytes] = {}
+    raw_root = PurePosixPath(str(group.get("raw_root", "")))
+    config_resources = group.get("config_resources", {})
+    if config_resources:
+        rel, payload, _source = next(iter(config_resources.values()))
+        readable, _representation = xml.unpack_xml_with_namespace_recovery(payload)
+        files["vehicle.xml"] = readable
+        nation = rel.parts[-2] if len(rel.parts) >= 2 else "common"
+    else:
+        nation = raw_root.parts[-2] if len(raw_root.parts) >= 2 else "common"
+
+    list_entry = group.get("list_entry")
+    if list_entry:
+        files["list.xml"] = list_entry["entry_xml"]
+
+    for category, nodes in _component_nodes(group, component_index).items():
+        wrapper = ET.Element("root")
+        for node in nodes:
+            wrapper.append(node)
+        files[f"components/{category}.xml"] = _xml_bytes(wrapper)
+
+    for rel, payload, _source in group.get("resources", {}).values():
+        relative = PurePosixPath("model", *raw_root.parts, *rel.parts).as_posix()
+        files[relative] = payload
+
+    for reference, payload in _raw_external_resources(group, external_index).items():
+        relative = PurePosixPath("model", *PurePosixPath(reference).parts).as_posix()
+        files.setdefault(relative, payload)
+
+    icon_report: dict = {}
+    if icon_index:
+        import tempfile as _tempfile
+        with _tempfile.TemporaryDirectory(prefix="wot_icons_") as temporary:
+            icon_root = Path(temporary)
+            models.write_vehicle_icons(model_id, icon_root, icon_index, icon_report)
+            for path in icon_root.rglob("*"):
+                if path.is_file():
+                    files[PurePosixPath("model", path.relative_to(icon_root).as_posix()).as_posix()] = path.read_bytes()
+
+    refs = _referenced_localization(
+        payload for name, payload in files.items()
+        if name.endswith(".xml") and name != "list.xml"
+    )
+    if list_entry:
+        refs.update(_referenced_localization([list_entry["entry_xml"]]))
+        try:
+            refs.update(
+                (item["domain"], item["msgid"])
+                for item in xml._extract_list_localization_refs(list_entry["entry_xml"])
+            )
+        except Exception:
+            pass
+    if refs:
+        translations = _read_source_catalogs(refs, localization_index, localization_cache)
+        files["text.po"] = write_po(translations)
+    else:
+        files["text.po"] = write_po({})
+
+    metadata = {
+        "client": client_name,
+        "nation": nation,
+        "resource_root": raw_root.as_posix(),
+        "model_id": model_id,
+    }
+    return files, metadata
+
+
+def extract_all(
+    extracted_dir: Path | None = None,
+    client_paths: dict[str, Path] | None = None,
+    priority: str | None = None,
+) -> dict:
+    extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
+    client_paths = client_paths or {
+        "RU": config.RU_CLIENT_PATH,
+        "EU": config.EU_CLIENT_PATH,
+    }
+    preferred = (priority or config.PRIORITY).upper()
+    if preferred not in client_paths:
+        raise ValueError(f"Unknown client priority: {preferred}")
+    order = [preferred] + [name for name in client_paths if name != preferred]
+
+    packages_by_client = {name: _packages(client_paths[name]) for name in order}
+    selected: dict[str, tuple[str, str]] = {}
+    for client_name in order:
+        if not packages_by_client[client_name]:
+            continue
+        for key, model_id in _discover_ids(packages_by_client[client_name]).items():
+            selected.setdefault(key, (model_id, client_name))
+
+    extracted_dir.mkdir(parents=True, exist_ok=True)
+    summary = {"found": len(selected), "extracted": 0, "unchanged": 0, "preserved": 0, "clients": {}, "errors": []}
+
+    for client_name in order:
+        model_ids = [
+            model_id for model_id, source in selected.values() if source == client_name
+        ]
+        if not model_ids:
+            continue
+        packages = packages_by_client[client_name]
+        print(f"[{client_name}] extraction IDs: {len(model_ids)}")
+        try:
+            groups = models.load_groups_from_package_files(
+                packages, {item.casefold() for item in model_ids}
+            )
+        except FileNotFoundError:
+            groups = {}
+        xml.attach_vehicle_config_xml(groups, packages, model_ids)
+        xml.attach_vehicle_list_entries(groups, packages, model_ids)
+        component_index = xml.build_component_definition_index(packages)
+        icon_index = models.build_vehicle_icon_index(packages, model_ids)
+        external_index = models.build_external_resource_index(packages)
+        localization_index = _build_source_mo_index(Path(client_paths[client_name]), packages)
+        localization_cache: dict[str, dict[str, str]] = {}
+
+        best_groups: dict[str, dict] = {}
+        for candidate in groups.values():
+            key = candidate["model_id"].casefold()
+            previous = best_groups.get(key)
+            candidate_score = (
+                bool(candidate.get("config_resources")),
+                bool(candidate.get("resources")),
+                len(candidate.get("resources", {})),
+                bool(candidate.get("list_entry")),
+            )
+            previous_score = (
+                bool(previous and previous.get("config_resources")),
+                bool(previous and previous.get("resources")),
+                len(previous.get("resources", {})) if previous else -1,
+                bool(previous and previous.get("list_entry")),
+            )
+            if previous is None or candidate_score > previous_score:
+                best_groups[key] = candidate
+
+        for group in sorted(best_groups.values(), key=lambda item: item["model_id"].casefold()):
+            model_id = group["model_id"]
+            key = model_id.casefold()
+            if selected.get(key, (None, None))[1] != client_name:
+                continue
+            target = extracted_dir / model_id
+            try:
+                payloads, metadata = _extract_group(
+                    group, client_name, Path(client_paths[client_name]), packages,
+                    component_index, icon_index, external_index,
+                    localization_index, localization_cache, target,
+                )
+                hashes = {
+                    name: sha256_bytes(payload)
+                    for name, payload in sorted(payloads.items(), key=lambda item: item[0].casefold())
+                }
+                if target.exists():
+                    existing = read_json(target / config.EXTRACTED_SHA_NAME)
+                    previous_hashes = existing.get("files", {})
+                    if not isinstance(previous_hashes, dict):
+                        previous_hashes = {}
+
+                    if previous_hashes == hashes and existing.get("metadata") == metadata:
+                        summary["unchanged"] += 1
+                        print(f"[{client_name}] {model_id}: already extracted; SHA matches")
+                    else:
+                        changed = sorted(
+                            name for name in previous_hashes.keys() & hashes.keys()
+                            if previous_hashes[name] != hashes[name]
+                        )
+                        added = sorted(hashes.keys() - previous_hashes.keys())
+                        removed = sorted(previous_hashes.keys() - hashes.keys())
+                        summary.setdefault("source_changes", []).append(model_id)
+                        print(
+                            f"[SHA MISMATCH] {model_id}: "
+                            f"changed={len(changed)}, added={len(added)}, removed={len(removed)}, "
+                            f"metadata_changed={existing.get('metadata') != metadata}. "
+                            "Existing Extracted files were preserved."
+                        )
+                        for name in changed:
+                            print(
+                                f"  [SHA] {name}: saved={previous_hashes[name]} "
+                                f"source={hashes[name]}"
+                            )
+                        for name in added:
+                            print(f"  [SHA ADDED] {name}: source={hashes[name]}")
+                        for name in removed:
+                            print(f"  [SHA REMOVED] {name}: saved={previous_hashes[name]}")
+                    summary["preserved"] = summary.get("preserved", 0) + 1
+                    continue
+
+                temporary = Path(tempfile.mkdtemp(prefix=f".{model_id}.", dir=extracted_dir))
+                try:
+                    for name, payload in payloads.items():
+                        destination = temporary.joinpath(*PurePosixPath(name).parts)
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        destination.write_bytes(payload)
+                    write_json_atomic(temporary / config.EXTRACTED_SHA_NAME, {
+                        "metadata": metadata,
+                        "files": hashes,
+                    })
+                    if target.exists():
+                        shutil.rmtree(target)
+                    temporary.replace(target)
+                finally:
+                    if temporary.exists():
+                        shutil.rmtree(temporary, ignore_errors=True)
+                summary["extracted"] += 1
+            except Exception as exc:
+                summary["errors"].append({"model_id": model_id, "error": f"{type(exc).__name__}: {exc}"})
+                print(f"[ERROR] {model_id}: {type(exc).__name__}: {exc}")
+        summary["clients"][client_name] = len(model_ids)
+
+    print(
+        f"Extraction finished: extracted={summary['extracted']}, "
+        f"already present={summary['preserved']}, "
+        f"source SHA mismatches={len(summary.get('source_changes', []))}, "
+        f"errors={len(summary['errors'])}"
+    )
+    return summary

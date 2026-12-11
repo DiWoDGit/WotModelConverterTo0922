@@ -46,7 +46,7 @@ def _simple_values(root: ET.Element) -> dict[str, str]:
 
 
 def _component_weight_archive(root: Path, destination: Path) -> None:
-    package_root = root / "xml_demo" / "new" / "scripts.pkg"
+    package_root = root / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
     vehicles_root = package_root / "scripts" / "item_defs" / "vehicles"
     with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as output:
         for component_file in vehicles_root.rglob("*.xml"):
@@ -58,7 +58,7 @@ def _component_weight_archive(root: Path, destination: Path) -> None:
 
 def main(archive_path: Path) -> int:
     config_path = (
-        REPOSITORY_ROOT / "xml_demo" / "new" / "scripts.pkg" / "scripts" /
+        REPOSITORY_ROOT / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg" / "scripts" /
         "item_defs" / "vehicles" / "ussr" / "R155_Object_277.xml"
     )
     if not config_path.is_file():
@@ -175,7 +175,7 @@ def main(archive_path: Path) -> int:
         )
 
         list_path = (
-            REPOSITORY_ROOT / "xml_demo" / "new" / "scripts.pkg" / "scripts" /
+            REPOSITORY_ROOT / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg" / "scripts" /
             "item_defs" / "vehicles" / "ussr" / "list.xml"
         )
         list_payload, _list_representation = xml_converter.unpack_xml_with_namespace_recovery(

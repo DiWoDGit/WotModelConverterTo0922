@@ -14,26 +14,31 @@ import argparse
 import hashlib
 import json
 import shutil
+import sys
 import tempfile
 import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import config
 import model_converter
 import xml_converter
 import run_legacy_convert
 
-ROOT = Path(__file__).resolve().parent
-XML_SOURCE_ROOT = ROOT / "xml_demo" / "new" / "scripts.pkg"
-MODEL_ARCHIVES_DIR = ROOT / "model_examples" / "all_ussr_actual_new"
-INPUT_CSV = ROOT / "input.csv"
-OUTPUT_DIR = ROOT / "output"
-CONVERSION_REPORT_PATH = ROOT / "errors" / "clean-install-conversion.json"
-DEFAULT_REPORT_PATH = ROOT / "errors" / "ussr-conversion-report.log"
+XML_SOURCE_ROOT = ROOT / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
+MODEL_ARCHIVES_DIR = ROOT / "tests" / "fixtures" / "model_examples" / "all_ussr_actual_new"
+INPUT_CSV = ROOT / "Input.csv"
+OUTPUT_DIR = ROOT / "Output" / "Converted"
+CONVERSION_REPORT_PATH = config.LOG_DIR / "clean-install-conversion.json"
+DEFAULT_REPORT_PATH = config.LOG_DIR / "ussr-conversion-report.log"
 
-OLD_CLIENT_DIR = Path(r"C:\Tanki0922\Client")
-RES_MODS_VERSION = OLD_CLIENT_DIR / "res_mods" / "0.9.22.0.1"
+OLD_CLIENT_DIR = config.LEGACY_CLIENT_PATH
+RES_MODS_VERSION = config.LEGACY_RES_MODS_VERSION
 VEHICLE_XML_REL = PurePosixPath("scripts", "item_defs", "vehicles", "ussr")
 
 

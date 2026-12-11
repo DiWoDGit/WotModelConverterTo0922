@@ -1,6 +1,7 @@
 .idea/
 .venv/
 __pycache__/
-/output/
+Output/*
+!Output/Extracted/
+!Output/Extracted/**
 /SPECIAL/res_mods/
-input.csv
