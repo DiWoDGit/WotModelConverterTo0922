@@ -792,6 +792,3 @@ try:
 except Exception as error:
     _html_log_exception('MODULE INITIALIZATION FAILED while installing HTML Tech Tree hook', error)
     raise
-
-
-class HTMLTechTreeView
