@@ -10,24 +10,38 @@ import urllib
 import urlparse
 import time
 import traceback
+import sys
 
 
-def _html_log(message):
-    """Append one UTF-8 diagnostic record to html.log in the game root."""
+_HTML_LOG_PATH = None
+
+
+def _html_log_path():
+    """Return html.log in the World of Tanks game root."""
+    mods_dir = os.path.dirname(os.path.abspath(__file__))
+    version_dir = os.path.abspath(os.path.join(
+        mods_dir, '..', '..', '..', '..'))
+    game_root = os.path.dirname(os.path.dirname(version_dir))
+    return os.path.join(game_root, 'html.log')
+
+
+def _html_log_fallback(message):
+    """Report html.log failures to the regular client python.log."""
     try:
-        mods_dir = os.path.dirname(os.path.abspath(__file__))
-        version_dir = os.path.abspath(os.path.join(
-            mods_dir, '..', '..', '..', '..'))
-        game_root = os.path.dirname(os.path.dirname(version_dir))
+        path = _HTML_LOG_PATH or _html_log_path()
+        fallback_path = os.path.join(os.path.dirname(path), 'python.log')
+    except Exception:
+        fallback_path = os.path.join(os.getcwd(), 'python.log')
+    try:
         if isinstance(message, unicode):
             text = message
         elif isinstance(message, str):
             text = message.decode('utf-8', 'replace')
         else:
             text = unicode(message)
-        line = u'[%s] %s\n' % (
+        line = u'[%s] [HTML-LOG-FAILURE] %s\n' % (
             time.strftime('%Y-%m-%d %H:%M:%S'), text)
-        stream = open(os.path.join(game_root, 'html.log'), 'ab')
+        stream = open(fallback_path, 'ab')
         try:
             stream.write(line.encode('utf-8', 'replace'))
         finally:
@@ -36,8 +50,69 @@ def _html_log(message):
         pass
 
 
-def _html_log_exception(context):
-    _html_log('%s\n%s' % (context, traceback.format_exc()))
+def _html_log(message, level='INFO'):
+    """Write one UTF-8 diagnostic record; fall back to python.log on failure."""
+    try:
+        if isinstance(message, unicode):
+            text = message
+        elif isinstance(message, str):
+            text = message.decode('utf-8', 'replace')
+        else:
+            text = unicode(message)
+        timestamp = time.strftime('%Y-%m-%d %H:%M:%S')
+        timestamp += '.%03d' % int((time.time() * 1000) % 1000)
+        line = u'[%s] [%s] %s\n' % (timestamp, level, text)
+        stream = open(_HTML_LOG_PATH or _html_log_path(), 'ab')
+        try:
+            stream.write(line.encode('utf-8', 'replace'))
+        finally:
+            stream.close()
+    except Exception:
+        _html_log_fallback(
+            'html.log write failed; message=%r\n%s' % (
+                message, traceback.format_exc()))
+
+
+def _html_log_exception(context, error=None):
+    """Record exception type, message, context and the complete traceback."""
+    if error is None:
+        error = sys.exc_info()[1]
+    if error is None:
+        error_details = 'exception details unavailable'
+    else:
+        try:
+            error_details = '%s: %s' % (
+                error.__class__.__name__, unicode(error))
+        except Exception:
+            error_details = error.__class__.__name__
+    trace = traceback.format_exc()
+    if not trace or trace.strip() == 'NoneType: None':
+        trace = 'Traceback unavailable (exception was not active).'
+    _html_log('%s\nEXCEPTION: %s\n%s' % (
+        context, error_details, trace), level='ERROR')
+
+
+def _html_log_reset():
+    """Start a clean diagnostic session every time this hook module is loaded."""
+    global _HTML_LOG_PATH
+    try:
+        _HTML_LOG_PATH = _html_log_path()
+        stream = open(_HTML_LOG_PATH, 'wb')
+        stream.close()
+        _html_log('============================================================')
+        _html_log('NEW HTML TECH TREE SESSION')
+        _html_log('log reset complete path=%s' % _HTML_LOG_PATH)
+        _html_log('module=%s cwd=%s pid=%s python=%s' % (
+            os.path.abspath(__file__), os.getcwd(), os.getpid(),
+            sys.version.replace('\n', ' ')))
+    except Exception:
+        _html_log_fallback(
+            'FAILED TO INITIALIZE html.log; path=%r\n%s' % (
+                _HTML_LOG_PATH, traceback.format_exc()))
+
+
+_html_log_reset()
+_html_log('MODULE LOAD START file=%s' % os.path.abspath(__file__))
 
 
 try:
@@ -61,8 +136,9 @@ try:
     from gui.Scaleform.daapi.view.lobby.vehicle_compare.formatters import getTreeNodeCompareData
     from helpers import dependency
     from skeletons.gui.game_control import IVehicleComparisonBasket
-except Exception:
-    _html_log_exception('HTML Tech Tree hook import failed')
+    _html_log('IMPORT COMPLETE: all GUI, BrowserView and Tech Tree dependencies loaded')
+except Exception as error:
+    _html_log_exception('IMPORT FAILED while loading GUI / BrowserView / Tech Tree dependencies', error)
     raise
 
 try:
@@ -105,8 +181,18 @@ def _html_page_url():
     mods_dir = os.path.dirname(os.path.abspath(__file__))
     version_dir = os.path.abspath(os.path.join(mods_dir, '..', '..', '..', '..'))
     page_path = os.path.join(version_dir, 'gui', 'flash', 'techtree', 'html', 'index.html')
-    page_path = page_path.replace('\\', '/')
-    return 'file:///' + urllib.quote(page_path, safe='/:') 
+    if not os.path.isfile(page_path):
+        _html_log('HTML PAGE FILE MISSING path=%s; CEF will not be able to load the Tech Tree UI' % page_path,
+                  level='ERROR')
+    else:
+        _html_log('HTML PAGE FILE FOUND path=%s size=%s modified=%s' % (
+            page_path, os.path.getsize(page_path),
+            time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(page_path)))))
+    normalised_path = page_path.replace('\\', '/')
+    url = 'file:///' + urllib.quote(normalised_path, safe='/:')
+    _html_log('HTML PAGE URL resolved url=%s' % url)
+    return url
+
 
 
 class HTMLTechTreeView(BrowserView):
@@ -115,140 +201,281 @@ class HTMLTechTreeView(BrowserView):
     cmpBasket = dependency.descriptor(IVehicleComparisonBasket)
 
     def __init__(self, ctx=None):
-        ctx = dict(ctx or {})
-        _html_log('view init start ctx=%s' % repr(ctx))
-        self._data = NationTreeData(dumpers.NationObjDumper())
-        self._listener = TTListenerDecorator()
-        self._currentNation = None
-        self._filterHandler = self.__filter_navigation
-        self._canBeClosed = True
-        self._override = ''
-        self._resolve_load_ctx(ctx)
-        ctx['url'] = _html_page_url()
-        ctx.setdefault('returnAlias', VIEW_ALIAS.LOBBY_HANGAR)
-        super(HTMLTechTreeView, self).__init__(ctx)
-        _html_log('view init complete nation=%s url=%s' % (
-            self._currentNation, ctx.get('url')))
+        stage = 'normalise view context'
+        ctx = {}
+        try:
+            ctx = dict(ctx or {})
+            _html_log('VIEW INIT START ctx=%s' % repr(ctx))
+            stage = 'create native NationTreeData'
+            self._data = NationTreeData(dumpers.NationObjDumper())
+            _html_log('VIEW INIT created NationTreeData=%s' % self._data.__class__.__name__)
+            stage = 'create Tech Tree listener'
+            self._listener = TTListenerDecorator()
+            _html_log('VIEW INIT created TTListenerDecorator=%s' % self._listener.__class__.__name__)
+            self._currentNation = None
+            self._filterHandler = self.__filter_navigation
+            self._canBeClosed = True
+            self._override = ''
+            stage = 'resolve initial nation'
+            self._resolve_load_ctx(ctx)
+            stage = 'resolve local HTML page URL'
+            ctx['url'] = _html_page_url()
+            ctx.setdefault('returnAlias', VIEW_ALIAS.LOBBY_HANGAR)
+            _html_log('VIEW INIT BrowserView context url=%s returnAlias=%s nation=%s' % (
+                ctx.get('url'), ctx.get('returnAlias'), self._currentNation))
+            stage = 'initialise base BrowserView'
+            _html_log('BROWSER VIEW BASE INIT START')
+            super(HTMLTechTreeView, self).__init__(ctx)
+            _html_log('BROWSER VIEW BASE INIT COMPLETE')
+            _html_log('VIEW INIT COMPLETE nation=%s url=%s' % (
+                self._currentNation, ctx.get('url')))
+        except Exception as error:
+            _html_log_exception(
+                'VIEW INIT FAILED stage=%s ctx=%s' % (stage, repr(ctx)), error)
+            raise
 
     def _resolve_load_ctx(self, ctx):
         nation = ctx.get('nation')
-        if nation in nations.INDICES:
-            SelectedNation.select(nations.INDICES[nation])
-        else:
-            SelectedNation.byDefault()
+        _html_log('NATION INIT requested=%s available_indices=%s' % (
+            nation, sorted(nations.INDICES.keys())))
         try:
+            if nation in nations.INDICES:
+                SelectedNation.select(nations.INDICES[nation])
+                _html_log('NATION INIT selected requested nation=%s index=%s' % (
+                    nation, nations.INDICES[nation]))
+            else:
+                SelectedNation.byDefault()
+                _html_log('NATION INIT requested nation unavailable; selected client default')
             self._currentNation = SelectedNation.getName()
-        except Exception:
+            _html_log('NATION INIT resolved current nation=%s' % self._currentNation)
+        except Exception as error:
+            _html_log_exception(
+                'NATION INIT FAILED requested=%s; SelectedNation could not resolve the startup nation' % nation,
+                error)
             self._currentNation = None
+            raise
 
     def _get_override(self):
         try:
-            _, height = GUI.screenResolution()
-        except Exception:
+            width, height = GUI.screenResolution()
+            _html_log('DISPLAY screen resolution width=%s height=%s' % (width, height))
+        except Exception as error:
             height = 768
+            _html_log_exception(
+                'DISPLAY screenResolution failed; using fallback height=768 for layout decision',
+                error)
         override = ''
         try:
             ticker = self.app.varsManager.isShowTicker()
-        except Exception:
+            _html_log('DISPLAY ticker visible=%s' % ticker)
+        except Exception as error:
             ticker = False
+            _html_log_exception(
+                'DISPLAY ticker state lookup failed; assuming ticker is hidden',
+                error)
         if height < 768 or (ticker and height == 768):
             override = 'height_less_768'
         self._override = override
+        _html_log('DISPLAY layout override=%s (height=%s ticker=%s)' % (
+            override or 'none', height, ticker))
         return override
 
     def _get_nations(self):
+        _html_log('GET NATIONS START')
         available = g_techTreeDP.getAvailableNations()
+        _html_log('GET NATIONS available=%s count=%s' % (
+            repr(available), len(available) if available is not None else 0))
         selected = self._currentNation
         if selected not in available:
             try:
                 selected = SelectedNation.getName()
-            except Exception:
+            except Exception as error:
+                _html_log_exception(
+                    'GET NATIONS SelectedNation.getName failed; using first available nation',
+                    error)
                 selected = available[0] if available else None
-        return {
+        result = {
             'nations': [{'id': name, 'label': name.upper()} for name in available],
             'selected': selected
         }
+        _html_log('GET NATIONS COMPLETE selected=%s returned=%s' % (
+            selected, len(result['nations'])))
+        return result
 
     def _load_tree(self, nation):
+        _html_log('TREE LOAD START requested_nation=%s' % nation)
         available = g_techTreeDP.getAvailableNations()
+        _html_log('TREE LOAD available_nations=%s' % repr(available))
         if nation not in available or nation not in nations.INDICES:
-            raise ValueError('Nation is not available in this client: %s' % nation)
+            error = ValueError('Nation is not available in this client: %s (available=%s)' % (
+                nation, repr(available)))
+            _html_log_exception(
+                'TREE LOAD VALIDATION FAILED: requested nation is not present in the client Tech Tree data',
+                error)
+            raise error
         self._currentNation = nation
-        SelectedNation.select(nations.INDICES[nation])
+        _html_log('TREE LOAD selecting nation=%s index=%s' % (
+            nation, nations.INDICES[nation]))
+        try:
+            SelectedNation.select(nations.INDICES[nation])
+        except Exception as error:
+            _html_log_exception('TREE LOAD FAILED while selecting nation=%s index=%s' % (
+                nation, nations.INDICES[nation]), error)
+            raise
         override = self._get_override()
-        _html_log('load tree start nation=%s override=%s' % (nation, override))
-        self._data.load(nations.INDICES[nation], override=override)
-        tree = _json_safe(self._data.dump())
+        _html_log('TREE LOAD calling NationTreeData.load nation=%s override=%s' % (
+            nation, override or 'none'))
+        try:
+            self._data.load(nations.INDICES[nation], override=override)
+        except Exception as error:
+            _html_log_exception(
+                'TREE LOAD FAILED inside NationTreeData.load nation=%s index=%s override=%s' % (
+                    nation, nations.INDICES[nation], override),
+                error)
+            raise
+        _html_log('TREE LOAD NationTreeData.load completed nation=%s' % nation)
+        _html_log('TREE LOAD serialising NationTreeData.dump nation=%s' % nation)
+        try:
+            tree = _json_safe(self._data.dump())
+        except Exception as error:
+            _html_log_exception('TREE LOAD FAILED while dumping / converting native tree data to JSON-safe values nation=%s' % nation,
+                                error)
+            raise
+        if not isinstance(tree, dict):
+            _html_log('TREE LOAD WARNING: dump did not produce a dictionary; type=%s' % (
+                type(tree).__name__), level='WARNING')
         nodes = tree.get('nodes', []) if isinstance(tree, dict) else []
-        _html_log('load tree complete nation=%s nodes=%s' % (
-            nation, len(nodes) if isinstance(nodes, (list, tuple)) else 'unknown'))
+        node_count = len(nodes) if isinstance(nodes, (list, tuple)) else 'unknown'
+        _html_log('TREE LOAD COMPLETE nation=%s nodes=%s tree_type=%s' % (
+            nation, node_count, type(tree).__name__))
         return {
             'nation': nation,
             'tree': tree
         }
 
     def _send(self, message):
-        encoded = json.dumps(_json_safe(message), ensure_ascii=True)
+        message_type = message.get('type') if isinstance(message, dict) else type(message).__name__
+        action = message.get('action') if isinstance(message, dict) else None
+        request_id = message.get('id') if isinstance(message, dict) else None
+        event = message.get('event') if isinstance(message, dict) else None
+        try:
+            encoded = json.dumps(_json_safe(message), ensure_ascii=True)
+        except Exception as error:
+            _html_log_exception(
+                'CEF SEND SERIALIZATION FAILED type=%s action=%s id=%s; message could not be converted to JSON' % (
+                    message_type, action, request_id),
+                error)
+            return
         browser = getattr(self, '_BrowserView__browser', None)
         if browser is None:
-            _html_log('send skipped: BrowserView browser is not ready')
+            _html_log(
+                'CEF SEND SKIPPED type=%s action=%s id=%s event=%s; BrowserView.__browser is None (browser not created or already disposed)' % (
+                    message_type, action, request_id, event),
+                level='ERROR')
             return
+        if not hasattr(browser, 'sendMessage'):
+            _html_log(
+                'CEF SEND FAILED type=%s action=%s id=%s; browser wrapper %s has no sendMessage method' % (
+                    message_type, action, request_id, type(browser).__name__),
+                level='ERROR')
+            return
+        _html_log('CEF SEND START type=%s action=%s id=%s event=%s bytes=%s browser=%s' % (
+            message_type, action, request_id, event, len(encoded), type(browser).__name__))
         try:
             browser.sendMessage(encoded)
-            _html_log('browser.sendMessage ok bytes=%s' % len(encoded))
-        except Exception:
-            _html_log_exception('browser.sendMessage failed')
+            _html_log('CEF SEND CALL RETURNED type=%s action=%s id=%s bytes=%s; this confirms the Python call returned, not that JavaScript consumed the message' % (
+                message_type, action, request_id, len(encoded)))
+        except Exception as error:
+            _html_log_exception(
+                'CEF SEND EXCEPTION type=%s action=%s id=%s browser=%s' % (
+                    message_type, action, request_id, type(browser).__name__),
+                error)
 
-    def _refresh_tree(self):
+    def _refresh_tree(self, reason='unspecified'):
+        _html_log('TREE REFRESH requested reason=%s nation=%s' % (
+            reason, self._currentNation))
         if not self._currentNation:
-            _html_log('refresh skipped: no current nation')
+            _html_log(
+                'TREE REFRESH SKIPPED reason=%s; no current nation has been selected' % reason,
+                level='WARNING')
             return
         try:
             result = self._load_tree(self._currentNation)
             self._send({'type': 'push', 'event': 'tree', 'data': result})
-        except Exception:
-            _html_log_exception('refresh tree failed nation=%s' % self._currentNation)
-            from debug_utils import LOG_CURRENT_EXCEPTION
-            LOG_CURRENT_EXCEPTION()
+            _html_log('TREE REFRESH COMPLETE reason=%s nation=%s' % (
+                reason, self._currentNation))
+        except Exception as error:
+            _html_log_exception(
+                'TREE REFRESH FAILED reason=%s nation=%s' % (
+                    reason, self._currentNation),
+                error)
+            try:
+                from debug_utils import LOG_CURRENT_EXCEPTION
+                LOG_CURRENT_EXCEPTION()
+            except Exception as logging_error:
+                _html_log_exception(
+                    'debug_utils.LOG_CURRENT_EXCEPTION also failed while reporting tree refresh error',
+                    logging_error)
 
     def __filter_navigation(self, url, tags):
         if _QUERY_TAG not in tags:
             return BrowserFilterResult()
-        _html_log('browser request url=%s' % url)
-        parsed = urlparse.urlparse(url)
-        params = urlparse.parse_qs(parsed.query)
-        action = params.get('action', [''])[0]
-        request_id = params.get('id', [''])[0]
-        raw_payload = params.get('payload', ['{}'])[0]
+        _html_log('CEF NAVIGATION INTERCEPTED url=%s tags=%s' % (url, repr(tags)))
         try:
-            payload = json.loads(raw_payload) if raw_payload else {}
-        except Exception:
-            _html_log_exception('invalid JSON request payload action=%s' % action)
-            payload = {}
-        _html_log('dispatch start action=%s id=%s payload=%s' % (
-            action, request_id, repr(payload)))
-        try:
-            data = self.__dispatch(action, payload)
-            _html_log('dispatch complete action=%s id=%s' % (action, request_id))
-            self._send({
-                'type': 'response',
-                'id': request_id,
-                'action': action,
-                'ok': True,
-                'data': data
-            })
+            parsed = urlparse.urlparse(url)
+            params = urlparse.parse_qs(parsed.query)
+            action = params.get('action', [''])[0]
+            request_id = params.get('id', [''])[0]
+            raw_payload = params.get('payload', ['{}'])[0]
+            _html_log('CEF REQUEST PARSED path=%s action=%s id=%s query_keys=%s payload_bytes=%s' % (
+                parsed.path, action, request_id, sorted(params.keys()), len(raw_payload)))
+            try:
+                payload = json.loads(raw_payload) if raw_payload else {}
+            except Exception as error:
+                _html_log_exception(
+                    'CEF REQUEST JSON DECODE FAILED action=%s id=%s raw_payload=%r' % (
+                        action, request_id, raw_payload),
+                    error)
+                payload = {}
+            _html_log('DISPATCH START action=%s id=%s payload_type=%s payload=%s' % (
+                action, request_id, type(payload).__name__, repr(payload)))
+            try:
+                data = self.__dispatch(action, payload)
+                _html_log('DISPATCH COMPLETE action=%s id=%s result_type=%s' % (
+                    action, request_id, type(data).__name__))
+                self._send({
+                    'type': 'response',
+                    'id': request_id,
+                    'action': action,
+                    'ok': True,
+                    'data': data
+                })
+            except Exception as error:
+                _html_log_exception(
+                    'DISPATCH FAILED action=%s id=%s payload=%s' % (
+                        action, request_id, repr(payload)),
+                    error)
+                try:
+                    from debug_utils import LOG_CURRENT_EXCEPTION
+                    LOG_CURRENT_EXCEPTION()
+                except Exception as logging_error:
+                    _html_log_exception(
+                        'debug_utils.LOG_CURRENT_EXCEPTION failed while reporting dispatch error',
+                        logging_error)
+                self._send({
+                    'type': 'response',
+                    'id': request_id,
+                    'action': action,
+                    'ok': False,
+                    'error': unicode(error)
+                })
+            _html_log('CEF NAVIGATION BLOCKED after Python dispatch action=%s id=%s' % (
+                action, request_id))
+            return BrowserFilterResult(stopNavigation=True)
         except Exception as error:
-            _html_log_exception('dispatch failed action=%s id=%s' % (action, request_id))
-            from debug_utils import LOG_CURRENT_EXCEPTION
-            LOG_CURRENT_EXCEPTION()
-            self._send({
-                'type': 'response',
-                'id': request_id,
-                'action': action,
-                'ok': False,
-                'error': unicode(error)
-            })
-        return BrowserFilterResult(stopNavigation=True)
+            _html_log_exception('CEF NAVIGATION FILTER FAILED url=%s tags=%s' % (
+                url, repr(tags)), error)
+            return BrowserFilterResult(stopNavigation=True)
 
     def __dispatch(self, action, payload):
         if action == 'log':
@@ -301,111 +528,175 @@ class HTMLTechTreeView(BrowserView):
         self._refresh_tree()
 
     def invalidateCredits(self):
-        self._refresh_tree()
+        self._refresh_tree('invalidateCredits')
 
     def invalidateGold(self):
-        self._refresh_tree()
+        self._refresh_tree('invalidateGold')
 
     def invalidateFreeXP(self):
-        self._refresh_tree()
+        self._refresh_tree('invalidateFreeXP')
 
     def invalidateElites(self, elites):
-        self._refresh_tree()
+        self._refresh_tree('invalidateElites')
 
     def invalidateVTypeXP(self, xps):
-        self._refresh_tree()
+        self._refresh_tree('invalidateVTypeXP')
 
     def invalidateUnlocks(self, unlocks):
-        self._refresh_tree()
+        self._refresh_tree('invalidateUnlocks')
 
     def invalidateInventory(self, data):
-        self._refresh_tree()
+        self._refresh_tree('invalidateInventory')
 
     def invalidatePrbState(self):
-        self._refresh_tree()
+        self._refresh_tree('invalidatePrbState')
 
     def invalidateDiscounts(self, data):
-        self._refresh_tree()
+        self._refresh_tree('invalidateDiscounts')
 
     def invalidateVehLocks(self, locks):
-        self._refresh_tree()
+        self._refresh_tree('invalidateVehLocks')
 
     def invalidateWalletStatus(self, status):
-        self._refresh_tree()
+        self._refresh_tree('invalidateWalletStatus')
 
     def invalidateRent(self, vehicles):
-        self._refresh_tree()
+        self._refresh_tree('invalidateRent')
 
     def invalidateRestore(self, vehicles):
-        self._refresh_tree()
+        self._refresh_tree('invalidateRestore')
 
     def invalidateVehCompare(self):
-        self._refresh_tree()
+        self._refresh_tree('invalidateVehCompare')
 
     def _populate(self):
-        _html_log('populate start nation=%s' % self._currentNation)
+        _html_log('VIEW POPULATE START nation=%s' % self._currentNation)
         try:
+            browser_ctrl = getattr(self, 'browserCtrl', None)
+            if browser_ctrl is None:
+                error = RuntimeError('BrowserView.browserCtrl is None during _populate')
+                _html_log_exception('VIEW POPULATE FAILED before filter registration: browser controller is missing', error)
+                raise error
+            _html_log('VIEW POPULATE browserCtrl=%s' % type(browser_ctrl).__name__)
+            _html_log('VIEW POPULATE stage=register navigation filter')
             self.browserCtrl.addFilterHandler(self._filterHandler)
-            _html_log('browser navigation filter installed')
+            _html_log('VIEW POPULATE navigation filter registered successfully')
+            _html_log('VIEW POPULATE stage=start Tech Tree update listener')
             self._listener.startListen(self)
-            _html_log('tech tree listener started')
+            _html_log('VIEW POPULATE Tech Tree update listener started successfully')
+            _html_log('VIEW POPULATE stage=BrowserView._populate')
             super(HTMLTechTreeView, self)._populate()
-            _html_log('populate complete')
-        except Exception:
-            _html_log_exception('populate failed')
+            browser = getattr(self, '_BrowserView__browser', None)
+            _html_log('VIEW POPULATE base completed browser_ready=%s browser_type=%s' % (
+                browser is not None,
+                type(browser).__name__ if browser is not None else 'None'))
+            _html_log('VIEW POPULATE COMPLETE nation=%s' % self._currentNation)
+        except Exception as error:
+            _html_log_exception(
+                'VIEW POPULATE FAILED nation=%s browserCtrl=%s listener=%s' % (
+                    self._currentNation,
+                    type(getattr(self, 'browserCtrl', None)).__name__,
+                    type(getattr(self, '_listener', None)).__name__),
+                error)
             raise
 
     def _dispose(self):
-        _html_log('dispose start')
+        _html_log('VIEW DISPOSE START nation=%s' % self._currentNation)
         try:
-            self.browserCtrl.removeFilterHandler(self._filterHandler)
-        except Exception:
-            _html_log_exception('remove browser navigation filter failed')
-        try:
-            self._listener.stopListen()
-        except Exception:
-            _html_log_exception('stop tech tree listener failed')
-        if self._data is not None:
-            self._data.clear(full=True)
-            self._data = None
-        super(HTMLTechTreeView, self)._dispose()
-        _html_log('dispose complete')
+            _html_log('VIEW DISPOSE stage=remove navigation filter')
+            try:
+                browser_ctrl = getattr(self, 'browserCtrl', None)
+                if browser_ctrl is not None:
+                    browser_ctrl.removeFilterHandler(self._filterHandler)
+                    _html_log('VIEW DISPOSE navigation filter removed')
+                else:
+                    _html_log('VIEW DISPOSE navigation filter removal skipped: browserCtrl is None',
+                              level='WARNING')
+            except Exception as error:
+                _html_log_exception('VIEW DISPOSE failed to remove navigation filter', error)
+            _html_log('VIEW DISPOSE stage=stop Tech Tree listener')
+            try:
+                self._listener.stopListen()
+                _html_log('VIEW DISPOSE Tech Tree listener stopped')
+            except Exception as error:
+                _html_log_exception('VIEW DISPOSE failed to stop Tech Tree listener', error)
+            _html_log('VIEW DISPOSE stage=clear NationTreeData')
+            try:
+                if self._data is not None:
+                    self._data.clear(full=True)
+                    self._data = None
+                    _html_log('VIEW DISPOSE NationTreeData cleared')
+                else:
+                    _html_log('VIEW DISPOSE NationTreeData already None')
+            except Exception as error:
+                _html_log_exception('VIEW DISPOSE failed to clear NationTreeData', error)
+                self._data = None
+            _html_log('VIEW DISPOSE stage=BrowserView._dispose')
+            super(HTMLTechTreeView, self)._dispose()
+            _html_log('VIEW DISPOSE COMPLETE')
+        except Exception as error:
+            _html_log_exception('VIEW DISPOSE FAILED in BrowserView base disposal', error)
+            raise
+
 
 
 def _install_hook():
-    _html_log('install hook start')
+    _html_log('HOOK INSTALL START target=gui.Scaleform.daapi.view.lobby.techtree.getViewSettings')
     try:
         import gui.Scaleform.daapi.view.lobby.techtree as tech_tree_package
         if getattr(tech_tree_package, '_html_techtree_installed', False):
-            _html_log('install hook skipped: already installed')
+            _html_log(
+                'HOOK INSTALL SKIPPED: package marker _html_techtree_installed is already True; another copy of this hook has patched the package',
+                level='WARNING')
             return
         original_get_view_settings = tech_tree_package.getViewSettings
+        _html_log('HOOK INSTALL found original getViewSettings=%r' % original_get_view_settings)
 
         def get_view_settings():
-            settings = list(original_get_view_settings())
-            _html_log('getViewSettings original count=%s' % len(settings))
-            if not settings:
-                _html_log('getViewSettings returned no view settings')
+            _html_log('HOOK getViewSettings CALLED')
+            try:
+                settings = list(original_get_view_settings())
+                _html_log('HOOK getViewSettings original settings count=%s aliases=%s' % (
+                    len(settings),
+                    repr([getattr(item, 'alias', None) for item in settings])))
+                if not settings:
+                    _html_log(
+                        'HOOK getViewSettings returned an empty list; nothing can be replaced',
+                        level='ERROR')
+                    return tuple(settings)
+                _html_log('HOOK getViewSettings replacing settings[0] with HTMLTechTreeView')
+                settings[0] = ConditionalViewSettings(
+                    VIEW_ALIAS.LOBBY_TECHTREE,
+                    lambda: HTMLTechTreeView,
+                    'browserView.swf',
+                    ViewTypes.LOBBY_SUB,
+                    None,
+                    VIEW_ALIAS.LOBBY_TECHTREE,
+                    ScopeTemplates.DEFAULT_SCOPE,
+                    True
+                )
+                _html_log('HOOK getViewSettings replacement complete alias=%s' % (
+                    VIEW_ALIAS.LOBBY_TECHTREE))
                 return tuple(settings)
-            settings[0] = ConditionalViewSettings(
-                VIEW_ALIAS.LOBBY_TECHTREE,
-                lambda: HTMLTechTreeView,
-                'browserView.swf',
-                ViewTypes.LOBBY_SUB,
-                None,
-                VIEW_ALIAS.LOBBY_TECHTREE,
-                ScopeTemplates.DEFAULT_SCOPE,
-                True
-            )
-            return tuple(settings)
+            except Exception as error:
+                _html_log_exception('HOOK getViewSettings FAILED while building/replacing lobby view settings', error)
+                raise
 
         tech_tree_package.getViewSettings = get_view_settings
         tech_tree_package._html_techtree_installed = True
-        _html_log('install hook complete: LOBBY_TECHTREE replaced')
-    except Exception:
-        _html_log_exception('install hook failed')
-        from debug_utils import LOG_CURRENT_EXCEPTION
-        LOG_CURRENT_EXCEPTION()
+        _html_log('HOOK INSTALL COMPLETE: LOBBY_TECHTREE replaced; LOBBY_RESEARCH remains unchanged')
+    except Exception as error:
+        _html_log_exception('HOOK INSTALL FAILED: unable to patch Tech Tree package getViewSettings', error)
+        try:
+            from debug_utils import LOG_CURRENT_EXCEPTION
+            LOG_CURRENT_EXCEPTION()
+        except Exception as logging_error:
+            _html_log_exception('HOOK INSTALL secondary debug_utils logging failure', logging_error)
 
 
-_install_hook()
+try:
+    _install_hook()
+    _html_log('MODULE INITIALIZATION COMPLETE')
+except Exception as error:
+    _html_log_exception('MODULE INITIALIZATION FAILED while installing HTML Tech Tree hook', error)
+    raise

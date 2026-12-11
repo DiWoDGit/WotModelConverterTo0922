@@ -44,18 +44,72 @@ class HtmlTechTreeHookTests(unittest.TestCase):
         self.assertTrue(patched_view)
 
 
-    def test_python_hook_writes_separate_game_root_html_log(self):
+    def test_python_hook_resets_game_root_html_log_on_module_initialization(self):
+        tree = ast.parse(HOOK.read_text(encoding="utf-8"))
+        path_function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_html_log_path"
+        )
+        path_constants = [
+            node.value for node in ast.walk(path_function)
+            if isinstance(node, ast.Constant)
+        ]
+        self.assertIn("html.log", path_constants)
+
+        reset_function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_html_log_reset"
+        )
+        open_calls = [
+            node for node in ast.walk(reset_function)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "open"
+        ]
+        self.assertTrue(open_calls)
+        self.assertTrue(any(
+            len(call.args) > 1 and isinstance(call.args[1], ast.Constant)
+            and call.args[1].value == "wb"
+            for call in open_calls
+        ))
+        self.assertTrue(any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "_html_log" for node in ast.walk(reset_function)
+        ))
+        self.assertTrue(any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "_html_log_reset"
+            for node in tree.body
+        ))
+
+    def test_exception_logger_records_traceback_and_exception_type(self):
         tree = ast.parse(HOOK.read_text(encoding="utf-8"))
         logger = next(
             node for node in tree.body
-            if isinstance(node, ast.FunctionDef) and node.name == "_html_log"
+            if isinstance(node, ast.FunctionDef) and node.name == "_html_log_exception"
         )
-        constants = [node.value for node in ast.walk(logger) if isinstance(node, ast.Constant)]
-        self.assertIn("html.log", constants)
-        self.assertTrue(any(
-            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-            and node.func.id == "open" for node in ast.walk(logger)
-        ))
+        attributes = [
+            node.attr for node in ast.walk(logger)
+            if isinstance(node, ast.Attribute)
+        ]
+        self.assertIn("format_exc", attributes)
+        self.assertIn("__class__", attributes)
+        self.assertIn("ERROR", [
+            node.value for node in ast.walk(logger)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ])
+
+    def test_lifecycle_and_cef_failure_stages_are_logged(self):
+        source = HOOK.read_text(encoding="utf-8")
+        for marker in (
+            "VIEW INIT FAILED stage=",
+            "VIEW POPULATE FAILED",
+            "VIEW DISPOSE FAILED",
+            "TREE LOAD FAILED inside NationTreeData.load",
+            "CEF SEND EXCEPTION",
+            "CEF NAVIGATION FILTER FAILED",
+            "HOOK INSTALL FAILED",
+        ):
+            self.assertIn(marker, source)
 
     def test_browser_javascript_errors_are_forwarded_to_html_log(self):
         source = JS.read_text(encoding="utf-8")

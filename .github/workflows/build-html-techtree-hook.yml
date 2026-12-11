@@ -23,6 +23,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
+      - name: Run HTML Tech Tree hook regression tests
+        run: python -m unittest discover -s tests -p "test_html_techtree_hook.py" -v
       - name: Compile hook with the game's Python 2.7 bytecode format
         run: |
           docker run --rm \
