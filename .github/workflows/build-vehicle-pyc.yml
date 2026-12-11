@@ -21,6 +21,7 @@ jobs:
           ref: main
       - name: Compile replacement module with the game's Python 2.7 bytecode format
         run: |
+          mkdir -p hook/scripts/common/items
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/repo" \
             -w /repo \
