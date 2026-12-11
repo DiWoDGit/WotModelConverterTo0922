@@ -68,7 +68,7 @@ def _json_safe(value):
 
 def _html_page_url():
     mods_dir = os.path.dirname(os.path.abspath(__file__))
-    version_dir = os.path.abspath(os.path.join(mods_dir, '..', '..', '..', '..', '..'))
+    version_dir = os.path.abspath(os.path.join(mods_dir, '..', '..', '..', '..'))
     page_path = os.path.join(version_dir, 'gui', 'flash', 'techtree', 'html', 'index.html')
     page_path = page_path.replace('\\', '/')
     return 'file:///' + urllib.quote(page_path, safe='/:') 
