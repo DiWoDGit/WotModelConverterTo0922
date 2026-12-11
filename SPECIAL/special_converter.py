@@ -118,21 +118,24 @@ def normalize_0922_sound_fields(root: ET.Element) -> int:
 
 def rewrite_collision_client_references(root: ET.Element) -> int:
     """Keep XML resource references aligned with converted collision_client paths."""
-    pattern = re.compile(r"(^|[\\\\/])collision(?=$|[\\\\/])", re.IGNORECASE)
+    pattern = re.compile(r"(^|[\\/])collision(?=$|[\\/])", re.IGNORECASE)
     rewritten = 0
     for node in root.iter():
         if node.text:
-            updated = pattern.sub(r"\\1collision_client", node.text)
+            updated = pattern.sub(
+                lambda match: match.group(1) + "collision_client", node.text
+            )
             if updated != node.text:
                 node.text = updated
                 rewritten += 1
         for key, value in list(node.attrib.items()):
-            updated = pattern.sub(r"\\1collision_client", value)
+            updated = pattern.sub(
+                lambda match: match.group(1) + "collision_client", value
+            )
             if updated != value:
                 node.set(key, updated)
                 rewritten += 1
     return rewritten
-
 
 def normalize_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value.casefold())
