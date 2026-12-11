@@ -14,18 +14,22 @@ import argparse
 import hashlib
 import json
 import shutil
+import sys
 import tempfile
 import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 import config
 import model_converter
 import xml_converter
 import run_legacy_convert
 
-ROOT = Path(__file__).resolve().parents[1]
 XML_SOURCE_ROOT = ROOT / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
 MODEL_ARCHIVES_DIR = ROOT / "tests" / "fixtures" / "model_examples" / "all_ussr_actual_new"
 INPUT_CSV = ROOT / "Input.csv"
