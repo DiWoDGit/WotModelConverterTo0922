@@ -361,15 +361,36 @@ def extract_all(
                 }
                 if target.exists():
                     existing = read_json(target / config.EXTRACTED_SHA_NAME)
-                    if existing.get("files") == hashes and existing.get("metadata") == metadata:
+                    previous_hashes = existing.get("files", {})
+                    if not isinstance(previous_hashes, dict):
+                        previous_hashes = {}
+
+                    if previous_hashes == hashes and existing.get("metadata") == metadata:
                         summary["unchanged"] += 1
                         print(f"[{client_name}] {model_id}: already extracted; SHA matches")
                     else:
+                        changed = sorted(
+                            name for name in previous_hashes.keys() & hashes.keys()
+                            if previous_hashes[name] != hashes[name]
+                        )
+                        added = sorted(hashes.keys() - previous_hashes.keys())
+                        removed = sorted(previous_hashes.keys() - hashes.keys())
                         summary.setdefault("source_changes", []).append(model_id)
                         print(
-                            f"[SHA MISMATCH] {model_id}: source files differ from Extracted/{model_id}/sha.json. "
+                            f"[SHA MISMATCH] {model_id}: "
+                            f"changed={len(changed)}, added={len(added)}, removed={len(removed)}, "
+                            f"metadata_changed={existing.get('metadata') != metadata}. "
                             "Existing Extracted files were preserved."
                         )
+                        for name in changed:
+                            print(
+                                f"  [SHA] {name}: saved={previous_hashes[name]} "
+                                f"source={hashes[name]}"
+                            )
+                        for name in added:
+                            print(f"  [SHA ADDED] {name}: source={hashes[name]}")
+                        for name in removed:
+                            print(f"  [SHA REMOVED] {name}: saved={previous_hashes[name]}")
                     summary["preserved"] = summary.get("preserved", 0) + 1
                     continue
 

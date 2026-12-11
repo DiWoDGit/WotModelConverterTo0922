@@ -46,8 +46,7 @@ OLD_CLIENT_DIR = config.LEGACY_CLIENT_PATH
 RES_MODS_VERSION = config.LEGACY_RES_MODS_VERSION
 SCRIPT_DIR = config.PROJECT_ROOT
 OUTPUT_DIR = config.CONVERTED_DIR
-NEW_MO_DIR = config.EXTRACTED_DIR
-EXTRACTED_DIR = config.EXTRACTED_DIR
+SOURCE_CATALOG_DIR = config.CONVERTED_DIR
 OLD_PACKAGES_DIR = config.LEGACY_CLIENT_PATH / "res" / "packages"
 CONTOUR_HOOK_NAME = "mod_contour_png_fallback.pyc"
 
@@ -1345,13 +1344,13 @@ def run(
     output_dir: Optional[Path] = None,
     res_mods_version: Optional[Path] = None,
     old_packages_dir: Optional[Path] = None,
-    extracted_dir: Optional[Path] = None,
+    source_catalog_dir: Optional[Path] = None,
 ) -> int:
-    global OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, EXTRACTED_DIR
+    global OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, SOURCE_CATALOG_DIR
     OUTPUT_DIR = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     RES_MODS_VERSION = Path(res_mods_version) if res_mods_version is not None else RES_MODS_VERSION
     OLD_PACKAGES_DIR = Path(old_packages_dir) if old_packages_dir is not None else OLD_PACKAGES_DIR
-    EXTRACTED_DIR = Path(extracted_dir) if extracted_dir is not None else EXTRACTED_DIR
+    SOURCE_CATALOG_DIR = Path(source_catalog_dir) if source_catalog_dir is not None else SOURCE_CATALOG_DIR
     logger = configure_file_logger(config.LOG_DIR / "pack.log", "wot-merge")
     restore_console = install_console_tee(logger)
     restore_audit = install_path_audit(logger, [OUTPUT_DIR, RES_MODS_VERSION])
@@ -1363,7 +1362,7 @@ def run(
     print(f"Новый клиент: {NEW_CLIENT_DIR}")
     print(f"Старый клиент: {OLD_CLIENT_DIR}")
     print(f"Целевая папка res_mods: {RES_MODS_VERSION}")
-    print(f"Источник локализации: {NEW_MO_DIR}")
+    print(f"Источник PO-каталогов: {SOURCE_CATALOG_DIR}")
 
     if not OUTPUT_DIR.is_dir():
         print(f"[FATAL] output folder not found: {OUTPUT_DIR}", file=sys.stderr)
@@ -1392,9 +1391,9 @@ def run(
     nation_by_vehicle = _vehicle_nation_map(OUTPUT_DIR)
     print(f"Найдено преобразованных машин: {len(nation_by_vehicle)}")
     package_index = LegacyPackageIndex(OLD_PACKAGES_DIR)
-    source_mos = SourceMOIndex(EXTRACTED_DIR)
+    source_mos = SourceMOIndex(SOURCE_CATALOG_DIR)
     if not source_mos._paths:
-        print(f"[WARN] Russian .mo source folder is empty or missing: {NEW_MO_DIR}", file=sys.stderr)
+        print(f"[WARN] Russian .mo source folder is empty or missing: {SOURCE_CATALOG_DIR}", file=sys.stderr)
 
     records, owners = _component_fragment_records(OUTPUT_DIR, nation_by_vehicle)
     configs = _enrich_chassis_turret_records(records, OUTPUT_DIR, nation_by_vehicle)

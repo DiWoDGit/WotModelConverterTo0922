@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 import config
+from modules import model_converter as models
 from modules import pack_engine
 from modules.hashing import read_json
 
@@ -23,13 +24,13 @@ def _copy_tree(source: Path, destination: Path) -> int:
     return count
 
 
-def _assemble_converted(converted_dir: Path, staging: Path) -> int:
+def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str]) -> int:
     assembled = 0
-    for tank_dir in sorted(
-        (path for path in converted_dir.iterdir() if path.is_dir()),
-        key=lambda item: item.name.casefold(),
-    ):
-        model_id = tank_dir.name
+    for model_id in model_ids:
+        tank_dir = converted_dir / model_id
+        if not tank_dir.is_dir():
+            print(f"[SKIP] {model_id}: converted data folder missing")
+            continue
         manifest = read_json(tank_dir / config.CONVERTED_SHA_NAME)
         if not manifest.get("sha256"):
             print(f"[SKIP] {model_id}: converted sha.json missing")
@@ -71,12 +72,15 @@ def pack_all(
     converted_dir: Path | None = None,
     res_mods_version: Path | None = None,
     old_packages_dir: Path | None = None,
-    extracted_dir: Path | None = None,
+    input_csv: Path | None = None,
 ) -> int:
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     res_mods_version = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)
     old_packages_dir = Path(old_packages_dir or (config.LEGACY_CLIENT_PATH / "res" / "packages"))
-    extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
+    input_csv = Path(input_csv or config.INPUT_CSV)
+    model_ids = models.read_model_ids(input_csv)
+    if not model_ids:
+        raise ValueError(f"No valid vehicle IDs in {input_csv}")
 
     if not converted_dir.is_dir():
         raise FileNotFoundError(f"Converted directory not found: {converted_dir}")
@@ -88,12 +92,12 @@ def pack_all(
     with tempfile.TemporaryDirectory(prefix="wot_pack_") as temporary:
         staging = Path(temporary) / "legacy_layout"
         staging.mkdir(parents=True, exist_ok=True)
-        count = _assemble_converted(converted_dir, staging)
+        count = _assemble_converted(converted_dir, staging, model_ids)
         if not count:
             raise ValueError("No converted vehicles were found to pack")
         return pack_engine.run(
             output_dir=staging,
             res_mods_version=res_mods_version,
             old_packages_dir=old_packages_dir,
-            extracted_dir=extracted_dir,
+            source_catalog_dir=converted_dir,
         )
