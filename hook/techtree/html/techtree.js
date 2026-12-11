@@ -1,0 +1,352 @@
+(function () {
+  'use strict';
+  var FLAGS = {
+    LOCKED:1, NEXT_2_UNLOCK:2, UNLOCKED:4, ENOUGH_XP:8, ENOUGH_MONEY:16,
+    IN_INVENTORY:32, ELITE:128, PREMIUM:256, SELECTED:512,
+    RESTORE_AVAILABLE:262144, RENT_AVAILABLE:524288, NOT_CLICKABLE:8388608,
+    ANNOUNCEMENT:16777216
+  };
+  var SHORT_NAMES = {
+    ussr:'USSR',germany:'GERMANY',usa:'USA',france:'FRANCE',uk:'UK',
+    czech:'CZECH',sweden:'SWEDEN',china:'CHINA',japan:'JAPAN',
+    italy:'ITALY',poland:'POLAND'
+  };
+  var ROMAN = ['', 'I','II','III','IV','V','VI','VII','VIII','IX','X'];
+  var state = {nations:[],nation:null,tree:null,nodes:[],requests:{},nextId:1,selectedNode:null};
+  var stage = document.getElementById('stage');
+  var viewport = document.getElementById('tree-viewport');
+  var plane = document.getElementById('tree-plane');
+  var lines = document.getElementById('tree-lines');
+  var nodeLayer = document.getElementById('tree-nodes');
+  var tabs = document.getElementById('nation-bar');
+  var header = document.getElementById('header');
+  var tooltip = document.getElementById('tooltip');
+
+  function request(action, payload, callback) {
+    var id = String(state.nextId++);
+    if (callback) state.requests[id] = callback;
+    var params = 'wot_client_param=html_techtree&action=' + encodeURIComponent(action) +
+      '&id=' + encodeURIComponent(id) +
+      '&payload=' + encodeURIComponent(JSON.stringify(payload || {}));
+    var frame = document.createElement('iframe');
+    frame.style.display = 'none';
+    frame.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(frame);
+    frame.src = 'http://wot-techtree.local/?' + params;
+    window.setTimeout(function () {
+      if (frame.parentNode) frame.parentNode.removeChild(frame);
+    }, 350);
+  }
+
+  function receive(message) {
+    if (typeof message === 'string') {
+      try { message = JSON.parse(message); } catch (ignore) { return; }
+    }
+    if (!message) return;
+    if (message.type === 'push' && message.event === 'tree') {
+      drawTree(message.data);
+      return;
+    }
+    if (message.type !== 'response') return;
+    var callback = state.requests[String(message.id)];
+    delete state.requests[String(message.id)];
+    if (!message.ok) {
+      showError(message.error || 'Tech Tree request failed');
+      return;
+    }
+    if (callback) callback(message.data);
+    if (message.action === 'get_nations') {
+      state.nations = message.data.nations || [];
+      renderTabs();
+      var selected = message.data.selected;
+      var exists = false;
+      for (var i = 0; i < state.nations.length; i++) {
+        if (state.nations[i].id === selected) exists = true;
+      }
+      selectNation(exists ? selected : (state.nations.length ? state.nations[0].id : null));
+    }
+    if (message.action === 'get_tree' || message.action === 'select_nation' || message.action === 'refresh') {
+      drawTree(message.data);
+    }
+    if (message.action === 'unlock' || message.action === 'buy' ||
+        message.action === 'restore' || message.action === 'compare') {
+      request('refresh', {});
+    }
+  }
+
+  window.__wotTreeReceive = receive;
+  window.addEventListener('message', function (event) { receive(event.data); }, false);
+
+  function renderTabs() {
+    tabs.innerHTML = '';
+    for (var i = 0; i < state.nations.length; i++) {
+      (function (nation) {
+        var tab = document.createElement('button');
+        tab.className = 'nation-tab' + (nation.id === state.nation ? ' selected' : '');
+        tab.type = 'button';
+        var skin = document.createElement('img');
+        skin.className = 'skin';
+        skin.src = nation.id === state.nation ?
+          'assets/sprites/DefineSprite_9_NationButtonSkinned/39.png' :
+          'assets/sprites/DefineSprite_9_NationButtonSkinned/1.png';
+        var label = document.createElement('span');
+        label.className = 'nation-label';
+        label.appendChild(document.createTextNode(SHORT_NAMES[nation.id] || nation.label || nation.id.toUpperCase()));
+        tab.appendChild(skin);
+        tab.appendChild(label);
+        tab.onclick = function () { selectNation(nation.id); };
+        tabs.appendChild(tab);
+      })(state.nations[i]);
+    }
+  }
+
+  function selectNation(nation) {
+    if (!nation) return;
+    state.nation = nation;
+    renderTabs();
+    request('select_nation', {nation:nation});
+  }
+
+  function drawTree(result) {
+    if (!result || !result.tree) return;
+    state.nation = result.nation || state.nation;
+    state.tree = result.tree;
+    state.nodes = result.tree.nodes || [];
+    state.selectedNode = null;
+    header.innerHTML = escapeHtml((SHORT_NAMES[state.nation] || state.nation || '').toUpperCase());
+    renderTabs();
+    renderNodes();
+  }
+
+  function nodePosition(node) {
+    var p = node.displayInfo && node.displayInfo.position;
+    if (!p || p.length < 2) return [0, 0];
+    return [Number(p[0]) || 0, Number(p[1]) || 0];
+  }
+
+  function statusColor(node) {
+    var flags = Number(node.state) || 0;
+    return (flags & FLAGS.LOCKED) && !(flags & FLAGS.NEXT_2_UNLOCK) ? '#3b3b39' : '#808080';
+  }
+
+  function renderNodes() {
+    var maxX = 0, maxY = 0, i, node, pos;
+    for (i = 0; i < state.nodes.length; i++) {
+      pos = nodePosition(state.nodes[i]);
+      if (pos[0] > maxX) maxX = pos[0];
+      if (pos[1] > maxY) maxY = pos[1];
+    }
+    var width = Math.max(900, maxX + 180);
+    var height = Math.max(610, maxY + 100);
+    plane.style.width = width + 'px';
+    plane.style.height = height + 'px';
+    lines.setAttribute('width', width);
+    lines.setAttribute('height', height);
+    lines.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    lines.innerHTML = '';
+    nodeLayer.innerHTML = '';
+    var byId = {};
+    for (i = 0; i < state.nodes.length; i++) byId[String(state.nodes[i].id)] = state.nodes[i];
+    for (i = 0; i < state.nodes.length; i++) drawNodeLines(state.nodes[i], byId);
+    for (i = 0; i < state.nodes.length; i++) drawNode(state.nodes[i]);
+    var scrollIndex = Number(state.tree.scrollIndex);
+    if (scrollIndex >= 0 && scrollIndex < state.nodes.length && viewport.scrollLeft === 0) {
+      var target = nodePosition(state.nodes[scrollIndex]);
+      if (target[0] > 820) viewport.scrollLeft = Math.max(0, target[0] - 380);
+    }
+    state.tree.displaySettings = state.tree.displaySettings || {};
+  }
+
+  function drawNodeLines(node, byId) {
+    var groups = node.displayInfo && node.displayInfo.lines || [];
+    var ns = 'http://www.w3.org/2000/svg';
+    for (var i = 0; i < groups.length; i++) {
+      var group = groups[i];
+      var out = group.outPin;
+      if (!out || out.length < 2) continue;
+      var children = group.inPins || [];
+      for (var j = 0; j < children.length; j++) {
+        var child = children[j];
+        if (!child.inPin || child.inPin.length < 2) continue;
+        var points = [out].concat(child.viaPins || []).concat([child.inPin]);
+        var d = 'M ' + points[0][0] + ' ' + points[0][1];
+        for (var p = 1; p < points.length; p++) d += ' L ' + points[p][0] + ' ' + points[p][1];
+        var path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'none');
+        var linked = byId[String(child.childID)];
+        path.setAttribute('stroke', linked ? statusColor(linked) : '#3b3b39');
+        path.setAttribute('stroke-width', '1');
+        path.setAttribute('shape-rendering', 'crispEdges');
+        lines.appendChild(path);
+      }
+    }
+  }
+
+  function frameForNode(node) {
+    var flags = Number(node.state) || 0;
+    if (flags & FLAGS.NEXT_2_UNLOCK) return 49;
+    if (flags & FLAGS.IN_INVENTORY) return (flags & FLAGS.PREMIUM) ? 258 : 171;
+    if (flags & FLAGS.UNLOCKED) {
+      if (flags & FLAGS.ENOUGH_MONEY) return (flags & FLAGS.PREMIUM) ? 131 : 90;
+      return (flags & FLAGS.PREMIUM) ? 386 : 343;
+    }
+    return 1;
+  }
+
+  function iconUrl(path) {
+    if (!path) return '';
+    path = String(path).replace(/\\/g, '/');
+    if (path.indexOf('../') === 0) path = path.substring(3);
+    if (path.indexOf('maps/') === 0) return '../../../../gui/' + path;
+    if (path.charAt(0) === '/') return 'file:///' + path.substring(1);
+    return '../../../../gui/' + path;
+  }
+
+  function nodeAction(node) {
+    var f = Number(node.state) || 0;
+    if (f & FLAGS.RESTORE_AVAILABLE) return {label:'RESTORE',action:'restore',gold:true};
+    if (f & FLAGS.NEXT_2_UNLOCK) {
+      var unlock = node.unlockProps || [0,-1,0,[]];
+      var xp = Number(unlock[2]) || 0;
+      return {label:formatNumber(xp) + ' XP',action:'unlock',gold:false,
+        payload:{itemCD:node.id,parentID:unlock[0],unlockIdx:unlock[1],xpCost:unlock[2]}};
+    }
+    if ((f & FLAGS.UNLOCKED) && !(f & FLAGS.IN_INVENTORY) &&
+        ((f & FLAGS.ENOUGH_MONEY) || (f & FLAGS.SHOP_ACTION))) {
+      var price = node.shopPrice || [];
+      var gold = !!(f & FLAGS.PREMIUM) || (!(Number(price[0]) > 0) && Number(price[1]) > 0);
+      var cost = gold ? Number(price[1]) : Number(price[0]);
+      return {label:formatNumber(cost) + (gold ? ' G' : ''),action:'buy',gold:gold,
+        payload:{itemCD:node.id}};
+    }
+    return null;
+  }
+
+  function drawNode(node) {
+    var pos = nodePosition(node);
+    var flags = Number(node.state) || 0;
+    var box = document.createElement('div');
+    box.className = 'tree-node';
+    if (flags & FLAGS.LOCKED) box.className += ' locked';
+    if (flags & FLAGS.UNLOCKED) box.className += ' unlocked';
+    if (flags & FLAGS.ANNOUNCEMENT) box.className += ' announcement';
+    box.style.left = pos[0] + 'px';
+    box.style.top = pos[1] + 'px';
+    box.setAttribute('data-node-id', String(node.id));
+
+    var skin = document.createElement('img');
+    skin.className = 'node-skin';
+    skin.src = 'assets/nodes/node/' + frameForNode(node) + '.png';
+    box.appendChild(skin);
+
+    var level = document.createElement('span');
+    level.className = 'node-level';
+    level.appendChild(document.createTextNode(ROMAN[Number(node.level)] || String(node.level || '')));
+    box.appendChild(level);
+
+    var name = document.createElement('span');
+    name.className = 'node-name';
+    name.appendChild(document.createTextNode(node.nameString || node.longName || ''));
+    box.appendChild(name);
+
+    var iconPath = iconUrl(node.smallIconPath || node.iconPath);
+    if (iconPath) {
+      var icon = document.createElement('img');
+      icon.className = 'vehicle-icon';
+      icon.src = iconPath;
+      icon.onerror = function () { this.style.display = 'none'; };
+      box.appendChild(icon);
+    }
+
+    var xp = document.createElement('span');
+    xp.className = 'node-xp';
+    if (flags & FLAGS.NEXT_2_UNLOCK) {
+      xp.appendChild(document.createTextNode(formatNumber(node.unlockProps && node.unlockProps[2]) + ' XP'));
+    } else if (Number(node.earnedXP) > 0) {
+      xp.appendChild(document.createTextNode(formatNumber(node.earnedXP) + ' XP'));
+    }
+    box.appendChild(xp);
+
+    var action = nodeAction(node);
+    if (action) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'node-action' + (action.gold ? ' gold' : '');
+      button.appendChild(document.createTextNode(action.label));
+      button.onclick = (function (nodeData, actionData) {
+        return function (event) {
+          if (event) { event.preventDefault(); event.stopPropagation(); }
+          request(actionData.action, actionData.payload || {itemCD:nodeData.id});
+        };
+      })(node, action);
+      box.appendChild(button);
+    }
+
+    box.onclick = (function (nodeData, element) {
+      return function (event) {
+        if (event && event.target && event.target.className === 'node-action') return;
+        selectNode(nodeData, element);
+      };
+    })(node, box);
+    box.ondblclick = (function (nodeData) {
+      return function () { request('research', {vehCD:nodeData.id}); };
+    })(node);
+    box.onmouseover = (function (nodeData) {
+      return function (event) { showTooltip(nodeData, event); };
+    })(node);
+    box.onmousemove = function (event) { moveTooltip(event); };
+    box.onmouseout = hideTooltip;
+    nodeLayer.appendChild(box);
+  }
+
+  function selectNode(node, element) {
+    var previous = nodeLayer.querySelector('.tree-node.selected');
+    if (previous) previous.className = previous.className.replace(/\sselected/g, '');
+    element.className += ' selected';
+    state.selectedNode = node.id;
+  }
+
+  function showTooltip(node, event) {
+    var text = node.longName || node.nameString || '';
+    if (node.status) text += '<br>' + escapeHtml(node.status);
+    tooltip.innerHTML = escapeHtml(text);
+    tooltip.style.display = 'block';
+    moveTooltip(event);
+  }
+
+  function moveTooltip(event) {
+    if (!event) return;
+    var x = event.clientX + 14, y = event.clientY + 12;
+    if (x + 270 > 1024) x = event.clientX - 275;
+    if (y + 90 > 768) y = event.clientY - 90;
+    tooltip.style.left = Math.max(2, x) + 'px';
+    tooltip.style.top = Math.max(2, y) + 'px';
+  }
+
+  function hideTooltip() { tooltip.style.display = 'none'; }
+
+  function showError(text) {
+    header.innerHTML = escapeHtml(String(text || 'Tech Tree error'));
+  }
+
+  function formatNumber(value) {
+    var number = Number(value) || 0;
+    var text = String(Math.round(number));
+    return text.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+
+  function fitStage() {
+    var scale = Math.min(window.innerWidth / 1024, window.innerHeight / 768);
+    stage.style.transform = 'scale(' + scale + ')';
+  }
+  window.addEventListener('resize', fitStage, false);
+  fitStage();
+
+  request('get_nations', {});
+})();
