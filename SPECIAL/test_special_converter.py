@@ -1157,6 +1157,7 @@ class WwiseAudioExtractionTests(unittest.TestCase):
             self.assertIn("bnkextr.exe", report["extractor_note"])
 
 
+
 class ConversionActivationFlowTests(unittest.TestCase):
     def test_converter_disables_rebuilds_and_activates_in_order(self):
         events = []
@@ -1175,12 +1176,12 @@ class ConversionActivationFlowTests(unittest.TestCase):
             events.append(("enable", client, special, version, vehicle))
             return 0
 
-        with patch.object(converter, "deactivate_res_mods", side_effect=disable), \\
-                patch.object(converter, "run", side_effect=convert), \\
-                patch.object(converter, "activate_res_mods", side_effect=enable):
-            result = converter.convert_and_activate(
-                client_dir, special_dir, "R11_MS-1"
-            )
+        with patch.object(converter, "deactivate_res_mods", side_effect=disable):
+            with patch.object(converter, "run", side_effect=convert):
+                with patch.object(converter, "activate_res_mods", side_effect=enable):
+                    result = converter.convert_and_activate(
+                        client_dir, special_dir, "R11_MS-1"
+                    )
 
         self.assertEqual(0, result)
         self.assertEqual(
@@ -1207,10 +1208,12 @@ class ConversionActivationFlowTests(unittest.TestCase):
             events.append("enable")
             return 0
 
-        with patch.object(converter, "deactivate_res_mods", side_effect=disable), \\
-                patch.object(converter, "run", side_effect=convert), \\
-                patch.object(converter, "activate_res_mods", side_effect=enable):
-            result = converter.convert_and_activate(Path("client"), Path("special"))
+        with patch.object(converter, "deactivate_res_mods", side_effect=disable):
+            with patch.object(converter, "run", side_effect=convert):
+                with patch.object(converter, "activate_res_mods", side_effect=enable):
+                    result = converter.convert_and_activate(
+                        Path("client"), Path("special")
+                    )
 
         self.assertEqual(1, result)
         self.assertEqual(["disable", "convert"], events)
@@ -1226,10 +1229,12 @@ class ConversionActivationFlowTests(unittest.TestCase):
             events.append("convert")
             return 0
 
-        with patch.object(converter, "deactivate_res_mods", side_effect=disable), \\
-                patch.object(converter, "run", side_effect=convert), \\
-                patch.object(converter, "activate_res_mods") as enable:
-            result = converter.convert_and_activate(Path("client"), Path("special"))
+        with patch.object(converter, "deactivate_res_mods", side_effect=disable):
+            with patch.object(converter, "run", side_effect=convert):
+                with patch.object(converter, "activate_res_mods") as enable:
+                    result = converter.convert_and_activate(
+                        Path("client"), Path("special")
+                    )
 
         self.assertEqual(2, result)
         self.assertEqual(["disable"], events)
