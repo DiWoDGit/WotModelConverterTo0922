@@ -77,7 +77,7 @@ class ExtractSelectionTests(unittest.TestCase):
                 discovered,
                 {
                     "a01_base": "A01_Base",
-                    "a01_different": "A01_Hull",
+                    "a01_hull": "A01_Hull",
                 },
             )
 
