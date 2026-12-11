@@ -1,6 +1,7 @@
 import csv
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,6 +13,74 @@ from modules import config, conversion, extractor
 
 
 class ExtractSelectionTests(unittest.TestCase):
+    def test_discovery_keeps_real_machines_and_filters_clone_models(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary) / "vehicles.pkg"
+
+            entries = [
+                ("A01_Base", "lightTank"),
+                ("A01_Clone", "lightTank"),
+                ("A01_ReferenceClone", "lightTank"),
+                ("A01_Different", "mediumTank"),
+                ("A02_Artilleriebunker", "artilleryBunker"),
+                ("A03_MissingConfig", "heavyTank"),
+            ]
+            configs = {
+                "A01_Base": "vehicles/american/A01_Base/normal/lod0/Hull.model",
+                "A01_Clone": "vehicles/american/A01_Clone/normal/lod0/Hull.model",
+                "A01_ReferenceClone": "vehicles/american/A01_Base/normal/lod0/Hull.model",
+                "A01_Different": "vehicles/american/A01_Different/normal/lod0/Hull.model",
+                "A02_Artilleriebunker": "vehicles/american/A02_Artilleriebunker/normal/lod0/Hull.model",
+            }
+            list_xml = "<root>" + "".join(
+                f"<{model_id}><id>{index}</id><level>5</level>"
+                f"<tags>{tags}</tags></{model_id}>"
+                for index, (model_id, tags) in enumerate(entries, 1)
+            ) + "</root>"
+
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr(
+                    "scripts/item_defs/vehicles/usa/list.xml",
+                    list_xml,
+                )
+                for model_id, reference in configs.items():
+                    archive.writestr(
+                        f"scripts/item_defs/vehicles/usa/{model_id}.xml",
+                        "<root><hull><models><undamaged>"
+                        f"{reference}"
+                        "</undamaged></models></hull></root>",
+                    )
+                archive.writestr(
+                    "vehicles/american/A01_Base/normal/lod0/Hull.model",
+                    b"shared hull model",
+                )
+                archive.writestr(
+                    "vehicles/american/A01_Clone/normal/lod0/Hull.model",
+                    b"shared hull model",
+                )
+                archive.writestr(
+                    "vehicles/american/A01_Different/normal/lod0/Hull.model",
+                    b"different hull model",
+                )
+                archive.writestr(
+                    "vehicles/american/A02_Artilleriebunker/normal/lod0/Hull.model",
+                    b"bunker model",
+                )
+                archive.writestr(
+                    "vehicles/american/G00_Artilleriebunker/normal/lod0/Hull.model",
+                    b"unlisted map object",
+                )
+
+            discovered = extractor._discover_ids([package])
+
+            self.assertEqual(
+                discovered,
+                {
+                    "a01_base": "A01_Base",
+                    "a01_different": "A01_Different",
+                },
+            )
+
     def test_extract_csv_generator_deduplicates_using_priority(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
