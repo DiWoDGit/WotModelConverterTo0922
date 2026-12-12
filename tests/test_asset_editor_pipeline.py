@@ -901,5 +901,62 @@ class AssetEditorFeatureTests(unittest.TestCase):
         self.assertTrue(any("lod1/hull.visual" in visual for visual, _primitive in pairs))
         self.assertTrue(any("lod0/turret.visual" in visual for visual, _primitive in pairs))
 
+
+    def test_tree_source_prefers_modified_and_falls_back_to_original(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            original = root / "original"
+            modified = root / "modified"
+            original.mkdir()
+            original_file = original / "usa-tree.xml"
+            original_file.write_text(
+                "<root><nodes><Root><row>1</row><column>1</column>"
+                "<lines><Child /></lines></Root><Child><row>2</row><column>2</column>"
+                "</Child></nodes></root>",
+                encoding="utf-8",
+            )
+            original_bytes = original_file.read_bytes()
+            with (
+                patch.object(asset_server.config, "ORIGINAL_TECHTREE_DIR", original),
+                patch.object(asset_server.config, "MODIFIED_TECHTREE_DIR", modified),
+            ):
+                self.assertEqual(asset_server._tech_tree_source_path("usa"), original_file)
+                before = asset_server._tree_xml_nodes("usa")
+                self.assertEqual(before["root"]["treeChildrenXml"], ["Child"])
+                result = asset_server._save_tech_tree("usa", [
+                    {"technicalId": "Root", "gridRow": 3, "gridColumn": 4,
+                     "treeChildren": ["Child"]},
+                    {"technicalId": "Child", "gridRow": 5, "gridColumn": 6,
+                     "treeChildren": []},
+                ])
+                modified_file = modified / "usa-tree.xml"
+                self.assertTrue(modified_file.is_file())
+                self.assertEqual(result["source"], "modified")
+                self.assertEqual(asset_server._tech_tree_source_path("usa"), modified_file)
+                self.assertEqual(original_file.read_bytes(), original_bytes)
+                after = asset_server._tree_xml_nodes("usa")
+                self.assertEqual(after["root"]["gridRow"], 3)
+                self.assertEqual(after["root"]["gridColumn"], 4)
+                self.assertEqual(after["root"]["treeChildrenXml"], ["Child"])
+                self.assertEqual(after["child"]["gridRow"], 5)
+                asset_server._save_tech_tree("usa", [
+                    {"technicalId": "Root", "gridRow": 7, "gridColumn": 8,
+                     "treeChildren": []},
+                    {"technicalId": "Child", "gridRow": 5, "gridColumn": 6,
+                     "treeChildren": []},
+                ])
+                self.assertEqual(original_file.read_bytes(), original_bytes)
+                self.assertEqual(asset_server._tree_xml_nodes("usa")["root"]["gridRow"], 7)
+
+    def test_missing_tree_returns_empty_without_undefined_reference(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with (
+                patch.object(asset_server.config, "ORIGINAL_TECHTREE_DIR", root / "original"),
+                patch.object(asset_server.config, "MODIFIED_TECHTREE_DIR", root / "modified"),
+            ):
+                self.assertEqual(asset_server._tree_xml_nodes("usa"), {})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2190,7 +2190,7 @@ def _tree_xml_nodes(nation: str) -> dict[str, dict]:
     """Read modified tech tree when present, otherwise the untouched original."""
     source = _tech_tree_source_path(nation)
     if not source.is_file():
-        _write_asset_log(f"[TECH TREE] source file not found: {filename}")
+        _write_asset_log(f"[TECH TREE] source file not found: {source.name}")
         return {}
     try:
         root = _xml_root(source.read_bytes())
