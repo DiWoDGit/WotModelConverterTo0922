@@ -2232,6 +2232,8 @@ def _tree_xml_nodes(nation: str) -> dict[str, dict]:
                 child.setdefault("treeParents", []).append(item["technicalId"])
     for item in result.values():
         item.setdefault("treeParents", [])
+        item["treeChildrenXml"] = list(item.get("treeChildren") or [])
+        item["treeParentsXml"] = list(item.get("treeParents") or [])
     return result
 
 
@@ -2568,6 +2570,7 @@ def _tree_data(nation: str | None = None) -> list[dict]:
             "gridRow": (vehicle_res or converted or archive_item or {}).get("gridRow", 1),
             "gridColumn": (vehicle_res or converted or archive_item or {}).get("gridColumn", 1),
             "treeChildren": [], "treeParents": [],
+            "treeChildrenXml": [], "treeParentsXml": [],
         }
         if vehicle_res and vehicle_res.get("treeCoordinatesSet"):
             position = vehicle_res
@@ -2603,7 +2606,9 @@ def _tree_data(nation: str | None = None) -> list[dict]:
             "researchExperience": main.get("researchExperience", 0),
             "nextVehicleId": main.get("nextVehicleId", ""),
             "gridRow": row_num, "gridColumn": column_num,
-            "treeChildren": children, "treeParents": parents,
+            "treeChildren": list(children), "treeParents": list(parents),
+            "treeChildrenXml": list(stock.get("treeChildrenXml") or children),
+            "treeParentsXml": list(stock.get("treeParentsXml") or parents),
             "moduleUnlocks": main.get("moduleUnlocks", {}),
             "converted": is_converted, "validated": has_slot,
             "vehicleRes": bool(vehicle_res), "sourceStage": source_stage,
