@@ -394,7 +394,10 @@
       state.editor = JSON.parse(JSON.stringify(detail.editor || {}));
       state.components = detail.components || {};
       state.moduleCategory = "chassis";
-      state.moduleIndex = 0;
+      const initialModules = (state.components.chassis || []);
+      const initialModuleId = String((state.editor.moduleSelection || {}).chassis || "").toLowerCase();
+      const initialIndex = initialModules.findIndex(item => String(item.id).toLowerCase() === initialModuleId);
+      state.moduleIndex = initialIndex >= 0 ? initialIndex : 0;
       renderValidatedList();
       renderValidatedEditor();
       await loadCollision();
@@ -543,6 +546,9 @@
       $("#module-current").textContent = "В архиве отсутствуют записи этой категории.";
       $("#module-field-table").innerHTML = '<div class="empty-state">Нет параметров для редактирования.</div>';
     } else {
+      const currentSelection = String(((state.editor || {}).moduleSelection || {})[state.moduleCategory] || "").toLowerCase();
+      const selectedIndex = records.findIndex(record => String(record.id).toLowerCase() === currentSelection);
+      if (state.moduleIndex < 0 && selectedIndex >= 0) state.moduleIndex = selectedIndex;
       state.moduleIndex = Math.max(0, Math.min(state.moduleIndex, records.length - 1));
       const options = records.map((record, index) =>
         '<option value="' + index + '" ' + (index === state.moduleIndex ? "selected" : "") + '>' + esc(record.name) + ' · ' + esc(record.id) + '</option>'
@@ -612,6 +618,11 @@
     if (!selected) {
       toast("Выберите модуль из библиотеки.", "info");
       return;
+    }
+    const currentRecord = currentModuleRecords()[state.moduleIndex];
+    if (currentRecord) {
+      state.editor.moduleSelection = state.editor.moduleSelection || {};
+      state.editor.moduleSelection[state.moduleCategory] = currentRecord.id;
     }
     state.editor.sharedModules = state.editor.sharedModules || {};
     state.editor.sharedModules[state.moduleCategory] = {
