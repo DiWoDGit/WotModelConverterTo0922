@@ -1301,6 +1301,7 @@
           nextVehicleId: vehicle.nextVehicleId,
           gridRow: Math.max(1, Number(vehicle.gridRow) || 1),
           gridColumn: Math.max(1, Number(vehicle.gridColumn) || 1),
+          treeCoordinatesSet: true,
           nation: vehicle.nation
         };
         await post("/api/vehicle-res/save", { id: vehicle.id, editor: editor });
