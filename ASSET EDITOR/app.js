@@ -772,9 +772,7 @@
     },
     guns: {
       shotdispersionradius: { label: "Разброс на 100 м", description: "Радиус круга разброса орудия на дистанции 100 метров, метры. Это игровая характеристика точности, а не угол в радианах.", type: "number", step: "0.001", min: "0" },
-      dispersion: { label: "Разброс на 100 м", description: "Разброс орудия на дистанции 100 метров, метры.", type: "number", step: "0.001", min: "0" },
       aimingtime: { label: "Время сведения", description: "Время сведения прицела, секунды.", type: "number", step: "0.01", min: "0" },
-      aimtime: { label: "Время сведения", description: "Время сведения прицела, секунды.", type: "number", step: "0.01", min: "0" },
       reloadtime: { label: "Перезарядка", description: "Время перезарядки между выстрелами, секунды.", type: "number", step: "0.01", min: "0" },
       maxammo: { label: "Боекомплект", description: "Максимальное число снарядов, доступных орудию.", type: "integer", step: "1", min: "0" },
       rotationspeed: { label: "Скорость поворота орудия", description: "Скорость вращения орудия, градусы в секунду.", type: "number", step: "0.1", min: "0" },
