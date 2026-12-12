@@ -43,6 +43,8 @@ def _technical_identity(archive: zipfile.ZipFile, model_id: str) -> str:
         editor = json.loads(archive.read("editor.json").decode("utf-8"))
     except (KeyError, UnicodeDecodeError, json.JSONDecodeError):
         editor = {}
+    if not isinstance(editor, dict):
+        editor = {}
     requested = str(editor.get("technicalId") or model_id).strip()
     technical_id = models.canonical_vehicle_id(requested)
     if technical_id is None:
@@ -53,7 +55,7 @@ def _technical_identity(archive: zipfile.ZipFile, model_id: str) -> str:
 def _renamed_resource_path(member: str, resource_root: str, technical_id: str) -> str:
     parts = list(PurePosixPath(member).parts)
     root_parts = list(PurePosixPath(resource_root).parts)
-    if len(parts) >= len(root_parts) + 1 and parts[0].casefold() == "model":
+    if root_parts and len(parts) >= len(root_parts) + 1 and parts[0].casefold() == "model":
         actual = parts[1:1 + len(root_parts)]
         if [part.casefold() for part in actual] == [part.casefold() for part in root_parts]:
             actual[-1] = technical_id
