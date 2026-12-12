@@ -122,6 +122,16 @@ class HtmlTechTreeHookTests(unittest.TestCase):
         self.assertIn("maxY + 36", js)
         self.assertIn("NODE SWF SPRITE FAILED TO LOAD", js)
 
+    def test_native_swf_layout_dimensions_and_asset_paths(self):
+        css = (ROOT / "hook" / "techtree" / "html" / "techtree.css").read_text(encoding="utf-8")
+        js = JS.read_text(encoding="utf-8")
+        self.assertIn("width:111px;height:768px", css)
+        self.assertIn("width:111px;height:68px", css)
+        self.assertIn("width:128px;height:54px", css)
+        self.assertIn("left:-19px;top:16px;width:114px;height:57px", css)
+        self.assertIn("../../../../../../gui/", js)
+        self.assertIn("maxY + 54", js)
+
     def test_html_page_shows_script_load_failure(self):
         source = (ROOT / "hook" / "techtree" / "html" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="load-error"', source)

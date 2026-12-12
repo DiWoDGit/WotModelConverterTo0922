@@ -236,7 +236,7 @@
       if (pos[1] > maxY) maxY = pos[1];
     }
     var width = Math.max(900, maxX + 128);
-    var height = Math.max(610, maxY + 36);
+    var height = Math.max(610, maxY + 54);
     plane.style.width = width + 'px';
     plane.style.height = height + 'px';
     lines.setAttribute('width', width);
@@ -297,7 +297,7 @@
     if (!path) return '';
     path = String(path).replace(/\\/g, '/');
     if (path.indexOf('../') === 0) path = path.substring(3);
-    if (path.indexOf('maps/') === 0) return '../../../../gui/' + path;
+    if (path.indexOf('maps/') === 0) return '../../../../../../gui/' + path;
     if (path.charAt(0) === '/') return 'file:///' + path.substring(1);
     return '../../../../gui/' + path;
   }
