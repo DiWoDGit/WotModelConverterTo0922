@@ -67,7 +67,7 @@ ROLE_NAMES = {
 LOCK = threading.RLock()
 SOURCE_ICON_LOCK = threading.RLock()
 SOURCE_ICON_CACHE: dict[tuple[str, str], dict] = {}
-JOB = {}
+JOB = {
     "running": False, "name": "", "state": "idle", "started": None,
     "finished": None, "result": None, "error": None, "log": [],
 }
