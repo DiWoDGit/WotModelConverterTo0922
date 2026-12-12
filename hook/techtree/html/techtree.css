@@ -13,8 +13,8 @@ body{font-family:Arial,Helvetica,sans-serif;color:#d9d4c7}
 #tree-plane{position:relative;min-width:100%;min-height:610px}
 #tree-lines{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;z-index:0}
 #tree-nodes{position:absolute;left:0;top:0;z-index:1}
-.tree-node{position:absolute;width:132px;height:56px;cursor:pointer;color:#e5dfd1}
-.tree-node .node-skin{position:absolute;left:0;top:0;width:132px;height:41px;pointer-events:none}
+.tree-node{position:absolute;width:128px;height:36px;cursor:pointer;color:#e5dfd1}
+.tree-node .node-skin{position:absolute;left:-62px;top:-54px;width:251px;height:143px;pointer-events:none}
 .tree-node .node-name{position:absolute;left:28px;top:7px;right:5px;height:13px;font-size:10px;font-weight:bold;line-height:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:1px 1px 2px #000;pointer-events:none}
 .tree-node .node-level{position:absolute;left:4px;top:7px;width:21px;height:13px;text-align:center;font-size:9px;font-weight:bold;line-height:13px;color:#f0e9d8;text-shadow:1px 1px 2px #000;background:rgba(15,15,13,.4);pointer-events:none}
 .tree-node .vehicle-icon{position:absolute;left:51px;top:20px;width:75px;height:17px;pointer-events:none}
@@ -22,7 +22,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:#d9d4c7}
 .tree-node .node-action{position:absolute;left:26px;top:37px;width:80px;height:16px;border:0;background:transparent url("assets/nodes/button/1.png") no-repeat center center;background-size:80px 16px;color:#e6dec6;text-align:center;font-size:9px;font-weight:bold;line-height:15px;text-shadow:1px 1px 2px #000;cursor:pointer;padding:0}
 .tree-node .node-action.gold{background-image:url("assets/nodes/button/90.png")}
 .tree-node .node-action.disabled{opacity:.55;cursor:default}
-.tree-node.selected:after{content:"";position:absolute;left:-2px;top:-2px;width:132px;height:42px;border:1px solid rgba(255,208,92,.85);box-shadow:0 0 5px rgba(255,150,20,.55);pointer-events:none}
+.tree-node.selected:after{content:"";position:absolute;left:-2px;top:-2px;width:128px;height:36px;border:1px solid rgba(255,208,92,.85);box-shadow:0 0 5px rgba(255,150,20,.55);pointer-events:none}
 .tree-node.unlocked .node-name{color:#eee9d9}
 .tree-node.locked .node-name{color:#a7a194}
 .tree-node.announcement .node-name{color:#d8b576}

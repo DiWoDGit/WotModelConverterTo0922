@@ -7,7 +7,7 @@
 <title>Tech Tree</title>
 <link rel="stylesheet" href="techtree.css">
 </head>
-<body>
+<body style="background:#999">
 <div id="stage">
   <div id="background"></div>
   <div id="nation-bar"></div>
@@ -21,7 +21,17 @@
   <div id="right-edge"></div>
   <div id="scroll-caption"></div>
   <div id="tooltip"></div>
+  <div id="load-error" style="display:none;position:absolute;left:12px;top:12px;z-index:100;padding:8px 12px;background:#401010;color:#fff;font:14px Arial;max-width:980px"></div>
 </div>
-<script src="techtree.js"></script>
+<script type="text/javascript">
+function htmlTreeScriptFailed() {
+  var failure = document.getElementById('load-error');
+  if (failure) {
+    failure.style.display = 'block';
+    failure.appendChild(document.createTextNode('Failed to load techtree.js'));
+  }
+}
+</script>
+<script type="text/javascript" src="techtree.js" onerror="htmlTreeScriptFailed()"></script>
 </body>
 </html>

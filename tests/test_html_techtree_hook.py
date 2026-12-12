@@ -113,6 +113,21 @@ class HtmlTechTreeHookTests(unittest.TestCase):
             for node in ast.walk(view_size)
         ))
 
+    def test_node_renderer_uses_extracted_swf_sprite_dimensions(self):
+        css = (ROOT / "hook" / "techtree" / "html" / "techtree.css").read_text(encoding="utf-8")
+        js = JS.read_text(encoding="utf-8")
+        self.assertIn("width:128px;height:36px", css)
+        self.assertIn("left:-62px;top:-54px;width:251px;height:143px", css)
+        self.assertIn("maxX + 128", js)
+        self.assertIn("maxY + 36", js)
+        self.assertIn("NODE SWF SPRITE FAILED TO LOAD", js)
+
+    def test_html_page_shows_script_load_failure(self):
+        source = (ROOT / "hook" / "techtree" / "html" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="load-error"', source)
+        self.assertIn("Failed to load techtree.js", source)
+        self.assertIn('onerror="htmlTreeScriptFailed()"', source)
+
     def test_browser_async_load_completion_and_dom_ready_are_logged(self):
         source = HOOK.read_text(encoding="utf-8")
         self.assertIn("def _BrowserView__configureBrowser(self):", source)

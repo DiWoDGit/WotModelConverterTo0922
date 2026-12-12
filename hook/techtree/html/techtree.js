@@ -135,6 +135,11 @@
       String(line) + ':' + String(column);
     if (error && error.stack) details += '\n' + error.stack;
     reportError('ERROR', 'CEF JS UNCAUGHT ERROR: ' + details);
+    var failure = document.getElementById('load-error');
+    if (failure) {
+      failure.style.display = 'block';
+      failure.appendChild(document.createTextNode(details));
+    }
     return false;
   };
   window.addEventListener('unhandledrejection', function (event) {
@@ -230,8 +235,8 @@
       if (pos[0] > maxX) maxX = pos[0];
       if (pos[1] > maxY) maxY = pos[1];
     }
-    var width = Math.max(900, maxX + 180);
-    var height = Math.max(610, maxY + 100);
+    var width = Math.max(900, maxX + 128);
+    var height = Math.max(610, maxY + 36);
     plane.style.width = width + 'px';
     plane.style.height = height + 'px';
     lines.setAttribute('width', width);
@@ -332,6 +337,11 @@
     var skin = document.createElement('img');
     skin.className = 'node-skin';
     skin.src = 'assets/nodes/node/' + frameForNode(node) + '.png';
+    skin.onerror = function () {
+      reportError('ERROR', 'NODE SWF SPRITE FAILED TO LOAD id=' +
+        String(node.id) + ' src=' + String(this.src));
+      this.style.display = 'none';
+    };
     box.appendChild(skin);
 
     var level = document.createElement('span');
@@ -349,7 +359,11 @@
       var icon = document.createElement('img');
       icon.className = 'vehicle-icon';
       icon.src = iconPath;
-      icon.onerror = function () { this.style.display = 'none'; };
+      icon.onerror = function () {
+        reportError('WARNING', 'VEHICLE ICON FAILED TO LOAD id=' +
+          String(node.id) + ' src=' + String(this.src));
+        this.style.display = 'none';
+      };
       box.appendChild(icon);
     }
 
