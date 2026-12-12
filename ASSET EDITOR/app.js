@@ -9,7 +9,8 @@
     pendingConvertIds: [],
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
     moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [],
-    collision: null, model: null, copyId: null, jobKey: "", refreshTimer: null
+    collision: null, model: null, copyId: null, deleteId: null, deleteStage: null,
+    techSearch: "", techDirty: false, jobKey: "", refreshTimer: null
   };
   const pageTitles = {
     sources: "Источники и конвертация", converted: "Converted archive library",
@@ -156,12 +157,14 @@
     $("#source-list").innerHTML = rows.length ? rows.map(row => {
       const selected = row.id === state.selectedSource;
       const marked = state.marked.has(row.id);
-      const disabled = row.converted || !row.extracted;
+      const disabled = !row.extracted;
       return '<div class="vehicle-row ' + (selected ? "selected " : "") + (marked ? "marked" : "") + '" data-source-id="' + esc(row.id) + '">' +
         '<span class="vehicle-id" title="' + esc(row.id) + '">' + esc(row.id) + '</span>' +
         sourceStatus(row) +
         '<span class="row-check"><input type="checkbox" aria-label="Convert ' + esc(row.id) + '" data-convert-id="' + esc(row.id) + '" ' +
-        (marked ? "checked " : "") + (disabled ? "disabled" : "") + '></span></div>';
+        (marked ? "checked " : "") + (disabled ? "disabled" : "") + '></span>' +
+        (row.extracted ? '<button class="remove-archive-button" type="button" title="Удалить из Extracted" data-delete-stage="extracted" data-delete-id="' + esc(row.id) + '">×</button>' : '<span></span>') +
+        '</div>';
     }).join("") : '<div class="empty-state">По заданному фильтру машины не найдены.</div>';
     $("#source-selected-label").textContent = "Отмечено: " + state.marked.size;
     $("#convert-count").textContent = state.marked.size;
@@ -170,7 +173,7 @@
   async function loadIds() {
     try {
       state.ids = await request("/api/vehicles?stage=all");
-      const validIds = new Set(state.ids.filter(row => !row.converted && row.extracted).map(row => row.id));
+      const validIds = new Set(state.ids.filter(row => row.extracted).map(row => row.id));
       state.marked = new Set(Array.from(state.marked).filter(id => validIds.has(id)));
       renderIds();
       await refreshStatus();
@@ -200,7 +203,7 @@
     $("#source-name").textContent = "Загрузка…";
     $("#source-id-label").textContent = id;
     $("#source-convert-flag").checked = state.marked.has(id);
-    $("#source-convert-flag").disabled = row.converted || !row.extracted;
+    $("#source-convert-flag").disabled = !row.extracted;
     try {
       const detail = await request("/api/detail?id=" + encodeURIComponent(id) + "&stage=extracted");
       state.sourceDetail = detail;
@@ -244,7 +247,11 @@
       toast("Сначала отметьте машины флагом Convert.", "info");
       return;
     }
-    if (!window.confirm("Конвертировать отмеченные машины (" + ids.length + ")?")) return;
+    const alreadyConverted = ids.filter(id => state.ids.some(row => row.id === id && row.converted)).length;
+    const warning = alreadyConverted
+      ? "\\n\\nУже Converted: " + alreadyConverted + ". Архивы этих машин будут перезаписаны."
+      : "";
+    if (!window.confirm("Конвертировать отмеченные машины (" + ids.length + ")?" + warning)) return;
     try {
       await post("/api/run/convert", { ids: ids });
       state.pendingConvertIds = ids.slice();
@@ -275,11 +282,12 @@
       return '<article class="vehicle-card" data-converted-id="' + esc(row.id) + '">' +
         '<div class="vehicle-card-image"><img loading="lazy" src="' + imageUrl + '" alt="' + esc(row.name) + '" onerror="this.style.display=\'none\'"></div>' +
         '<div class="vehicle-card-body"><div class="vehicle-card-id">' + esc(row.id) + '</div>' +
-        '<h3>' + esc(row.name || row.id) + '</h3>' +
+        '<h3>' + esc(row.name || "Имя не задано") + '</h3>' +
         '<div class="vehicle-card-short">' + esc(row.shortName || "—") + '</div>' +
         '<div class="vehicle-card-description">' + esc(row.description || "Описание отсутствует.") + '</div>' +
         '<div class="vehicle-card-footer"><span class="vehicle-card-tag">CONVERTED</span>' +
-        '<button class="button button-secondary button-small" data-copy-id="' + esc(row.id) + '">Копировать в Validated</button></div></div></article>';
+        '<button class="button button-secondary button-small" data-copy-id="' + esc(row.id) + '">В Validated</button></div></div>' +
+        '<button class="card-remove-button" type="button" title="Удалить из Converted" data-delete-stage="converted" data-delete-id="' + esc(row.id) + '">×</button></article>';
     }).join("") : '<div class="empty-state">В Converted пока нет подходящих архивов.</div>';
   }
 
@@ -306,6 +314,58 @@
   function closeCopyModal() {
     $("#copy-modal").hidden = true;
     state.copyId = null;
+  }
+
+  function openDeleteModal(stage, id) {
+    state.deleteStage = stage;
+    state.deleteId = id;
+    const stageNames = {
+      extracted: "Extracted", converted: "Converted", validated: "Validated"
+    };
+    $("#delete-warning-text").textContent =
+      "Удалить " + id + ".zip из " + (stageNames[stage] || stage) + "?";
+    $("#delete-modal").hidden = false;
+  }
+
+  function closeDeleteModal() {
+    $("#delete-modal").hidden = true;
+    state.deleteStage = null;
+    state.deleteId = null;
+  }
+
+  async function deleteVehicleArchive() {
+    if (!state.deleteId || !state.deleteStage) return;
+    const id = state.deleteId;
+    const stage = state.deleteStage;
+    try {
+      await post("/api/vehicle/delete", { id: id, stage: stage });
+      closeDeleteModal();
+      toast("Архив " + id + " удалён из " + stage + ".", "success");
+      if (stage === "extracted") {
+        state.marked.delete(id);
+        if (state.selectedSource === id) {
+          state.selectedSource = null;
+          state.sourceDetail = null;
+          emptySourceDetail();
+        }
+        await loadIds();
+      } else if (stage === "converted") {
+        await loadConverted();
+        await refreshStatus();
+      } else {
+        if (state.selectedValidated === id) {
+          state.selectedValidated = null;
+          state.vehicle = null;
+          state.editor = null;
+        }
+        await loadValidatedList();
+        await refreshStatus();
+        if (state.tab === "tech") await loadTech();
+      }
+      if (state.tab === "packing") await loadPacking();
+    } catch (error) {
+      toast("Не удалось удалить архив: " + error.message, "error");
+    }
   }
 
   async function loadValidatedList() {
@@ -346,7 +406,7 @@
       '<tr data-registry-id="' + esc(row.id) + '">' +
       '<td><code>' + esc(row.id) + '</code></td>' +
       '<td><input class="registry-text" data-registry-field="textId" value="' + esc(row.textId || row.id) + '"></td>' +
-      '<td><input class="registry-text" data-registry-field="name" value="' + esc(row.name || row.id) + '"></td>' +
+      '<td><input class="registry-text" data-registry-field="name" value="' + esc(row.name || "") + '"></td>' +
       '<td><input class="registry-text" data-registry-field="shortName" value="' + esc(row.shortName || "") + '"></td>' +
       '<td><textarea class="registry-description" rows="1" data-registry-field="description">' + esc(row.description || "") + '</textarea></td>' +
       '<td><input class="registry-text" data-registry-field="technicalId" value="' + esc(row.technicalId || row.id) + '"></td>' +
@@ -390,7 +450,8 @@
     const rows = state.validated.filter(row => (row.id + " " + row.name).toLowerCase().includes(filter));
     $("#validated-list").innerHTML = rows.length ? rows.map(row =>
       '<div class="validated-row ' + (row.id === state.selectedValidated ? "active" : "") + '" data-validated-id="' + esc(row.id) + '">' +
-      '<strong>' + esc(row.id) + '</strong><span>' + esc(row.name || row.shortName || "Validated") + '</span></div>'
+      '<div class="validated-row-copy"><strong>' + esc(row.id) + '</strong><span>' + esc(row.name || row.shortName || "Имя не задано") + '</span></div>' +
+      '<button class="row-remove-button" type="button" title="Удалить из Validated" data-delete-stage="validated" data-delete-id="' + esc(row.id) + '">×</button></div>'
     ).join("") : '<div class="empty-state">Машины не найдены.</div>';
   }
 
@@ -440,8 +501,8 @@
       return;
     }
     $("#editor-archive-id").textContent = "ARCHIVE NAME · " + state.selectedValidated;
-    $("#editor-heading").textContent = editor.name || state.selectedValidated;
-    $("#editor-subheading").textContent = "Text ID: " + (editor.textId || state.selectedValidated);
+    $("#editor-heading").textContent = editor.name || "Имя не задано";
+    $("#editor-subheading").textContent = "Текстовые поля и технические ID редактируются отдельно";
     const thumb = $("#editor-thumb");
     thumb.innerHTML = "";
     const img = new Image();
@@ -1015,6 +1076,11 @@
     $("#run-convert").addEventListener("click", runConvert);
     $("#source-search").addEventListener("input", renderIds);
     $("#source-list").addEventListener("click", event => {
+      const remove = event.target.closest("[data-delete-stage]");
+      if (remove) {
+        openDeleteModal(remove.dataset.deleteStage, remove.dataset.deleteId);
+        return;
+      }
       const check = event.target.closest("[data-convert-id]");
       if (check) return;
       const row = event.target.closest("[data-source-id]");
@@ -1037,7 +1103,7 @@
     });
     $("#select-unconverted").addEventListener("click", () => {
       state.ids.forEach(row => {
-        if (row.extracted && !row.converted) state.marked.add(row.id);
+        if (row.extracted) state.marked.add(row.id);
       });
       renderIds();
       if (state.selectedSource) $("#source-convert-flag").checked = state.marked.has(state.selectedSource);
@@ -1046,6 +1112,11 @@
     $("#refresh-converted").addEventListener("click", loadConverted);
     $("#converted-search").addEventListener("input", renderConverted);
     $("#converted-grid").addEventListener("click", event => {
+      const remove = event.target.closest("[data-delete-stage]");
+      if (remove) {
+        openDeleteModal(remove.dataset.deleteStage, remove.dataset.deleteId);
+        return;
+      }
       const button = event.target.closest("[data-copy-id]");
       if (button) copyToValidated(button.dataset.copyId, false);
     });
@@ -1058,6 +1129,11 @@
     });
     $("#save-validated-table").addEventListener("click", saveValidatedTable);
     $("#validated-list").addEventListener("click", event => {
+      const remove = event.target.closest("[data-delete-stage]");
+      if (remove) {
+        openDeleteModal(remove.dataset.deleteStage, remove.dataset.deleteId);
+        return;
+      }
       const row = event.target.closest("[data-validated-id]");
       if (row) loadValidatedVehicle(row.dataset.validatedId);
     });
@@ -1170,6 +1246,9 @@
     $("#copy-overwrite").addEventListener("click", () => {
       if (state.copyId) copyToValidated(state.copyId, true);
     });
+    $("#delete-cancel").addEventListener("click", closeDeleteModal);
+    $("#delete-close").addEventListener("click", closeDeleteModal);
+    $("#delete-confirm").addEventListener("click", deleteVehicleArchive);
   }
 
   async function init() {
