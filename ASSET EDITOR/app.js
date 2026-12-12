@@ -415,7 +415,7 @@
       '<td><input type="number" min="1" max="11" data-registry-field="tier" value="' + esc(row.tier || 1) + '"></td>' +
       '<td><select data-registry-field="nation">' + nations.map(item => '<option value="' + item[0] + '" ' + ((row.nation || "ussr") === item[0] ? "selected" : "") + '>' + item[1] + '</option>').join("") + '</select></td>' +
       '</tr>'
-    ).join("") : '<tr><td colspan="9" class="empty-state">В Validated пока нет машин.</td></tr>';
+    ).join("") : '<tr><td colspan="8" class="empty-state">В Validated пока нет машин.</td></tr>';
   }
 
   async function saveValidatedTable() {
