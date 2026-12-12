@@ -585,22 +585,41 @@
   }
 
   function renderModuleTree() {
-    const categories = [
-      ["chassis", "Шасси"], ["engines", "Двигатель"], ["guns", "Орудие"],
-      ["turrets", "Башня"], ["radios", "Радио"], ["fueltanks", "Топливный бак"],
+    const support = [
+      ["engines", "Двигатели"],
+      ["radios", "Радиостанции"],
+      ["fueltanks", "Топливные баки"]
+    ];
+    const progression = [
+      ["chassis", "Ходовая"],
+      ["turrets", "Башни"],
+      ["guns", "Орудия"],
       ["shells", "Снаряды"]
     ];
-    $("#module-tree-grid").innerHTML = categories.map(item => {
+    const renderBranch = item => {
       const records = state.components[item[0]] || [];
+      const selectedId = String(((state.editor || {}).moduleSelection || {})[item[0]] || "").toLowerCase();
+      const nodes = records.length ? records.map((record, index) =>
+        '<button class="module-tree-node ' +
+        (item[0] === state.moduleCategory && index === state.moduleIndex ? "active " : "") +
+        (String(record.id).toLowerCase() === selectedId ? "selected-module" : "") +
+        '" data-tree-module="' + item[0] + '" data-tree-index="' + index + '">' +
+        '<strong>' + esc(record.name || "Модуль без имени") + '</strong>' +
+        '<span>' + esc(record.id) + '</span></button>'
+      ).join("") : '<span class="module-tree-empty">Нет извлечённых модулей</span>';
       const icon = stockImages[item[0]] || stockImages.guns;
-      return '<div class="module-tree-branch">' +
-        '<div class="module-tree-branch-title"><img src="' + icon + '" alt="">' + item[1] + '</div>' +
-        '<div class="module-tree-nodes">' + (records.length ? records.map((record, index) =>
-          '<button class="module-tree-node ' + (item[0] === state.moduleCategory && index === state.moduleIndex ? "active" : "") +
-          '" data-tree-module="' + item[0] + '" data-tree-index="' + index + '">' +
-          '<strong>' + esc(record.name || record.id) + '</strong><span>' + esc(record.id) + '</span></button>'
-        ).join("") : '<span class="module-tree-empty">Нет данных</span>') + '</div></div>';
-    }).join("");
+      return '<section class="module-tree-branch" data-module-branch="' + item[0] + '">' +
+        '<div class="module-tree-branch-title"><img src="' + icon + '" alt="">' +
+        '<span>' + item[1] + '</span><small>' + records.length + '</small></div>' +
+        '<div class="module-tree-nodes">' + nodes + '</div></section>';
+    };
+    $("#module-tree-grid").innerHTML =
+      '<div class="module-tree-support">' + support.map(renderBranch).join("") + '</div>' +
+      '<div class="module-tree-progression">' + progression.map((item, index) =>
+        (index ? '<span class="module-tree-connector" aria-hidden="true">→</span>' : "") +
+        renderBranch(item)
+      ).join("") + '</div>';
+
     const next = String((state.editor || {}).nextVehicleId || "").trim();
     $("#module-tree-next").innerHTML = next
       ? '<span class="tree-arrow">→</span><div><span>СЛЕДУЮЩАЯ ТЕХНИКА</span><strong>' + esc(next) + '</strong></div>'
