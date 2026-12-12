@@ -2176,12 +2176,19 @@ def _collision_mesh(archive_path: Path) -> dict:
     }
 
 
+def _tech_tree_source_path(nation: str) -> Path:
+    nation_id = str(nation or "").casefold()
+    if nation_id not in {key for key, _label in NATIONS}:
+        raise ValueError(f"Неизвестная нация: {nation_id}")
+    filename = f"{nation_id}-tree.xml"
+    modified = config.MODIFIED_TECHTREE_DIR / filename
+    original = config.ORIGINAL_TECHTREE_DIR / filename
+    return modified if modified.is_file() else original
+
+
 def _tree_xml_nodes(nation: str) -> dict[str, dict]:
-    """Read the selected nation's stock node IDs, coordinates and directed links."""
-    filename = f"{nation}-tree.xml"
-    source = config.ORIGINAL_TECHTREE_DIR / filename
-    if not source.is_file():
-        source = config.MODIFIED_TECHTREE_DIR / filename
+    """Read modified tech tree when present, otherwise the untouched original."""
+    source = _tech_tree_source_path(nation)
     if not source.is_file():
         _write_asset_log(f"[TECH TREE] source file not found: {filename}")
         return {}
@@ -2226,6 +2233,145 @@ def _tree_xml_nodes(nation: str) -> dict[str, dict]:
     for item in result.values():
         item.setdefault("treeParents", [])
     return result
+
+
+def _save_tech_tree(nation: str, nodes_payload) -> dict:
+    """Save coordinates and vehicle progression links only under hook/techtree/modified."""
+    nation_id = str(nation or "").casefold()
+    if nation_id not in {key for key, _label in NATIONS}:
+        raise ValueError(f"Неизвестная нация: {nation_id}")
+    if not isinstance(nodes_payload, list) or not nodes_payload:
+        raise ValueError("Ожидался непустой список узлов дерева")
+    if len(nodes_payload) > 4000:
+        raise ValueError("Слишком много узлов дерева")
+
+    normalised = {}
+    for item in nodes_payload:
+        if not isinstance(item, dict):
+            raise ValueError("Каждый узел дерева должен быть объектом")
+        technical_id = _safe_id(item.get("technicalId", ""))
+        key = technical_id.casefold()
+        if key in normalised:
+            raise ValueError(f"Узел {technical_id} повторяется")
+        try:
+            row = max(1, min(999, int(float(item.get("gridRow", 1)))))
+            column = max(1, min(999, int(float(item.get("gridColumn", 1)))))
+        except (TypeError, ValueError):
+            raise ValueError(f"Некорректная позиция узла {technical_id}")
+        raw_children = item.get("treeChildren", [])
+        if not isinstance(raw_children, list):
+            raise ValueError(f"Связи узла {technical_id} должны быть массивом")
+        children = []
+        seen_children = set()
+        for value in raw_children:
+            child_id = _safe_id(value)
+            child_key = child_id.casefold()
+            if child_key == key:
+                raise ValueError(f"Узел {technical_id} не может ссылаться на самого себя")
+            if child_key not in seen_children:
+                seen_children.add(child_key)
+                children.append(child_id)
+        normalised[key] = {
+            "technicalId": technical_id,
+            "gridRow": row,
+            "gridColumn": column,
+            "treeChildren": children,
+        }
+
+    available = set(normalised)
+    for item in normalised.values():
+        for child_id in item["treeChildren"]:
+            if child_id.casefold() not in available:
+                raise ValueError(
+                    f"Связь {item['technicalId']} → {child_id}: узел отсутствует в дереве"
+                )
+
+    filename = f"{nation_id}-tree.xml"
+    source = _tech_tree_source_path(nation_id)
+    target = config.MODIFIED_TECHTREE_DIR / filename
+    config.MODIFIED_TECHTREE_DIR.mkdir(parents=True, exist_ok=True)
+
+    # First edit creates a working copy; the original file is never written.
+    if not target.is_file() and source.is_file():
+        shutil.copy2(source, target)
+    if target.is_file():
+        root = _xml_root(target.read_bytes())
+        if root is None:
+            raise ValueError(f"Не удалось прочитать XML дерева {target}")
+    else:
+        root = ET.Element("root")
+    nodes = next(
+        (child for child in list(root) if _local_name(child.tag) == "nodes"),
+        None,
+    )
+    if nodes is None:
+        nodes = ET.SubElement(root, "nodes")
+
+    existing = {
+        _module_id(node).casefold(): node
+        for node in list(nodes)
+        if isinstance(node.tag, str)
+    }
+    for key, item in normalised.items():
+        node = existing.get(key)
+        if node is None:
+            node = ET.SubElement(nodes, item["technicalId"])
+            existing[key] = node
+        for tag_name, value in (
+            ("row", item["gridRow"]),
+            ("column", item["gridColumn"]),
+        ):
+            child = next(
+                (part for part in list(node) if _local_name(part.tag) == tag_name),
+                None,
+            )
+            if child is None:
+                child = ET.SubElement(node, tag_name)
+            child.text = str(value)
+
+        old_lines = next(
+            (part for part in list(node) if _local_name(part.tag) == "lines"),
+            None,
+        )
+        if old_lines is None and item["treeChildren"]:
+            old_lines = ET.Element("lines")
+            node.append(old_lines)
+        if old_lines is not None:
+            previous = {
+                _module_id(child).casefold(): child
+                for child in list(old_lines)
+                if isinstance(child.tag, str)
+            }
+            replacements = []
+            for child_id in item["treeChildren"]:
+                child = previous.get(child_id.casefold())
+                if child is None:
+                    child = ET.Element(child_id)
+                replacements.append(child)
+            if replacements:
+                old_lines[:] = replacements
+            else:
+                node.remove(old_lines)
+
+    ET.indent(root, space="    ")
+    payload = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    temporary = target.with_suffix(target.suffix + ".tmp")
+    try:
+        temporary.write_bytes(payload)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    edge_count = sum(len(item["treeChildren"]) for item in normalised.values())
+    _write_asset_log(
+        f"[TECH TREE] saved {nation_id}: nodes={len(normalised)}, edges={edge_count}, path={target}"
+    )
+    return {
+        "nation": nation_id,
+        "nodes": len(normalised),
+        "edges": edge_count,
+        "path": str(target),
+        "source": "modified",
+    }
 
 
 def _tree_archive_summary(stage: str, archive_path: Path, nation: str) -> dict | None:
@@ -2571,9 +2717,9 @@ def _build_techtrees() -> dict:
         if nation not in {key for key, _label in NATIONS}:
             continue
         filename = f"{nation}-tree.xml"
-        source = config.ORIGINAL_TECHTREE_DIR / filename
-        if not source.is_file():
-            source = modified_dir / filename
+        modified_source = modified_dir / filename
+        original_source = config.ORIGINAL_TECHTREE_DIR / filename
+        source = modified_source if modified_source.is_file() else original_source
         if source.is_file():
             try:
                 root = ET.fromstring(source.read_bytes())
@@ -2689,6 +2835,183 @@ def _run_convert(ids: list[str]):
         )
     finally:
         selected_csv.unlink(missing_ok=True)
+
+
+def _run_tree_extract_valid(nation: str) -> dict:
+    nation_id = str(nation or "").casefold()
+    tree_nodes = _tree_xml_nodes(nation_id)
+    if not tree_nodes:
+        raise ValueError(f"В дереве {nation_id} нет узлов для обработки")
+
+    requested = []
+    excluded = []
+    invalid = []
+    for node in tree_nodes.values():
+        raw_id = str(node.get("technicalId") or "").strip()
+        model_id = model_converter.canonical_vehicle_id(raw_id)
+        if not model_id:
+            invalid.append(raw_id)
+            continue
+        if model_converter.is_excluded_vehicle_id(model_id):
+            excluded.append(model_id)
+            continue
+        requested.append(model_id)
+    requested = sorted(set(requested), key=str.casefold)
+    if not requested:
+        raise ValueError("В выбранном дереве нет подходящих ресурсов машин")
+
+    if not config.EXTRACT_CSV.is_file():
+        print("[TREE BULK] extract.csv отсутствует — определяю источники RU/EU")
+        extractor.generate_extract_csv()
+
+    source_map = extractor.read_extract_sources(config.EXTRACT_CSV)
+    priority = str(config.PRIORITY or "RU").upper()
+    if priority not in {"RU", "EU"}:
+        priority = "RU"
+    alternate = "EU" if priority == "RU" else "RU"
+
+    def run_extraction(model_ids, fallback_client):
+        if not model_ids:
+            return None
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", newline="", suffix=".csv", delete=False
+        ) as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["ID", "Client"])
+            for model_id in model_ids:
+                source = source_map.get(model_id.casefold())
+                client = source[1] if source else fallback_client
+                writer.writerow([model_id, client])
+            source_csv = Path(stream.name)
+        try:
+            return extractor.extract_all(
+                extracted_dir=config.EXTRACTED_DIR,
+                input_csv=source_csv,
+            )
+        finally:
+            source_csv.unlink(missing_ok=True)
+
+    print(
+        f"[TREE BULK] {nation_id}: requested={len(requested)}, "
+        f"excluded={len(excluded)}, invalid={len(invalid)}"
+    )
+    first_extraction = run_extraction(requested, priority)
+    extracted_ids = [
+        model_id for model_id in requested
+        if (config.EXTRACTED_DIR / f"{model_id}.zip").is_file()
+        or (config.EXTRACTED_DIR / model_id).is_dir()
+    ]
+    missing_after_first = [
+        model_id for model_id in requested if model_id not in extracted_ids
+    ]
+    fallback_extraction = None
+    if missing_after_first:
+        print(
+            f"[TREE BULK] {len(missing_after_first)} ID не найдены в назначенном клиенте; "
+            f"пробую второй клиент ({alternate})"
+        )
+        # Retry all IDs missing from their first selected source in the opposite client.
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", newline="", suffix=".csv", delete=False
+        ) as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["ID", "Client"])
+            for model_id in missing_after_first:
+                source = source_map.get(model_id.casefold())
+                preferred_client = source[1] if source else priority
+                retry_client = alternate if preferred_client == priority else priority
+                writer.writerow([model_id, retry_client])
+            retry_csv = Path(stream.name)
+        try:
+            fallback_extraction = extractor.extract_all(
+                extracted_dir=config.EXTRACTED_DIR,
+                input_csv=retry_csv,
+            )
+        finally:
+            retry_csv.unlink(missing_ok=True)
+
+    extracted_ids = [
+        model_id for model_id in requested
+        if (config.EXTRACTED_DIR / f"{model_id}.zip").is_file()
+        or (config.EXTRACTED_DIR / model_id).is_dir()
+    ]
+    if not extracted_ids:
+        return {
+            "nation": nation_id, "requested": len(requested),
+            "extracted": 0, "converted": 0, "markedValid": 0,
+            "missing": requested, "excluded": excluded, "invalid": invalid,
+            "message": "Не найдено ни одного набора ресурсов в RU/EU",
+        }
+
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", newline="", suffix=".csv", delete=False
+    ) as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["model_id"])
+        writer.writerows([[value] for value in extracted_ids])
+        selected_csv = Path(stream.name)
+    try:
+        conversion_result = conversion.convert_all(
+            extracted_dir=config.EXTRACTED_DIR,
+            converted_dir=config.CONVERTED_DIR,
+            input_csv=selected_csv,
+            clean_output=False,
+            force=True,
+        )
+    finally:
+        selected_csv.unlink(missing_ok=True)
+
+    converted_ids = [
+        model_id for model_id in extracted_ids
+        if (config.CONVERTED_DIR / f"{model_id}.zip").is_file()
+    ]
+    marked_valid = []
+    already_valid = []
+    validation_errors = []
+    for model_id in converted_ids:
+        try:
+            result = _copy_validated(model_id, overwrite=False)
+            if result.get("exists"):
+                already_valid.append(model_id)
+            else:
+                marked_valid.append(model_id)
+        except Exception as exc:
+            validation_errors.append({
+                "id": model_id,
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+
+    missing = [
+        model_id for model_id in requested
+        if model_id not in extracted_ids
+    ]
+    failed_conversion = [
+        item.get("model_id") for item in (conversion_result.get("failed") or [])
+    ]
+    print(
+        f"[TREE BULK] finished: extracted={len(extracted_ids)}/{len(requested)}, "
+        f"converted={len(converted_ids)}, new VehicleRes={len(marked_valid)}, "
+        f"already VehicleRes={len(already_valid)}, missing={len(missing)}, "
+        f"conversion failures={len(failed_conversion)}"
+    )
+    return {
+        "nation": nation_id,
+        "requested": len(requested),
+        "extracted": len(extracted_ids),
+        "converted": len(converted_ids),
+        "markedValid": len(marked_valid),
+        "alreadyValid": len(already_valid),
+        "missing": missing,
+        "excluded": excluded,
+        "invalid": invalid,
+        "failedConversion": conversion_result.get("failed", []),
+        "validationErrors": validation_errors,
+        "extraction": {
+            "first": first_extraction,
+            "fallback": fallback_extraction,
+        },
+        "conversion": conversion_result,
+    }
 
 
 def _assigned_pack_records() -> list[dict]:
@@ -3314,6 +3637,20 @@ class EditorHandler(BaseHTTPRequestHandler):
                     self._json({"error": "Операция уже выполняется"}, 409)
                     return
                 self._json({"started": True})
+            elif route == "/api/run/tree-extract-valid":
+                nation = str(data.get("nation") or "ussr").casefold()
+                if not _start_job(
+                    "tree-extract-valid",
+                    lambda: _run_tree_extract_valid(nation),
+                ):
+                    self._json({"error": "Операция уже выполняется"}, 409)
+                    return
+                self._json({"started": True})
+            elif route == "/api/tech/save":
+                self._json(_save_tech_tree(
+                    data.get("nation", ""),
+                    data.get("nodes"),
+                ))
             elif route == "/api/run/pack":
                 if not _start_job("pack", _run_pack):
                     self._json({"error": "Операция уже выполняется"}, 409)
