@@ -702,42 +702,73 @@ def _replace_numeric_field(root, names: set[str], value) -> bool:
     return False
 
 
+def _set_module_appearance(record: ET.Element, appearance: str) -> bool:
+    changed = False
+    for node in record.iter():
+        if _local_name(node.tag) in {
+            "undamaged", "damaged", "destroyed", "model",
+            "visual", "appearance", "modelname", "visualname",
+        } and not list(node):
+            node.text = appearance
+            changed = True
+    return changed
+
+
 def _apply_appearance_overrides(files: dict[str, bytes], editor: dict) -> None:
     overrides = editor.get("appearanceOverrides", {})
     selections = editor.get("moduleSelection", {})
     if not isinstance(overrides, dict) or not isinstance(selections, dict):
         return
+    vehicle_root = _xml_root(files.get("vehicle.xml"))
+    vehicle_changed = False
     for category in ("chassis", "guns", "turrets"):
         appearance = str(overrides.get(category) or "").strip()
         if not appearance:
             continue
+        selected_id = str(selections.get(category) or "").casefold()
+        if category in {"chassis", "turrets"}:
+            if vehicle_root is None:
+                continue
+            _parent, records = _module_reference_nodes(vehicle_root, category)
+            record = next(
+                (node for node in records
+                 if _module_id(node).casefold() == selected_id),
+                records[0] if not selected_id and records else None,
+            )
+            if record is not None and _set_module_appearance(record, appearance):
+                vehicle_changed = True
+            continue
+
         filename = f"components/{category}.xml"
         if filename not in files:
             continue
         root = _xml_root(files[filename])
         if root is None:
             continue
-        selected_id = str(selections.get(category) or "").casefold()
-        records = list(root)
-        if not selected_id and len(records) == 1:
-            selected_id = records[0].tag.rsplit("}", 1)[-1].casefold()
-        changed = False
-        for record in records:
-            module_id = ""
-            for child in record.iter():
-                if _local_name(child.tag) == "id" and child.text:
-                    module_id = child.text.strip().casefold()
-                    break
-            module_id = module_id or record.tag.rsplit("}", 1)[-1].casefold()
-            if module_id != selected_id:
-                continue
-            for node in record.iter():
-                if _local_name(node.tag) in {"undamaged", "damaged", "model", "visual", "appearance"} and not list(node):
-                    node.text = appearance
-                    changed = True
-        if changed:
+        shared_section = next(
+            (node for node in list(root)
+             if _local_name(node.tag).casefold() == "shared"),
+            None,
+        )
+        records = list(shared_section) if shared_section is not None else [
+            node for node in list(root)
+            if _local_name(node.tag).casefold() not in {"ids", "icons", "xmlref"}
+        ]
+        record = next(
+            (node for node in records
+             if _module_id(node).casefold() == selected_id),
+            records[0] if not selected_id and records else None,
+        )
+        if record is not None and _set_module_appearance(record, appearance):
             ET.indent(root, space="  ")
-            files[filename] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+            files[filename] = ET.tostring(
+                root, encoding="utf-8", xml_declaration=True
+            )
+    if vehicle_changed and vehicle_root is not None:
+        ET.indent(vehicle_root, space="  ")
+        files["vehicle.xml"] = ET.tostring(
+            vehicle_root, encoding="utf-8", xml_declaration=True
+        )
 
 
 def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: str) -> None:
