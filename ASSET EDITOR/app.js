@@ -1184,6 +1184,9 @@
   }
 
   async function loadIdGrid(nation = state.selectedNation) {
+    if (!$("#id-grid-nation-selector").innerHTML.trim()) {
+      renderNationSelector([]);
+    }
     if (state.idGridDirty && nation === state.selectedNation &&
         !window.confirm("Есть несохранённые назначения ID. Перезагрузить таблицу и отменить изменения?")) return;
     try {
