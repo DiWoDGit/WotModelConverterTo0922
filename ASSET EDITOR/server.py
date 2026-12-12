@@ -498,7 +498,8 @@ def _read_vehicle_data(stage: str, model_id: str, include_collision: bool = Fals
             category: records
             for category, records in combined_docs.items()
         }
-        editor.setdefault("moduleSelection", _vehicle_module_selections(vehicle_root))
+        if not editor.get("moduleSelection"):
+            editor["moduleSelection"] = _vehicle_module_selections(vehicle_root)
         image_names = [
             name for name in names
             if PurePosixPath(name).suffix.casefold() in {".png", ".jpg", ".jpeg", ".webp"}
@@ -835,6 +836,19 @@ def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: s
             files[name_key] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     if translations:
         files["text.po"] = write_po(translations)
+        # Rebuild the per-vehicle GNU MO catalog from the edited PO entries.
+        # The game loads .mo files; leaving the old compiled catalog would
+        # make names and descriptions look edited only inside the editor.
+        messages = {}
+        for key, value in translations.items():
+            if isinstance(key, tuple) and len(key) >= 2:
+                msgid = str(key[-1])
+            else:
+                msgid = str(key)
+            if msgid:
+                messages[msgid] = str(value)
+        if messages:
+            files["text.mo"] = conversion.xml_converter._write_gnu_mo_catalog(messages)
     _write_component_overrides(files, editor)
 
 
@@ -1095,35 +1109,54 @@ def _module_library(category: str) -> list[dict]:
         for path in sorted(directory.glob("*.zip"), key=lambda item: item.name.casefold()):
             try:
                 with zipfile.ZipFile(path, "r") as archive:
-                    member = f"components/{category}.xml"
-                    if member not in archive.namelist():
-                        continue
-                    root = _xml_root(archive.read(member))
-                    if root is None:
-                        continue
-                    for node in list(root):
-                        module_id = ""
-                        for child in node.iter():
-                            if _local_name(child.tag) == "id" and child.text:
-                                module_id = child.text.strip()
-                                break
-                        module_id = module_id or node.tag.rsplit("}", 1)[-1]
+                    names = set(archive.namelist())
+                    component_files = {
+                        name: archive.read(name)
+                        for name in names
+                        if name.casefold().startswith("components/")
+                        and name.casefold().endswith(".xml")
+                    }
+                    translations = {}
+                    if "text.po" in names:
+                        try:
+                            translations = read_po(archive.read("text.po"))
+                        except Exception:
+                            translations = {}
+                    component_docs = _component_documents(
+                        component_files, translations
+                    )
+                    vehicle_root = (
+                        _xml_root(archive.read("vehicle.xml"))
+                        if "vehicle.xml" in names else None
+                    )
+                    inline_docs = _inline_vehicle_documents(
+                        vehicle_root, translations
+                    )
+                    combined = _combine_module_documents(
+                        component_docs, inline_docs
+                    )
+                    for record in combined.get(category, []):
+                        module_id = str(record.get("id") or "")
+                        if not module_id:
+                            continue
                         key = (module_id.casefold(), path.stem.casefold())
                         if key in seen:
                             continue
                         seen.add(key)
-                        name = module_id
-                        for child in node.iter():
-                            if _local_name(child.tag) in {"userstring", "name", "shortname"} and child.text:
-                                name = child.text.strip()
-                                break
                         result.append({
-                            "vehicleId": path.stem, "moduleId": module_id,
-                            "name": name, "category": category,
+                            "vehicleId": path.stem,
+                            "moduleId": module_id,
+                            "name": record.get("name") or module_id,
+                            "category": category,
                         })
             except (OSError, zipfile.BadZipFile, RuntimeError):
                 continue
-    return sorted(result, key=lambda item: (item["name"].casefold(), item["moduleId"].casefold()))
+    return sorted(
+        result,
+        key=lambda item: (
+            item["name"].casefold(), item["moduleId"].casefold()
+        ),
+    )
 
 
 def _model_mesh(archive_path: Path) -> dict:
