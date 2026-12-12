@@ -687,10 +687,10 @@ def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: st
                 "engines": {"engine"}, "guns": {"gun"}, "chassis": {"chassis"},
                 "turrets": {"turret"}, "radios": {"radio"}, "fueltanks": {"fueltank", "fuelTank"},
             }.get(category, {category.rstrip("s")})
+            category_tags = {x.casefold() for x in singular}
             for node in vehicle_root.iter():
-                if _local_name(node.tag) in {x.casefold() for x in singular} and not list(node):
-                    if (node.text or "").strip().casefold() == original_id.casefold():
-                        node.text = source_id
+                if _local_name(node.tag) in category_tags and not list(node):
+                    node.text = source_id
 
         appearance = editor.get("appearanceOverrides", {}).get(category)
         if appearance and category in {"guns", "turrets", "chassis"}:
@@ -985,8 +985,9 @@ def _collision_mesh(archive_path: Path) -> dict:
                             value for field_name, value in armor_fields
                             if material_key and (material_key in field_name or field_name in material_key)
                         ]
-                        if not matches and armor_fields:
-                            matches = [value for _field_name, value in armor_fields]
+                        # Do not invent a material thickness when the source
+                        # XML cannot be mapped to this collision material. Keep it
+                        # at zero so the editor can be populated explicitly.
                         armor_value = sum(matches) / len(matches) if matches else 0.0
                     try:
                         armor_value = float(armor_value)
@@ -1027,28 +1028,34 @@ def _collision_mesh(archive_path: Path) -> dict:
 
 def _tree_data(nation: str | None = None) -> list[dict]:
     rows = []
-    for row in _stage_rows("validated"):
-        if nation and row.get("nation", "").casefold() != nation.casefold():
-            continue
-        model_id = row["id"]
+    for converted_row in _stage_rows("converted"):
+        model_id = converted_row["id"]
+        validated_path = VALIDATED_DIR / f"{model_id}.zip"
+        stage = "validated" if validated_path.is_file() else "converted"
         try:
-            data = _read_vehicle_data("validated", model_id)
+            data = _read_vehicle_data(stage, model_id)
             editor = data["editor"]
         except Exception:
+            continue
+        row_nation = str(
+            editor.get("nation") or data["metadata"].get("nation") or "ussr"
+        ).casefold()
+        if nation and row_nation != nation.casefold():
             continue
         rows.append({
             "id": model_id,
             "technicalId": editor.get("technicalId") or model_id,
             "name": editor.get("name") or model_id,
             "shortName": editor.get("shortName") or "",
-            "nation": str(editor.get("nation") or "ussr").casefold(),
+            "nation": row_nation,
             "tier": editor.get("tier", 1),
             "purchasePrice": editor.get("purchasePrice", 0),
             "researchExperience": editor.get("researchExperience", 0),
             "nextVehicleId": editor.get("nextVehicleId", ""),
             "gridRow": editor.get("gridRow", 1),
             "gridColumn": editor.get("gridColumn", 1),
-            "image": row.get("image", ""),
+            "image": converted_row.get("image", ""),
+            "validated": validated_path.is_file(),
         })
     technical_ids = {row["technicalId"].casefold() for row in rows}
     for row in rows:
@@ -1057,11 +1064,16 @@ def _tree_data(nation: str | None = None) -> list[dict]:
             "empty" if not target else
             "valid" if target in technical_ids else "missing"
         )
-    return sorted(rows, key=lambda item: (item["nation"], int(item.get("tier") or 0), item["name"].casefold()))
+    return sorted(
+        rows,
+        key=lambda item: (
+            item["nation"], int(item.get("tier") or 0), item["name"].casefold()
+        ),
+    )
 
 
 def _build_techtrees() -> dict:
-    rows = _tree_data()
+    rows = [row for row in _tree_data() if row.get("validated")]
     grouped = {}
     for row in rows:
         grouped.setdefault(row["nation"], []).append(row)
@@ -1103,7 +1115,9 @@ def _build_techtrees() -> dict:
             if old_lines is not None:
                 node.remove(old_lines)
             next_id = str(row.get("nextVehicleId") or "").strip()
-            if next_id:
+            if next_id and next_id.casefold() in {
+                item["technicalId"].casefold() for item in vehicles
+            }:
                 lines = ET.SubElement(node, "lines")
                 ET.SubElement(lines, _safe_id(next_id))
         grid = root.find("grid")
@@ -1206,8 +1220,8 @@ class _JobLogWriter:
     def write(self, value):
         text = str(value)
         self.pending += text
-        while "\\n" in self.pending:
-            line, self.pending = self.pending.split("\\n", 1)
+        while "\n" in self.pending:
+            line, self.pending = self.pending.split("\n", 1)
             if line:
                 _append_log(line)
         return len(text)
