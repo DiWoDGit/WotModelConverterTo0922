@@ -543,3 +543,7 @@ p { color: var(--muted); line-height: 1.55; }
   .id-grid { grid-template-columns: repeat(16, 55px); grid-auto-rows: 58px; gap: 4px; }
   .tech-grid { column-gap: 20px; row-gap: 12px; }
 }
+
+
+.packing-list-item.error { color: #e6a1a1; border-color: rgba(198,90,93,.35); }
+.packing-list-item.error span:last-child { color: #e6a1a1; }
