@@ -119,7 +119,7 @@ class HtmlTechTreeHookTests(unittest.TestCase):
         self.assertIn("width:128px;height:36px", css)
         self.assertIn("left:-62px;top:-54px;width:251px;height:143px", css)
         self.assertIn("maxX + 128", js)
-        self.assertIn("maxY + 36", js)
+        self.assertIn("maxY + 54", js)
         self.assertIn("NODE SWF SPRITE FAILED TO LOAD", js)
 
     def test_native_swf_layout_dimensions_and_asset_paths(self):

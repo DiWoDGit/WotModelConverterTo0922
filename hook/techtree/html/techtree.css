@@ -6,7 +6,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:#d9d4c7}
 #nation-bar{position:absolute;left:0;top:0;width:111px;height:768px;overflow:hidden;z-index:5}
 .nation-tab{position:relative;width:111px;height:68px;margin:0;padding:0;border:0;background:transparent;cursor:pointer;overflow:visible}
 .nation-tab .skin{position:absolute;left:0;top:0;width:111px;height:68px}
-.nation-tab .nation-label{position:absolute;left:3px;top:16px;width:78px;text-align:center;color:#e3ddca;text-shadow:1px 1px 2px #111;font-size:10px;font-weight:bold;letter-spacing:.7px;pointer-events:none}
+.nation-tab .nation-label{position:absolute;left:15px;top:23px;width:60px;height:12px;text-align:center;color:#e3ddca;text-shadow:1px 1px 2px #111;font-size:10px;font-weight:bold;line-height:12px;letter-spacing:.7px;pointer-events:none}
 .nation-tab.selected .nation-label{color:#fff3d4;text-shadow:0 0 4px #f90,1px 1px 2px #000}
 #header{position:absolute;left:111px;top:8px;width:841px;height:32px;z-index:4;color:#e5dfd1;text-shadow:1px 1px 2px #111;font-size:18px;font-weight:bold;letter-spacing:1px;padding:4px 16px;pointer-events:none}
 #tree-viewport{position:absolute;left:111px;top:0;width:841px;height:610px;overflow:auto;overflow-x:auto;overflow-y:auto;z-index:2;scrollbar-face-color:#786b55;scrollbar-track-color:#252522;scrollbar-arrow-color:#c3b28b}
