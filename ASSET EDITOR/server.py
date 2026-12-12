@@ -1999,7 +1999,11 @@ def _id_grid_data(nation: str) -> dict:
 
 
 def _build_techtrees() -> dict:
-    rows = [row for row in _tree_data() if row.get("hasIdSlot")]
+    rows = [
+        row for nation, _label in NATIONS
+        for row in _tree_data(nation)
+        if row.get("hasIdSlot")
+    ]
     grouped = {}
     for row in rows:
         grouped.setdefault(row["nation"], []).append(row)
