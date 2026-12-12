@@ -1520,13 +1520,12 @@ def _collision_mesh(archive_path: Path) -> dict:
 
 
 def _tree_data(nation: str | None = None) -> list[dict]:
+    """Return only vehicles explicitly selected into Validated for the tree."""
     rows = []
-    for converted_row in _stage_rows("converted"):
-        model_id = converted_row["id"]
-        validated_path = VALIDATED_DIR / f"{model_id}.zip"
-        stage = "validated" if validated_path.is_file() else "converted"
+    for validated_row in _stage_rows("validated"):
+        model_id = validated_row["id"]
         try:
-            data = _read_vehicle_data(stage, model_id)
+            data = _read_vehicle_data("validated", model_id)
             editor = data["editor"]
         except Exception:
             continue
@@ -1538,17 +1537,18 @@ def _tree_data(nation: str | None = None) -> list[dict]:
         rows.append({
             "id": model_id,
             "technicalId": editor.get("technicalId") or model_id,
-            "name": editor.get("name") or model_id,
+            "name": editor.get("name") or "",
             "shortName": editor.get("shortName") or "",
+            "description": editor.get("description") or "",
             "nation": row_nation,
             "tier": editor.get("tier", 1),
             "purchasePrice": editor.get("purchasePrice", 0),
             "researchExperience": editor.get("researchExperience", 0),
             "nextVehicleId": editor.get("nextVehicleId", ""),
-            "gridRow": editor.get("gridRow", 1),
-            "gridColumn": editor.get("gridColumn", 1),
-            "image": converted_row.get("image", ""),
-            "validated": validated_path.is_file(),
+            "gridRow": max(1, int(editor.get("gridRow") or 1)),
+            "gridColumn": max(1, int(editor.get("gridColumn") or 1)),
+            "image": validated_row.get("image", ""),
+            "validated": True,
         })
     technical_ids = {row["technicalId"].casefold() for row in rows}
     for row in rows:
