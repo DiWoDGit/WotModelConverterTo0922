@@ -645,34 +645,6 @@ def _flatten_fields(
             })
     return result
 
-
-    root: ET.Element,
-    parent: str = "",
-    skip_root_children: set[str] | None = None,
-) -> list[dict]:
-    result = []
-    skipped = {str(value).casefold() for value in (skip_root_children or set())}
-    for attribute, value in root.attrib.items():
-        path = f"{parent}/@attr:{attribute}" if parent else f"@attr:{attribute}"
-        result.append({"path": path, "name": attribute, "value": str(value), "label": f"@{attribute}"})
-    for index, node in enumerate(list(root)):
-        if not parent and _local_name(node.tag) in skipped:
-            continue
-        path = f"{parent}/{index}" if parent else str(index)
-        for attribute, value in node.attrib.items():
-            result.append({
-                "path": f"{path}/@attr:{attribute}", "name": attribute,
-                "value": str(value), "label": f"{node.tag.rsplit('}', 1)[-1]} · @{attribute}",
-            })
-        if list(node):
-            result.extend(_flatten_fields(node, path))
-        elif node.text and node.text.strip():
-            result.append({
-                "path": path, "name": _local_name(node.tag),
-                "value": node.text.strip(), "label": node.tag.rsplit("}", 1)[-1],
-            })
-    return result
-
 def _set_index_path(root: ET.Element, path: str, value) -> bool:
     try:
         node = root
@@ -1235,42 +1207,6 @@ def _write_component_overrides(files: dict[str, bytes], editor: dict) -> None:
     if vehicle_changed and vehicle_root is not None:
         ET.indent(vehicle_root, space="  ")
         files["vehicle.xml"] = ET.tostring(vehicle_root, encoding="utf-8", xml_declaration=True)
-
-
-    overrides = editor.get("moduleValues", {})
-    if not isinstance(overrides, dict):
-        return
-    component_roots = {}
-    vehicle_root = _xml_root(files.get("vehicle.xml"))
-    vehicle_changed = False
-    for category, field_values in overrides.items():
-        if not isinstance(field_values, dict):
-            continue
-        filename = f"components/{str(category).casefold()}.xml"
-        component_root = None
-        if filename in files:
-            component_root = component_roots.setdefault(
-                filename, _xml_root(files[filename])
-            )
-        for path, value in field_values.items():
-            path = str(path)
-            if path.startswith("vehicle/"):
-                if _set_index_path(vehicle_root, path[len("vehicle/"):], value):
-                    vehicle_changed = True
-            elif path.startswith("component/"):
-                if _set_index_path(component_root, path[len("component/"):], value):
-                    pass
-            elif _set_index_path(component_root, path, value):
-                pass
-    for filename, root in component_roots.items():
-        if root is not None:
-            ET.indent(root, space="  ")
-            files[filename] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
-    if vehicle_changed and vehicle_root is not None:
-        ET.indent(vehicle_root, space="  ")
-        files["vehicle.xml"] = ET.tostring(
-            vehicle_root, encoding="utf-8", xml_declaration=True
-        )
 
 
 def _replace_text_field(root, tags: set[str], value: str, translations: dict) -> bool:
@@ -1976,33 +1912,6 @@ def _model_visual_primitive_pairs(names: set[str]) -> list[tuple[str, str]]:
         if "lod0" in {part.casefold() for part in PurePosixPath(pair[0]).parts}
     ]
     return lod0_pairs or pairs
-
-
-    visuals = [
-        name for name in names
-        if PurePosixPath(name).suffix.casefold() in {".visual_processed", ".visual"}
-        and "normal" in {part.casefold() for part in PurePosixPath(name).parts}
-        and not any(part.casefold().startswith("collision") for part in PurePosixPath(name).parts)
-    ]
-    visuals.sort(key=lambda name: (
-        0 if "lod0" in {part.casefold() for part in PurePosixPath(name).parts} else 1,
-        0 if "hull" in PurePosixPath(name).name.casefold() else 1,
-        0 if PurePosixPath(name).suffix.casefold() == ".visual_processed" else 1,
-        len(name), name.casefold(),
-    ))
-    pairs = []
-    for visual in visuals:
-        suffix = PurePosixPath(visual).suffix.casefold()
-        primitive_suffixes = ((".primitives_processed", ".primitives")
-                              if suffix == ".visual_processed"
-                              else (".primitives", ".primitives_processed"))
-        path = PurePosixPath(visual)
-        primitive = next((str(path.with_suffix(suffix))
-                          for suffix in primitive_suffixes
-                          if str(path.with_suffix(suffix)) in names), "")
-        if primitive:
-            pairs.append((visual, primitive))
-    return pairs
 
 
 def _model_mesh(archive_path: Path) -> dict:
