@@ -840,7 +840,91 @@
     }
   };
 
-  function normalizeModuleFieldName(value) {
+const MODULE_OPTIONAL_FIELDS = {
+    chassis: [
+      ["weight","weight[0]","Масса ходовой","Масса ходовой части, кг.","number","0.01","0"],
+      ["maxLoad","maxLoad[0]","Грузоподъёмность","Максимальная допустимая масса установленной конфигурации, кг.","number","0.1","0"],
+      ["maxClimbAngle","maxClimbAngle[0]","Максимальный угол подъёма","Предельный угол склона, градусы.","number","0.1","0"],
+      ["rotationSpeed","rotationSpeed[0]","Скорость поворота","Скорость разворота ходовой, градусы в секунду.","number","0.1","0"],
+      ["rotationSpeedLimit","rotationSpeedLimit[0]","Предел скорости поворота","Верхний предел скорости разворота, градусы в секунду.","number","0.1","0"],
+      ["terrainResistance","terrainResistance[0]","Сопротивление грунта","Три коэффициента для мягкого, среднего и твёрдого грунта.","vector","",""]
+    ],
+    engines: [
+      ["power","power[0]","Мощность двигателя","Мощность двигателя, лошадиные силы.","number","1","0"],
+      ["fireStartingChance","fireStartingChance[0]","Вероятность возгорания","Доля вероятности возгорания двигателя при повреждении, от 0 до 1.","number","0.001","0","1"],
+      ["weight","weight[0]","Масса двигателя","Масса двигателя, кг.","number","0.01","0"]
+    ],
+    turrets: [
+      ["weight","weight[0]","Масса башни","Масса башни, кг.","number","0.01","0"],
+      ["rotationSpeed","rotationSpeed[0]","Скорость поворота башни","Скорость вращения башни, градусы в секунду.","number","0.1","0"],
+      ["circularVisionRadius","circularVisionRadius[0]","Обзор","Радиус кругового обзора башни, метры.","number","1","0"],
+      ["maxHealth","maxHealth[0]","Прочность башни","Максимальная прочность башни, очки прочности.","integer","1","0"]
+    ],
+    guns: [
+      ["weight","weight[0]","Масса орудия","Масса орудия, кг.","number","0.01","0"],
+      ["reloadTime","reloadTime[0]","Перезарядка","Время перезарядки между выстрелами, секунды.","number","0.01","0"],
+      ["aimingTime","aimingTime[0]","Время сведения","Время сведения прицела, секунды.","number","0.01","0"],
+      ["maxAmmo","maxAmmo[0]","Боекомплект","Максимальное количество снарядов.","integer","1","0"],
+      ["shotDispersionRadius","shotDispersionRadius[0]","Разброс на 100 м","Радиус круга разброса на дистанции 100 метров, метры.","number","0.001","0"],
+      ["clipCount","clip[0]/count[0]","Снарядов в магазине","Количество снарядов в одном магазине. Значение больше 1 включает магазин.","integer","1","1"],
+      ["clipRate","clip[0]/rate[0]","Темп стрельбы в магазине","Число выстрелов в минуту внутри магазина.","number","0.01","0.01"],
+      ["burstCount","burst[0]/count[0]","Снарядов в очереди","Количество выстрелов в одной очереди.","integer","1","1"],
+      ["burstRate","burst[0]/rate[0]","Темп стрельбы в очереди","Число выстрелов в минуту внутри очереди.","number","0.01","0.01"],
+      ["turretYawLimits","turretYawLimits[0]","Пределы поворота орудия","Два числа: минимальный и максимальный углы горизонтального наведения в градусах.","vector","",""],
+      ["minPitch","pitchLimits[0]/minPitch[0]","Кривая минимального УВН","Кривая угла склонения: пары «доля поворота башни 0–1, угол в градусах».","curve","",""],
+      ["maxPitch","pitchLimits[0]/maxPitch[0]","Кривая максимального УВН","Кривая угла возвышения: пары «доля поворота башни 0–1, угол в градусах».","curve","",""]
+    ],
+    radios: [
+      ["weight","weight[0]","Масса радиостанции","Масса радиостанции, кг.","number","0.01","0"],
+      ["distance","distance[0]","Дальность связи","Дальность действия радиостанции, метры.","number","1","0"]
+    ],
+    fueltanks: [
+      ["weight","weight[0]","Масса топливного бака","Масса топливного бака, кг.","number","0.01","0"]
+    ],
+    shells: [
+      ["caliber","caliber[0]","Калибр снаряда","Калибр снаряда, миллиметры.","number","0.1","0"],
+      ["kind","kind[0]","Тип снаряда","Идентификатор игровой разновидности снаряда.","text","",""],
+      ["damageArmor","damage[0]/armor[0]","Урон по машине","Урон по бронемашине за попадание.","number","1","0"],
+      ["damageDevices","damage[0]/devices[0]","Урон по модулям","Урон внутренним и внешним модулям за попадание.","number","1","0"],
+      ["explosionRadius","explosionRadius[0]","Радиус взрыва","Радиус взрыва фугасного снаряда, метры.","number","0.1","0"],
+      ["normalizationAngle","normalizationAngle[0]","Угол нормализации","Угол нормализации бронебойного снаряда, градусы.","number","0.1","0"],
+      ["ricochetAngle","ricochetAngle[0]","Угол рикошета","Предельный угол рикошета, градусы.","number","0.1","0"],
+      ["hasStun","hasStun[0]","Есть оглушение","Включает механику оглушения для данного снаряда.","boolean","",""],
+      ["stunRadius","stunRadius[0]","Радиус оглушения","Радиус действия оглушения, метры.","number","0.1","0"],
+      ["stunDuration","stunDuration[0]","Длительность оглушения","Базовая длительность оглушения, секунды.","number","0.1","0"]
+    ]
+  };
+
+  function moduleOptionalFieldSpecs(category, selectedRecord) {
+    const specs = (MODULE_OPTIONAL_FIELDS[category] || []).map(field => ({
+      name: field[0], path: field[1], label: field[2], description: field[3],
+      type: field[4], step: field[5], min: field[6], max: field[7]
+    }));
+    if (category === "guns") {
+      const prefixes = new Set();
+      (selectedRecord.fields || []).forEach(field => {
+        const path = String(field.xmlPath || field.path || "").replace(/^[^:]+:/, "");
+        const match = path.match(/(?:^|\/)(shots\[\d+\]\/[^/]+\[\d+\])(?:\/|$)/i);
+        if (match) prefixes.add(match[1]);
+      });
+      prefixes.forEach(prefix => [
+        ["speed","Скорость снаряда","Начальная скорость полёта снаряда, метры в секунду.","number","0.1","0"],
+        ["gravity","Гравитация снаряда","Ускорение баллистической траектории, м/с².","number","0.01","0"],
+        ["maxDistance","Максимальная дальность полёта","Ограничение дальности полёта снаряда, метры.","number","1","0"],
+        ["maxHeight","Максимальная высота полёта","Ограничение высоты полёта снаряда, метры.","number","1","0"],
+        ["piercingPower","Бронепробиваемость","Два значения пробития в миллиметрах: для 50 и 500 метров. Клиент интерполирует по дистанции.","vector","",""]
+      ].forEach(field => specs.push({
+        name:field[0],path:prefix+"/"+field[0]+"[0]",label:field[1],
+        description:field[2],type:field[3],step:field[4],min:field[5]
+      })));
+    }
+    const existing = new Set((selectedRecord.fields || []).map(field =>
+      String(field.xmlPath || field.path || "").replace(/^[^:]+:/, "").toLowerCase()
+    ));
+    return specs.filter(field => !existing.has(String(field.path).toLowerCase()));
+  }
+
+    function normalizeModuleFieldName(value) {
     return String(value || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
   }
 
@@ -880,18 +964,22 @@
     const legacyPath = field.path || "";
     const value = getModuleValue(category, path, field.value == null ? "" : field.value, legacyPath);
     const rawValue = value == null ? "" : String(value);
+    const synthetic = field.synthetic === true;
     const attrs = ' data-module-path="' + esc(path) + '" data-module-legacy-path="' +
-      esc(legacyPath) + '" aria-label="' + esc(definition.label) + '"';
+      esc(legacyPath) + '" data-module-synthetic="' + (synthetic ? "true" : "false") +
+      '" aria-label="' + esc(definition.label) + '"';
     if (definition.type === "curve" || definition.type === "vector") {
       return '<textarea rows="' + (definition.type === "curve" ? "3" : "2") + '"' + attrs +
-        ' placeholder="Значения в исходном формате XML">' + esc(rawValue) + '</textarea>';
+        ' placeholder="' + (synthetic ? "Не задано — можно добавить" : "Значения в исходном формате XML") +
+        '">' + esc(rawValue) + '</textarea>';
     }
     if (definition.type === "boolean") {
       const normalizedValue = rawValue.toLowerCase();
-      return '<select' + attrs + '><option value="true" ' +
+      return '<select' + attrs + '><option value="" ' + (!rawValue ? "selected" : "") +
+        '>Не задано</option><option value="true" ' +
         (normalizedValue === "true" || normalizedValue === "1" ? "selected" : "") +
         '>Да</option><option value="false" ' +
-        (normalizedValue === "false" || normalizedValue === "0" || !rawValue ? "selected" : "") +
+        (normalizedValue === "false" || normalizedValue === "0" ? "selected" : "") +
         '>Нет</option></select>';
     }
     const inputType = definition.type === "number" || definition.type === "integer" ? "number" : "text";
@@ -899,7 +987,8 @@
     const min = definition.min != null ? ' min="' + esc(definition.min) + '"' : "";
     const max = definition.max != null ? ' max="' + esc(definition.max) + '"' : "";
     return '<input type="' + inputType + '"' + step + min + max + attrs +
-      ' placeholder="Не задано" value="' + esc(rawValue) + '">';
+      ' placeholder="' + (synthetic ? "Не задано — можно добавить" : "Не задано") +
+      '" value="' + esc(rawValue) + '">';
   }
 
   function renderModules() {
@@ -915,7 +1004,7 @@
     const records = currentModuleRecords();
     if (!records.length) {
       $("#module-current").textContent = "В архиве отсутствуют записи этой категории.";
-      $("#module-field-table").innerHTML = '<div class="empty-state">Нет подтверждённых игровых параметров для этой категории.</div>';
+      $("#module-field-table").innerHTML = '<div class="empty-state">Нет параметров для этой категории.</div>';
       $("#module-add").disabled = true;
       $("#module-delete").disabled = true;
       renderModuleLinks(null);
@@ -931,24 +1020,44 @@
       $("#module-current").innerHTML = '<label class="field"><span>Выбранная запись</span><select id="local-module-record">' +
         options + '</select></label>';
       const selected = records[state.moduleIndex];
-      const fields = (selected.fields || []).map(field => {
+      const byPath = new Map();
+      (selected.fields || []).forEach(field => {
         const definition = moduleFieldDefinition(category, field);
-        return definition ? { ...field, definition } : null;
-      }).filter(Boolean).sort((a,b) => String(a.definition.label).localeCompare(String(b.definition.label), "ru"));
+        if (!definition) return;
+        const relative = String(field.xmlPath || field.path || "").replace(/^[^:]+:/, "");
+        byPath.set(relative.toLowerCase(), Object.assign({}, field, {definition}));
+      });
+      const prefix = selected.source === "vehicle" ? "vehicle-xml:" : "component-xml:";
+      const legacyPrefix = selected.source === "vehicle" ? "vehicle/" : "component/";
+      moduleOptionalFieldSpecs(category, selected).forEach(spec => {
+        const key = String(spec.path).toLowerCase();
+        if (byPath.has(key)) return;
+        byPath.set(key, {
+          name: spec.name,
+          xmlPath: prefix + spec.path,
+          path: legacyPrefix + spec.path,
+          value: "",
+          synthetic: true,
+          definition: spec
+        });
+      });
+      const fields = Array.from(byPath.values()).sort((a,b) =>
+        String(a.definition.label).localeCompare(String(b.definition.label), "ru")
+      );
       $("#module-field-table").innerHTML = fields.length ? fields.map(field => {
         const definition = field.definition;
         const path = moduleFieldPath(selected, field);
         const value = getModuleValue(category, path, field.value == null ? "" : field.value, field.path || "");
         const assigned = value != null && String(value).trim() !== "";
         const context = definition.context ? " · " + definition.context : "";
-        return '<div class="module-field-row ' + (assigned ? "assigned" : "unassigned") + '">' +
+        return '<div class="module-field-row ' + (assigned ? "assigned" : "unassigned") + (field.synthetic ? " optional" : "") + '">' +
           '<div class="module-field-copy">' +
           '<strong title="' + esc(field.name || field.xmlPath || "") + '">' + esc(definition.label) + '</strong>' +
           '<small>' + esc(definition.description + context) + ' Формат: ' + esc(moduleFieldFormat(definition.type)) + '.</small>' +
           '<code>' + esc(field.name || "") + '</code></div>' +
           renderModuleFieldControl(category, selected, field, definition) +
           '</div>';
-      }).join("") : '<div class="empty-state">В этом модуле нет XML-полей с подтверждённым игровым назначением. Неизвестные и технические узлы скрыты.</div>';
+      }).join("") : '<div class="empty-state">В этом модуле нет подтверждённых игровых параметров.</div>';
       $("#module-add").disabled = false;
       $("#module-delete").disabled = false;
       renderModuleLinks(selected);
@@ -971,6 +1080,7 @@
     state.editor.moduleValues = state.editor.moduleValues || {};
     state.editor.moduleValues[category] = state.editor.moduleValues[category] || {};
     $$("[data-module-path]").forEach(input => {
+      if (input.dataset.moduleSynthetic === "true" && !String(input.value || "").trim()) return;
       state.editor.moduleValues[category][input.dataset.modulePath] = input.value;
     });
   }
