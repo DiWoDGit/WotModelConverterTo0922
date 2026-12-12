@@ -32,6 +32,7 @@ from modules import config, extractor, conversion, packaging, model_converter, p
 from modules.localization import read_po, write_po
 
 VALIDATED_DIR = config.OUTPUT_DIR / "Validated"
+ID_GRID_DIR = ASSET_DIR / "data" / "tech_trees"
 SETTINGS_FILE = ASSET_DIR / "settings.json"
 LOG_FILE = ASSET_DIR / "asset_editor.log"
 EDITOR_MEMBER = "editor.json"
@@ -207,12 +208,16 @@ def _normalise_editor_economy(editor: dict) -> dict:
                 prices[currency] = max(0, int(float(stored.get(currency, prices[currency]))))
             except (TypeError, ValueError):
                 pass
-    currency = str(editor.get("purchaseCurrency") or "credits").casefold()
+    currency = str(editor.get("purchaseCurrency") or "experience").casefold()
     if currency not in prices:
-        currency = "credits"
+        currency = "experience"
     editor["prices"] = prices
     editor["purchaseCurrency"] = currency
     editor["purchasePrice"] = prices[currency]
+    try:
+        editor["researchExperience"] = max(0, int(float(editor.get("researchExperience", prices["experience"]))))
+    except (TypeError, ValueError):
+        editor["researchExperience"] = prices["experience"]
     return editor
 
 
@@ -246,11 +251,13 @@ def _vehicle_list_entry(root: ET.Element | None, model_id: str) -> ET.Element | 
 def _set_purchase_price(entry: ET.Element | None, editor: dict) -> bool:
     if entry is None:
         return False
-    currency = str(editor.get("purchaseCurrency") or "credits").casefold()
-    if currency not in {"credits", "gold", "crystal"}:
-        currency = "credits"
+    currency = str(editor.get("purchaseCurrency") or "experience").casefold()
+    if currency not in {"credits", "gold", "crystal", "experience"}:
+        currency = "experience"
     prices = editor.get("prices")
     value = prices.get(currency) if isinstance(prices, dict) else editor.get("purchasePrice", 0)
+    if currency == "experience":
+        value = 0
     try:
         value = max(0, int(float(value or 0)))
     except (TypeError, ValueError):
@@ -675,8 +682,8 @@ def _default_editor(model_id: str, manifest: dict, list_root, vehicle_root, tran
         "textId": model_id, "technicalId": model_id,
         "name": name, "shortName": short_name or name, "description": description,
         "role": role or "mediumTank", "tier": tier, "nation": nation,
-        "purchaseCurrency": "credits", "purchasePrice": prices["credits"], "prices": prices,
-        "researchExperience": 0, "nextVehicleId": "",
+        "purchaseCurrency": "experience", "purchasePrice": prices["experience"], "prices": prices,
+        "researchExperience": prices["experience"], "nextVehicleId": "",
         "gridRow": tier, "gridColumn": 1,
         "sharedModules": {}, "moduleValues": {}, "appearanceOverrides": {},
         "gunSettings": {"minElevation": -5, "maxElevation": 20, "curve": []},
@@ -1424,7 +1431,8 @@ def _save_validated(model_id: str, editor: dict) -> dict:
     existing.update({key: value for key, value in editor.items() if key in allowed})
     if tier_changed and "prices" not in editor:
         existing["prices"] = _prices_for_tier(existing.get("tier"))
-        existing["purchaseCurrency"] = "credits"
+        existing["purchaseCurrency"] = "experience"
+        existing["researchExperience"] = existing["prices"]["experience"]
     _normalise_editor_economy(existing)
     existing["archiveId"] = model_id
     _apply_shared_modules(files, existing, model_id)
@@ -1775,50 +1783,219 @@ def _collision_mesh(archive_path: Path) -> dict:
     }
 
 
-def _tree_data(nation: str | None = None) -> list[dict]:
-    """Return only vehicles explicitly selected into Validated for the tree."""
-    rows = []
-    for validated_row in _stage_rows("validated"):
-        model_id = validated_row["id"]
+def _tree_xml_nodes(nation: str) -> dict[str, dict]:
+    """Read the selected nation's stock node IDs, coordinates and directed links."""
+    filename = f"{nation}-tree.xml"
+    source = config.ORIGINAL_TECHTREE_DIR / filename
+    if not source.is_file():
+        source = config.MODIFIED_TECHTREE_DIR / filename
+    if not source.is_file():
+        return {}
+    try:
+        root = ET.fromstring(source.read_bytes())
+    except (OSError, ET.ParseError):
+        return {}
+    nodes = next((child for child in list(root) if _local_name(child.tag) == "nodes"), None)
+    if nodes is None:
+        return {}
+    result = {}
+    for node in list(nodes):
+        if not isinstance(node.tag, str):
+            continue
+        technical_id = _local_name(node.tag)
+        row_node = next((child for child in list(node) if _local_name(child.tag) == "row"), None)
+        column_node = next((child for child in list(node) if _local_name(child.tag) == "column"), None)
         try:
-            data = _read_vehicle_data("validated", model_id)
-            editor = data["editor"]
-        except Exception:
+            grid_row = max(1, int(float(row_node.text))) if row_node is not None and row_node.text else 1
+        except (TypeError, ValueError):
+            grid_row = 1
+        try:
+            grid_column = max(1, int(float(column_node.text))) if column_node is not None and column_node.text else 1
+        except (TypeError, ValueError):
+            grid_column = 1
+        lines = next((child for child in list(node) if _local_name(child.tag) == "lines"), None)
+        children = [_local_name(child.tag) for child in list(lines or []) if isinstance(child.tag, str)]
+        result[technical_id.casefold()] = {
+            "technicalId": technical_id, "gridRow": grid_row,
+            "gridColumn": grid_column, "treeChildren": children,
+        }
+    for item in result.values():
+        for child_id in item["treeChildren"]:
+            child = result.get(child_id.casefold())
+            if child is not None:
+                child.setdefault("treeParents", []).append(item["technicalId"])
+    for item in result.values():
+        item.setdefault("treeParents", [])
+    return result
+
+
+def _stage_index(stage: str, nation: str) -> tuple[dict[str, dict], dict[str, dict]]:
+    by_technical_id: dict[str, dict] = {}
+    by_archive_id: dict[str, dict] = {}
+    for summary in _stage_rows(stage):
+        if str(summary.get("nation") or "ussr").casefold() != nation.casefold():
             continue
-        row_nation = str(
-            editor.get("nation") or data["metadata"].get("nation") or "ussr"
-        ).casefold()
-        if nation and row_nation != nation.casefold():
-            continue
+        by_archive_id[summary["id"].casefold()] = summary
+        technical_id = str(summary.get("technicalId") or summary["id"]).casefold()
+        by_technical_id.setdefault(technical_id, summary)
+    return by_technical_id, by_archive_id
+
+
+def _nation_archives(nation: str) -> dict:
+    stages = {stage: _stage_index(stage, nation) for stage in ("extracted", "converted", "validated")}
+    extracted_by_tech, extracted_by_archive = stages["extracted"]
+    converted_by_tech, converted_by_archive = stages["converted"]
+    validated_by_tech, validated_by_archive = stages["validated"]
+    return {
+        "extracted_by_tech": extracted_by_tech, "extracted_by_archive": extracted_by_archive,
+        "converted_by_tech": converted_by_tech, "converted_by_archive": converted_by_archive,
+        "validated_by_tech": validated_by_tech, "validated_by_archive": validated_by_archive,
+    }
+
+
+def _id_grid_path(nation: str) -> Path:
+    nation_id = str(nation or "").casefold()
+    if nation_id not in {key for key, _label in NATIONS}:
+        raise ValueError(f"Неизвестная нация: {nation_id}")
+    return ID_GRID_DIR / f"{nation_id}.json"
+
+
+def _read_id_grid(nation: str) -> list[str | None]:
+    path = _id_grid_path(nation)
+    if not path.is_file():
+        return [None] * 256
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Не удалось прочитать таблицу ID {path}: {exc}") from exc
+    slots = payload.get("slots") if isinstance(payload, dict) else None
+    if not isinstance(slots, list) or len(slots) != 256:
+        raise ValueError(f"Таблица {path.name} должна содержать ровно 256 ячеек")
+    normalised, used = [], set()
+    for value in slots:
+        vehicle_id = str(value).strip() if value not in (None, "") else None
+        if vehicle_id:
+            vehicle_id = _safe_id(vehicle_id)
+            if vehicle_id.casefold() in used:
+                raise ValueError(f"Машина {vehicle_id} назначена в таблице повторно")
+            used.add(vehicle_id.casefold())
+        normalised.append(vehicle_id)
+    return normalised
+
+
+def _save_id_grid(nation: str, slots) -> dict:
+    path = _id_grid_path(nation)
+    if not isinstance(slots, list) or len(slots) != 256:
+        raise ValueError("Для каждой нации необходимо ровно 256 ячеек (ID 0–255)")
+    normalised, used = [], set()
+    for value in slots:
+        vehicle_id = str(value).strip() if value not in (None, "") else None
+        if vehicle_id:
+            vehicle_id = _safe_id(vehicle_id)
+            if vehicle_id.casefold() in used:
+                raise ValueError(f"Машина {vehicle_id} назначена в таблице повторно")
+            used.add(vehicle_id.casefold())
+        normalised.append(vehicle_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps({
+        "nation": str(nation).casefold(), "slots": normalised
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+    return {"nation": str(nation).casefold(), "assigned": len(used), "path": str(path)}
+
+
+def _tree_data(nation: str | None = None) -> list[dict]:
+    """Return the entire original nation tree and status for each matching archive."""
+    nation_id = str(nation or "ussr").casefold()
+    if nation_id not in {key for key, _label in NATIONS}:
+        raise ValueError(f"Неизвестная нация: {nation_id}")
+    stock_nodes = _tree_xml_nodes(nation_id)
+    archives = _nation_archives(nation_id)
+    assigned_archives = {str(value).casefold() for value in _read_id_grid(nation_id) if value}
+    rows, seen = [], set()
+
+    def add_row(technical_id: str, stock: dict | None, archive_item: dict | None):
+        key = technical_id.casefold()
+        if key in seen:
+            return
+        seen.add(key)
+        extracted = archives["extracted_by_tech"].get(key)
+        converted = archives["converted_by_tech"].get(key) or archives["converted_by_archive"].get(key)
+        validated = archives["validated_by_tech"].get(key) or archives["validated_by_archive"].get(key)
+        archive = validated or converted or extracted or archive_item or {}
+        archive_id = str(archive.get("id") or "")
+        if not archive_id:
+            archive_id = str((converted or validated or extracted or archive_item or {}).get("id") or "")
+        stock = stock or {
+            "gridRow": (validated or archive_item or {}).get("gridRow", 1),
+            "gridColumn": (validated or archive_item or {}).get("gridColumn", 1),
+            "treeChildren": [], "treeParents": [],
+        }
+        row_num = max(1, int((validated or {}).get("gridRow") or stock.get("gridRow") or 1))
+        column_num = max(1, int((validated or {}).get("gridColumn") or stock.get("gridColumn") or 1))
+        children = stock.get("treeChildren", [])
+        parents = stock.get("treeParents", [])
+        has_slot = bool(archive_id and archive_id.casefold() in assigned_archives)
+        is_converted = bool(converted or validated)
+        is_validated = bool(validated)
+        if not is_converted:
+            status = "missing"
+        elif not parents and (row_num != 1 or column_num != 1):
+            status = "orphan"
+        elif has_slot and is_validated:
+            status = "ready"
+        elif has_slot:
+            status = "assigned"
+        elif children:
+            status = "module"
+        else:
+            status = "assigned"
+        main = validated or converted or extracted or archive_item or {}
         rows.append({
-            "id": model_id,
-            "technicalId": editor.get("technicalId") or model_id,
-            "name": editor.get("name") or "",
-            "shortName": editor.get("shortName") or "",
-            "description": editor.get("description") or "",
-            "nation": row_nation,
-            "tier": editor.get("tier", 1),
-            "purchasePrice": editor.get("purchasePrice", 0),
-            "researchExperience": editor.get("researchExperience", 0),
-            "nextVehicleId": editor.get("nextVehicleId", ""),
-            "gridRow": max(1, int(editor.get("gridRow") or 1)),
-            "gridColumn": max(1, int(editor.get("gridColumn") or 1)),
-            "image": validated_row.get("image", ""),
-            "validated": True,
+            "id": archive_id or technical_id, "archiveId": archive_id,
+            "extractId": (extracted or {}).get("id", ""),
+            "technicalId": technical_id, "name": main.get("name") or technical_id,
+            "shortName": main.get("shortName", ""), "description": main.get("description", ""),
+            "nation": nation_id, "tier": main.get("tier", 1),
+            "purchasePrice": main.get("purchasePrice", 0),
+            "researchExperience": main.get("researchExperience", 0),
+            "nextVehicleId": (validated or {}).get("nextVehicleId", ""),
+            "gridRow": row_num, "gridColumn": column_num,
+            "treeChildren": children, "treeParents": parents,
+            "converted": is_converted, "validated": is_validated,
+            "hasIdSlot": has_slot, "status": status, "image": main.get("image", ""),
         })
-    technical_ids = {row["technicalId"].casefold() for row in rows}
-    for row in rows:
-        target = str(row.get("nextVehicleId") or "").casefold()
-        row["linkState"] = (
-            "empty" if not target else
-            "valid" if target in technical_ids else "missing"
-        )
-    return sorted(
-        rows,
-        key=lambda item: (
-            item["nation"], int(item.get("tier") or 0), item["name"].casefold()
-        ),
-    )
+
+    for key, stock in stock_nodes.items():
+        add_row(stock["technicalId"], stock, None)
+    # Include custom converted IDs that do not have a node in the original stock tree.
+    for stage_name in ("validated", "converted", "extracted"):
+        for item in archives[f"{stage_name}_by_archive"].values():
+            technical_id = str(item.get("technicalId") or item["id"])
+            add_row(technical_id, stock_nodes.get(technical_id.casefold()), item)
+    return sorted(rows, key=lambda item: (
+        int(item.get("gridRow") or 1), int(item.get("gridColumn") or 1),
+        item["technicalId"].casefold()
+    ))
+
+
+def _id_grid_data(nation: str) -> dict:
+    nation_id = str(nation or "ussr").casefold()
+    slots = _read_id_grid(nation_id)
+    vehicles = [
+        {
+            "id": row["archiveId"], "technicalId": row["technicalId"],
+            "name": row["name"], "nation": row["nation"],
+            "converted": row["converted"], "validated": row["validated"],
+            "orphan": row["status"] == "orphan",
+            "gridRow": row["gridRow"], "gridColumn": row["gridColumn"],
+        }
+        for row in _tree_data(nation_id) if row.get("archiveId") and row.get("converted")
+    ]
+    return {"nation": nation_id, "slots": slots, "vehicles": vehicles}
+
+
 
 
 def _build_techtrees() -> dict:
@@ -2226,8 +2403,10 @@ class EditorHandler(BaseHTTPRequestHandler):
             elif route == "/api/tech":
                 self._json({
                     "nations": [{"id": key, "name": label} for key, label in NATIONS],
-                    "vehicles": _tree_data(query.get("nation", [None])[0]),
+                    "vehicles": _tree_data(query.get("nation", ["ussr"])[0]),
                 })
+            elif route == "/api/id-grid":
+                self._json(_id_grid_data(query.get("nation", ["ussr"])[0]))
             elif route == "/api/image":
                 model_id = _safe_id(query.get("id", [""])[0])
                 stage = query.get("stage", ["converted"])[0]
@@ -2325,6 +2504,8 @@ class EditorHandler(BaseHTTPRequestHandler):
                 if not isinstance(editor, dict):
                     raise ValueError("editor должен быть объектом")
                 self._json({"editor": _save_validated(data.get("id", ""), editor)})
+            elif route == "/api/id-grid/save":
+                self._json(_save_id_grid(data.get("nation", ""), data.get("slots")))
             elif route == "/api/collision/open":
                 self._json(_launch_moderngl(data.get("id", "")))
             else:
