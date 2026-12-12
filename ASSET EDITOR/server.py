@@ -772,6 +772,142 @@ def _module_library(category: str) -> list[dict]:
     return sorted(result, key=lambda item: (item["name"].casefold(), item["moduleId"].casefold()))
 
 
+def _model_mesh(archive_path: Path) -> dict:
+    """Decode verified BigWorld render vertex/index streams for a lightweight preview."""
+    try:
+        from modules import model_converter as models
+        import struct
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            names = set(archive.namelist())
+            visual_names = [
+                name for name in names
+                if PurePosixPath(name).suffix.casefold() == ".visual_processed"
+                and "normal" in {part.casefold() for part in PurePosixPath(name).parts}
+                and not any(part.casefold().startswith("collision") for part in PurePosixPath(name).parts)
+            ]
+            visual_names.sort(key=lambda name: (
+                0 if "lod0" in {part.casefold() for part in PurePosixPath(name).parts} else 1,
+                0 if "hull" in PurePosixPath(name).name.casefold() else 1,
+                name.casefold(),
+            ))
+            triangles = []
+            sources = []
+            for visual_name in visual_names[:12]:
+                primitive_name = str(PurePosixPath(visual_name).with_suffix(".primitives_processed"))
+                if primitive_name not in names:
+                    continue
+                try:
+                    visual_root = models.decode_datasection(
+                        archive.read(visual_name), preserve_types=True
+                    )
+                    required_refs = models.visual_geometry_refs(
+                        visual_root, allow_opaque=True
+                    )
+                    source_sections = models.parse_primitive_file(
+                        archive.read(primitive_name)
+                    )
+                    selected_sections, errors = models.select_referenced_sections(
+                        source_sections, required_refs
+                    )
+                    if errors:
+                        continue
+                    materials = models.visual_material_ids(visual_root) or ["default"]
+                    sections = {
+                        section.name.casefold(): section
+                        for section in selected_sections
+                    }
+                    vertex_sections = {}
+                    index_sections = {}
+                    for section in selected_sections:
+                        info = models.section_suffix(section.name)
+                        if info is None:
+                            continue
+                        base, kind = info
+                        if kind == "vertices":
+                            vertex_sections[base.casefold()] = section.data
+                        elif kind == "indices":
+                            index_sections[base.casefold()] = section.data
+
+                    for base, index_payload in index_sections.items():
+                        vertex_payload = vertex_sections.get(base)
+                        if vertex_payload is None:
+                            continue
+                        fmt, _subtype, vertex_count = models.validate_vertex_section(
+                            vertex_payload
+                        )
+                        if fmt.startswith("BPVT"):
+                            vertex_offset = 136
+                            vertex_stride = 32 if fmt == "BPVTxyznuvtb" else 40
+                        else:
+                            vertex_offset = 68
+                            vertex_stride = {"xyznuv": 32, "xyznuvi": 36, "xyznuvtb": 48}[fmt]
+                        vertices = [
+                            struct.unpack_from(
+                                "<3f", vertex_payload,
+                                vertex_offset + index * vertex_stride,
+                            )
+                            for index in range(vertex_count)
+                        ]
+                        index_fmt, index_count, group_count, index_values = models.validate_index_section(
+                            index_payload
+                        )
+                        width = 4 if index_fmt == "list32" else 2
+                        group_offset = 72 + index_count * width
+                        groups = []
+                        for group_index in range(group_count):
+                            start_index, triangle_count, _start_vertex, _vertex_count = struct.unpack_from(
+                                "<4I", index_payload, group_offset + group_index * 16
+                            )
+                            groups.append((start_index, triangle_count, group_index))
+                        if not groups:
+                            groups = [(0, index_count // 3, 0)]
+                        for start_index, triangle_count, material_index in groups:
+                            material_name = materials[material_index] if material_index < len(materials) else materials[0]
+                            for triangle_index in range(triangle_count):
+                                if len(triangles) >= 10000:
+                                    break
+                                offset = start_index + triangle_index * 3
+                                indices = index_values[offset:offset + 3]
+                                if len(indices) != 3 or max(indices) >= len(vertices):
+                                    continue
+                                points = [list(vertices[index]) for index in indices]
+                                if not all(
+                                    math.isfinite(value)
+                                    for point in points for value in point
+                                ):
+                                    continue
+                                triangles.append({
+                                    "points": points,
+                                    "material": material_name,
+                                    "materialIndex": material_index,
+                                })
+                            if len(triangles) >= 10000:
+                                break
+                    if triangles:
+                        sources.append(visual_name)
+                    if len(triangles) >= 10000:
+                        break
+                except Exception:
+                    continue
+            if triangles:
+                return {
+                    "available": True, "triangles": triangles,
+                    "materials": sorted({row["material"] for row in triangles}),
+                    "sources": sources, "triangleCount": len(triangles),
+                }
+    except Exception as exc:
+        return {
+            "available": False,
+            "reason": f"{type(exc).__name__}: {exc}",
+            "triangles": [], "materials": [],
+        }
+    return {
+        "available": False,
+        "reason": "В архиве не найдены валидные normal *.visual_processed / *.primitives_processed пары с геометрией.",
+        "triangles": [], "materials": [],
+    }
+
+
 def _collision_mesh(archive_path: Path) -> dict:
     try:
         from modules import model_converter as models
@@ -1265,6 +1401,9 @@ class EditorHandler(BaseHTTPRequestHandler):
             elif route == "/api/collision":
                 model_id = _safe_id(query.get("id", [""])[0])
                 self._json(_collision_mesh(VALIDATED_DIR / f"{model_id}.zip"))
+            elif route == "/api/model":
+                model_id = _safe_id(query.get("id", [""])[0])
+                self._json(_model_mesh(VALIDATED_DIR / f"{model_id}.zip"))
             else:
                 self._json({"error": "not found"}, 404)
         except FileNotFoundError as exc:
