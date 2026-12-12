@@ -1285,14 +1285,14 @@
   }
 
   async function saveTech() {
-    const validatedRows = state.techRows.filter(vehicle => vehicle.validated);
-    if (!validatedRows.length) {
-      toast("В таблице 16×16 нет машин для выбранной нации.", "info");
+    const changedRows = state.techRows.filter(vehicle => vehicle.converted && vehicle.treeCoordinatesDirty);
+    if (!changedRows.length) {
+      toast("Нет изменённых координат дерева.", "info");
       return;
     }
     let saved = 0;
     try {
-      for (const vehicle of validatedRows) {
+      for (const vehicle of changedRows) {
         const editor = {
           technicalId: vehicle.technicalId,
           tier: vehicle.tier,
@@ -1308,10 +1308,10 @@
         saved++;
       }
       state.techDirty = false;
-      toast("Сохранены параметры назначенных машин: " + saved, "success");
+      toast("Сохранены координаты дерева: " + saved, "success");
       await loadTech();
     } catch (error) {
-      toast("Сохранено " + saved + " из " + validatedRows.length + ": " + error.message, "error");
+      toast("Сохранено " + saved + " из " + changedRows.length + ": " + error.message, "error");
     }
   }
 
@@ -1594,10 +1594,12 @@
             Number(item.gridColumn || 1) === nextColumn) {
           item.gridRow = previousRow;
           item.gridColumn = previousColumn;
+          item.treeCoordinatesDirty = true;
         }
       });
       moved.gridRow = nextRow;
       moved.gridColumn = nextColumn;
+      moved.treeCoordinatesDirty = true;
       state.techDirty = true;
       renderTechBoard();
     });
