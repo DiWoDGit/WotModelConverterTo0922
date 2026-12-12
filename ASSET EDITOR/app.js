@@ -605,7 +605,7 @@
   async function changeModuleCategory(category) {
     collectModuleFields();
     state.moduleCategory = category;
-    state.moduleIndex = 0;
+    state.moduleIndex = -1;
     renderModules();
     await loadModuleLibrary();
   }
