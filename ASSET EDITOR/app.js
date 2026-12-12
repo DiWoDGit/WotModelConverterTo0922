@@ -1045,7 +1045,7 @@
       state.idGridDirty = false;
     }
     state.selectedNation = nation;
-    $(".nation-button").forEach(button => button.classList.toggle("active", button.dataset.nation === nation));
+    $$(".nation-button").forEach(button => button.classList.toggle("active", button.dataset.nation === nation));
     try {
       const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
       state.techRows = result.vehicles || [];
