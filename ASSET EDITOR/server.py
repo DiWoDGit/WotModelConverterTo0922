@@ -37,16 +37,16 @@ SETTINGS_FILE = ASSET_DIR / "settings.json"
 LOG_FILE = ASSET_DIR / "asset_editor.log"
 EDITOR_MEMBER = "editor.json"
 TIER_PRICE_DEFAULTS = {
-    1: {"credits": 0, "gold": 2000, "crystal": 1000},
-    2: {"credits": 3000, "gold": 2500, "crystal": 1500},
-    3: {"credits": 12000, "gold": 3000, "crystal": 2000},
-    4: {"credits": 60000, "gold": 3500, "crystal": 2500},
-    5: {"credits": 300000, "gold": 4500, "crystal": 3000},
-    6: {"credits": 560000, "gold": 6000, "crystal": 4500},
-    7: {"credits": 1050000, "gold": 8000, "crystal": 6000},
-    8: {"credits": 2100000, "gold": 11000, "crystal": 8000},
-    9: {"credits": 3050000, "gold": 17500, "crystal": 12000},
-    10: {"credits": 6100000, "gold": 25000, "crystal": 15000},
+    1: {"credits": 0, "gold": 2000, "crystal": 1000, "experience": 0},
+    2: {"credits": 3000, "gold": 2500, "crystal": 1500, "experience": 500},
+    3: {"credits": 12000, "gold": 3000, "crystal": 2000, "experience": 3000},
+    4: {"credits": 60000, "gold": 3500, "crystal": 2500, "experience": 11000},
+    5: {"credits": 300000, "gold": 4500, "crystal": 3000, "experience": 18000},
+    6: {"credits": 560000, "gold": 6000, "crystal": 4500, "experience": 29000},
+    7: {"credits": 1050000, "gold": 8000, "crystal": 6000, "experience": 44000},
+    8: {"credits": 2100000, "gold": 11000, "crystal": 8000, "experience": 65000},
+    9: {"credits": 3050000, "gold": 17500, "crystal": 12000, "experience": 77000},
+    10: {"credits": 6100000, "gold": 25000, "crystal": 15000, "experience": 90000},
 }
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,100}$")
 LOCAL_REF = re.compile(r"#([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+)")
@@ -2058,12 +2058,21 @@ def _build_techtrees() -> dict:
                 column_node = ET.SubElement(node, "column")
             column_node.text = str(max(1, int(row.get("gridColumn") or 1)))
             old_lines = node.find("lines")
+            stock_children = [
+                child.tag.rsplit("}", 1)[-1]
+                for child in list(old_lines or [])
+                if isinstance(child.tag, str)
+            ]
             if old_lines is not None:
                 node.remove(old_lines)
             next_id = str(row.get("nextVehicleId") or "").strip()
-            if next_id and next_id.casefold() in all_targets:
+            child_ids = [child for child in stock_children if child.casefold() in all_targets]
+            if next_id and next_id.casefold() in all_targets and next_id.casefold() not in {value.casefold() for value in child_ids}:
+                child_ids.append(next_id)
+            if child_ids:
                 lines = ET.SubElement(node, "lines")
-                ET.SubElement(lines, _safe_id(next_id))
+                for child_id in child_ids:
+                    ET.SubElement(lines, _safe_id(child_id))
         for old_node in list(nodes):
             if old_node.tag.rsplit("}", 1)[-1].casefold() not in all_targets:
                 nodes.remove(old_node)
@@ -2127,6 +2136,34 @@ def _run_convert(ids: list[str]):
         selected_csv.unlink(missing_ok=True)
 
 
+def _internal_id_assignments(validated_ids: list[str]) -> dict[str, int]:
+    assignments = {}
+    missing = []
+    for archive_id in validated_ids:
+        summary = _vehicle_summary("validated", archive_id)
+        nation = str(summary.get("nation") or "ussr").casefold()
+        technical_id = str(summary.get("technicalId") or archive_id)
+        slots = _read_id_grid(nation)
+        try:
+            numeric_id = next(
+                index for index, value in enumerate(slots)
+                if value and str(value).casefold() == archive_id.casefold()
+            )
+        except StopIteration:
+            missing.append(f"{nation}/{archive_id}")
+            continue
+        key = technical_id.casefold()
+        if key in assignments and assignments[key] != numeric_id:
+            raise ValueError(f"Technical ID {technical_id} назначен в нескольких таблицах ID")
+        assignments[key] = numeric_id
+    if missing:
+        raise ValueError(
+            "Не все машины Validated назначены в таблице 16×16 (вкладка ID 0–255): "
+            + ", ".join(missing)
+        )
+    return assignments
+
+
 def _run_pack():
     VALIDATED_DIR.mkdir(parents=True, exist_ok=True)
     ids = sorted(
@@ -2135,6 +2172,7 @@ def _run_pack():
     )
     if not ids:
         raise ValueError("Папка Validated пуста")
+    internal_ids = _internal_id_assignments(ids)
     tech = _build_techtrees()
     with tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", newline="", suffix=".csv", delete=False
@@ -2150,6 +2188,7 @@ def _run_pack():
             old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
             input_csv=selected_csv,
             clean_res_mods_root=True,
+            internal_ids=internal_ids,
         )
     finally:
         selected_csv.unlink(missing_ok=True)
