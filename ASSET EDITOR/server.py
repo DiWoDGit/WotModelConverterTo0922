@@ -645,7 +645,7 @@ def _read_vehicle_data(stage: str, model_id: str, include_collision: bool = Fals
         names = set(archive.namelist())
         vehicle_payload = archive.read("vehicle.xml") if "vehicle.xml" in names else b""
         list_member = _list_member(names, model_id)
-        list_payload = archive.read(list_member) if list_member else b"""
+        list_payload = archive.read(list_member) if list_member else b""
         po_payload = archive.read("text.po") if "text.po" in names else b""
         translations = {}
         if po_payload:
