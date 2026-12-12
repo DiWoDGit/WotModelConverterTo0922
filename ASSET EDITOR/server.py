@@ -1,0 +1,1251 @@
+from __future__ import annotations
+
+import contextlib
+import csv
+import io
+import json
+import mimetypes
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import webbrowser
+import zipfile
+import xml.etree.ElementTree as ET
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path, PurePosixPath
+from urllib.parse import parse_qs, unquote, urlsplit
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+ASSET_DIR = Path(__file__).resolve().parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from modules import config, extractor, conversion, packaging, model_converter
+from modules.localization import read_po, write_po
+
+VALIDATED_DIR = config.OUTPUT_DIR / "Validated"
+SETTINGS_FILE = ASSET_DIR / "settings.json"
+EDITOR_MEMBER = "editor.json"
+SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,100}$")
+LOCAL_REF = re.compile(r"#([A-Za-z0-9_.-]+):([^\s<>'\"]+)")
+NATIONS = [
+    ("usa", "США"), ("germany", "Германия"), ("ussr", "СССР"),
+    ("china", "Китай"), ("france", "Франция"), ("uk", "Великобритания"),
+    ("japan", "Япония"), ("czech", "Чехословакия"), ("sweden", "Швеция"),
+    ("poland", "Польша"), ("italy", "Италия"),
+]
+MODULE_CATEGORIES = {
+    "chassis": "Шасси", "engines": "Двигатели", "fueltanks": "Топливные баки",
+    "guns": "Орудия", "radios": "Радиостанции", "shells": "Снаряды",
+    "turrets": "Башни",
+}
+ROLE_NAMES = {
+    "lightTank": "Лёгкий танк", "mediumTank": "Средний танк",
+    "heavyTank": "Тяжёлый танк", "AT-SPG": "ПТ-САУ", "SPG": "САУ",
+}
+LOCK = threading.RLock()
+JOB = {
+    "running": False, "name": "", "state": "idle", "started": None,
+    "finished": None, "result": None, "error": None, "log": [],
+}
+SETTINGS = {
+    "ru_client": str(config.RU_CLIENT_PATH),
+    "eu_client": str(config.EU_CLIENT_PATH),
+    "legacy_client": str(config.LEGACY_CLIENT_PATH),
+    "priority": config.PRIORITY,
+    "host": "127.0.0.1",
+    "port": 8765,
+}
+
+
+def _safe_id(value: str) -> str:
+    value = str(value or "").strip()
+    if not SAFE_ID.fullmatch(value):
+        raise ValueError(f"Недопустимый ID: {value!r}")
+    return value
+
+
+def _load_settings() -> None:
+    global SETTINGS
+    if SETTINGS_FILE.is_file():
+        try:
+            stored = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+            if isinstance(stored, dict):
+                SETTINGS.update({key: value for key, value in stored.items() if key in SETTINGS})
+        except (OSError, ValueError):
+            pass
+    _apply_settings()
+
+
+def _apply_settings() -> None:
+    config.RU_CLIENT_PATH = Path(SETTINGS["ru_client"]).expanduser()
+    config.EU_CLIENT_PATH = Path(SETTINGS["eu_client"]).expanduser()
+    config.PRIORITY = str(SETTINGS.get("priority", "RU")).upper()
+    config.RU_PACKAGES_PATH = config.RU_CLIENT_PATH / config.PACKAGES_RELATIVE_PATH
+    config.EU_PACKAGES_PATH = config.EU_CLIENT_PATH / config.PACKAGES_RELATIVE_PATH
+    config.LEGACY_CLIENT_PATH = Path(SETTINGS["legacy_client"]).expanduser()
+    config.LEGACY_RES_MODS_VERSION = (
+        config.LEGACY_CLIENT_PATH / "res_mods" / "0.9.22.0.1"
+    )
+
+
+def _save_settings(data: dict) -> dict:
+    allowed = {"ru_client", "eu_client", "legacy_client", "priority"}
+    for key in allowed:
+        if key in data and str(data[key]).strip():
+            SETTINGS[key] = str(data[key]).strip()
+    if SETTINGS["priority"] not in {"RU", "EU"}:
+        raise ValueError("Приоритет клиента должен быть RU или EU")
+    _apply_settings()
+    SETTINGS_FILE.write_text(
+        json.dumps(SETTINGS, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return SETTINGS.copy()
+
+
+def _read_manifest(archive: zipfile.ZipFile, member: str = "sha.json") -> dict:
+    try:
+        value = json.loads(archive.read(member).decode("utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (KeyError, UnicodeDecodeError, ValueError):
+        return {}
+
+
+def _read_editor(archive: zipfile.ZipFile) -> dict:
+    try:
+        value = json.loads(archive.read(EDITOR_MEMBER).decode("utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (KeyError, UnicodeDecodeError, ValueError):
+        return {}
+
+
+def _archive_files(path: Path) -> dict[str, bytes]:
+    with zipfile.ZipFile(path, "r") as archive:
+        files = {}
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            member = PurePosixPath(info.filename)
+            if member.is_absolute() or ".." in member.parts:
+                raise ValueError(f"Небезопасный путь в архиве: {info.filename}")
+            files[info.filename] = archive.read(info)
+        return files
+
+
+def _write_stored_zip(target: Path, files: dict[str, bytes]) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.stem}.", suffix=".tmp", dir=target.parent
+    )
+    os.close(fd)
+    temporary = Path(temporary_name)
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as archive:
+            for name in sorted(files, key=str.casefold):
+                safe = PurePosixPath(name)
+                if safe.is_absolute() or ".." in safe.parts:
+                    raise ValueError(f"Небезопасный путь: {name}")
+                archive.writestr(name, files[name], compress_type=zipfile.ZIP_STORED)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _xml_root(payload: bytes | None):
+    if not payload:
+        return None
+    try:
+        readable, _representation = extractor.xml.unpack_xml_with_namespace_recovery(payload)
+        return ET.fromstring(readable)
+    except Exception:
+        try:
+            return ET.fromstring(payload)
+        except ET.ParseError:
+            return None
+
+
+def _local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].split(":")[-1].casefold()
+
+
+def _text_value(node: ET.Element, translations: dict) -> str:
+    value = (node.text or "").strip()
+    match = LOCAL_REF.search(value)
+    if match:
+        return translations.get((match.group(1), match.group(2)), value)
+    return value
+
+
+def _find_text(roots, tags: set[str], translations: dict) -> str:
+    for root in roots:
+        if root is None:
+            continue
+        for node in root.iter():
+            if _local_name(node.tag) in tags and not list(node):
+                value = _text_value(node, translations)
+                if value:
+                    return value
+    return ""
+
+
+def _flatten_fields(root: ET.Element, parent: str = "") -> list[dict]:
+    result = []
+    for index, node in enumerate(list(root)):
+        path = f"{parent}/{index}" if parent else str(index)
+        name = _local_name(node.tag)
+        if list(node):
+            result.extend(_flatten_fields(node, path))
+        elif node.text and node.text.strip():
+            result.append({
+                "path": path, "name": name, "value": node.text.strip(),
+                "label": node.tag.rsplit("}", 1)[-1],
+            })
+    return result
+
+
+def _set_index_path(root: ET.Element, path: str, value) -> bool:
+    try:
+        node = root
+        for part in str(path).split("/"):
+            node = list(node)[int(part)]
+        node.text = str(value)
+        return True
+    except (ValueError, IndexError, TypeError):
+        return False
+
+
+def _component_documents(files: dict[str, bytes]) -> dict:
+    components = {}
+    for filename, payload in files.items():
+        path = PurePosixPath(filename)
+        if len(path.parts) != 2 or path.parts[0].casefold() != "components":
+            continue
+        category = path.stem.casefold()
+        root = _xml_root(payload)
+        if root is None:
+            continue
+        records = []
+        for index, node in enumerate(list(root)):
+            module_id = ""
+            for child in node.iter():
+                if _local_name(child.tag) == "id" and (child.text or "").strip():
+                    module_id = child.text.strip()
+                    break
+            module_id = module_id or node.tag.rsplit("}", 1)[-1]
+            name = ""
+            for child in node.iter():
+                if _local_name(child.tag) in {"userstring", "name", "shortname"} and child.text:
+                    name = child.text.strip()
+                    if name:
+                        break
+            records.append({
+                "id": module_id,
+                "name": name or module_id,
+                "index": index,
+                "fields": _flatten_fields(node),
+            })
+        components[category] = {"root": root, "records": records}
+    return components
+
+
+def _default_editor(model_id: str, manifest: dict, list_root, vehicle_root, translations: dict) -> dict:
+    name = _find_text(
+        (list_root, vehicle_root),
+        {"userstring", "name", "vehiclename", "shortname"},
+        translations,
+    )
+    short_name = _find_text(
+        (list_root, vehicle_root),
+        {"userstringshort", "shortname", "short_name"},
+        translations,
+    )
+    description = _find_text(
+        (list_root, vehicle_root),
+        {"description", "userstringlong", "longdescription", "shortdescription"},
+        translations,
+    )
+    level = _find_text((list_root, vehicle_root), {"level", "tier"}, translations)
+    tags = _find_text((list_root, vehicle_root), {"tags"}, translations)
+    role = next((tag for tag in ROLE_NAMES if tag.casefold() in tags.casefold()), "")
+    metadata = manifest.get("metadata", {}) if isinstance(manifest, dict) else {}
+    nation = str(metadata.get("nation") or "ussr").casefold()
+    try:
+        tier = int(float(level))
+    except (TypeError, ValueError):
+        tier = 1
+    return {
+        "textId": model_id,
+        "technicalId": model_id,
+        "name": name or model_id,
+        "shortName": short_name or name or model_id,
+        "description": description,
+        "role": role or "mediumTank",
+        "tier": tier,
+        "nation": nation,
+        "purchasePrice": 0,
+        "researchExperience": 0,
+        "nextVehicleId": "",
+        "gridRow": tier,
+        "gridColumn": 1,
+        "sharedModules": {},
+        "moduleValues": {},
+        "appearanceOverrides": {},
+        "gunSettings": {"minElevation": -5, "maxElevation": 20, "curve": []},
+        "armorValues": {},
+    }
+
+
+def _vehicle_archive(stage: str, model_id: str) -> Path:
+    model_id = _safe_id(model_id)
+    roots = {
+        "extracted": config.EXTRACTED_DIR,
+        "converted": config.CONVERTED_DIR,
+        "validated": VALIDATED_DIR,
+    }
+    if stage not in roots:
+        raise ValueError("Неизвестный этап архива")
+    return roots[stage] / f"{model_id}.zip"
+
+
+def _read_vehicle_data(stage: str, model_id: str, include_collision: bool = False) -> dict:
+    path = _vehicle_archive(stage, model_id)
+    if not path.is_file():
+        raise FileNotFoundError(f"Архив не найден: {path.name}")
+    with zipfile.ZipFile(path, "r") as archive:
+        manifest = _read_manifest(archive)
+        editor = _read_editor(archive)
+        names = set(archive.namelist())
+        vehicle_payload = archive.read("vehicle.xml") if "vehicle.xml" in names else b""
+        list_payload = archive.read("list.xml") if "list.xml" in names else b""
+        po_payload = archive.read("text.po") if "text.po" in names else b""
+        translations = {}
+        if po_payload:
+            try:
+                translations = read_po(po_payload)
+            except Exception:
+                translations = {}
+        vehicle_root = _xml_root(vehicle_payload)
+        list_root = _xml_root(list_payload)
+        if not editor:
+            editor = _default_editor(model_id, manifest, list_root, vehicle_root, translations)
+        else:
+            defaults = _default_editor(model_id, manifest, list_root, vehicle_root, translations)
+            defaults.update(editor)
+            editor = defaults
+        component_files = {
+            name: archive.read(name)
+            for name in names
+            if name.casefold().startswith("components/") and name.casefold().endswith(".xml")
+        }
+        component_docs = _component_documents(component_files)
+        module_info = {
+            category: item["records"]
+            for category, item in component_docs.items()
+        }
+        image_names = [
+            name for name in names
+            if PurePosixPath(name).suffix.casefold() in {".png", ".jpg", ".jpeg", ".webp"}
+        ]
+        image_names.sort(key=lambda name: (
+            0 if model_id.casefold() in name.casefold() else 1,
+            0 if any(word in name.casefold() for word in ("hangar", "icon", "big", "preview")) else 1,
+            len(name),
+            name.casefold(),
+        ))
+        image = image_names[0] if image_names else ""
+        armor_fields = []
+        for root in (vehicle_root,):
+            if root is None:
+                continue
+            for field in _flatten_fields(root):
+                if "armor" in field["name"].casefold():
+                    try:
+                        number = float(field["value"].split()[0])
+                    except (ValueError, IndexError):
+                        continue
+                    armor_fields.append({
+                        "path": field["path"], "name": field["label"],
+                        "value": number, "label": field["label"],
+                    })
+        result = {
+            "id": model_id,
+            "stage": stage,
+            "editor": editor,
+            "metadata": manifest.get("metadata", {}),
+            "files": sorted(names),
+            "image": image,
+            "components": module_info,
+            "armor": armor_fields,
+        }
+    if include_collision and stage in {"converted", "validated"}:
+        result["collision"] = _collision_mesh(path)
+    return result
+
+
+def _vehicle_summary(stage: str, model_id: str) -> dict:
+    try:
+        data = _read_vehicle_data(stage, model_id)
+        editor = data["editor"]
+        return {
+            "id": model_id, "name": editor.get("name") or model_id,
+            "shortName": editor.get("shortName") or "",
+            "description": editor.get("description") or "",
+            "nation": editor.get("nation") or data["metadata"].get("nation") or "ussr",
+            "tier": editor.get("tier", ""),
+            "image": data.get("image", ""),
+            "stage": stage,
+        }
+    except Exception:
+        return {"id": model_id, "name": model_id, "shortName": "", "description": "", "stage": stage}
+
+
+def _id_rows() -> list[dict]:
+    ids = []
+    source = config.EXTRACT_CSV
+    if source.is_file():
+        with source.open("r", encoding="utf-8-sig", newline="") as stream:
+            for row in csv.reader(stream):
+                if not row or not row[0].strip():
+                    continue
+                model_id = row[0].strip()
+                if model_id.casefold() in {"id", "model_id", "model"}:
+                    continue
+                if SAFE_ID.fullmatch(model_id):
+                    ids.append(model_id)
+    else:
+        input_file = config.INPUT_CSV
+        if input_file.is_file():
+            ids = model_converter.read_model_ids(input_file)
+    result = []
+    for model_id in sorted(set(ids), key=str.casefold):
+        extracted = (config.EXTRACTED_DIR / f"{model_id}.zip").is_file()
+        converted = (config.CONVERTED_DIR / f"{model_id}.zip").is_file()
+        validated = (VALIDATED_DIR / f"{model_id}.zip").is_file()
+        result.append({
+            "id": model_id, "extracted": extracted,
+            "converted": converted, "validated": validated,
+            "convert": extracted and not converted,
+        })
+    return result
+
+
+def _stage_rows(stage: str) -> list[dict]:
+    directory = {
+        "extracted": config.EXTRACTED_DIR,
+        "converted": config.CONVERTED_DIR,
+        "validated": VALIDATED_DIR,
+    }[stage]
+    if not directory.is_dir():
+        return []
+    ids = sorted(
+        (path.stem for path in directory.glob("*.zip") if SAFE_ID.fullmatch(path.stem)),
+        key=str.casefold,
+    )
+    return [_vehicle_summary(stage, model_id) for model_id in ids]
+
+
+def _write_component_overrides(files: dict[str, bytes], editor: dict) -> None:
+    overrides = editor.get("moduleValues", {})
+    if not isinstance(overrides, dict):
+        return
+    for category, field_values in overrides.items():
+        if not isinstance(field_values, dict):
+            continue
+        filename = f"components/{str(category).casefold()}.xml"
+        if filename not in files:
+            continue
+        root = _xml_root(files[filename])
+        if root is None:
+            continue
+        for path, value in field_values.items():
+            _set_index_path(root, path, value)
+        ET.indent(root, space="  ")
+        files[filename] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def _replace_text_field(root, tags: set[str], value: str, translations: dict) -> bool:
+    if root is None or value is None:
+        return False
+    updated = False
+    for node in root.iter():
+        if _local_name(node.tag) not in tags or list(node):
+            continue
+        current = (node.text or "").strip()
+        match = LOCAL_REF.search(current)
+        if match:
+            translations[(match.group(1), match.group(2))] = str(value)
+        elif current:
+            node.text = str(value)
+        else:
+            node.text = str(value)
+        updated = True
+        break
+    return updated
+
+
+def _replace_numeric_field(root, names: set[str], value) -> bool:
+    if root is None or value is None:
+        return False
+    for node in root.iter():
+        if _local_name(node.tag) in names and not list(node):
+            node.text = str(value)
+            return True
+    return False
+
+
+def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: str) -> None:
+    vehicle_root = _xml_root(files.get("vehicle.xml"))
+    list_root = _xml_root(files.get("list.xml"))
+    translations = {}
+    if "text.po" in files:
+        try:
+            translations = read_po(files["text.po"])
+        except Exception:
+            translations = {}
+
+    name = str(editor.get("name") or "")
+    short_name = str(editor.get("shortName") or "")
+    description = str(editor.get("description") or "")
+    _replace_text_field(vehicle_root, {"userstring", "name", "vehiclename"}, name, translations)
+    _replace_text_field(list_root, {"userstring", "name", "vehiclename"}, name, translations)
+    _replace_text_field(vehicle_root, {"userstringshort", "shortname"}, short_name, translations)
+    _replace_text_field(list_root, {"userstringshort", "shortname"}, short_name, translations)
+    _replace_text_field(vehicle_root, {"description", "userstringlong", "longdescription"}, description, translations)
+    _replace_text_field(list_root, {"description", "userstringlong", "longdescription"}, description, translations)
+
+    tier = editor.get("tier")
+    _replace_numeric_field(vehicle_root, {"level", "tier"}, tier)
+    _replace_numeric_field(list_root, {"level", "tier"}, tier)
+    _replace_numeric_field(list_root, {"price", "purchaseprice"}, editor.get("purchasePrice"))
+    _replace_numeric_field(list_root, {"xp", "xpcost", "researchexperience"}, editor.get("researchExperience"))
+
+    role = str(editor.get("role") or "")
+    if list_root is not None and role:
+        for node in list_root.iter():
+            if _local_name(node.tag) == "tags" and not list(node):
+                tags = set((node.text or "").replace(",", " ").split())
+                tags = {tag for tag in tags if tag.casefold() not in {x.casefold() for x in ROLE_NAMES}}
+                tags.add(role)
+                node.text = " ".join(sorted(tags))
+                break
+
+    technical_id = str(editor.get("technicalId") or original_id).strip()
+    if technical_id and technical_id != original_id:
+        for root in (vehicle_root, list_root):
+            if root is None:
+                continue
+            for node in root.iter():
+                if _local_name(node.tag) in {"technicalid", "vehicleid", "modelid"} and not list(node):
+                    if (node.text or "").strip() == original_id:
+                        node.text = technical_id
+
+    gun = editor.get("gunSettings", {})
+    if isinstance(gun, dict):
+        for root in (vehicle_root,):
+            _replace_numeric_field(root, {"mingunelevation", "minpitch", "minangle"}, gun.get("minElevation"))
+            _replace_numeric_field(root, {"maxgunelevation", "maxpitch", "maxangle"}, gun.get("maxElevation"))
+
+    armor_values = editor.get("armorValues", {})
+    if isinstance(armor_values, dict) and vehicle_root is not None:
+        for node in vehicle_root.iter():
+            if _local_name(node.tag) in armor_values and not list(node):
+                node.text = str(armor_values[_local_name(node.tag)])
+
+    for name_key, root in (("vehicle.xml", vehicle_root), ("list.xml", list_root)):
+        if root is not None:
+            ET.indent(root, space="  ")
+            files[name_key] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    if translations:
+        files["text.po"] = write_po(translations)
+    _write_component_overrides(files, editor)
+
+
+def _find_module_in_archive(archive_path: Path, category: str, module_id: str):
+    if not archive_path.is_file():
+        return None
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        member = f"components/{category}.xml"
+        if member not in archive.namelist():
+            return None
+        root = _xml_root(archive.read(member))
+        if root is None:
+            return None
+        for node in list(root):
+            current_id = ""
+            for child in node.iter():
+                if _local_name(child.tag) == "id" and (child.text or "").strip():
+                    current_id = child.text.strip()
+                    break
+            current_id = current_id or node.tag.rsplit("}", 1)[-1]
+            if current_id.casefold() == module_id.casefold():
+                return ET.fromstring(ET.tostring(node, encoding="utf-8"))
+    return None
+
+
+def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: str) -> None:
+    shared = editor.get("sharedModules", {})
+    if not isinstance(shared, dict):
+        return
+    vehicle_root = _xml_root(files.get("vehicle.xml"))
+    for category, selected in shared.items():
+        if not isinstance(selected, dict):
+            continue
+        category = str(category).casefold()
+        source_id = str(selected.get("moduleId") or "")
+        source_vehicle = str(selected.get("vehicleId") or "")
+        if category not in MODULE_CATEGORIES or not source_id or not source_vehicle:
+            continue
+        source = None
+        for directory in (VALIDATED_DIR, config.CONVERTED_DIR):
+            for source_path in (directory / f"{source_vehicle}.zip",):
+                source = _find_module_in_archive(source_path, category, source_id)
+                if source is not None:
+                    break
+            if source is not None:
+                break
+        if source is None:
+            continue
+        member = f"components/{category}.xml"
+        root = _xml_root(files.get(member, b"<root/>")) or ET.Element("root")
+        source_copy = ET.fromstring(ET.tostring(source, encoding="utf-8"))
+        for index, existing in enumerate(list(root)):
+            existing_id = ""
+            for child in existing.iter():
+                if _local_name(child.tag) == "id" and child.text:
+                    existing_id = child.text.strip()
+                    break
+            if existing_id.casefold() == source_id.casefold():
+                root.remove(existing)
+        root.append(source_copy)
+        ET.indent(root, space="  ")
+        files[member] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+        if vehicle_root is not None:
+            singular = {
+                "engines": {"engine"}, "guns": {"gun"}, "chassis": {"chassis"},
+                "turrets": {"turret"}, "radios": {"radio"}, "fueltanks": {"fueltank", "fuelTank"},
+            }.get(category, {category.rstrip("s")})
+            for node in vehicle_root.iter():
+                if _local_name(node.tag) in {x.casefold() for x in singular} and not list(node):
+                    if (node.text or "").strip().casefold() == original_id.casefold():
+                        node.text = source_id
+
+        appearance = editor.get("appearanceOverrides", {}).get(category)
+        if appearance and category in {"guns", "turrets", "chassis"}:
+            for node in source_copy.iter():
+                if _local_name(node.tag) in {"undamaged", "damaged", "model", "visual", "appearance"} and not list(node):
+                    node.text = str(appearance)
+        if vehicle_root is not None:
+            ET.indent(vehicle_root, space="  ")
+            files["vehicle.xml"] = ET.tostring(vehicle_root, encoding="utf-8", xml_declaration=True)
+
+
+def _save_validated(model_id: str, editor: dict) -> dict:
+    model_id = _safe_id(model_id)
+    target = VALIDATED_DIR / f"{model_id}.zip"
+    if not target.is_file():
+        raise FileNotFoundError(f"Validated/{model_id}.zip не найден")
+    files = _archive_files(target)
+    manifest = {}
+    try:
+        manifest = json.loads(files.get("sha.json", b"{}").decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        manifest = {}
+    existing = {}
+    try:
+        existing = json.loads(files.get(EDITOR_MEMBER, b"{}").decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        existing = {}
+    allowed = {
+        "textId", "technicalId", "name", "shortName", "description", "role",
+        "tier", "nation", "purchasePrice", "researchExperience", "nextVehicleId",
+        "gridRow", "gridColumn", "sharedModules", "moduleValues",
+        "appearanceOverrides", "gunSettings", "armorValues",
+    }
+    existing.update({key: value for key, value in editor.items() if key in allowed})
+    existing["archiveId"] = model_id
+    _apply_shared_modules(files, existing, model_id)
+    _apply_editor_to_files(files, existing, model_id)
+    files[EDITOR_MEMBER] = json.dumps(
+        existing, ensure_ascii=False, indent=2
+    ).encode("utf-8")
+    _write_stored_zip(target, files)
+    return existing
+
+
+def _module_library(category: str) -> list[dict]:
+    category = str(category).casefold()
+    if category not in MODULE_CATEGORIES:
+        raise ValueError("Неизвестная категория модулей")
+    result = []
+    seen = set()
+    for directory in (VALIDATED_DIR, config.CONVERTED_DIR):
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.glob("*.zip"), key=lambda item: item.name.casefold()):
+            try:
+                with zipfile.ZipFile(path, "r") as archive:
+                    member = f"components/{category}.xml"
+                    if member not in archive.namelist():
+                        continue
+                    root = _xml_root(archive.read(member))
+                    if root is None:
+                        continue
+                    for node in list(root):
+                        module_id = ""
+                        for child in node.iter():
+                            if _local_name(child.tag) == "id" and child.text:
+                                module_id = child.text.strip()
+                                break
+                        module_id = module_id or node.tag.rsplit("}", 1)[-1]
+                        key = (module_id.casefold(), path.stem.casefold())
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        name = module_id
+                        for child in node.iter():
+                            if _local_name(child.tag) in {"userstring", "name", "shortname"} and child.text:
+                                name = child.text.strip()
+                                break
+                        result.append({
+                            "vehicleId": path.stem, "moduleId": module_id,
+                            "name": name, "category": category,
+                        })
+            except (OSError, zipfile.BadZipFile, RuntimeError):
+                continue
+    return sorted(result, key=lambda item: (item["name"].casefold(), item["moduleId"].casefold()))
+
+
+def _collision_mesh(archive_path: Path) -> dict:
+    try:
+        from modules import model_converter as models
+    except Exception as exc:
+        return {"available": False, "reason": str(exc), "triangles": [], "materials": []}
+    try:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            names = set(archive.namelist())
+            primitive_paths = sorted(
+                name for name in names
+                if PurePosixPath(name).suffix.casefold() in {".primitives_processed", ".primitives"}
+                and ("collision" in name.casefold())
+            )
+            for primitive_name in primitive_paths:
+                visual_name = str(PurePosixPath(primitive_name).with_suffix(".visual_processed"))
+                if visual_name not in names:
+                    visual_name = str(PurePosixPath(primitive_name).with_suffix(".visual"))
+                if visual_name not in names:
+                    continue
+                primitive_payload = archive.read(primitive_name)
+                visual_payload = archive.read(visual_name)
+                sections = {}
+                for section in models.parse_primitive_file(primitive_payload):
+                    sections[section.name.casefold()] = section.data
+                bsp = sections.get("bsp2")
+                material_payload = sections.get("bsp2_materials")
+                if bsp is None or material_payload is None:
+                    continue
+                summary = models.validate_bsp2_v2(bsp)
+                if summary.get("triangles", 0) <= 0:
+                    continue
+                material_root = ET.fromstring(material_payload.split(b"\0", 1)[0])
+                material_ids = [(node.text or "").strip() for node in material_root.findall("id")]
+                visual_root, _effects, _properties = models.validate_visual_payload(visual_payload)
+                visual_ids = models.visual_material_ids(visual_root)
+                if material_ids != visual_ids:
+                    continue
+                groups = visual_root.findall(".//primitiveGroup")
+                materials = []
+                for index, material_id in enumerate(material_ids):
+                    material = groups[index].find("material") if index < len(groups) else None
+                    raw_kind = material.findtext("materialKind") if material is not None else "0"
+                    try:
+                        material_kind = int((raw_kind or "0").strip())
+                    except ValueError:
+                        material_kind = 0
+                    materials.append({"name": material_id, "materialKind": material_kind, "armor": 0})
+                triangles = []
+                count = min(int(summary["triangles"]), 12000)
+                import struct
+                for index in range(count):
+                    record = struct.unpack_from("<9fHH", bsp, 60 + index * 40)
+                    material_index = int(record[9])
+                    if material_index >= len(materials):
+                        continue
+                    triangles.append({
+                        "points": [
+                            [float(record[0]), float(record[1]), float(record[2])],
+                            [float(record[3]), float(record[4]), float(record[5])],
+                            [float(record[6]), float(record[7]), float(record[8])],
+                        ],
+                        "material": materials[material_index]["name"],
+                        "materialKind": materials[material_index]["materialKind"],
+                    })
+                if triangles:
+                    return {
+                        "available": True, "source": primitive_name,
+                        "triangles": triangles, "materials": materials,
+                        "summary": summary,
+                    }
+    except Exception as exc:
+        return {"available": False, "reason": f"{type(exc).__name__}: {exc}", "triangles": [], "materials": []}
+    return {
+        "available": False,
+        "reason": "В архиве не найдена валидная пара collision *.primitives_processed + *.visual_processed.",
+        "triangles": [], "materials": [],
+    }
+
+
+def _tree_data(nation: str | None = None) -> list[dict]:
+    rows = []
+    for row in _stage_rows("validated"):
+        if nation and row.get("nation", "").casefold() != nation.casefold():
+            continue
+        model_id = row["id"]
+        try:
+            data = _read_vehicle_data("validated", model_id)
+            editor = data["editor"]
+        except Exception:
+            continue
+        rows.append({
+            "id": model_id,
+            "technicalId": editor.get("technicalId") or model_id,
+            "name": editor.get("name") or model_id,
+            "shortName": editor.get("shortName") or "",
+            "nation": str(editor.get("nation") or "ussr").casefold(),
+            "tier": editor.get("tier", 1),
+            "purchasePrice": editor.get("purchasePrice", 0),
+            "researchExperience": editor.get("researchExperience", 0),
+            "nextVehicleId": editor.get("nextVehicleId", ""),
+            "gridRow": editor.get("gridRow", 1),
+            "gridColumn": editor.get("gridColumn", 1),
+            "image": row.get("image", ""),
+        })
+    technical_ids = {row["technicalId"].casefold() for row in rows}
+    for row in rows:
+        target = str(row.get("nextVehicleId") or "").casefold()
+        row["linkState"] = (
+            "empty" if not target else
+            "valid" if target in technical_ids else "missing"
+        )
+    return sorted(rows, key=lambda item: (item["nation"], int(item.get("tier") or 0), item["name"].casefold()))
+
+
+def _build_techtrees() -> dict:
+    rows = _tree_data()
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row["nation"], []).append(row)
+    modified_dir = config.MODIFIED_TECHTREE_DIR
+    modified_dir.mkdir(parents=True, exist_ok=True)
+    built = []
+    for nation, vehicles in grouped.items():
+        if nation not in {key for key, _label in NATIONS}:
+            continue
+        filename = f"{nation}-tree.xml"
+        source = config.ORIGINAL_TECHTREE_DIR / filename
+        if not source.is_file():
+            source = modified_dir / filename
+        if source.is_file():
+            try:
+                root = ET.fromstring(source.read_bytes())
+            except ET.ParseError:
+                root = ET.Element("root")
+        else:
+            root = ET.Element("root")
+        nodes = root.find("nodes")
+        if nodes is None:
+            nodes = ET.SubElement(root, "nodes")
+        all_targets = {row["technicalId"] for row in vehicles}
+        for row in vehicles:
+            tech_id = _safe_id(row["technicalId"])
+            node = nodes.find(tech_id)
+            if node is None:
+                node = ET.SubElement(nodes, tech_id)
+            row_node = node.find("row")
+            if row_node is None:
+                row_node = ET.SubElement(node, "row")
+            row_node.text = str(max(1, int(row.get("gridRow") or row.get("tier") or 1)))
+            column_node = node.find("column")
+            if column_node is None:
+                column_node = ET.SubElement(node, "column")
+            column_node.text = str(max(1, int(row.get("gridColumn") or 1)))
+            old_lines = node.find("lines")
+            if old_lines is not None:
+                node.remove(old_lines)
+            next_id = str(row.get("nextVehicleId") or "").strip()
+            if next_id:
+                lines = ET.SubElement(node, "lines")
+                ET.SubElement(lines, _safe_id(next_id))
+        grid = root.find("grid")
+        if grid is None:
+            grid = ET.SubElement(root, "grid")
+        if grid.text is None or not grid.text.strip():
+            grid.text = "grid_1"
+        rows_node = grid.find("rows")
+        if rows_node is None:
+            rows_node = ET.SubElement(grid, "rows")
+        columns_node = grid.find("columns")
+        if columns_node is None:
+            columns_node = ET.SubElement(grid, "columns")
+        rows_node.text = str(max([int(row.get("gridRow") or row.get("tier") or 1) for row in vehicles] + [1]))
+        columns_node.text = str(max([int(row.get("gridColumn") or 1) for row in vehicles] + [1]))
+        ET.indent(root, space="    ")
+        target = modified_dir / filename
+        target.write_bytes(ET.tostring(root, encoding="utf-8", xml_declaration=True))
+        built.append(str(target))
+    return {"files": built, "vehicles": len(rows)}
+
+
+def _run_extract():
+    generated = extractor.generate_extract_csv()
+    extracted = extractor.extract_all()
+    return {"ids": generated, "extraction": extracted}
+
+
+def _run_convert(ids: list[str]):
+    selected = []
+    available = {row["id"].casefold() for row in _id_rows()}
+    for value in ids:
+        model_id = _safe_id(value)
+        if model_id.casefold() not in available:
+            raise ValueError(f"{model_id}: ID отсутствует в extract.csv")
+        if not (config.EXTRACTED_DIR / f"{model_id}.zip").is_file():
+            raise ValueError(f"{model_id}: сначала выполните извлечение")
+        if (config.CONVERTED_DIR / f"{model_id}.zip").is_file():
+            continue
+        selected.append(model_id)
+    if not selected:
+        return {"requested": 0, "converted": 0, "message": "Нет новых отмеченных машин"}
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", newline="", suffix=".csv", delete=False
+    ) as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["model_id"])
+        writer.writerows([[value] for value in selected])
+        selected_csv = Path(stream.name)
+    try:
+        return conversion.convert_all(
+            extracted_dir=config.EXTRACTED_DIR,
+            converted_dir=config.CONVERTED_DIR,
+            input_csv=selected_csv,
+            clean_output=False,
+        )
+    finally:
+        selected_csv.unlink(missing_ok=True)
+
+
+def _run_pack():
+    VALIDATED_DIR.mkdir(parents=True, exist_ok=True)
+    ids = sorted(
+        (path.stem for path in VALIDATED_DIR.glob("*.zip") if SAFE_ID.fullmatch(path.stem)),
+        key=str.casefold,
+    )
+    if not ids:
+        raise ValueError("Папка Validated пуста")
+    tech = _build_techtrees()
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", newline="", suffix=".csv", delete=False
+    ) as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["model_id"])
+        writer.writerows([[value] for value in ids])
+        selected_csv = Path(stream.name)
+    try:
+        result = packaging.pack_all(
+            converted_dir=VALIDATED_DIR,
+            res_mods_version=config.LEGACY_RES_MODS_VERSION,
+            old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
+            input_csv=selected_csv,
+        )
+    finally:
+        selected_csv.unlink(missing_ok=True)
+    return {"packResult": result, "tree": tech, "validated": len(ids)}
+
+
+def _append_log(message: str) -> None:
+    with LOCK:
+        JOB["log"].extend(str(message).splitlines() or [""])
+        JOB["log"] = JOB["log"][-500:]
+
+
+def _start_job(name: str, operation) -> bool:
+    with LOCK:
+        if JOB["running"]:
+            return False
+        JOB.update({
+            "running": True, "name": name, "state": "running",
+            "started": time.time(), "finished": None,
+            "result": None, "error": None, "log": [],
+        })
+
+    def worker():
+        buffer = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(buffer):
+                result = operation()
+            _append_log(buffer.getvalue())
+            with LOCK:
+                JOB["state"] = "done"
+                JOB["result"] = result
+        except Exception as exc:
+            _append_log(buffer.getvalue())
+            _append_log(f"{type(exc).__name__}: {exc}")
+            with LOCK:
+                JOB["state"] = "error"
+                JOB["error"] = f"{type(exc).__name__}: {exc}"
+        finally:
+            with LOCK:
+                JOB["running"] = False
+                JOB["finished"] = time.time()
+
+    threading.Thread(target=worker, name=f"asset-editor-{name}", daemon=True).start()
+    return True
+
+
+def _job_snapshot() -> dict:
+    with LOCK:
+        return dict(JOB)
+
+
+def _api_status() -> dict:
+    ids = _id_rows()
+    return {
+        "project": str(PROJECT_ROOT),
+        "validated": len(list(VALIDATED_DIR.glob("*.zip"))) if VALIDATED_DIR.is_dir() else 0,
+        "extracted": sum(1 for row in ids if row["extracted"]),
+        "converted": sum(1 for row in ids if row["converted"]),
+        "ids": len(ids),
+        "job": _job_snapshot(),
+        "settings": SETTINGS.copy(),
+    }
+
+
+def _copy_validated(model_id: str, overwrite: bool = False) -> dict:
+    model_id = _safe_id(model_id)
+    source = config.CONVERTED_DIR / f"{model_id}.zip"
+    destination = VALIDATED_DIR / f"{model_id}.zip"
+    if not source.is_file():
+        raise FileNotFoundError(f"Converted/{model_id}.zip не найден")
+    if destination.exists() and not overwrite:
+        return {"exists": True, "id": model_id, "path": str(destination)}
+    files = _archive_files(source)
+    manifest = {}
+    try:
+        manifest = json.loads(files.get("sha.json", b"{}").decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        pass
+    list_root = _xml_root(files.get("list.xml"))
+    vehicle_root = _xml_root(files.get("vehicle.xml"))
+    translations = {}
+    try:
+        translations = read_po(files.get("text.po", b""))
+    except Exception:
+        pass
+    editor = _default_editor(model_id, manifest, list_root, vehicle_root, translations)
+    files[EDITOR_MEMBER] = json.dumps(editor, ensure_ascii=False, indent=2).encode("utf-8")
+    _write_stored_zip(destination, files)
+    return {"exists": False, "id": model_id, "path": str(destination), "compression": "ZIP_STORED"}
+
+
+def _launch_moderngl(model_id: str) -> dict:
+    model_id = _safe_id(model_id)
+    mesh = _collision_mesh(VALIDATED_DIR / f"{model_id}.zip")
+    if not mesh.get("available"):
+        raise ValueError(mesh.get("reason", "Коллизия не найдена"))
+    preview_file = VALIDATED_DIR / f".{model_id}.collision-preview.json"
+    preview_file.write_text(json.dumps(mesh, ensure_ascii=False), encoding="utf-8")
+    viewer = ASSET_DIR / "moderngl_viewer.py"
+    if not viewer.is_file():
+        raise FileNotFoundError("ModernGL viewer не найден")
+    process = subprocess.Popen(
+        [sys.executable, str(viewer), str(preview_file)],
+        cwd=PROJECT_ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return {"pid": process.pid, "preview": str(preview_file)}
+
+
+class EditorHandler(BaseHTTPRequestHandler):
+    server_version = "WotAssetEditor/1.0"
+
+    def log_message(self, fmt, *args):
+        print(f"[HTTP] {self.address_string()} {fmt % args}")
+
+    def _json(self, value, status=200):
+        payload = json.dumps(value, ensure_ascii=False, default=str).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _file(self, payload: bytes, content_type: str):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _body(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if length > 8 * 1024 * 1024:
+            raise ValueError("Слишком большой запрос")
+        payload = self.rfile.read(length) if length else b"{}"
+        value = json.loads(payload.decode("utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError("Ожидался JSON-объект")
+        return value
+
+    def do_GET(self):
+        request = urlsplit(self.path)
+        query = parse_qs(request.query)
+        route = request.path
+        try:
+            if route == "/":
+                self._file((ASSET_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
+            elif route == "/app.css":
+                self._file((ASSET_DIR / "app.css").read_bytes(), "text/css; charset=utf-8")
+            elif route == "/app.js":
+                self._file((ASSET_DIR / "app.js").read_bytes(), "text/javascript; charset=utf-8")
+            elif route.startswith("/template/"):
+                relative = unquote(route[len("/template/"):])
+                path = (ASSET_DIR / "template html" / relative).resolve()
+                root = (ASSET_DIR / "template html").resolve()
+                if root not in path.parents or not path.is_file():
+                    self._json({"error": "Файл не найден"}, 404)
+                    return
+                self._file(path.read_bytes(), mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+            elif route == "/api/status":
+                self._json(_api_status())
+            elif route == "/api/settings":
+                self._json(SETTINGS)
+            elif route == "/api/job":
+                self._json(_job_snapshot())
+            elif route == "/api/vehicles":
+                stage = query.get("stage", ["extracted"])[0]
+                if stage == "all":
+                    self._json(_id_rows())
+                elif stage in {"extracted", "converted", "validated"}:
+                    self._json(_stage_rows(stage) if stage != "extracted" else _id_rows())
+                else:
+                    self._json({"error": "unknown stage"}, 400)
+            elif route == "/api/detail":
+                model_id = query.get("id", [""])[0]
+                stage = query.get("stage", ["validated"])[0]
+                include_collision = query.get("collision", ["0"])[0] == "1"
+                self._json(_read_vehicle_data(stage, model_id, include_collision))
+            elif route == "/api/modules":
+                category = query.get("category", ["guns"])[0]
+                self._json(_module_library(category))
+            elif route == "/api/tech":
+                self._json({
+                    "nations": [{"id": key, "name": label} for key, label in NATIONS],
+                    "vehicles": _tree_data(query.get("nation", [None])[0]),
+                })
+            elif route == "/api/image":
+                model_id = _safe_id(query.get("id", [""])[0])
+                stage = query.get("stage", ["converted"])[0]
+                path = _vehicle_archive(stage, model_id)
+                with zipfile.ZipFile(path, "r") as archive:
+                    names = set(archive.namelist())
+                    candidates = [
+                        name for name in names
+                        if PurePosixPath(name).suffix.casefold() in {".png", ".jpg", ".jpeg", ".webp"}
+                    ]
+                    candidates.sort(key=lambda name: (
+                        0 if model_id.casefold() in name.casefold() else 1,
+                        0 if any(word in name.casefold() for word in ("hangar", "icon", "big", "preview")) else 1,
+                        len(name),
+                    ))
+                    if not candidates:
+                        self._json({"error": "image not found"}, 404)
+                        return
+                    member = query.get("member", [candidates[0]])[0]
+                    if member not in names or member not in candidates:
+                        self._json({"error": "image member not found"}, 404)
+                        return
+                    payload = archive.read(member)
+                self._file(payload, mimetypes.guess_type(member)[0] or "application/octet-stream")
+            elif route == "/api/collision":
+                model_id = _safe_id(query.get("id", [""])[0])
+                self._json(_collision_mesh(VALIDATED_DIR / f"{model_id}.zip"))
+            else:
+                self._json({"error": "not found"}, 404)
+        except FileNotFoundError as exc:
+            self._json({"error": str(exc)}, 404)
+        except Exception as exc:
+            self._json({"error": f"{type(exc).__name__}: {exc}"}, 400)
+
+    def do_POST(self):
+        route = urlsplit(self.path).path
+        try:
+            data = self._body()
+            if route == "/api/settings":
+                self._json(_save_settings(data))
+            elif route == "/api/run/extract":
+                if not _start_job("extract", _run_extract):
+                    self._json({"error": "Операция уже выполняется"}, 409)
+                    return
+                self._json({"started": True})
+            elif route == "/api/run/convert":
+                ids = data.get("ids", [])
+                if not isinstance(ids, list):
+                    raise ValueError("ids должен быть массивом")
+                if not _start_job("convert", lambda: _run_convert(ids)):
+                    self._json({"error": "Операция уже выполняется"}, 409)
+                    return
+                self._json({"started": True})
+            elif route == "/api/run/pack":
+                if not _start_job("pack", _run_pack):
+                    self._json({"error": "Операция уже выполняется"}, 409)
+                    return
+                self._json({"started": True})
+            elif route == "/api/validated/copy":
+                result = _copy_validated(data.get("id", ""), bool(data.get("overwrite")))
+                status = 409 if result.get("exists") else 200
+                self._json(result, status)
+            elif route == "/api/validated/save":
+                editor = data.get("editor", {})
+                if not isinstance(editor, dict):
+                    raise ValueError("editor должен быть объектом")
+                self._json({"editor": _save_validated(data.get("id", ""), editor)})
+            elif route == "/api/collision/open":
+                self._json(_launch_moderngl(data.get("id", "")))
+            else:
+                self._json({"error": "not found"}, 404)
+        except FileNotFoundError as exc:
+            self._json({"error": str(exc)}, 404)
+        except Exception as exc:
+            self._json({"error": f"{type(exc).__name__}: {exc}"}, 400)
+
+
+def main():
+    _load_settings()
+    host = str(SETTINGS.get("host") or "127.0.0.1")
+    port = int(SETTINGS.get("port") or 8765)
+    server = ThreadingHTTPServer((host, port), EditorHandler)
+    print(f"Wot Asset Editor: http://{host}:{port}")
+    print(f"Project: {PROJECT_ROOT}")
+    print("Press Ctrl+C to stop.")
+    try:
+        webbrowser.open(f"http://{host}:{port}")
+    except Exception:
+        pass
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
