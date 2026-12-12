@@ -270,8 +270,8 @@ class AssetEditorFeatureTests(unittest.TestCase):
 
     def test_asset_editor_javascript_does_not_reference_undefined_triple_dollar(self):
         source = (asset_server.ASSET_DIR / "app.js").read_text(encoding="utf-8")
-        self.assertNotIn("$$(", source)
-        self.assertIn("const $ = (selector, root = document)", source)
+        self.assertNotIn("$$$(", source)
+        self.assertIn("const $$ = (selector, root = document)", source)
     def test_per_vehicle_list_and_localized_fields_are_loaded(self):
         list_root = asset_server.ET.fromstring(
             """<root><Target>
