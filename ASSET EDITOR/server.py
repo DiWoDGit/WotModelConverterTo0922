@@ -879,7 +879,32 @@ def _vehicle_summary(stage: str, model_id: str) -> dict:
         return {"id": model_id, "name": "", "shortName": "", "description": "", "stage": stage}
 
 
+def _assigned_vehicle_ids() -> set[str]:
+    assigned = set()
+    for nation, _label in NATIONS:
+        try:
+            assigned.update(
+                str(value).casefold()
+                for value in _read_id_grid(nation)
+                if value
+            )
+        except ValueError as exc:
+            _write_asset_log(f"[ID GRID] {nation}: {exc}")
+    return assigned
+
+
+def _assigned_vehicle_count() -> int:
+    total = 0
+    for nation, _label in NATIONS:
+        try:
+            total += sum(1 for value in _read_id_grid(nation) if value)
+        except ValueError as exc:
+            _write_asset_log(f"[ID GRID] {nation}: {exc}")
+    return total
+
+
 def _id_rows() -> list[dict]:
+    assigned_ids = _assigned_vehicle_ids()
     ids = []
     source = config.EXTRACT_CSV
     if source.is_file():
@@ -900,7 +925,7 @@ def _id_rows() -> list[dict]:
         result.append({
             "id": model_id, "extracted": extracted,
             "converted": converted, "vehicleRes": vehicle_res,
-            "validated": vehicle_res,
+            "validated": model_id.casefold() in assigned_ids,
             "convert": extracted,
         })
     return result
@@ -2533,7 +2558,7 @@ def _api_status() -> dict:
     return {
         "project": str(PROJECT_ROOT),
         "vehicleRes": vehicle_res_count,
-        "validated": vehicle_res_count,
+        "validated": _assigned_vehicle_count(),
         "extracted": sum(1 for row in ids if row["extracted"]),
         "converted": sum(1 for row in ids if row["converted"]),
         "ids": len(ids),
