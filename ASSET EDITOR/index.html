@@ -184,14 +184,22 @@
                 <div class="module-library">
                   <div class="subheading">МОДУЛЬ В АРХИВЕ</div>
                   <div class="module-current" id="module-current">Данные модулей загружаются вместе с машиной.</div>
+                  <div class="module-manager-actions">
+                    <button class="button button-secondary button-small" id="module-add">Добавить копию</button>
+                    <button class="button button-quiet button-small" id="module-delete">Удалить модуль</button>
+                  </div>
                   <label class="field"><span>Общий модуль из библиотеки</span><select id="shared-module-select"><option value="">Не заменять</option></select></label>
                   <button class="button button-secondary button-small button-full" id="apply-shared-module">Использовать общий модуль</button>
-                  <label class="field module-appearance-field"><span>Внешний вид (только шасси / орудие / башня)</span><input id="module-appearance" type="text" placeholder="Путь к model / visual"></label>
+                  <div class="module-appearance-field">
+                    <label class="field"><span>Путь внешнего вида</span><input id="module-appearance" type="text" placeholder="Путь к model / visual"></label>
+                    <label class="field"><span>Модель из текущего архива</span><select id="module-model-select"><option value="">Не переопределять модель</option></select></label>
+                  </div>
                   <button class="button button-quiet button-small" id="convert-to-shared">Сохранить как shared selection</button>
                 </div>
                 <div class="module-properties">
                   <div class="subheading">ПАРАМЕТРЫ ВЫБРАННОГО МОДУЛЯ</div>
                   <div class="module-field-table" id="module-field-table"><div class="empty-state">Выберите модуль.</div></div>
+                  <div class="module-links-panel" id="module-links-panel"><div class="empty-state">Выберите модуль.</div></div>
                 </div>
               </div>
               <div class="editor-subsection gun-settings">
@@ -208,7 +216,7 @@
             </div>
 
             <div class="panel model-preview-panel">
-              <div class="panel-header"><div><h3>Модель машины</h3><span class="muted">Геометрия normal / lod0 · вращение и масштабирование</span></div><span class="stage-pill">3D PREVIEW</span></div>
+              <div class="panel-header"><div><h3>Модель машины</h3><span class="muted">Геометрия normal / LOD1 (резерв LOD0) · вращение и масштабирование</span></div><span class="stage-pill">3D PREVIEW</span></div>
               <div class="collision-stage model-stage" id="model-stage"><canvas id="model-canvas"></canvas><div class="collision-overlay" id="model-overlay">Загрузка модели…</div><div class="collision-controls">ЛКМ — вращение · Колесо — масштаб · R — сброс</div></div>
             </div>
             <div class="panel armor-panel">

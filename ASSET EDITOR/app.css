@@ -566,3 +566,76 @@ p { color: var(--muted); line-height: 1.55; }
   min-height: calc(100vh - 310px);
   max-height: none;
 }
+
+
+/* Module parameter editor: all known XML fields stay visible in a responsive grid. */
+.module-field-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+}
+.module-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(92px, .85fr);
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #536171;
+  border-radius: 6px;
+  background: rgba(91, 103, 116, .11);
+}
+.module-field-row.assigned {
+  border-color: #347fbd;
+  background: rgba(38, 111, 174, .16);
+}
+.module-field-row.unassigned {
+  border-color: #515c68;
+  background: rgba(90, 101, 113, .09);
+}
+.module-field-copy { min-width: 0; display: grid; gap: 4px; }
+.module-field-copy strong { color: #b7c8d8; font-size: 10px; line-height: 1.3; }
+.module-field-row.assigned .module-field-copy strong { color: #91c6f4; }
+.module-field-copy small { color: #8794a2; font-size: 9px; line-height: 1.35; }
+.module-field-copy code { color: #637386; font: 8px "Consolas", monospace; overflow-wrap: anywhere; }
+.module-field-row input {
+  width: 100%;
+  min-width: 0;
+  background: #10161d;
+  border: 1px solid #536171;
+  border-radius: 4px;
+  color: #b9c3ce;
+  padding: 7px 8px;
+  font-size: 10px;
+}
+.module-field-row.assigned input { border-color: #347fbd; color: #e0efff; }
+.module-manager-actions { display: flex; gap: 7px; margin: -2px 0 12px; }
+.module-manager-actions .button { flex: 1; min-width: 0; padding-left: 6px; padding-right: 6px; }
+.module-links-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.module-link-field, .module-unlock-field { min-width: 0; margin: 0; }
+.module-link-field select { min-height: 100px; }
+.module-link-field small, .module-unlock-field small {
+  display: block;
+  margin-top: 5px;
+  color: #778697;
+  font-size: 9px;
+  line-height: 1.4;
+}
+.module-link-hint { color: #7d8b9b; font-size: 10px; align-self: center; }
+.module-appearance-field { display: grid; gap: 8px; }
+.module-appearance-field .field { margin: 0; }
+@media (max-width: 1150px) {
+  .module-field-table { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .module-edit-grid { grid-template-columns: minmax(190px, .7fr) minmax(0, 1.3fr); }
+}

@@ -8,7 +8,7 @@
     sourceDetail: null, converted: [], validated: [], selectedValidated: null, packPreview: null,
     pendingConvertIds: [],
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
-    moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [],
+    moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [], techNation: "",
     idSlots: Array(256).fill(null), idVehicles: [], idGridDirty: false,
     collision: null, model: null, copyId: null, deleteId: null, deleteStage: null,
     techSearch: "", techDirty: false, jobKey: "", refreshTimer: null
@@ -493,18 +493,29 @@
     ).join("") : '<div class="empty-state">Машины не найдены.</div>';
   }
 
-  async function loadValidatedVehicle(id) {
+    async function loadValidatedVehicle(id, selectedCategory = "chassis", selectedModuleId = "") {
     try {
       state.selectedValidated = id;
       const detail = await request("/api/detail?id=" + encodeURIComponent(id) + "&stage=vehicle-res");
       state.vehicle = detail;
       state.editor = JSON.parse(JSON.stringify(detail.editor || {}));
       state.components = detail.components || {};
-      state.moduleCategory = "chassis";
-      const initialModules = (state.components.chassis || []);
-      const initialModuleId = String((state.editor.moduleSelection || {}).chassis || "").toLowerCase();
-      const initialIndex = initialModules.findIndex(item => String(item.id).toLowerCase() === initialModuleId);
-      state.moduleIndex = initialIndex >= 0 ? initialIndex : 0;
+      state.moduleCategory = selectedCategory;
+      const modules = state.components[selectedCategory] || [];
+      const wantedId = String(selectedModuleId || ((state.editor.moduleSelection || {})[selectedCategory] || "")).toLowerCase();
+      const selectedIndex = modules.findIndex(item => String(item.id).toLowerCase() === wantedId);
+      state.moduleIndex = selectedIndex >= 0 ? selectedIndex : 0;
+      const nation = state.editor.nation || "ussr";
+      if (state.techNation !== nation) {
+        try {
+          const tech = await request("/api/tech?nation=" + encodeURIComponent(nation));
+          state.techRows = tech.vehicles || [];
+          state.techNation = nation;
+        } catch (error) {
+          state.techRows = [];
+          state.techNation = "";
+        }
+      }
       renderValidatedList();
       renderValidatedEditor();
       await loadCollision();
@@ -514,6 +525,11 @@
       toast("Не удалось открыть " + id + ": " + error.message, "error");
     }
   }
+
+
+
+
+
 
   function setInput(id, value) {
     const input = $("#" + id);
@@ -693,22 +709,106 @@
       : '<span class="tree-arrow muted-arrow">→</span><div><span>СЛЕДУЮЩАЯ ТЕХНИКА</span><strong class="muted">ID не задан</strong></div>';
   }
 
-  function renderModules() {
+
+  function moduleFieldPath(record, field) {
+    const path = String(field.xmlPath || "");
+    if (path.startsWith("component-xml:")) {
+      return "component-xml:" + record.id + ":" + path.slice("component-xml:".length);
+    }
+    if (path.startsWith("vehicle-xml:")) {
+      return "vehicle-xml:" + record.id + ":" + path.slice("vehicle-xml:".length);
+    }
+    return field.path;
+  }
+
+  function renderModuleLinks(record) {
+    const panel = $("#module-links-panel");
+    if (!panel) return;
+    if (!record || !state.editor) {
+      panel.innerHTML = '<div class="empty-state">Выберите модуль.</div>';
+      return;
+    }
+    const category = state.moduleCategory;
+    const childCategory = category === "turrets" ? "guns" : category === "guns" ? "shells" : "";
+    const savedLinks = ((state.editor.moduleLinks || {})[category] || {})[record.id] || {};
+    const currentLinks = Array.isArray(savedLinks[childCategory])
+      ? savedLinks[childCategory]
+      : ((record.links || {})[childCategory] || []);
+    let relationMarkup = "";
+    if (childCategory) {
+      const candidates = state.components[childCategory] || [];
+      const options = candidates.map(item =>
+        '<option value="' + esc(item.id) + '" ' +
+        (currentLinks.some(id => String(id).toLowerCase() === String(item.id).toLowerCase()) ? "selected" : "") +
+        '>' + esc(item.name || item.id) + ' · ' + esc(item.id) + '</option>'
+      ).join("");
+      relationMarkup =
+        '<label class="field module-link-field"><span>' +
+        (category === "turrets" ? "Орудия, установленные в башне" : "Снаряды, доступные этому орудию") +
+        '</span><select multiple data-module-child-category="' + childCategory + '" data-module-parent-id="' + esc(record.id) + '">' +
+        options + '</select><small>Можно выбрать несколько записей. Изменения попадут в XML родительского модуля.</small></label>';
+    } else {
+      relationMarkup = '<div class="module-link-hint">Для башни выбираются орудия, для орудия — снаряды.</div>';
+    }
+
+    const unlocks = state.editor.moduleUnlocks || {};
+    const selectedUnlock = ((unlocks[category] || {})[record.id]) || "";
+    const currentTechId = String(state.editor.technicalId || state.selectedValidated || "").toLowerCase();
+    const availableVehicles = (state.techRows || []).filter(item =>
+      !!item.hasIdSlot && String(item.technicalId || item.id).toLowerCase() !== currentTechId
+    );
+    const unlockOptions = availableVehicles.map(item => {
+      const technicalId = item.technicalId || item.id;
+      return '<option value="' + esc(technicalId) + '" ' +
+        (String(technicalId).toLowerCase() === String(selectedUnlock).toLowerCase() ? "selected" : "") +
+        '>' + esc(item.name || technicalId) + ' · ' + esc(technicalId) + '</option>';
+    }).join("");
+    const unlockMarkup =
+      '<label class="field module-unlock-field"><span>Какую машину открывает этот модуль</span>' +
+      '<select id="module-unlock-select" data-module-parent-id="' + esc(record.id) + '">' +
+      '<option value="">Не открывает отдельную машину</option>' + unlockOptions +
+      '</select><small>Связь будет добавлена в XML дерева выбранной нации при сборке дерева.</small></label>';
+    panel.innerHTML = relationMarkup + unlockMarkup;
+  }
+
+
+  function renderModuleModelPicker() {
+    const select = $("#module-model-select");
+    if (!select) return;
+    const selectedPath = String($("#module-appearance").value || "");
+    const files = (state.vehicle && state.vehicle.files) || [];
+    const models = files.filter(path => /\.(visual_processed|visual|model)$/i.test(path)).sort((a, b) => a.localeCompare(b));
+    const options = models.map(path =>
+      '<option value="' + esc(path) + '" ' + (path === selectedPath ? "selected" : "") + '>' + esc(path) + '</option>'
+    ).join("");
+    const custom = selectedPath && !models.includes(selectedPath)
+      ? '<option value="' + esc(selectedPath) + '" selected>Текущий путь · ' + esc(selectedPath) + '</option>'
+      : "";
+    select.innerHTML = '<option value="">Не переопределять модель</option>' + custom + options;
+  }
+
+    function renderModules() {
     renderModuleTree();
     $$(".module-tab").forEach(button => button.classList.toggle("active", button.dataset.module === state.moduleCategory));
-    const hullMode = state.moduleCategory === "hull";
-    const appearanceMode = ["chassis", "guns", "turrets"].includes(state.moduleCategory);
+    const category = state.moduleCategory;
+    const hullMode = category === "hull";
+    const appearanceMode = ["chassis", "guns", "turrets"].includes(category);
     $("#shared-module-select").disabled = hullMode;
     $("#apply-shared-module").disabled = hullMode;
     $("#convert-to-shared").disabled = hullMode;
+    $("#module-add").disabled = hullMode;
+    $("#module-delete").disabled = hullMode;
     $("#module-appearance").disabled = !appearanceMode;
     $(".module-appearance-field").style.display = appearanceMode ? "" : "none";
     const records = currentModuleRecords();
     if (!records.length) {
       $("#module-current").textContent = "В архиве отсутствуют записи этой категории.";
       $("#module-field-table").innerHTML = '<div class="empty-state">Нет параметров для редактирования.</div>';
+      $("#module-add").disabled = true;
+      $("#module-delete").disabled = true;
+      renderModuleLinks(null);
     } else {
-      const currentSelection = String(((state.editor || {}).moduleSelection || {})[state.moduleCategory] || "").toLowerCase();
+      const currentSelection = String(((state.editor || {}).moduleSelection || {})[category] || "").toLowerCase();
       const selectedIndex = records.findIndex(record => String(record.id).toLowerCase() === currentSelection);
       if (state.moduleIndex < 0 && selectedIndex >= 0) state.moduleIndex = selectedIndex;
       state.moduleIndex = Math.max(0, Math.min(state.moduleIndex, records.length - 1));
@@ -717,21 +817,108 @@
       ).join("");
       $("#module-current").innerHTML = '<label class="field"><span>Выбранная запись</span><select id="local-module-record">' + options + '</select></label>';
       const selected = records[state.moduleIndex];
-      const fields = selected.fields || [];
-      $("#module-field-table").innerHTML = fields.length ? fields.map(field =>
-        '<div class="module-field-row"><span title="' + esc(field.path) + '">' + esc(field.label) + '</span>' +
-        '<input type="text" data-module-path="' + esc(field.path) + '" value="' + esc(getModuleValue(state.moduleCategory, field.path, field.value)) + '"></div>'
-      ).join("") : '<div class="empty-state">Параметры модуля не распознаны.</div>';
+      const schema = new Map();
+      records.forEach(record => (record.fields || []).forEach(field => {
+        const key = String(field.xmlPath || field.path);
+        if (!schema.has(key)) schema.set(key, field);
+      }));
+      const standardFields = {
+        guns: [
+          ["aimTime", "Время сведения", "Время сведения прицела, секунды."],
+          ["caliber", "Калибр", "Калибр ствола, миллиметры."],
+          ["clipCapacity", "Размер барабана", "Количество снарядов в барабане. Пустое значение означает, что барабан не задан."],
+          ["clipReloadTime", "Перезарядка барабана", "Время полной перезарядки барабана, секунды."],
+          ["dispersion", "Разброс орудия", "Разброс на дистанции 100 метров."],
+          ["fireRate", "Скорострельность", "Число выстрелов в минуту."],
+          ["maxAmmo", "Боекомплект", "Максимальное количество снарядов."],
+          ["moveDownArc", "Угол склонения", "Максимальный угол опускания орудия."],
+          ["moveUpArc", "Угол возвышения", "Максимальный угол подъёма орудия."],
+          ["reloadTime", "Время перезарядки", "Время перезарядки одного выстрела, секунды."],
+          ["traverseSpeed", "Скорость поворота", "Скорость поворота, градусы в секунду."]
+        ],
+        engines: [
+          ["power", "Мощность двигателя", "Мощность двигателя, лошадиные силы."],
+          ["fireChance", "Вероятность возгорания", "Вероятность возгорания двигателя при повреждении."],
+          ["weight", "Масса", "Масса двигателя, килограммы."]
+        ],
+        turrets: [
+          ["hp", "Прочность башни", "Количество очков прочности башни."],
+          ["traverseSpeed", "Скорость поворота", "Скорость поворота башни, градусы в секунду."],
+          ["traverseLeftArc", "Поворот влево", "Предельный угол поворота влево."],
+          ["traverseRightArc", "Поворот вправо", "Предельный угол поворота вправо."],
+          ["viewRange", "Обзор", "Дальность обзора, метры."],
+          ["weight", "Масса", "Масса башни, килограммы."]
+        ],
+        chassis: [
+          ["loadLimit", "Грузоподъёмность", "Допустимая нагрузка на ходовую часть, килограммы."],
+          ["traverseSpeed", "Скорость поворота", "Скорость поворота ходовой части."],
+          ["weight", "Масса", "Масса ходовой части, килограммы."]
+        ],
+        radios: [
+          ["signalRange", "Дальность связи", "Дальность связи радиостанции, метры."],
+          ["weight", "Масса", "Масса радиостанции, килограммы."]
+        ],
+        shells: [
+          ["damage", "Урон", "Средний урон снаряда за попадание."],
+          ["penetration", "Бронепробиваемость", "Бронепробиваемость снаряда, миллиметры."],
+          ["type", "Тип снаряда", "Тип снаряда, определяющий его игровые свойства."]
+        ],
+        fueltanks: [
+          ["weight", "Масса", "Масса топливного бака, килограммы."]
+        ]
+      };
+      (standardFields[category] || []).forEach(([name, label, description]) => {
+        const xmlPath = "component-xml:" + name + "[0]";
+        if (!schema.has(xmlPath)) {
+          schema.set(xmlPath, {
+            name, label, description,
+            xmlPath,
+            path: "component/" + name
+          });
+        }
+      });
+      const ownFields = new Map((selected.fields || []).map(field => [String(field.xmlPath || field.path), field]));
+      const fields = Array.from(schema.entries()).sort((a, b) =>
+        String(a[1].label || a[1].name).localeCompare(String(b[1].label || b[1].name), "ru")
+      );
+      $("#module-field-table").innerHTML = fields.length ? fields.map(([schemaKey, schemaField]) => {
+        const ownField = ownFields.get(schemaKey);
+        const field = ownField || schemaField;
+        const path = moduleFieldPath(selected, field);
+        const legacyPath = ownField ? ownField.path : "";
+        const value = getModuleValue(category, path, ownField ? ownField.value : "", legacyPath);
+        const assigned = !!ownField || (value != null && String(value).trim() !== "");
+        const description = field.description || "XML-параметр модуля.";
+        return '<div class="module-field-row ' + (assigned ? "assigned" : "unassigned") + '">' +
+          '<div class="module-field-copy">' +
+          '<strong title="' + esc(field.name || schemaKey) + '">' + esc(field.label || field.name || schemaKey) + '</strong>' +
+          '<small>' + esc(description) + '</small>' +
+          '<code>' + esc(field.name || schemaKey) + '</code></div>' +
+          '<input type="text" data-module-path="' + esc(path) + '" data-module-legacy-path="' + esc(legacyPath) +
+          '" aria-label="' + esc(field.label || field.name || schemaKey) + '" placeholder="Не задано" value="' + esc(value == null ? "" : value) + '">' +
+          '</div>';
+      }).join("") : '<div class="empty-state">У этого набора модулей нет распознанных XML-параметров.</div>';
+      $("#module-add").disabled = false;
+      $("#module-delete").disabled = false;
+      renderModuleLinks(selected);
     }
-    $("#module-appearance").value = ((state.editor || {}).appearanceOverrides || {})[state.moduleCategory] || "";
+    $("#module-appearance").value = ((state.editor || {}).appearanceOverrides || {})[category] || "";
+    renderModuleModelPicker();
   }
 
-  function getModuleValue(category, path, original) {
+
+
+    function getModuleValue(category, path, original, legacyPath) {
     const map = (state.editor || {}).moduleValues || {};
-    return map[category] && Object.prototype.hasOwnProperty.call(map[category], path) ? map[category][path] : original;
+    const values = map[category] || {};
+    if (Object.prototype.hasOwnProperty.call(values, path)) return values[path];
+    if (legacyPath && Object.prototype.hasOwnProperty.call(values, legacyPath)) return values[legacyPath];
+    return original;
   }
 
-  function collectModuleFields() {
+
+
+    function collectModuleFields() {
     if (!state.editor) return;
     const category = state.moduleCategory;
     state.editor.moduleValues = state.editor.moduleValues || {};
@@ -740,6 +927,8 @@
       state.editor.moduleValues[category][input.dataset.modulePath] = input.value;
     });
   }
+
+
 
   async function loadModuleLibrary() {
     const category = state.moduleCategory;
@@ -1015,11 +1204,13 @@
       const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
       renderNationSelector(result.nations || []);
       state.techRows = result.vehicles || [];
+      state.techNation = nation;
       renderTechBoard();
     } catch (error) {
       toast("Не удалось загрузить дерево наций: " + error.message, "error");
     }
   }
+
 
   function renderNationSelector(nations) {
     const available = nations.length ? nations : [
@@ -1477,7 +1668,94 @@
         renderModules();
       }
     });
-    $("#module-field-table").addEventListener("change", collectModuleFields);
+    $("#module-field-table").addEventListener("input", event => {
+      const input = event.target.closest("[data-module-path]");
+      if (!input) return;
+      collectModuleFields();
+      const row = input.closest(".module-field-row");
+      if (row) {
+        const assigned = input.value.trim() !== "";
+        row.classList.toggle("assigned", assigned);
+        row.classList.toggle("unassigned", !assigned);
+      }
+      $("#editor-save-state").textContent = "Есть несохранённые изменения";
+    });
+    $("#module-links-panel").addEventListener("change", event => {
+      const select = event.target.closest("[data-module-child-category]");
+      if (select && state.editor) {
+        const category = state.moduleCategory;
+        const parentId = select.dataset.moduleParentId;
+        const childCategory = select.dataset.moduleChildCategory;
+        state.editor.moduleLinks = state.editor.moduleLinks || {};
+        state.editor.moduleLinks[category] = state.editor.moduleLinks[category] || {};
+        state.editor.moduleLinks[category][parentId] = state.editor.moduleLinks[category][parentId] || {};
+        state.editor.moduleLinks[category][parentId][childCategory] =
+          Array.from(select.selectedOptions).map(option => option.value);
+        $("#editor-save-state").textContent = "Есть несохранённые изменения";
+      }
+      const unlock = event.target.closest("#module-unlock-select");
+      if (unlock && state.editor) {
+        const category = state.moduleCategory;
+        const parentId = unlock.dataset.moduleParentId;
+        state.editor.moduleUnlocks = state.editor.moduleUnlocks || {};
+        state.editor.moduleUnlocks[category] = state.editor.moduleUnlocks[category] || {};
+        if (unlock.value) state.editor.moduleUnlocks[category][parentId] = unlock.value;
+        else delete state.editor.moduleUnlocks[category][parentId];
+        $("#editor-save-state").textContent = "Есть несохранённые изменения";
+      }
+    });
+    $("#module-model-select").addEventListener("change", event => {
+      $("#module-appearance").value = event.target.value || "";
+      if (!state.editor) return;
+      state.editor.appearanceOverrides = state.editor.appearanceOverrides || {};
+      if (event.target.value) state.editor.appearanceOverrides[state.moduleCategory] = event.target.value;
+      else delete state.editor.appearanceOverrides[state.moduleCategory];
+      $("#editor-save-state").textContent = "Есть несохранённые изменения";
+    });
+    $("#module-add").addEventListener("click", async () => {
+      const record = currentModuleRecords()[state.moduleIndex];
+      if (!record || state.moduleCategory === "hull" || !state.selectedValidated) return;
+      const suggested = (String(record.id).slice(0, 88) + "_Copy");
+      const newModuleId = window.prompt("ID новой записи модуля:", suggested);
+      if (!newModuleId) return;
+      try {
+        collectModuleFields();
+        updateEditorFromFields();
+        const saved = await post("/api/vehicle-res/save", {
+          id: state.selectedValidated, editor: state.editor
+        });
+        state.editor = saved.editor || state.editor;
+        const result = await post("/api/module/edit", {
+          id: state.selectedValidated, category: state.moduleCategory,
+          moduleId: record.id, action: "add", newModuleId: newModuleId.trim()
+        });
+        await loadValidatedVehicle(state.selectedValidated, state.moduleCategory, result.moduleId);
+        toast("Создан модуль " + result.moduleId + ".", "success");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    });
+    $("#module-delete").addEventListener("click", async () => {
+      const record = currentModuleRecords()[state.moduleIndex];
+      if (!record || state.moduleCategory === "hull" || !state.selectedValidated) return;
+      if (!window.confirm("Удалить модуль " + record.id + " и убрать ссылки на него?")) return;
+      try {
+        collectModuleFields();
+        updateEditorFromFields();
+        const saved = await post("/api/vehicle-res/save", {
+          id: state.selectedValidated, editor: state.editor
+        });
+        state.editor = saved.editor || state.editor;
+        await post("/api/module/edit", {
+          id: state.selectedValidated, category: state.moduleCategory,
+          moduleId: record.id, action: "delete"
+        });
+        await loadValidatedVehicle(state.selectedValidated, state.moduleCategory);
+        toast("Модуль " + record.id + " удалён.", "success");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    });
     $("#shared-module-select").addEventListener("focus", loadModuleLibrary);
     $("#apply-shared-module").addEventListener("click", applySharedModule);
     $("#convert-to-shared").addEventListener("click", convertCurrentToShared);
@@ -1485,6 +1763,7 @@
       if (state.editor) {
         state.editor.appearanceOverrides = state.editor.appearanceOverrides || {};
         state.editor.appearanceOverrides[state.moduleCategory] = $("#module-appearance").value;
+      $("#editor-save-state").textContent = "Есть несохранённые изменения";
       }
     });
     ["field-technical-id", "field-name", "field-short-name", "field-description", "field-role",

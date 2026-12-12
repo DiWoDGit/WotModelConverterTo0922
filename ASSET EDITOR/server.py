@@ -417,12 +417,13 @@ def _inline_vehicle_documents(vehicle_root: ET.Element | None, translations: dic
         "turrets0", "turrets1", "turrets2", "turrets3",
     }
     hull_fields = [
-        dict(field, path=f"vehicle/{field['path']}")
+        dict(field, path=f"vehicle/{field['path']}", xmlPath=f"vehicle-xml:{field['xmlPath']}")
         for field in _flatten_fields(vehicle_root, skip_root_children=module_sections)
     ]
     result["hull"] = [{
         "id": "hull", "name": "Параметры машины",
         "source": "vehicle", "fields": hull_fields,
+        "links": {},
     }]
     for category, node in pack_engine._config_module_nodes(vehicle_root):
         category = str(category).casefold()
@@ -430,12 +431,13 @@ def _inline_vehicle_documents(vehicle_root: ET.Element | None, translations: dic
         if not prefix:
             continue
         fields = [
-            dict(field, path=f"vehicle/{field['path']}")
+            dict(field, path=f"vehicle/{field['path']}", xmlPath=f"vehicle-xml:{field['xmlPath']}")
             for field in _flatten_fields(node, prefix)
         ]
         result.setdefault(category, []).append({
             "id": _module_id(node), "name": _module_name(node, translations),
             "source": "vehicle", "fields": fields,
+            "links": _module_child_links(node, category),
         })
     return result
 
@@ -525,7 +527,125 @@ def _vehicle_module_selections(
     return selections
 
 
+
+_FIELD_METADATA = {
+    "weight": ("Масса", "Масса модуля в килограммах. Учитывается при расчёте нагрузки и подвижности."),
+    "power": ("Мощность двигателя", "Мощность двигателя в лошадиных силах."),
+    "enginepower": ("Мощность двигателя", "Мощность двигателя в лошадиных силах."),
+    "firechance": ("Вероятность возгорания", "Вероятность возгорания двигателя при его повреждении."),
+    "aimingtime": ("Время сведения", "Время, необходимое прицелу для сведения разброса."),
+    "aimtime": ("Время сведения", "Время, необходимое прицелу для сведения разброса."),
+    "reloadtime": ("Время перезарядки", "Время перезарядки орудия между выстрелами, в секундах."),
+    "clipcapacity": ("Размер барабана", "Количество снарядов в одном барабане. Пустое поле означает, что параметр не задан."),
+    "clipsize": ("Размер барабана", "Количество снарядов в одном барабане."),
+    "clipreloadtime": ("Перезарядка барабана", "Время полной перезарядки барабана, в секундах."),
+    "clipreload": ("Перезарядка барабана", "Время полной перезарядки барабана, в секундах."),
+    "shellsperclip": ("Снарядов в барабане", "Число снарядов, заряжаемых в барабан."),
+    "inclipreloadtime": ("Интервал между снарядами", "Время перезарядки между выстрелами внутри барабана."),
+    "dispersion": ("Разброс орудия", "Точность орудия: величина разброса на дистанции 100 метров."),
+    "caliber": ("Калибр", "Калибр ствола в миллиметрах."),
+    "firerate": ("Скорострельность", "Количество выстрелов в минуту."),
+    "rateoffire": ("Скорострельность", "Количество выстрелов в минуту."),
+    "damage": ("Урон", "Урон снаряда за одно попадание, в единицах прочности."),
+    "penetration": ("Бронепробиваемость", "Пробитие снаряда в миллиметрах брони."),
+    "damagetype": ("Тип урона", "Тип наносимого снарядом урона."),
+    "type": ("Тип снаряда", "Тип снаряда; конкретная механика зависит от значения XML."),
+    "maxammo": ("Боекомплект", "Максимальное количество снарядов, доступных машине."),
+    "moveuparc": ("Угол возвышения", "Максимальный угол подъёма орудия относительно горизонта."),
+    "movedownarc": ("Угол склонения", "Максимальный угол опускания орудия относительно горизонта."),
+    "mingunelevation": ("Минимальный угол орудия", "Нижний предел вертикальной наводки орудия."),
+    "maxgunelevation": ("Максимальный угол орудия", "Верхний предел вертикальной наводки орудия."),
+    "minpitch": ("Минимальный угол орудия", "Нижний предел вертикальной наводки орудия."),
+    "maxpitch": ("Максимальный угол орудия", "Верхний предел вертикальной наводки орудия."),
+    "traversespeed": ("Скорость поворота", "Скорость поворота ходовой части или башни, в градусах в секунду."),
+    "rotationalspeed": ("Скорость поворота", "Скорость вращения указанного узла, обычно в градусах в секунду."),
+    "viewrange": ("Обзор", "Дальность обнаружения целей в метрах."),
+    "signalrange": ("Дальность связи", "Дальность связи радиостанции в метрах."),
+    "loadlimit": ("Грузоподъёмность", "Максимальная допустимая масса машины с установленными модулями."),
+    "maxload": ("Грузоподъёмность", "Максимальная допустимая масса машины с установленными модулями."),
+    "speedlimit": ("Ограничение скорости", "Максимальная скорость движения, заданная для данного направления."),
+    "maxspeed": ("Максимальная скорость", "Максимальная скорость движения машины."),
+    "speedforward": ("Скорость вперёд", "Ограничение максимальной скорости движения вперёд."),
+    "speedbackward": ("Скорость назад", "Ограничение максимальной скорости движения назад."),
+    "hitpoints": ("Прочность модуля", "Количество единиц прочности модуля."),
+    "health": ("Прочность", "Количество единиц прочности указанного объекта."),
+    "maxhealth": ("Максимальная прочность", "Максимальное количество единиц прочности."),
+    "armor": ("Броня", "Толщина брони в миллиметрах; значение используется для соответствующей бронеплиты."),
+    "thickness": ("Толщина", "Толщина элемента, обычно бронеплиты, в миллиметрах."),
+    "gunposition": ("Положение орудия", "Координаты точки установки орудия относительно родительской модели."),
+    "position": ("Положение", "Координаты элемента относительно родительского узла или модели."),
+    "userstring": ("Название", "Локализуемое отображаемое название модуля."),
+    "name": ("Имя", "Идентификатор или название XML-элемента."),
+}
+
+def _field_display_metadata(name: str) -> tuple[str, str]:
+    raw = str(name or "").strip()
+    is_attribute = raw.startswith("@")
+    key = re.sub(r"[^a-z0-9]", "", raw.lstrip("@").casefold())
+    if key in _FIELD_METADATA:
+        label, description = _FIELD_METADATA[key]
+        return (f"Атрибут · {label}" if is_attribute else label, description)
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", raw.lstrip("@"))
+    spaced = re.sub(r"[_\-]+", " ", spaced).strip()
+    label = " ".join(part for part in spaced.split() if part).capitalize() or "Параметр"
+    if is_attribute:
+        label = f"Атрибут · {label}"
+    return label, (
+        f"Параметр XML «{raw}». Точное назначение зависит от типа модуля и соседних узлов; "
+        "исходное имя сохранено для проверки совместимости."
+    )
+
+
 def _flatten_fields(
+    root: ET.Element,
+    parent: str = "",
+    skip_root_children: set[str] | None = None,
+    xml_parent: str = "",
+) -> list[dict]:
+    result = []
+    skipped = {str(value).casefold() for value in (skip_root_children or set())}
+    for attribute, value in root.attrib.items():
+        path = f"{parent}/@attr:{attribute}" if parent else f"@attr:{attribute}"
+        xml_path = f"{xml_parent}/@attr:{attribute}" if xml_parent else f"@attr:{attribute}"
+        label, description = _field_display_metadata(f"@{attribute}")
+        result.append({
+            "path": path, "xmlPath": xml_path, "name": attribute,
+            "value": str(value), "label": label, "description": description,
+        })
+    siblings = list(root)
+    for index, node in enumerate(siblings):
+        if not isinstance(node.tag, str):
+            continue
+        name = _local_name(node.tag)
+        if not parent and name.casefold() in skipped:
+            continue
+        path = f"{parent}/{index}" if parent else str(index)
+        same_name_index = sum(
+            1 for previous in siblings[:index]
+            if isinstance(previous.tag, str) and _local_name(previous.tag) == name
+        )
+        xml_segment = f"{name}[{same_name_index}]"
+        xml_path = f"{xml_parent}/{xml_segment}" if xml_parent else xml_segment
+        for attribute, value in node.attrib.items():
+            label, description = _field_display_metadata(f"@{attribute}")
+            result.append({
+                "path": f"{path}/@attr:{attribute}",
+                "xmlPath": f"{xml_path}/@attr:{attribute}",
+                "name": attribute, "value": str(value),
+                "label": label, "description": description,
+            })
+        if list(node):
+            result.extend(_flatten_fields(node, path, xml_parent=xml_path))
+        elif node.text and node.text.strip():
+            label, description = _field_display_metadata(name)
+            result.append({
+                "path": path, "xmlPath": xml_path, "name": name,
+                "value": node.text.strip(), "label": label,
+                "description": description,
+            })
+    return result
+
+
     root: ET.Element,
     parent: str = "",
     skip_root_children: set[str] | None = None,
@@ -567,6 +687,20 @@ def _set_index_path(root: ET.Element, path: str, value) -> bool:
         return True
     except (ValueError, IndexError, TypeError):
         return False
+
+
+def _module_child_links(node: ET.Element, category: str) -> dict:
+    category = str(category).casefold()
+    child_name = "guns" if category == "turrets" else "shells" if category == "guns" else ""
+    if not child_name:
+        return {}
+    container = next(
+        (child for child in list(node) if _local_name(child.tag).casefold() == child_name),
+        None,
+    )
+    if container is None:
+        return {}
+    return {child_name: [_module_id(child) for child in list(container) if isinstance(child.tag, str)]}
 
 
 def _component_documents(files: dict[str, bytes], translations: dict | None = None) -> dict:
@@ -620,7 +754,7 @@ def _component_documents(files: dict[str, bytes], translations: dict | None = No
                 continue
             prefix = _element_path(root, node)
             fields = [
-                dict(field, path=f"component/{field['path']}")
+                dict(field, path=f"component/{field['path']}", xmlPath=f"component-xml:{field['xmlPath']}")
                 for field in _flatten_fields(node, prefix)
             ]
             records.append({
@@ -629,6 +763,7 @@ def _component_documents(files: dict[str, bytes], translations: dict | None = No
                 "numericId": numeric_ids.get(module_id.casefold(), ""),
                 "source": "component",
                 "fields": fields,
+                "links": _module_child_links(node, category),
             })
         components[category] = {"root": root, "records": records}
     return components
@@ -650,10 +785,15 @@ def _combine_module_documents(component_docs: dict, inline_docs: dict) -> dict:
                 continue
             # Keep full shared-component properties; use inline values when the
             # current vehicle explicitly overrides a field with the same name.
-            fields = {field["name"].casefold(): field for field in existing.get("fields", [])}
+            fields = {
+                str(field.get("xmlPath") or field["name"]).split(":", 1)[-1]: field
+                for field in existing.get("fields", [])
+            }
             for field in inline.get("fields", []):
-                fields[field["name"].casefold()] = field
+                fields[str(field.get("xmlPath") or field["name"]).split(":", 1)[-1]] = field
             existing["fields"] = list(fields.values())
+            if inline.get("links"):
+                existing["links"] = {**(existing.get("links") or {}), **inline["links"]}
             existing["name"] = inline.get("name") or existing.get("name")
     return result
 
@@ -950,7 +1090,153 @@ def _stage_rows(stage: str) -> list[dict]:
     return [_vehicle_summary("vehicle-res" if stage == "vehicle-res" else stage, model_id) for model_id in ids]
 
 
+def _set_named_xml_path(root: ET.Element, path: str, value) -> bool:
+    if root is None:
+        return False
+    node = root
+    parts = [part for part in str(path).split("/") if part]
+    if not parts:
+        return False
+    for part_index, part in enumerate(parts):
+        if part.startswith("@attr:"):
+            attribute = part[len("@attr:"):]
+            if value in (None, ""):
+                node.attrib.pop(attribute, None)
+            else:
+                node.set(attribute, str(value))
+            return True
+        match = re.fullmatch(r"(.+?)\[(\d+)\]", part)
+        if not match:
+            return False
+        tag_name, occurrence_text = match.groups()
+        occurrence = int(occurrence_text)
+        matches = [
+            child for child in list(node)
+            if isinstance(child.tag, str) and _local_name(child.tag) == tag_name
+        ]
+        while len(matches) <= occurrence:
+            qualified = tag_name
+            if isinstance(node.tag, str) and "}" in node.tag:
+                qualified = node.tag.split("}", 1)[0] + "}" + tag_name
+            matches.append(ET.SubElement(node, qualified))
+        selected = matches[occurrence]
+        if part_index == len(parts) - 1:
+            if value in (None, ""):
+                node.remove(selected)
+            else:
+                selected.text = str(value)
+            return True
+        node = selected
+    return False
+
+
+def _find_parent_node(root: ET.Element, target: ET.Element):
+    if root is None:
+        return None
+    for parent in root.iter():
+        if target in list(parent):
+            return parent
+    return None
+
+
+def _component_member_name(files: dict[str, bytes], category: str) -> str:
+    wanted = f"components/{str(category).casefold()}.xml".casefold()
+    return next(
+        (name for name in files if name.casefold() == wanted),
+        f"components/{str(category).casefold()}.xml",
+    )
+
+
+def _module_record_location(files: dict[str, bytes], vehicle_root: ET.Element | None,
+                            category: str, module_id: str):
+    category = str(category).casefold()
+    module_key = str(module_id or "").casefold()
+    if not module_key or category == "hull":
+        return None
+    member = _component_member_name(files, category)
+    component_root = _xml_root(files.get(member, b""))
+    if component_root is not None:
+        shared = next(
+            (child for child in list(component_root)
+             if _local_name(child.tag).casefold() == "shared"),
+            None,
+        )
+        candidates = list(shared) if shared is not None else [
+            child for child in list(component_root)
+            if _local_name(child.tag).casefold() not in {"ids", "icons", "xmlref"}
+        ]
+        for node in candidates:
+            if _module_id(node).casefold() == module_key:
+                parent = shared if shared is not None and node in list(shared) else component_root
+                return member, component_root, parent, node
+    if vehicle_root is not None:
+        for module_category, node in pack_engine._config_module_nodes(vehicle_root):
+            if str(module_category).casefold() != category:
+                continue
+            if _module_id(node).casefold() == module_key:
+                parent = _find_parent_node(vehicle_root, node)
+                if parent is not None:
+                    return "vehicle.xml", vehicle_root, parent, node
+    return None
+
+
 def _write_component_overrides(files: dict[str, bytes], editor: dict) -> None:
+    overrides = editor.get("moduleValues", {})
+    if not isinstance(overrides, dict):
+        return
+    component_roots = {}
+    vehicle_root = _xml_root(files.get("vehicle.xml"))
+    vehicle_changed = False
+    for category, field_values in overrides.items():
+        if not isinstance(field_values, dict):
+            continue
+        category = str(category).casefold()
+        for path, value in field_values.items():
+            path = str(path)
+            if path.startswith("component-xml:"):
+                _, module_id, named_path = path.split(":", 2)
+                location = _module_record_location(files, vehicle_root, category, module_id)
+                if location is None:
+                    continue
+                filename, root, _parent, module_node = location
+                if _set_named_xml_path(module_node, named_path, value):
+                    if filename == "vehicle.xml":
+                        vehicle_root, vehicle_changed = root, True
+                    else:
+                        component_roots[filename] = root
+            elif path.startswith("vehicle-xml:"):
+                _, module_id, named_path = path.split(":", 2)
+                if module_id.casefold() == "hull":
+                    filename, root, target = "vehicle.xml", vehicle_root, vehicle_root
+                else:
+                    location = _module_record_location(files, vehicle_root, category, module_id)
+                    if location is None:
+                        continue
+                    filename, root, _parent, target = location
+                if _set_named_xml_path(target, named_path, value):
+                    if filename == "vehicle.xml":
+                        vehicle_root, vehicle_changed = root, True
+                    else:
+                        component_roots[filename] = root
+            elif path.startswith("vehicle/"):
+                if _set_index_path(vehicle_root, path[len("vehicle/"):], value):
+                    vehicle_changed = True
+            else:
+                filename = _component_member_name(files, category)
+                component_root = component_roots.setdefault(
+                    filename, _xml_root(files.get(filename, b""))
+                )
+                relative_path = path[len("component/"):] if path.startswith("component/") else path
+                _set_index_path(component_root, relative_path, value)
+    for filename, root in component_roots.items():
+        if root is not None:
+            ET.indent(root, space="  ")
+            files[filename] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    if vehicle_changed and vehicle_root is not None:
+        ET.indent(vehicle_root, space="  ")
+        files["vehicle.xml"] = ET.tostring(vehicle_root, encoding="utf-8", xml_declaration=True)
+
+
     overrides = editor.get("moduleValues", {})
     if not isinstance(overrides, dict):
         return
@@ -1081,7 +1367,7 @@ def _apply_appearance_overrides(files: dict[str, bytes], editor: dict) -> None:
                 vehicle_changed = True
             continue
 
-        filename = f"components/{category}.xml"
+        filename = _component_member_name(files, category)
         if filename not in files:
             continue
         root = _xml_root(files[filename])
@@ -1494,6 +1780,57 @@ def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: st
     )
 
 
+def _apply_module_links(files: dict[str, bytes], editor: dict) -> None:
+    links = editor.get("moduleLinks", {})
+    if not isinstance(links, dict) or not links:
+        return
+    vehicle_root = _xml_root(files.get("vehicle.xml"))
+    changed_components = {}
+    vehicle_changed = False
+    for parent_category, child_category in (("turrets", "guns"), ("guns", "shells")):
+        selected_by_parent = links.get(parent_category, {})
+        if not isinstance(selected_by_parent, dict):
+            continue
+        for parent_id, child_ids in selected_by_parent.items():
+            parent_id = _safe_id(parent_id)
+            if not isinstance(child_ids, list):
+                continue
+            location = _module_record_location(files, vehicle_root, parent_category, parent_id)
+            if location is None:
+                raise ValueError(f"Не найден модуль {parent_category}/{parent_id} для назначения {child_category}")
+            filename, root, _parent, module_node = location
+            container = next(
+                (child for child in list(module_node)
+                 if _local_name(child.tag).casefold() == child_category),
+                None,
+            )
+            if container is None:
+                container = ET.SubElement(module_node, child_category)
+            for child in list(container):
+                container.remove(child)
+            seen = set()
+            for child_id in child_ids:
+                child_id = _safe_id(child_id)
+                if child_id.casefold() in seen:
+                    continue
+                if _module_record_location(files, vehicle_root, child_category, child_id) is None:
+                    raise ValueError(
+                        f"Не найден дочерний модуль {child_category}/{child_id}"
+                    )
+                seen.add(child_id.casefold())
+                ET.SubElement(container, child_id).text = "shared"
+            if filename == "vehicle.xml":
+                vehicle_root, vehicle_changed = root, True
+            else:
+                changed_components[filename] = root
+    for filename, root in changed_components.items():
+        ET.indent(root, space="  ")
+        files[filename] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    if vehicle_changed and vehicle_root is not None:
+        ET.indent(vehicle_root, space="  ")
+        files["vehicle.xml"] = ET.tostring(vehicle_root, encoding="utf-8", xml_declaration=True)
+
+
 def _save_validated(model_id: str, editor: dict) -> dict:
     model_id = _safe_id(model_id)
     target = VALIDATED_DIR / f"{model_id}.zip"
@@ -1515,7 +1852,7 @@ def _save_validated(model_id: str, editor: dict) -> dict:
         "tier", "nation", "purchasePrice", "purchaseCurrency", "prices",
         "researchExperience", "nextVehicleId", "gridRow", "gridColumn",
         "treeCoordinatesSet", "sharedModules", "moduleValues", "appearanceOverrides",
-        "moduleSelection", "gunSettings", "armorValues",
+        "moduleSelection", "moduleLinks", "moduleUnlocks", "gunSettings", "armorValues",
     }
     old_tier = existing.get("tier")
     tier_changed = "tier" in editor and str(editor.get("tier")) != str(old_tier)
@@ -1527,6 +1864,7 @@ def _save_validated(model_id: str, editor: dict) -> dict:
     _normalise_editor_economy(existing)
     existing["archiveId"] = model_id
     _apply_shared_modules(files, existing, model_id)
+    _apply_module_links(files, existing)
     _apply_appearance_overrides(files, existing)
     _apply_editor_to_files(files, existing, model_id)
     files[EDITOR_MEMBER] = json.dumps(
@@ -1609,6 +1947,44 @@ def _model_visual_primitive_pairs(names: set[str]) -> list[tuple[str, str]]:
         and not any(part.casefold().startswith("collision") for part in PurePosixPath(name).parts)
     ]
     visuals.sort(key=lambda name: (
+        0 if "lod1" in {part.casefold() for part in PurePosixPath(name).parts} else
+        1 if "lod0" in {part.casefold() for part in PurePosixPath(name).parts} else 2,
+        0 if "hull" in PurePosixPath(name).name.casefold() else 1,
+        0 if PurePosixPath(name).suffix.casefold() == ".visual_processed" else 1,
+        len(name), name.casefold(),
+    ))
+    pairs = []
+    for visual in visuals:
+        suffix = PurePosixPath(visual).suffix.casefold()
+        primitive_suffixes = ((".primitives_processed", ".primitives")
+                              if suffix == ".visual_processed"
+                              else (".primitives", ".primitives_processed"))
+        path = PurePosixPath(visual)
+        primitive = next((str(path.with_suffix(suffix))
+                          for suffix in primitive_suffixes
+                          if str(path.with_suffix(suffix)) in names), "")
+        if primitive:
+            pairs.append((visual, primitive))
+    lod1_pairs = [
+        pair for pair in pairs
+        if "lod1" in {part.casefold() for part in PurePosixPath(pair[0]).parts}
+    ]
+    if lod1_pairs:
+        return lod1_pairs
+    lod0_pairs = [
+        pair for pair in pairs
+        if "lod0" in {part.casefold() for part in PurePosixPath(pair[0]).parts}
+    ]
+    return lod0_pairs or pairs
+
+
+    visuals = [
+        name for name in names
+        if PurePosixPath(name).suffix.casefold() in {".visual_processed", ".visual"}
+        and "normal" in {part.casefold() for part in PurePosixPath(name).parts}
+        and not any(part.casefold().startswith("collision") for part in PurePosixPath(name).parts)
+    ]
+    visuals.sort(key=lambda name: (
         0 if "lod0" in {part.casefold() for part in PurePosixPath(name).parts} else 1,
         0 if "hull" in PurePosixPath(name).name.casefold() else 1,
         0 if PurePosixPath(name).suffix.casefold() == ".visual_processed" else 1,
@@ -1641,7 +2017,7 @@ def _model_mesh(archive_path: Path) -> dict:
             sources = []
             if not visual_pairs:
                 _write_asset_log(f"[MODEL] {archive_path.name}: normal visual/primitive file pairs were not found.")
-            for visual_name, primitive_name in visual_pairs[:12]:
+            for visual_name, primitive_name in visual_pairs[:8]:
                 try:
                     visual_root = models.decode_datasection(
                         archive.read(visual_name), preserve_types=True
@@ -1710,7 +2086,7 @@ def _model_mesh(archive_path: Path) -> dict:
                         for start_index, triangle_count, material_index in groups:
                             material_name = materials[material_index] if material_index < len(materials) else materials[0]
                             for triangle_index in range(triangle_count):
-                                if len(triangles) >= 10000:
+                                if len(triangles) >= 6000:
                                     break
                                 offset = start_index + triangle_index * 3
                                 indices = index_values[offset:offset + 3]
@@ -1727,11 +2103,11 @@ def _model_mesh(archive_path: Path) -> dict:
                                     "material": material_name,
                                     "materialIndex": material_index,
                                 })
-                            if len(triangles) >= 10000:
+                            if len(triangles) >= 6000:
                                 break
                     if triangles:
                         sources.append(visual_name)
-                    if len(triangles) >= 10000:
+                    if len(triangles) >= 6000:
                         break
                 except Exception as exc:
                     _write_asset_log(
@@ -1991,6 +2367,7 @@ def _tree_archive_summary(stage: str, archive_path: Path, nation: str) -> dict |
                 "purchasePrice": editor.get("purchasePrice") or 0,
                 "researchExperience": editor.get("researchExperience") or 0,
                 "nextVehicleId": editor.get("nextVehicleId") or "",
+                "moduleUnlocks": editor.get("moduleUnlocks") or {},
                 "stage": stage,
             }
     except (OSError, zipfile.BadZipFile, RuntimeError, KeyError, ValueError):
@@ -2155,6 +2532,7 @@ def _tree_data(nation: str | None = None) -> list[dict]:
             "nextVehicleId": main.get("nextVehicleId", ""),
             "gridRow": row_num, "gridColumn": column_num,
             "treeChildren": children, "treeParents": parents,
+            "moduleUnlocks": main.get("moduleUnlocks", {}),
             "converted": is_converted, "validated": has_slot,
             "vehicleRes": bool(vehicle_res), "sourceStage": source_stage,
             "hasIdSlot": has_slot, "status": status, "image": main.get("image", ""),
@@ -2162,15 +2540,29 @@ def _tree_data(nation: str | None = None) -> list[dict]:
 
     for key, stock in stock_nodes.items():
         add_row(stock["technicalId"], stock, None)
-    # Include custom converted IDs that do not have a node in the original stock tree.
-    for stage_name in ("vehicle_res", "converted", "extracted"):
-        for item in archives[f"{stage_name}_by_archive"].values():
-            technical_id = str(item.get("technicalId") or item["id"])
-            add_row(technical_id, stock_nodes.get(technical_id.casefold()), item)
-
     by_technical_id = {
         row["technicalId"].casefold(): row for row in rows
     }
+    for row in rows:
+        unlocks = row.get("moduleUnlocks", {})
+        if not isinstance(unlocks, dict):
+            continue
+        for _category, module_targets in unlocks.items():
+            if not isinstance(module_targets, dict):
+                continue
+            for _module_id, target_id in module_targets.items():
+                target = by_technical_id.get(str(target_id or "").casefold())
+                if not target or target is row:
+                    continue
+                if target["technicalId"].casefold() not in {
+                    value.casefold() for value in row["treeChildren"]
+                }:
+                    row["treeChildren"].append(target["technicalId"])
+                if row["technicalId"].casefold() not in {
+                    value.casefold() for value in target["treeParents"]
+                }:
+                    target["treeParents"].append(row["technicalId"])
+
     for row in rows:
         next_id = str(row.get("nextVehicleId") or "").casefold()
         target = by_technical_id.get(next_id)
@@ -2269,11 +2661,10 @@ def _build_techtrees() -> dict:
                 column_node = ET.SubElement(node, "column")
             column_node.text = str(max(1, int(row.get("gridColumn") or 1)))
             old_lines = node.find("lines")
-            stock_children = [
-                child.tag.rsplit("}", 1)[-1]
-                for child in list(old_lines or [])
-                if isinstance(child.tag, str)
-            ]
+            stock_children = list(dict.fromkeys(
+                [child.tag.rsplit("}", 1)[-1] for child in list(old_lines or []) if isinstance(child.tag, str)]
+                + list(row.get("treeChildren") or [])
+            ))
             if old_lines is not None:
                 node.remove(old_lines)
             next_id = str(row.get("nextVehicleId") or "").strip()
@@ -2612,6 +3003,146 @@ def _copy_validated(model_id: str, overwrite: bool = False) -> dict:
 _copy_vehicle_res = _copy_validated
 
 
+def _edit_module_record(model_id: str, category: str, module_id: str,
+                        action: str, new_module_id: str = "") -> dict:
+    model_id = _safe_id(model_id)
+    category = str(category or "").casefold()
+    if category not in MODULE_CATEGORIES or category == "hull":
+        raise ValueError("Для этой категории нельзя добавлять или удалять отдельные модули")
+    module_id = _safe_id(module_id)
+    target = VALIDATED_DIR / f"{model_id}.zip"
+    if not target.is_file():
+        raise FileNotFoundError(f"VehicleRes/{model_id}.zip не найден")
+    files = _archive_files(target)
+    vehicle_root = _xml_root(files.get("vehicle.xml"))
+    location = _module_record_location(files, vehicle_root, category, module_id)
+    if location is None:
+        raise ValueError(f"Модуль {category}/{module_id} не найден")
+    filename, root, parent, node = location
+    try:
+        editor = json.loads(files.get(EDITOR_MEMBER, b"{}").decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        editor = {}
+    if not isinstance(editor, dict):
+        editor = {}
+    xml_roots = {}
+
+    if action == "add":
+        new_module_id = _safe_id(new_module_id)
+        if new_module_id.casefold() == module_id.casefold():
+            raise ValueError("Новый модуль должен иметь другой ID")
+        if _module_record_location(files, vehicle_root, category, new_module_id):
+            raise ValueError(f"Модуль {new_module_id} уже существует")
+        clone = ET.fromstring(ET.tostring(node, encoding="utf-8"))
+        clone.tag = new_module_id
+        parent.insert(list(parent).index(node) + 1, clone)
+        ids_section = next(
+            (child for child in list(root)
+             if _local_name(child.tag).casefold() == "ids"),
+            None,
+        )
+        if ids_section is not None:
+            if any(_module_id(entry).casefold() == new_module_id.casefold()
+                   for entry in list(ids_section)):
+                raise ValueError(f"ID модуля {new_module_id} уже зарегистрирован")
+            numeric_values = []
+            for entry in list(ids_section):
+                try:
+                    numeric_values.append(int((entry.text or "").strip()))
+                except ValueError:
+                    continue
+            ET.SubElement(ids_section, new_module_id).text = str(max(numeric_values + [0]) + 1)
+        editor.setdefault("moduleSelection", {})[category] = new_module_id
+        xml_roots[filename] = root
+        result_id = new_module_id
+    elif action == "delete":
+        if len(list(parent)) == 1 and _local_name(parent.tag).casefold() == "shared":
+            raise ValueError("Нельзя удалить единственный модуль из общего каталога")
+        parent.remove(node)
+        ids_section = next(
+            (child for child in list(root)
+             if _local_name(child.tag).casefold() == "ids"),
+            None,
+        )
+        if ids_section is not None:
+            for entry in list(ids_section):
+                if _module_id(entry).casefold() == module_id.casefold():
+                    ids_section.remove(entry)
+        xml_roots[filename] = root
+        reference_containers = {
+            "chassis", "engines", "radios", "fueltanks", "turrets0",
+            "turrets1", "turrets2", "turrets3", "guns", "shells",
+        }
+        for member, payload in list(files.items()):
+            if member.casefold().endswith(".xml") and (
+                member.casefold().startswith("components/") or member == "vehicle.xml"
+            ):
+                parsed = xml_roots.get(member)
+                if parsed is None:
+                    parsed = vehicle_root if member == "vehicle.xml" else _xml_root(payload)
+                if parsed is None:
+                    continue
+                for container in list(parsed.iter()):
+                    if _local_name(container.tag).casefold() not in reference_containers:
+                        continue
+                    for child in list(container):
+                        if (
+                            _module_id(child).casefold() == module_id.casefold()
+                            and (not list(child) or (child.text or "").strip().casefold() == "shared")
+                        ):
+                            container.remove(child)
+                xml_roots[member] = parsed
+                if member == "vehicle.xml":
+                    vehicle_root = parsed
+        selection = editor.get("moduleSelection", {})
+        if isinstance(selection, dict) and str(selection.get(category) or "").casefold() == module_id.casefold():
+            selection.pop(category, None)
+        for key in ("moduleLinks", "moduleUnlocks", "sharedModules"):
+            mapping = editor.get(key, {})
+            if not isinstance(mapping, dict):
+                continue
+            for _parent_category, category_mapping in list(mapping.items()):
+                if not isinstance(category_mapping, dict):
+                    continue
+                category_mapping.pop(module_id, None)
+                for parent_id, value in list(category_mapping.items()):
+                    if isinstance(value, dict):
+                        if str(value.get("moduleId") or "").casefold() == module_id.casefold():
+                            category_mapping.pop(parent_id, None)
+                            continue
+                        for child_key, child_value in list(value.items()):
+                            if isinstance(child_value, list):
+                                value[child_key] = [
+                                    item for item in child_value
+                                    if str(item).casefold() != module_id.casefold()
+                                ]
+                            elif str(child_value).casefold() == module_id.casefold():
+                                value.pop(child_key, None)
+                    elif isinstance(value, list):
+                        category_mapping[parent_id] = [
+                            item for item in value
+                            if str(item).casefold() != module_id.casefold()
+                        ]
+        result_id = module_id
+    else:
+        raise ValueError("Неизвестное действие с модулем")
+
+    for member, parsed in xml_roots.items():
+        if parsed is None:
+            continue
+        ET.indent(parsed, space="  ")
+        files[member] = ET.tostring(parsed, encoding="utf-8", xml_declaration=True)
+    files[EDITOR_MEMBER] = json.dumps(editor, ensure_ascii=False, indent=2).encode("utf-8")
+    manifest = {}
+    try:
+        manifest = json.loads(files.get("sha.json", b"{}").decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        manifest = {}
+    _refresh_manifest(files, manifest)
+    _write_stored_zip(target, files)
+    return {"action": action, "category": category, "moduleId": result_id, "archiveId": model_id}
+
+
 def _save_vehicle_res(model_id: str, editor: dict) -> dict:
     model_id = _safe_id(model_id)
     target = VALIDATED_DIR / f"{model_id}.zip"
@@ -2851,6 +3382,12 @@ class EditorHandler(BaseHTTPRequestHandler):
                 if not isinstance(editor, dict):
                     raise ValueError("editor должен быть объектом")
                 self._json({"editor": _save_vehicle_res(data.get("id", ""), editor)})
+            elif route == "/api/module/edit":
+                self._json(_edit_module_record(
+                    data.get("id", ""), data.get("category", ""),
+                    data.get("moduleId", ""), data.get("action", ""),
+                    data.get("newModuleId", ""),
+                ))
             elif route == "/api/id-grid/save":
                 self._json(_save_id_grid(data.get("nation", ""), data.get("slots")))
             elif route == "/api/collision/open":

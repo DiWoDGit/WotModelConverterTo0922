@@ -698,5 +698,153 @@ class AssetEditorFeatureTests(unittest.TestCase):
         self.assertEqual(set(by_tech), {"a01_tank"})
         self.assertEqual(set(by_archive), {"a01_tank"})
 
+
+    def test_tree_data_excludes_archive_ids_missing_from_nation_xml(self):
+        stock = {
+            "technicalId": "Root", "gridRow": 1, "gridColumn": 1,
+            "treeChildren": [], "treeParents": [],
+        }
+        archives = {
+            "extracted_by_tech": {}, "extracted_by_archive": {},
+            "converted_by_tech": {}, "converted_by_archive": {
+                "CustomTank": {"id": "CustomTank", "technicalId": "CustomTank", "nation": "usa"},
+            },
+            "vehicle_res_by_tech": {}, "vehicle_res_by_archive": {},
+        }
+        with (
+            patch.object(asset_server, "_tree_xml_nodes", return_value={"root": stock}),
+            patch.object(asset_server, "_nation_archives", return_value=archives),
+            patch.object(asset_server, "_read_id_grid", return_value=[None] * 256),
+        ):
+            rows = asset_server._tree_data("usa")
+        self.assertEqual([row["technicalId"] for row in rows], ["Root"])
+
+    def test_module_fields_have_russian_labels_and_stable_xml_paths(self):
+        root = asset_server.ET.fromstring(
+            "<Gun><reloadTime>8.5</reloadTime><clipCapacity>6</clipCapacity></Gun>"
+        )
+        fields = asset_server._flatten_fields(root)
+        by_name = {field["name"]: field for field in fields}
+        self.assertEqual(by_name["reloadTime"]["label"], "Время перезарядки")
+        self.assertIn("reloadTime[0]", by_name["reloadTime"]["xmlPath"])
+        self.assertEqual(by_name["clipCapacity"]["label"], "Размер барабана")
+        self.assertTrue(by_name["clipCapacity"]["description"])
+
+    def test_named_xml_paths_can_create_and_clear_optional_module_fields(self):
+        root = asset_server.ET.fromstring("<Gun><reloadTime>8.5</reloadTime></Gun>")
+        self.assertTrue(asset_server._set_named_xml_path(root, "clipCapacity[0]", "6"))
+        self.assertEqual(root.findtext("clipCapacity"), "6")
+        self.assertTrue(asset_server._set_named_xml_path(root, "clipCapacity[0]", ""))
+        self.assertIsNone(root.find("clipCapacity"))
+
+    def test_module_relationships_read_guns_and_shells(self):
+        turret = asset_server.ET.fromstring(
+            "<Turret_A><guns><Gun_A>shared</Gun_A><Gun_B>shared</Gun_B></guns></Turret_A>"
+        )
+        gun = asset_server.ET.fromstring(
+            "<Gun_A><shells><Shell_AP>shared</Shell_AP><Shell_HE>shared</Shell_HE></shells></Gun_A>"
+        )
+        self.assertEqual(
+            asset_server._module_child_links(turret, "turrets"),
+            {"guns": ["Gun_A", "Gun_B"]},
+        )
+        self.assertEqual(
+            asset_server._module_child_links(gun, "guns"),
+            {"shells": ["Shell_AP", "Shell_HE"]},
+        )
+
+    def test_model_preview_prefers_lod1_when_it_is_available(self):
+        names = {
+            "vehicles/ussr/Tank/normal/lod0/hull.visual",
+            "vehicles/ussr/Tank/normal/lod0/hull.primitives",
+            "vehicles/ussr/Tank/normal/lod1/hull.visual",
+            "vehicles/ussr/Tank/normal/lod1/hull.primitives",
+        }
+        self.assertEqual(
+            asset_server._model_visual_primitive_pairs(names),
+            [(
+                "vehicles/ussr/Tank/normal/lod1/hull.visual",
+                "vehicles/ussr/Tank/normal/lod1/hull.primitives",
+            )],
+        )
+
+    def test_module_parameter_override_creates_optional_clip_field(self):
+        files = {
+            "components/guns.xml": b"""<root><ids><Gun_A>37</Gun_A></ids><shared>
+                <Gun_A><reloadTime>8.5</reloadTime></Gun_A>
+            </shared></root>""",
+        }
+        asset_server._write_component_overrides(files, {
+            "moduleValues": {
+                "guns": {"component-xml:Gun_A:clipCapacity[0]": "6"}
+            }
+        })
+        root = asset_server.ET.fromstring(files["components/guns.xml"])
+        self.assertEqual(root.findtext("shared/Gun_A/clipCapacity"), "6")
+
+    def test_module_links_write_guns_into_turrets_and_shells_into_guns(self):
+        files = {
+            "components/turrets.xml": b"""<root><shared>
+                <Turret_A><weight>10</weight></Turret_A>
+            </shared></root>""",
+            "components/guns.xml": b"""<root><shared>
+                <Gun_A><reloadTime>8</reloadTime></Gun_A>
+                <Gun_B><reloadTime>9</reloadTime></Gun_B>
+            </shared></root>""",
+            "components/shells.xml": b"""<root><Shell_AP><damage>240</damage></Shell_AP>
+                <Shell_HE><damage>320</damage></Shell_HE></root>""",
+        }
+        asset_server._apply_module_links(files, {
+            "moduleLinks": {
+                "turrets": {"Turret_A": {"guns": ["Gun_A", "Gun_B"]}},
+                "guns": {"Gun_A": {"shells": ["Shell_AP", "Shell_HE"]}},
+            }
+        })
+        turret_root = asset_server.ET.fromstring(files["components/turrets.xml"])
+        gun_root = asset_server.ET.fromstring(files["components/guns.xml"])
+        self.assertEqual(
+            [child.tag for child in turret_root.findall("shared/Turret_A/guns")[0]],
+            ["Gun_A", "Gun_B"],
+        )
+        self.assertEqual(turret_root.findtext("shared/Turret_A/guns/Gun_A"), "shared")
+        self.assertEqual(gun_root.findtext("shared/Gun_A/shells/Shell_HE"), "shared")
+
+    def test_module_copy_and_delete_updates_catalogue_ids(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            archive_path = directory / "Tank.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("components/guns.xml", """<root><ids><Gun_A>37</Gun_A></ids><shared>
+                    <Gun_A><reloadTime>8</reloadTime></Gun_A>
+                    </shared></root>""")
+                archive.writestr(
+                    "components/turrets.xml",
+                    """<root><shared><Turret_A><guns>
+                    <Gun_B>shared</Gun_B></guns></Turret_A></shared></root>""",
+                )
+                archive.writestr("vehicle.xml", "<root/>")
+                archive.writestr("editor.json", json.dumps({
+                    "moduleSelection": {"guns": "Gun_A"},
+                    "moduleLinks": {"turrets": {"Turret_A": {"guns": ["Gun_A", "Gun_B"]}}},
+                }))
+                archive.writestr("sha.json", "{}")
+            with patch.object(asset_server, "VALIDATED_DIR", directory):
+                added = asset_server._edit_module_record("Tank", "guns", "Gun_A", "add", "Gun_B")
+                with zipfile.ZipFile(archive_path) as archive:
+                    copied = asset_server.ET.fromstring(archive.read("components/guns.xml"))
+                    editor = json.loads(archive.read("editor.json"))
+                self.assertEqual(copied.findtext("ids/Gun_B"), "38")
+                self.assertEqual(copied.findtext("shared/Gun_B/reloadTime"), "8")
+                self.assertEqual(editor["moduleSelection"]["guns"], "Gun_B")
+                self.assertEqual(added["moduleId"], "Gun_B")
+                asset_server._edit_module_record("Tank", "guns", "Gun_B", "delete")
+                with zipfile.ZipFile(archive_path) as archive:
+                    deleted = asset_server.ET.fromstring(archive.read("components/guns.xml"))
+                    turret_deleted = asset_server.ET.fromstring(archive.read("components/turrets.xml"))
+                    editor_deleted = json.loads(archive.read("editor.json"))
+                self.assertIsNone(deleted.find("ids/Gun_B"))
+                self.assertIsNone(deleted.find("shared/Gun_B"))
+                self.assertIsNone(turret_deleted.find("shared/Turret_A/guns/Gun_B"))
+                self.assertEqual(editor_deleted["moduleLinks"]["turrets"]["Turret_A"]["guns"], ["Gun_A"])
 if __name__ == "__main__":
     unittest.main()
