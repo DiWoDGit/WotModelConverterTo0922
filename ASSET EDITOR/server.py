@@ -3009,8 +3009,6 @@ def _edit_module_record(model_id: str, category: str, module_id: str,
         xml_roots[filename] = root
         result_id = new_module_id
     elif action == "delete":
-        if len(list(parent)) == 1 and _local_name(parent.tag).casefold() == "shared":
-            raise ValueError("Нельзя удалить единственный модуль из общего каталога")
         parent.remove(node)
         ids_section = next(
             (child for child in list(root)

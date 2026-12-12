@@ -862,6 +862,11 @@ class AssetEditorFeatureTests(unittest.TestCase):
                 self.assertIsNone(deleted.find("shared/Gun_B"))
                 self.assertIsNone(turret_deleted.find("shared/Turret_A/guns/Gun_B"))
                 self.assertEqual(editor_deleted["moduleLinks"]["turrets"]["Turret_A"]["guns"], ["Gun_A"])
+                asset_server._edit_module_record("Tank", "guns", "Gun_A", "delete")
+                with zipfile.ZipFile(archive_path) as archive:
+                    final_catalogue = asset_server.ET.fromstring(archive.read("components/guns.xml"))
+                self.assertIsNone(final_catalogue.find("ids/Gun_A"))
+                self.assertIsNone(final_catalogue.find("shared/Gun_A"))
 
     def test_id_grid_pool_keeps_converted_archives_outside_the_nation_tree(self):
         archive = {
