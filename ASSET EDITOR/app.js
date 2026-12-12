@@ -113,9 +113,9 @@
     $("#stat-ids").textContent = status.ids;
     $("#stat-extracted").textContent = status.extracted;
     $("#stat-converted").textContent = status.converted;
-    $("#stat-validated").textContent = status.vehicleRes == null ? status.validated : status.vehicleRes;
+    $("#stat-validated").textContent = status.validated;
     $("#converted-total").textContent = status.converted + " MACHINES";
-    $("#validated-total").textContent = (status.vehicleRes == null ? status.validated : status.vehicleRes) + " MACHINES";
+    $("#validated-total").textContent = status.vehicleRes + " MACHINES";
     $("#packing-destination").textContent = (status.settings.legacy_client || "") + "/res_mods/0.9.22.0.1";
     $("#path-label").textContent = (status.settings.ru_client || "") + "  ·  " + (status.settings.eu_client || "");
     $("#server-dot").classList.add("online");
@@ -183,7 +183,8 @@
   }
 
   function sourceStatus(row) {
-    if (row.vehicleRes || row.validated) return '<span class="row-state done">VehicleRes</span>';
+    if (row.validated) return '<span class="row-state done">Validated · в игре</span>';
+    if (row.vehicleRes) return '<span class="row-state done">VehicleRes</span>';
     if (row.converted) return '<span class="row-state done">Converted</span>';
     if (row.extracted) return '<span class="row-state">Extracted</span>';
     return '<span class="row-state">Не извлечена</span>';
