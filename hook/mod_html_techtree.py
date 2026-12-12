@@ -81,6 +81,32 @@ def _html_page_path():
             selected, os.path.getsize(selected),
             time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(selected))),
             repr(matches)))
+        page_dir = os.path.dirname(selected)
+        resources = (
+            'techtree.js',
+            'techtree.css',
+            os.path.join('assets', 'frames', '1.png'),
+            os.path.join('assets', 'nodes', 'node', '1.png'),
+            os.path.join('assets', 'sprites', 'DefineSprite_9_NationButtonSkinned', '1.png')
+        )
+        for resource in resources:
+            resource_path = os.path.join(page_dir, resource)
+            if os.path.isfile(resource_path):
+                _html_log('HTML RESOURCE FOUND path=%s size=%s' % (
+                    resource_path, os.path.getsize(resource_path)))
+            else:
+                _html_log('HTML RESOURCE MISSING path=%s' % resource_path, level='ERROR')
+        try:
+            stream = open(selected, 'rb')
+            try:
+                page_source = stream.read()
+            finally:
+                stream.close()
+            for marker in ('techtree.js', 'techtree.css'):
+                _html_log('HTML PAGE CHECK marker=%s present=%s' % (
+                    marker, marker in page_source))
+        except Exception as error:
+            _html_log_exception('HTML PAGE CHECK FAILED path=%s' % selected, error)
         return selected
 
     _html_log(
@@ -276,6 +302,7 @@ class HTMLTechTreeView(BrowserView):
             _html_log('VIEW INIT created TTListenerDecorator=%s' % self._listener.__class__.__name__)
             self._currentNation = None
             self._viewSizeSeen = False
+            self._diagnosticBrowser = None
             self._filterHandler = self.__filter_navigation
             self._canBeClosed = True
             self._override = ''
@@ -313,6 +340,58 @@ class HTMLTechTreeView(BrowserView):
                     width, height),
                 error)
             raise
+
+    def _BrowserView__configureBrowser(self):
+        """Observe the underlying WebBrowser after BrowserView finishes async setup."""
+        stage = 'call BrowserView browser configuration'
+        try:
+            BrowserView._BrowserView__configureBrowser(self)
+            browser = getattr(self, '_BrowserView__browser', None)
+            if browser is None:
+                _html_log('CEF BROWSER CONFIGURE COMPLETE browser=None; BrowserController did not return a browser')
+                return
+            _html_log('CEF BROWSER CONFIGURE COMPLETE browser=%s hasBrowser=%s url=%s baseUrl=%s' % (
+                type(browser).__name__,
+                getattr(browser, 'hasBrowser', None),
+                getattr(browser, 'url', None),
+                getattr(browser, 'baseUrl', None)))
+            if browser is self._diagnosticBrowser:
+                return
+            self._detach_browser_diagnostics()
+            browser.onLoadStart += self._on_browser_load_start
+            browser.onLoadEnd += self._on_browser_load_end
+            browser.onReadyToShowContent += self._on_browser_dom_ready
+            self._diagnosticBrowser = browser
+            _html_log('CEF BROWSER EVENT HANDLERS ATTACHED')
+        except Exception as error:
+            _html_log_exception('CEF BROWSER CONFIGURE FAILED stage=%s' % stage, error)
+            raise
+
+    def _on_browser_load_start(self, url):
+        _html_log('CEF MAIN FRAME LOAD START url=%s' % url)
+
+    def _on_browser_load_end(self, url, is_loaded=True, http_status_code=None):
+        _html_log('CEF MAIN FRAME LOAD END url=%s is_loaded=%s http_status=%s' % (
+            url, is_loaded, http_status_code),
+            level='INFO' if is_loaded and not (http_status_code and http_status_code >= 400) else 'ERROR')
+
+    def _on_browser_dom_ready(self, url):
+        _html_log('CEF DOM READY url=%s' % url)
+
+    def _detach_browser_diagnostics(self):
+        browser = getattr(self, '_diagnosticBrowser', None)
+        if browser is None:
+            return
+        for event_name, handler in (
+                ('onLoadStart', self._on_browser_load_start),
+                ('onLoadEnd', self._on_browser_load_end),
+                ('onReadyToShowContent', self._on_browser_dom_ready)):
+            try:
+                getattr(browser, event_name).__isub__(handler)
+            except Exception as error:
+                _html_log_exception('CEF BROWSER EVENT DETACH FAILED event=%s' % event_name, error)
+        self._diagnosticBrowser = None
+        _html_log('CEF BROWSER EVENT HANDLERS DETACHED')
 
     def _resolve_load_ctx(self, ctx):
         nation = ctx.get('nation')
@@ -498,7 +577,14 @@ class HTMLTechTreeView(BrowserView):
                     logging_error)
 
     def __filter_navigation(self, url, tags):
+        bridge_candidate = 'wot-techtree.local' in url or 'wot_client_param' in url
+        if bridge_candidate:
+            _html_log('CEF BRIDGE NAVIGATION SEEN url=%s tags=%s expected_tag=%s matched=%s' % (
+                url, repr(tags), _QUERY_TAG, _QUERY_TAG in tags))
         if _QUERY_TAG not in tags:
+            if bridge_candidate:
+                _html_log('CEF BRIDGE NAVIGATION TAG MISMATCH url=%s tags=%s' % (
+                    url, repr(tags)), level='ERROR')
             return BrowserFilterResult()
         _html_log('CEF NAVIGATION INTERCEPTED url=%s tags=%s' % (url, repr(tags)))
         try:
@@ -682,6 +768,7 @@ class HTMLTechTreeView(BrowserView):
             raise
 
     def _dispose(self):
+        self._detach_browser_diagnostics()
         browser = getattr(self, '_BrowserView__browser', None)
         _html_log('VIEW DISPOSE START nation=%s viewSize_seen=%s browser_ready=%s browser_type=%s' % (
             self._currentNation, self._viewSizeSeen, browser is not None,

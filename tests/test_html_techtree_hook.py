@@ -113,6 +113,27 @@ class HtmlTechTreeHookTests(unittest.TestCase):
             for node in ast.walk(view_size)
         ))
 
+    def test_browser_async_load_completion_and_dom_ready_are_logged(self):
+        source = HOOK.read_text(encoding="utf-8")
+        self.assertIn("def _BrowserView__configureBrowser(self):", source)
+        self.assertIn("BrowserView._BrowserView__configureBrowser(self)", source)
+        self.assertIn("CEF MAIN FRAME LOAD START", source)
+        self.assertIn("CEF MAIN FRAME LOAD END", source)
+        self.assertIn("CEF DOM READY", source)
+        self.assertIn("CEF BROWSER EVENT HANDLERS ATTACHED", source)
+
+    def test_html_resources_are_verified_before_loading(self):
+        source = HOOK.read_text(encoding="utf-8")
+        for marker in (
+            "HTML RESOURCE FOUND",
+            "HTML RESOURCE MISSING",
+            "assets', 'frames', '1.png",
+            "assets', 'nodes', 'node', '1.png",
+            "techtree.js",
+            "techtree.css",
+        ):
+            self.assertIn(marker, source)
+
     def test_exception_logger_records_traceback_and_exception_type(self):
         tree = ast.parse(HOOK.read_text(encoding="utf-8"))
         logger = next(
