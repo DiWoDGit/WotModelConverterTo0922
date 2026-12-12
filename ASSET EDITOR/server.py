@@ -1974,6 +1974,22 @@ def _tree_data(nation: str | None = None) -> list[dict]:
         for item in archives[f"{stage_name}_by_archive"].values():
             technical_id = str(item.get("technicalId") or item["id"])
             add_row(technical_id, stock_nodes.get(technical_id.casefold()), item)
+
+    by_technical_id = {
+        row["technicalId"].casefold(): row for row in rows
+    }
+    for row in rows:
+        next_id = str(row.get("nextVehicleId") or "").casefold()
+        target = by_technical_id.get(next_id)
+        if not target or target is row:
+            continue
+        if next_id not in {value.casefold() for value in row["treeChildren"]}:
+            row["treeChildren"].append(target["technicalId"])
+        if row["technicalId"].casefold() not in {
+            value.casefold() for value in target["treeParents"]
+        }:
+            target["treeParents"].append(row["technicalId"])
+
     return sorted(rows, key=lambda item: (
         int(item.get("gridRow") or 1), int(item.get("gridColumn") or 1),
         item["technicalId"].casefold()
