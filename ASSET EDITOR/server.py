@@ -711,6 +711,31 @@ def _migrate_legacy_validated_archives() -> None:
         _write_asset_log(f"[VehicleRes migration] {type(exc).__name__}: {exc}")
 
 
+def _source_display_defaults(model_id: str) -> dict:
+    """Recover localized display text from Extracted for older Converted ZIPs."""
+    source = config.EXTRACTED_DIR / f"{_safe_id(model_id)}.zip"
+    if not source.is_file():
+        return {}
+    try:
+        with zipfile.ZipFile(source, "r") as archive:
+            names = set(archive.namelist())
+            list_member = _list_member(names, model_id)
+            list_root = _xml_root(archive.read(list_member)) if list_member else None
+            vehicle_root = _xml_root(archive.read("vehicle.xml")) if "vehicle.xml" in names else None
+            translations = {}
+            if "text.po" in names:
+                try:
+                    translations = read_po(archive.read("text.po"))
+                except Exception:
+                    translations = {}
+            manifest = _read_manifest(archive)
+            return _default_editor(
+                model_id, manifest, list_root, vehicle_root, translations
+            )
+    except (OSError, zipfile.BadZipFile, RuntimeError, KeyError, ValueError):
+        return {}
+
+
 def _vehicle_archive(stage: str, model_id: str) -> Path:
     model_id = _safe_id(model_id)
     if stage in {"vehicle-res", "vehicle_res", "validated"}:
@@ -760,6 +785,17 @@ def _read_vehicle_data(stage: str, model_id: str, include_collision: bool = Fals
             ):
                 defaults[key] = source_value
         editor = defaults
+        if stage != "extracted" and any(
+            not str(editor.get(key) or "").strip() or str(editor.get(key)).strip() == model_id
+            for key in ("name", "shortName", "description")
+        ):
+            original_text = _source_display_defaults(model_id)
+            for key in ("name", "shortName", "description"):
+                if (
+                    not str(editor.get(key) or "").strip()
+                    or str(editor.get(key)).strip() == model_id
+                ) and original_text.get(key):
+                    editor[key] = original_text[key]
         _normalise_editor_economy(editor)
         component_files = {
             name: archive.read(name)
@@ -1435,7 +1471,7 @@ def _save_validated(model_id: str, editor: dict) -> dict:
     model_id = _safe_id(model_id)
     target = VALIDATED_DIR / f"{model_id}.zip"
     if not target.is_file():
-        raise FileNotFoundError(f"Validated/{model_id}.zip не найден")
+        raise FileNotFoundError(f"VehicleRes/{model_id}.zip не найден")
     files = _archive_files(target)
     manifest = {}
     try:
@@ -1897,6 +1933,12 @@ def _tree_archive_summary(stage: str, archive_path: Path, nation: str) -> dict |
                     if editor.get(key) in (None, ""):
                         editor[key] = value
 
+            if not editor.get("name") or not editor.get("description"):
+                original_text = _source_display_defaults(model_id)
+                for key in ("name", "shortName", "description"):
+                    if not editor.get(key) and original_text.get(key):
+                        editor[key] = original_text[key]
+
             editor.setdefault("technicalId", model_id)
             editor.setdefault("name", model_id)
             editor.setdefault("shortName", "")
@@ -2290,7 +2332,7 @@ def _assigned_pack_records() -> list[dict]:
                     "nation": nation, "internalId": internal_id,
                     "archiveId": archive_id, "technicalId": "",
                     "name": archive_id, "stage": "missing", "source": None,
-                    "error": "Архив отсутствует в Converted и Validated",
+                    "error": "Архив отсутствует в Converted и VehicleRes",
                 })
                 continue
             try:
