@@ -305,6 +305,7 @@
       $("#validated-list-count").textContent = state.validated.length + " архивов для редактирования";
       $("#validated-total").textContent = state.validated.length + " MACHINES";
       renderValidatedList();
+      renderRegistryTable();
       if (state.selectedValidated && !state.validated.some(row => row.id === state.selectedValidated)) {
         state.selectedValidated = null;
         state.vehicle = null;
@@ -318,6 +319,60 @@
       }
     } catch (error) {
       toast("Ошибка чтения Validated: " + error.message, "error");
+    }
+  }
+
+  function renderRegistryTable() {
+    const roles = [
+      ["lightTank", "Лёгкий танк"], ["mediumTank", "Средний танк"],
+      ["heavyTank", "Тяжёлый танк"], ["AT-SPG", "ПТ-САУ"], ["SPG", "САУ"]
+    ];
+    const nations = [
+      ["usa", "США"], ["germany", "Германия"], ["ussr", "СССР"],
+      ["china", "Китай"], ["france", "Франция"], ["uk", "Великобритания"],
+      ["japan", "Япония"], ["czech", "Чехословакия"], ["sweden", "Швеция"],
+      ["poland", "Польша"], ["italy", "Италия"]
+    ];
+    $("#validated-registry-body").innerHTML = state.validated.length ? state.validated.map(row =>
+      '<tr data-registry-id="' + esc(row.id) + '">' +
+      '<td><code>' + esc(row.id) + '</code></td>' +
+      '<td><input class="registry-text" data-registry-field="textId" value="' + esc(row.textId || row.id) + '"></td>' +
+      '<td><input class="registry-text" data-registry-field="name" value="' + esc(row.name || row.id) + '"></td>' +
+      '<td><input class="registry-text" data-registry-field="shortName" value="' + esc(row.shortName || "") + '"></td>' +
+      '<td><textarea class="registry-description" rows="1" data-registry-field="description">' + esc(row.description || "") + '</textarea></td>' +
+      '<td><input class="registry-text" data-registry-field="technicalId" value="' + esc(row.technicalId || row.id) + '"></td>' +
+      '<td><select data-registry-field="role">' + roles.map(item => '<option value="' + item[0] + '" ' + ((row.role || "mediumTank") === item[0] ? "selected" : "") + '>' + item[1] + '</option>').join("") + '</select></td>' +
+      '<td><input type="number" min="1" max="11" data-registry-field="tier" value="' + esc(row.tier || 1) + '"></td>' +
+      '<td><select data-registry-field="nation">' + nations.map(item => '<option value="' + item[0] + '" ' + ((row.nation || "ussr") === item[0] ? "selected" : "") + '>' + item[1] + '</option>').join("") + '</select></td>' +
+      '</tr>'
+    ).join("") : '<tr><td colspan="9" class="empty-state">В Validated пока нет машин.</td></tr>';
+  }
+
+  async function saveValidatedTable() {
+    const rows = $("#validated-registry-body tr[data-registry-id]");
+    if (!rows.length) {
+      toast("Нет машин для сохранения.", "info");
+      return;
+    }
+    let saved = 0;
+    try {
+      for (const row of rows) {
+        const editor = {};
+        $("[data-registry-field]", row).forEach(input => {
+          const key = input.dataset.registryField;
+          editor[key] = key === "tier" ? Number(input.value || 1) : input.value;
+        });
+        await post("/api/validated/save", {
+          id: row.dataset.registryId, editor: editor
+        });
+        saved++;
+      }
+      toast("Строки Validated сохранены: " + saved, "success");
+      const selected = state.selectedValidated;
+      await loadValidatedList();
+      if (selected) await loadValidatedVehicle(selected);
+    } catch (error) {
+      toast("Сохранено " + saved + " из " + rows.length + ": " + error.message, "error");
     }
   }
 
@@ -943,6 +998,12 @@
     });
 
     $("#validated-search").addEventListener("input", renderValidatedList);
+    $("#validated-registry-body").addEventListener("click", event => {
+      if (event.target.closest("input, textarea, select")) return;
+      const row = event.target.closest("[data-registry-id]");
+      if (row) loadValidatedVehicle(row.dataset.registryId);
+    });
+    $("#save-validated-table").addEventListener("click", saveValidatedTable);
     $("#validated-list").addEventListener("click", event => {
       const row = event.target.closest("[data-validated-id]");
       if (row) loadValidatedVehicle(row.dataset.validatedId);
