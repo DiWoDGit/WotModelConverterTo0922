@@ -851,7 +851,7 @@
       const result = await request("/api/tech");
       renderNationSelector(result.nations || []);
       state.techRows = result.vehicles || [];
-      renderTechRows();
+      await selectNation(state.selectedNation);
     } catch (error) {
       toast("Не удалось загрузить дерево наций: " + error.message, "error");
     }
@@ -889,8 +889,9 @@
     $("#tech-row-count").textContent = rows.length + " машин";
     $("#tech-table-body").innerHTML = rows.length ? rows.map(row => {
       const statusClass = row.linkState === "missing" ? "missing" : row.linkState === "valid" ? "valid" : "";
+      const imageStage = row.validated ? "validated" : "converted";
       return '<tr data-tech-id="' + esc(row.id) + '">' +
-        '<td><div class="tech-vehicle"><img class="tech-thumb" loading="lazy" src="/api/image?stage=validated&id=' + encodeURIComponent(row.id) + '" onerror="this.style.visibility=\'hidden\'" alt=""><span>' + esc(row.name) + '</span></div></td>' +
+        '<td><div class="tech-vehicle"><img class="tech-thumb" loading="lazy" src="/api/image?stage=' + imageStage + '&id=' + encodeURIComponent(row.id) + '" onerror="this.style.visibility=\'hidden\'" alt=""><span>' + esc(row.name) + '</span></div></td>' +
         '<td><code>' + esc(row.id) + '</code></td>' +
         '<td><input class="wide" data-tech-field="technicalId" value="' + esc(row.technicalId) + '"></td>' +
         '<td><input type="number" min="1" max="11" data-tech-field="tier" value="' + esc(row.tier) + '"></td>' +
