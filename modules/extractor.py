@@ -19,7 +19,7 @@ from modules.hashing import sha256_bytes, read_json, write_json_atomic
 from modules.localization import write_po
 
 
-LOCALIZATION_REFERENCE = re.compile(r"""#([A-Za-z0-9_.-]+):([^\s<>'"]+)""")
+LOCALIZATION_REFERENCE = re.compile(r"#([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+)")
 
 
 def _packages(client_path: Path) -> list[Path]:
