@@ -616,13 +616,13 @@ def _flatten_fields(
     for index, node in enumerate(siblings):
         if not isinstance(node.tag, str):
             continue
-        name = _local_name(node.tag)
+        name = node.tag.rsplit("}", 1)[-1].split(":")[-1]
         if not parent and name.casefold() in skipped:
             continue
         path = f"{parent}/{index}" if parent else str(index)
         same_name_index = sum(
             1 for previous in siblings[:index]
-            if isinstance(previous.tag, str) and _local_name(previous.tag) == name
+            if isinstance(previous.tag, str) and _local_name(previous.tag) == name.casefold()
         )
         xml_segment = f"{name}[{same_name_index}]"
         xml_path = f"{xml_parent}/{xml_segment}" if xml_parent else xml_segment
@@ -1084,7 +1084,7 @@ def _set_named_xml_path(root: ET.Element, path: str, value) -> bool:
         occurrence = int(occurrence_text)
         matches = [
             child for child in list(node)
-            if isinstance(child.tag, str) and _local_name(child.tag) == tag_name
+            if isinstance(child.tag, str) and _local_name(child.tag) == tag_name.casefold()
         ]
         while len(matches) <= occurrence:
             qualified = tag_name
@@ -1889,7 +1889,7 @@ def _model_visual_primitive_pairs(names: set[str]) -> list[tuple[str, str]]:
         0 if PurePosixPath(name).suffix.casefold() == ".visual_processed" else 1,
         len(name), name.casefold(),
     ))
-    pairs = []
+    best_by_asset = {}
     for visual in visuals:
         suffix = PurePosixPath(visual).suffix.casefold()
         primitive_suffixes = ((".primitives_processed", ".primitives")
@@ -1899,20 +1899,31 @@ def _model_visual_primitive_pairs(names: set[str]) -> list[tuple[str, str]]:
         primitive = next((str(path.with_suffix(suffix))
                           for suffix in primitive_suffixes
                           if str(path.with_suffix(suffix)) in names), "")
-        if primitive:
-            pairs.append((visual, primitive))
-    lod1_pairs = [
-        pair for pair in pairs
-        if "lod1" in {part.casefold() for part in PurePosixPath(pair[0]).parts}
+        if not primitive:
+            continue
+        parts = list(path.parts)
+        lod_index = next(
+            (index for index, part in enumerate(parts)
+             if part.casefold() in {"lod0", "lod1", "lod2", "lod3"}),
+            None,
+        )
+        lod_name = parts[lod_index].casefold() if lod_index is not None else ""
+        if lod_index is not None:
+            del parts[lod_index]
+        asset_key = "/".join(parts).casefold()
+        rank = 0 if lod_name == "lod1" else 1 if lod_name == "lod0" else 2
+        current = best_by_asset.get(asset_key)
+        if current is None or rank < current[0]:
+            best_by_asset[asset_key] = (rank, visual, primitive)
+    selected = [
+        (visual, primitive)
+        for _rank, visual, primitive in best_by_asset.values()
     ]
-    if lod1_pairs:
-        return lod1_pairs
-    lod0_pairs = [
-        pair for pair in pairs
-        if "lod0" in {part.casefold() for part in PurePosixPath(pair[0]).parts}
-    ]
-    return lod0_pairs or pairs
-
+    selected.sort(key=lambda pair: (
+        0 if "hull" in PurePosixPath(pair[0]).name.casefold() else 1,
+        pair[0].casefold(),
+    ))
+    return selected
 
 def _model_mesh(archive_path: Path) -> dict:
     """Decode verified BigWorld render vertex/index streams for a lightweight preview."""

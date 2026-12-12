@@ -802,12 +802,28 @@ class AssetEditorFeatureTests(unittest.TestCase):
         })
         turret_root = asset_server.ET.fromstring(files["components/turrets.xml"])
         gun_root = asset_server.ET.fromstring(files["components/guns.xml"])
+        turret_node = next(
+            node for node in turret_root.iter()
+            if asset_server._module_id(node).casefold() == "turret_a"
+        )
+        guns_node = next(
+            child for child in list(turret_node)
+            if asset_server._local_name(child.tag) == "guns"
+        )
         self.assertEqual(
-            [child.tag for child in turret_root.findall("shared/Turret_A/guns")[0]],
+            [asset_server._module_id(child) for child in list(guns_node)],
             ["Gun_A", "Gun_B"],
         )
-        self.assertEqual(turret_root.findtext("shared/Turret_A/guns/Gun_A"), "shared")
-        self.assertEqual(gun_root.findtext("shared/Gun_A/shells/Shell_HE"), "shared")
+        self.assertEqual(guns_node[0].text, "shared")
+        gun_node = next(
+            node for node in gun_root.iter()
+            if asset_server._module_id(node).casefold() == "gun_a"
+        )
+        shells_node = next(
+            child for child in list(gun_node)
+            if asset_server._local_name(child.tag) == "shells"
+        )
+        self.assertEqual(shells_node[-1].text, "shared")
 
     def test_module_copy_and_delete_updates_catalogue_ids(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -864,6 +880,21 @@ class AssetEditorFeatureTests(unittest.TestCase):
             result = asset_server._id_grid_data("usa")
         self.assertEqual([row["id"] for row in result["vehicles"]], ["CustomTank"])
         self.assertEqual(result["vehicles"][0]["sourceStage"], "converted")
+
+
+    def test_model_preview_keeps_lod0_parts_without_lod1_equivalents(self):
+        names = {
+            "vehicles/usa/Tank/normal/lod0/hull.visual",
+            "vehicles/usa/Tank/normal/lod0/hull.primitives",
+            "vehicles/usa/Tank/normal/lod1/hull.visual",
+            "vehicles/usa/Tank/normal/lod1/hull.primitives",
+            "vehicles/usa/Tank/normal/lod0/turret.visual",
+            "vehicles/usa/Tank/normal/lod0/turret.primitives",
+        }
+        pairs = asset_server._model_visual_primitive_pairs(names)
+        self.assertEqual(len(pairs), 2)
+        self.assertTrue(any("lod1/hull.visual" in visual for visual, _primitive in pairs))
+        self.assertTrue(any("lod0/turret.visual" in visual for visual, _primitive in pairs))
 
 if __name__ == "__main__":
     unittest.main()
