@@ -286,3 +286,15 @@ p { color: var(--muted); line-height: 1.55; }
 .model-preview-panel { padding-bottom: 13px; overflow: hidden; }
 .model-stage { margin: 13px; height: 370px; }
 .field input.invalid, .field textarea.invalid { border-color: var(--red); box-shadow: 0 0 0 2px rgba(214,107,112,.12); }
+
+.validated-registry { margin-bottom: 14px; overflow: hidden; }
+.registry-table-wrap { max-height: 310px; }
+.registry-table { min-width: 1650px; }
+.registry-table td { min-width: 105px; }
+.registry-table td:first-child { min-width: 145px; white-space: nowrap; }
+.registry-table input, .registry-table select, .registry-table textarea {
+  width: 100%; min-width: 90px; max-width: 220px; background: #111820;
+  border: 1px solid #35404d; color: #dbe4ed; padding: 6px 7px;
+  border-radius: 4px; font-size: 9px;
+}
+.registry-table textarea { min-width: 200px; max-width: 280px; min-height: 29px; max-height: 78px; resize: vertical; }
