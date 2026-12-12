@@ -575,7 +575,16 @@ def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: s
                 node.text = " ".join(sorted(tags))
                 break
 
+    text_id = str(editor.get("textId") or original_id).strip()
+    if text_id and text_id != original_id:
+        text_id = _safe_id(text_id)
+        if list_root is not None:
+            for node in list_root.iter():
+                if node.tag.rsplit("}", 1)[-1].casefold() == original_id.casefold():
+                    node.tag = text_id
     technical_id = str(editor.get("technicalId") or original_id).strip()
+    if technical_id:
+        technical_id = _safe_id(technical_id)
     if technical_id and technical_id != original_id:
         for root in (vehicle_root, list_root):
             if root is None:
@@ -1012,6 +1021,7 @@ def _run_pack():
             res_mods_version=config.LEGACY_RES_MODS_VERSION,
             old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
             input_csv=selected_csv,
+            clean_res_mods_root=True,
         )
     finally:
         selected_csv.unlink(missing_ok=True)
