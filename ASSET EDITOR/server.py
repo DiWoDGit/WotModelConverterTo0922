@@ -34,7 +34,7 @@ VALIDATED_DIR = config.OUTPUT_DIR / "Validated"
 SETTINGS_FILE = ASSET_DIR / "settings.json"
 EDITOR_MEMBER = "editor.json"
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,100}$")
-LOCAL_REF = re.compile(r"#([A-Za-z0-9_.-]+):([^\s<>'\"]+)")
+LOCAL_REF = re.compile(r"#([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+)")
 NATIONS = [
     ("usa", "США"), ("germany", "Германия"), ("ussr", "СССР"),
     ("china", "Китай"), ("france", "Франция"), ("uk", "Великобритания"),
@@ -196,9 +196,15 @@ def _local_name(tag: str) -> str:
 
 def _text_value(node: ET.Element, translations: dict) -> str:
     value = (node.text or "").strip()
+    if not value:
+        return ""
     match = LOCAL_REF.search(value)
     if match:
-        return translations.get((match.group(1), match.group(2)), value)
+        translated = translations.get((match.group(1), match.group(2)))
+        if translated:
+            return str(translated).strip()
+        # A localization reference is an identifier, not display text.
+        return ""
     return value
 
 
@@ -478,8 +484,8 @@ def _default_editor(model_id: str, manifest: dict, list_root, vehicle_root, tran
     return {
         "textId": model_id,
         "technicalId": model_id,
-        "name": name or model_id,
-        "shortName": short_name or name or model_id,
+        "name": name,
+        "shortName": short_name or name,
         "description": description,
         "role": role or "mediumTank",
         "tier": tier,
@@ -593,7 +599,7 @@ def _vehicle_summary(stage: str, model_id: str) -> dict:
         data = _read_vehicle_data(stage, model_id)
         editor = data["editor"]
         return {
-            "id": model_id, "name": editor.get("name") or model_id,
+            "id": model_id, "name": editor.get("name") or "",
             "shortName": editor.get("shortName") or "",
             "description": editor.get("description") or "",
             "textId": editor.get("textId") or model_id,
@@ -636,7 +642,7 @@ def _id_rows() -> list[dict]:
         result.append({
             "id": model_id, "extracted": extracted,
             "converted": converted, "validated": validated,
-            "convert": extracted and not converted,
+            "convert": extracted,
         })
     return result
 
@@ -1663,8 +1669,6 @@ def _run_convert(ids: list[str]):
             raise ValueError(f"{model_id}: ID отсутствует в extract.csv")
         if not (config.EXTRACTED_DIR / f"{model_id}.zip").is_file():
             raise ValueError(f"{model_id}: сначала выполните извлечение")
-        if (config.CONVERTED_DIR / f"{model_id}.zip").is_file():
-            continue
         selected.append(model_id)
     if not selected:
         return {"requested": 0, "converted": 0, "message": "Нет новых отмеченных машин"}
@@ -1681,6 +1685,7 @@ def _run_convert(ids: list[str]):
             converted_dir=config.CONVERTED_DIR,
             input_csv=selected_csv,
             clean_output=False,
+            force=True,
         )
     finally:
         selected_csv.unlink(missing_ok=True)
@@ -1818,6 +1823,19 @@ def _copy_validated(model_id: str, overwrite: bool = False) -> dict:
     _refresh_manifest(files, manifest)
     _write_stored_zip(destination, files)
     return {"exists": False, "id": model_id, "path": str(destination), "compression": "ZIP_STORED"}
+
+
+def _delete_vehicle_archive(stage: str, model_id: str) -> dict:
+    model_id = _safe_id(model_id)
+    archive_path = _vehicle_archive(stage, model_id)
+    if not archive_path.is_file():
+        raise FileNotFoundError(f"{stage}/{model_id}.zip не найден")
+    archive_path.unlink()
+    if stage == "extracted":
+        shared = extractor.rebuild_shared_textures(config.EXTRACTED_DIR)
+    else:
+        shared = None
+    return {"deleted": True, "id": model_id, "stage": stage, "shared": shared}
 
 
 def _launch_moderngl(model_id: str) -> dict:
@@ -1991,6 +2009,11 @@ class EditorHandler(BaseHTTPRequestHandler):
                 result = _copy_validated(data.get("id", ""), bool(data.get("overwrite")))
                 status = 409 if result.get("exists") else 200
                 self._json(result, status)
+            elif route == "/api/vehicle/delete":
+                stage = str(data.get("stage") or "").casefold()
+                if stage not in {"extracted", "converted", "validated"}:
+                    raise ValueError("Можно удалить архив только из Extracted, Converted или Validated")
+                self._json(_delete_vehicle_archive(stage, data.get("id", "")))
             elif route == "/api/validated/save":
                 editor = data.get("editor", {})
                 if not isinstance(editor, dict):
