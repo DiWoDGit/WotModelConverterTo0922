@@ -919,7 +919,6 @@
     try {
       const result = await request("/api/tech");
       renderNationSelector(result.nations || []);
-      state.techRows = result.vehicles || [];
       await selectNation(state.selectedNation);
     } catch (error) {
       toast("Не удалось загрузить дерево наций: " + error.message, "error");
@@ -947,67 +946,88 @@
     try {
       const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
       state.techRows = result.vehicles || [];
-      renderTechRows();
+      renderTechBoard();
     } catch (error) {
       toast(error.message, "error");
     }
   }
 
-  function renderTechRows() {
+  function renderTechBoard() {
     const rows = state.techRows;
-    $("#tech-row-count").textContent = rows.length + " машин";
-    $("#tech-table-body").innerHTML = rows.length ? rows.map(row => {
-      const statusClass = row.linkState === "missing" ? "missing" : row.linkState === "valid" ? "valid" : "";
-      const imageStage = row.validated ? "validated" : "converted";
-      return '<tr data-tech-id="' + esc(row.id) + '">' +
-        '<td><div class="tech-vehicle"><img class="tech-thumb" loading="lazy" src="/api/image?stage=' + imageStage + '&id=' + encodeURIComponent(row.id) + '" onerror="this.style.visibility=\'hidden\'" alt=""><span>' + esc(row.name) + '</span></div></td>' +
-        '<td><code>' + esc(row.id) + '</code></td>' +
-        '<td><input class="wide" data-tech-field="technicalId" value="' + esc(row.technicalId) + '"></td>' +
-        '<td><input type="number" min="1" max="11" data-tech-field="tier" value="' + esc(row.tier) + '"></td>' +
-        '<td><input type="number" min="0" data-tech-field="purchasePrice" value="' + esc(row.purchasePrice) + '"></td>' +
-        '<td><input type="number" min="0" data-tech-field="researchExperience" value="' + esc(row.researchExperience) + '"></td>' +
-        '<td><input class="wide" data-tech-field="nextVehicleId" value="' + esc(row.nextVehicleId) + '" placeholder="Technical ID"></td>' +
-        '<td><input type="number" min="1" data-tech-field="gridRow" value="' + esc(row.gridRow) + '"></td>' +
-        '<td><input type="number" min="1" data-tech-field="gridColumn" value="' + esc(row.gridColumn) + '"></td>' +
-        '<td><i class="tech-status ' + statusClass + '" title="' + esc(row.linkState) + '"></i></td></tr>';
-    }).join("") : '<tr><td colspan="10" class="empty-state">В Validated нет машин для выбранной нации.</td></tr>';
+    const maxRow = Math.max(12, ...rows.map(row => Math.max(1, Number(row.gridRow) || 1))) + 1;
+    const maxColumn = Math.max(16, ...rows.map(row => Math.max(1, Number(row.gridColumn) || 1))) + 1;
+    const grid = $("#tech-grid");
+    grid.style.gridTemplateColumns = "42px repeat(" + maxColumn + ", 178px)";
+    let markup = '<div class="tech-grid-corner">R / C</div>';
+    for (let column = 1; column <= maxColumn; column++) {
+      markup += '<div class="tech-grid-column-header">' + column + '</div>';
+    }
+    for (let rowNumber = 1; rowNumber <= maxRow; rowNumber++) {
+      markup += '<div class="tech-grid-row-header">' + rowNumber + '</div>';
+      for (let column = 1; column <= maxColumn; column++) {
+        const occupants = rows.filter(item =>
+          Number(item.gridRow || 1) === rowNumber &&
+          Number(item.gridColumn || 1) === column
+        );
+        const cards = occupants.map(item =>
+          '<div class="tech-cell-vehicle" title="' + esc(item.name || item.id) + '">' +
+          '<strong>' + esc(item.name || "Имя не задано") + '</strong>' +
+          '<span>' + esc(item.technicalId || item.id) + '</span></div>'
+        ).join("");
+        markup += '<div class="tech-grid-cell ' +
+          (rowNumber === 1 && column === 1 ? "origin-cell" : "") +
+          (occupants.length ? " occupied-cell" : "") +
+          '" data-cell-row="' + rowNumber + '" data-cell-column="' + column + '">' +
+          '<span class="tech-cell-coordinates">' + rowNumber + ' : ' + column + '</span>' +
+          (cards || '<span class="tech-cell-empty">Перетащите машину</span>') + '</div>';
+      }
+    }
+    grid.innerHTML = markup;
+    $("#tech-row-count").textContent = rows.length + " машин · " +
+      rows.filter(row => Number(row.gridRow) > 0 && Number(row.gridColumn) > 0).length + " размещено";
+
+    const filter = state.techSearch.trim().toLowerCase();
+    const poolRows = rows.filter(row =>
+      (row.id + " " + row.name + " " + row.shortName + " " + row.technicalId)
+        .toLowerCase().includes(filter)
+    );
+    $("#tech-vehicle-pool").innerHTML = poolRows.length ? poolRows.map(row =>
+      '<article class="tech-pool-card" draggable="true" data-tech-card-id="' + esc(row.id) + '">' +
+      '<div class="tech-pool-image"><img loading="lazy" src="/api/image?stage=validated&id=' + encodeURIComponent(row.id) +
+      '" alt="" onerror="this.style.visibility=\'hidden\'"></div>' +
+      '<div class="tech-pool-copy"><strong>' + esc(row.name || "Имя не задано") + '</strong>' +
+      '<span>' + esc(row.id) + '</span><small>Клетка ' + Number(row.gridRow || 1) + ' : ' + Number(row.gridColumn || 1) + '</small></div>' +
+      '<span class="tech-drag-grip" aria-hidden="true">⋮⋮</span></article>'
+    ).join("") : '<div class="empty-state">В Validated нет машин для выбранной нации.</div>';
+    $("#save-tech").textContent = state.techDirty ? "Сохранить изменения *" : "Сохранить изменения";
   }
 
   async function saveTech() {
-    const rows = $$("#tech-table-body tr[data-tech-id]");
-    if (!rows.length) {
-      toast("Нет строк для сохранения.", "info");
+    if (!state.techRows.length) {
+      toast("В Validated нет машин для выбранной нации.", "info");
       return;
     }
     let saved = 0;
     try {
-      for (const row of rows) {
-        const id = row.dataset.techId;
-        const vehicle = state.techRows.find(item => item.id === id);
-        if (!vehicle) continue;
+      for (const vehicle of state.techRows) {
         const editor = {
           technicalId: vehicle.technicalId,
           tier: vehicle.tier,
           purchasePrice: vehicle.purchasePrice,
           researchExperience: vehicle.researchExperience,
           nextVehicleId: vehicle.nextVehicleId,
-          gridRow: vehicle.gridRow,
-          gridColumn: vehicle.gridColumn,
+          gridRow: Math.max(1, Number(vehicle.gridRow) || 1),
+          gridColumn: Math.max(1, Number(vehicle.gridColumn) || 1),
           nation: vehicle.nation
         };
-        $$("[data-tech-field]", row).forEach(input => {
-          const key = input.dataset.techField;
-          editor[key] = ["tier", "purchasePrice", "researchExperience", "gridRow", "gridColumn"].includes(key)
-            ? Number(input.value || 0) : input.value.trim();
-          vehicle[key] = editor[key];
-        });
-        await post("/api/validated/save", { id: id, editor: editor });
+        await post("/api/validated/save", { id: vehicle.id, editor: editor });
         saved++;
       }
-      toast("Сохранено строк: " + saved, "success");
+      state.techDirty = false;
+      toast("Сохранено размещение машин: " + saved, "success");
       await loadTech();
     } catch (error) {
-      toast("Сохранено " + saved + " из " + rows.length + ": " + error.message, "error");
+      toast("Сохранено " + saved + " из " + state.techRows.length + ": " + error.message, "error");
     }
   }
 
