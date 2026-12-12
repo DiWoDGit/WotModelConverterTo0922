@@ -405,7 +405,6 @@
     $("#validated-registry-body").innerHTML = state.validated.length ? state.validated.map(row =>
       '<tr data-registry-id="' + esc(row.id) + '">' +
       '<td><code>' + esc(row.id) + '</code></td>' +
-      '<td><input class="registry-text" data-registry-field="textId" value="' + esc(row.textId || row.id) + '"></td>' +
       '<td><input class="registry-text" data-registry-field="name" value="' + esc(row.name || "") + '"></td>' +
       '<td><input class="registry-text" data-registry-field="shortName" value="' + esc(row.shortName || "") + '"></td>' +
       '<td><textarea class="registry-description" rows="1" data-registry-field="description">' + esc(row.description || "") + '</textarea></td>' +
@@ -490,7 +489,7 @@
       $("#editor-subheading").textContent = "Validated data";
       $("#editor-thumb").innerHTML = '<div class="image-placeholder">—</div>';
       [
-        "field-text-id", "field-technical-id", "field-name", "field-short-name",
+        "field-technical-id", "field-name", "field-short-name",
         "field-description", "field-role", "field-tier", "field-nation", "field-price",
         "field-xp", "field-next", "gun-min", "gun-max", "gun-mount-x", "gun-mount-y", "gun-mount-z", "gun-curve"
       ].forEach(id => setInput(id, ""));
@@ -511,7 +510,6 @@
     img.onerror = () => { thumb.innerHTML = '<div class="image-placeholder">NO PREVIEW</div>'; };
     thumb.appendChild(img);
 
-    setInput("field-text-id", editor.textId || state.selectedValidated);
     setInput("field-technical-id", editor.technicalId || state.selectedValidated);
     setInput("field-name", editor.name);
     setInput("field-short-name", editor.shortName);
@@ -537,7 +535,6 @@
   function updateEditorFromFields() {
     if (!state.editor) return;
     const editor = state.editor;
-    editor.textId = $("#field-text-id").value.trim();
     editor.technicalId = $("#field-technical-id").value.trim();
     editor.name = $("#field-name").value;
     editor.shortName = $("#field-short-name").value;
@@ -1206,7 +1203,7 @@
         state.editor.appearanceOverrides[state.moduleCategory] = $("#module-appearance").value;
       }
     });
-    ["field-text-id", "field-technical-id", "field-name", "field-short-name", "field-description", "field-role", "field-tier", "field-nation", "field-price", "field-xp", "field-next", "gun-min", "gun-max", "gun-curve"].forEach(id => {
+    ["field-technical-id", "field-name", "field-short-name", "field-description", "field-role", "field-tier", "field-nation", "field-price", "field-xp", "field-next", "gun-min", "gun-max", "gun-curve"].forEach(id => {
       $("#" + id).addEventListener("input", () => {
         if ($("#editor-save-state")) $("#editor-save-state").textContent = "Есть несохранённые изменения";
       });
