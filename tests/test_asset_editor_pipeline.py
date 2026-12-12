@@ -484,6 +484,42 @@ class AssetEditorFeatureTests(unittest.TestCase):
             self.assertEqual(rows["child"]["gridColumn"], 3)
             self.assertEqual(rows["child"]["treeParents"], ["Root"])
 
+    def test_module_unlock_edges_do_not_become_raw_xml_tree_edges(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            tree_dir = Path(temporary)
+            (tree_dir / "usa-tree.xml").write_text(
+                "<root><nodes>"
+                "<Root><row>1</row><column>1</column></Root>"
+                "<Child><row>2</row><column>2</column></Child>"
+                "</nodes></root>",
+                encoding="utf-8",
+            )
+            archives = {
+                "extracted_by_tech": {}, "extracted_by_archive": {},
+                "converted_by_tech": {}, "converted_by_archive": {},
+                "vehicle_res_by_tech": {
+                    "root": {
+                        "id": "RootArchive", "technicalId": "Root",
+                        "name": "Root", "nation": "usa",
+                        "moduleUnlocks": {"guns": {"Gun_A": "Child"}},
+                    },
+                },
+                "vehicle_res_by_archive": {},
+            }
+            with (
+                patch.object(asset_server.config, "ORIGINAL_TECHTREE_DIR", tree_dir),
+                patch.object(asset_server.config, "MODIFIED_TECHTREE_DIR", tree_dir / "modified"),
+                patch.object(asset_server, "_nation_archives", return_value=archives),
+                patch.object(asset_server, "_read_id_grid", return_value=[None] * 256),
+            ):
+                rows = asset_server._tree_data("usa")
+            by_id = {row["technicalId"]: row for row in rows}
+            self.assertEqual(by_id["Root"]["treeChildren"], ["Child"])
+            self.assertEqual(by_id["Root"]["treeChildrenXml"], [])
+            self.assertEqual(by_id["Child"]["treeParents"], ["Root"])
+            self.assertEqual(by_id["Child"]["treeParentsXml"], [])
+
+
     def test_legacy_list_merge_honours_internal_id_and_rejects_duplicate(self):
         target = asset_server.ET.fromstring(
             "<root><Existing><id>5</id></Existing></root>"
