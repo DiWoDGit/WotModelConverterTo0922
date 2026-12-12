@@ -273,6 +273,15 @@ class AssetEditorFeatureTests(unittest.TestCase):
         self.assertNotIn("$$$(", source)
         self.assertIn("const $$ = (selector, root = document)", source)
 
+    def test_asset_editor_uses_query_all_for_dom_collections(self):
+        source = (asset_server.ASSET_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertNotRegex(source, r'(?<!\$)\$\([^;]*\)\.forEach\(')
+        self.assertIn('$$(".tab").forEach(', source)
+        self.assertIn('$$(".view").forEach(', source)
+        self.assertIn('const rows = $$("#validated-registry-body tr[data-registry-id]");', source)
+        self.assertIn('$$("[data-registry-field]", row).forEach(', source)
+        self.assertIn('$$("[data-module-path]").forEach(', source)
+
     def test_missing_extract_csv_does_not_fall_back_to_input_csv_ids(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

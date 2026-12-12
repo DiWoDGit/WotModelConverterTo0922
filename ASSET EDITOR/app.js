@@ -97,8 +97,8 @@
   function setTab(name) {
     if (!pageTitles[name]) return;
     state.tab = name;
-    $(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === name));
-    $(".view").forEach(view => view.classList.toggle("active", view.id === "view-" + name));
+    $$(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === name));
+    $$(".view").forEach(view => view.classList.toggle("active", view.id === "view-" + name));
     $("#page-title").textContent = pageTitles[name];
     if (name === "converted") loadConverted();
     if (name === "validated") loadValidatedList();
@@ -452,7 +452,7 @@
   }
 
   async function saveValidatedTable() {
-    const rows = $("#validated-registry-body tr[data-registry-id]");
+    const rows = $$("#validated-registry-body tr[data-registry-id]");
     if (!rows.length) {
       toast("Нет машин для сохранения.", "info");
       return;
@@ -461,7 +461,7 @@
     try {
       for (const row of rows) {
         const editor = {};
-        $("[data-registry-field]", row).forEach(input => {
+        $$("[data-registry-field]", row).forEach(input => {
           const key = input.dataset.registryField;
           editor[key] = key === "tier" ? Number(input.value || 1) : input.value;
         });
@@ -729,7 +729,7 @@
     const category = state.moduleCategory;
     state.editor.moduleValues = state.editor.moduleValues || {};
     state.editor.moduleValues[category] = state.editor.moduleValues[category] || {};
-    $("[data-module-path]").forEach(input => {
+    $$("[data-module-path]").forEach(input => {
       state.editor.moduleValues[category][input.dataset.modulePath] = input.value;
     });
   }
@@ -1182,7 +1182,7 @@
   }
 
   function bindEvents() {
-    $(".tab").forEach(button => button.addEventListener("click", () => setTab(button.dataset.tab)));
+    $$(".tab").forEach(button => button.addEventListener("click", () => setTab(button.dataset.tab)));
     $("#run-extract").addEventListener("click", startExtract);
     $("#run-convert").addEventListener("click", runConvert);
     $("#source-search").addEventListener("input", renderIds);
