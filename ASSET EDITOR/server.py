@@ -247,7 +247,10 @@ def _component_documents(files: dict[str, bytes]) -> dict:
                 "id": module_id,
                 "name": name or module_id,
                 "index": index,
-                "fields": _flatten_fields(node),
+                "fields": [
+                    dict(field, path=f"{index}/{field['path']}")
+                    for field in _flatten_fields(node)
+                ],
             })
         components[category] = {"root": root, "records": records}
     return components
@@ -729,6 +732,10 @@ def _collision_mesh(archive_path: Path) -> dict:
     try:
         with zipfile.ZipFile(archive_path, "r") as archive:
             names = set(archive.namelist())
+            try:
+                editor_values = json.loads(archive.read(EDITOR_MEMBER).decode("utf-8")).get("armorValues", {})
+            except (KeyError, UnicodeDecodeError, ValueError, AttributeError):
+                editor_values = {}
             primitive_paths = sorted(
                 name for name in names
                 if PurePosixPath(name).suffix.casefold() in {".primitives_processed", ".primitives"}
@@ -767,7 +774,12 @@ def _collision_mesh(archive_path: Path) -> dict:
                         material_kind = int((raw_kind or "0").strip())
                     except ValueError:
                         material_kind = 0
-                    materials.append({"name": material_id, "materialKind": material_kind, "armor": 0})
+                    armor_value = editor_values.get(material_id, 0) if isinstance(editor_values, dict) else 0
+                    try:
+                        armor_value = float(armor_value)
+                    except (TypeError, ValueError):
+                        armor_value = 0.0
+                    materials.append({"name": material_id, "materialKind": material_kind, "armor": armor_value})
                 triangles = []
                 count = min(int(summary["triangles"]), 12000)
                 import struct
