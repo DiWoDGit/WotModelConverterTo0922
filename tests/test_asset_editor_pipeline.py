@@ -399,9 +399,9 @@ class AssetEditorFeatureTests(unittest.TestCase):
         )
         docs = asset_server._inline_vehicle_documents(vehicle_root, {})
         values = {x["name"]: x["value"] for x in docs["hull"][0]["fields"]}
-        self.assertEqual(values["maxspeed"], "60")
+        self.assertEqual(values["maxSpeed"], "60")
         self.assertEqual(values["front"], "50")
-        self.assertNotIn("rotationspeed", values)
+        self.assertNotIn("rotationSpeed", values)
         self.assertIn("chassis", docs)
 
     def test_tier_prices_match_the_configured_schedule(self):

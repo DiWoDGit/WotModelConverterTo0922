@@ -1727,8 +1727,14 @@ def _apply_module_links(files: dict[str, bytes], editor: dict) -> None:
         selected_by_parent = links.get(parent_category, {})
         if not isinstance(selected_by_parent, dict):
             continue
-        for parent_id, child_ids in selected_by_parent.items():
+        for parent_id, relation in selected_by_parent.items():
             parent_id = _safe_id(parent_id)
+            if isinstance(relation, dict):
+                child_ids = relation.get(child_category, [])
+            elif isinstance(relation, list):
+                child_ids = relation
+            else:
+                continue
             if not isinstance(child_ids, list):
                 continue
             location = _module_record_location(files, vehicle_root, parent_category, parent_id)
