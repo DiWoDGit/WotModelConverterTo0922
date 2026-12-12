@@ -12,6 +12,24 @@ from modules import conversion, extractor
 from modules.hashing import sha256_bytes
 
 
+class LocalizationReferenceTests(unittest.TestCase):
+    def test_trailing_commas_do_not_become_part_of_localization_ids(self):
+        references = extractor._referenced_localization(
+            [b"<root><name>## #R144_K_91:R144_K_91,</name></root>"]
+        )
+        self.assertEqual(references, {("R144_K_91", "R144_K_91")})
+
+        translations = extractor._read_source_catalogs(
+            references,
+            {},
+            {"r144_k_91": {"R144_K_91": "Object 277"}},
+        )
+        self.assertEqual(
+            translations[("R144_K_91", "R144_K_91")],
+            "Object 277",
+        )
+
+
 class SharedTextureTests(unittest.TestCase):
     def _write_vehicle(self, directory: Path, model_id: str, texture: bytes) -> Path:
         payloads = {
