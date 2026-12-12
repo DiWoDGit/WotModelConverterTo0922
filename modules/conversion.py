@@ -391,8 +391,7 @@ def convert_all(
                     _extract_zip_safely(source_archive, source)
                     _materialize_shared_textures(extracted_dir, source, shared_textures)
                 else:
-                    source = source_folder
-                    source_sha_data = read_json(source / config.EXTRACTED_SHA_NAME)
+                    source_sha_data = read_json(source_folder / config.EXTRACTED_SHA_NAME)
                     if not source_sha_data.get("files"):
                         raise ValueError("missing or invalid Extracted sha.json")
                     metadata = source_sha_data.get("metadata", {})
@@ -402,6 +401,9 @@ def convert_all(
                     source_digest = _digest_from_hashes(
                         {**source_sha_data.get("files", {}), **shared_textures}, metadata
                     )
+                    # Never materialize shared resources into the user's Extracted folder.
+                    source = temporary_root / "extracted"
+                    shutil.copytree(source_folder, source)
                     _materialize_shared_textures(extracted_dir, source, shared_textures)
 
                 current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
