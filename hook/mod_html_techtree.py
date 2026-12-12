@@ -87,7 +87,12 @@ def _html_page_path():
             'techtree.css',
             os.path.join('assets', 'frames', '1.png'),
             os.path.join('assets', 'nodes', 'node', '1.png'),
-            os.path.join('assets', 'sprites', 'DefineSprite_9_NationButtonSkinned', '1.png')
+            os.path.join('assets', 'sprites', 'DefineSprite_9_NationButtonSkinned', '1.png'),
+            os.path.join('assets', 'sprites', 'DefineSprite_48_NationsButtonBarSkinned', '1.png'),
+            os.path.join('assets', 'sprites', 'DefineSprite_51_TechTreeRightBG', '1.png'),
+            os.path.join('assets', 'sprites', 'DefineSprite_14_OddLevelDelimeterBG', '1.png'),
+            os.path.join('assets', 'sprites', 'DefineSprite_43_EvenLevelDelimeterBG', '1.png'),
+            os.path.join('assets', 'images', '16.png')
         )
         for resource in resources:
             resource_path = os.path.join(page_dir, resource)

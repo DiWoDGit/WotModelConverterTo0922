@@ -21,7 +21,8 @@
   var plane = document.getElementById('tree-plane');
   var lines = document.getElementById('tree-lines');
   var nodeLayer = document.getElementById('tree-nodes');
-  var tabs = document.getElementById('nation-bar');
+  var levelLayer = document.getElementById('tree-levels');
+  var tabs = document.getElementById('nation-tabs');
   var header = document.getElementById('header');
   var tooltip = document.getElementById('tooltip');
 
@@ -231,6 +232,40 @@
     return (flags & FLAGS.LOCKED) && !(flags & FLAGS.NEXT_2_UNLOCK) ? '#3b3b39' : '#808080';
   }
 
+  function renderLevelColumns() {
+    if (!levelLayer) return;
+    levelLayer.innerHTML = '';
+    for (var level = 1; level <= 10; level++) {
+      var column = document.createElement('div');
+      column.className = 'level-column';
+      column.style.left = (200 + (level - 1) * 184) + 'px';
+      var background = document.createElement('img');
+      background.width = 216;
+      background.height = 605;
+      background.src = level % 2 ?
+        'assets/sprites/DefineSprite_14_OddLevelDelimeterBG/1.png' :
+        'assets/sprites/DefineSprite_43_EvenLevelDelimeterBG/1.png';
+      background.onerror = function () {
+        reportError('ERROR', 'LEVEL COLUMN SPRITE FAILED TO LOAD src=' + String(this.src));
+        this.style.display = 'none';
+      };
+      column.appendChild(background);
+      var markerId = LEVEL_IMAGES[String(level)];
+      if (markerId) {
+        var marker = document.createElement('img');
+        marker.className = 'level-column-tier';
+        marker.src = 'assets/images/' + markerId + '.png';
+        marker.onerror = function () {
+          reportError('ERROR', 'LEVEL COLUMN TIER FAILED TO LOAD src=' + String(this.src));
+          this.style.display = 'none';
+        };
+        column.appendChild(marker);
+      }
+      levelLayer.appendChild(column);
+    }
+    reportError('INFO', 'SWF LEVEL DELIMITERS RENDERED count=10 origin=200 step=184 size=216x605');
+  }
+
   function renderNodes() {
     var maxX = 0, maxY = 0, i, node, pos;
     for (i = 0; i < state.nodes.length; i++) {
@@ -247,6 +282,7 @@
     lines.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
     lines.innerHTML = '';
     nodeLayer.innerHTML = '';
+    renderLevelColumns();
     var byId = {};
     for (i = 0; i < state.nodes.length; i++) byId[String(state.nodes[i].id)] = state.nodes[i];
     for (i = 0; i < state.nodes.length; i++) drawNodeLines(state.nodes[i], byId);
@@ -461,15 +497,26 @@
   }
 
   function fitStage() {
-    var scale = Math.min(window.innerWidth / 1024, window.innerHeight / 768);
+    var viewportWidth = Math.max(1, window.innerWidth || 1024);
+    var viewportHeight = Math.max(1, window.innerHeight || 768);
+    var scale = viewportHeight / 768;
+    var logicalWidth = viewportWidth / scale;
+    stage.style.width = logicalWidth + 'px';
     stage.style.transform = 'scale(' + scale + ')';
+    var contentWidth = Math.max(0, logicalWidth - 85 - 72);
+    viewport.style.width = contentWidth + 'px';
+    header.style.width = '80px';
+    var caption = document.getElementById('scroll-caption');
+    if (caption) caption.style.width = contentWidth + 'px';
+    reportError('INFO', 'SWF STAGE FIT viewport=' + viewportWidth + 'x' +
+      viewportHeight + ' logical=' + logicalWidth + 'x768 scale=' + scale);
   }
   window.addEventListener('resize', fitStage, false);
   fitStage();
 
   reportError('INFO', 'HTML TECH TREE PAGE LOADED url=' + window.location.href +
     ' userAgent=' + navigator.userAgent);
-  reportError('INFO', 'HTML TECH TREE SWF GEOMETRY nationTab=111x68 nodeCanvas=251x143 nodeBounds=128x36 actionCanvas=114x57 tierImages=assets/images/16-34.png');
+  reportError('INFO', 'HTML TECH TREE SWF GEOMETRY treeOriginX=85 nationBar=142x767 nationTab=111x68 rightBar=72x768 nodeCanvas=251x143 nodeBounds=128x36 actionCanvas=114x57 levelColumns=216x605 step=184 tierImages=assets/images/16-34.png');
   reportError('INFO', 'HTML INITIALIZATION: requesting available nations from Python');
   request('get_nations', {});
 })();
