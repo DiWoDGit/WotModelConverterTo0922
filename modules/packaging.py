@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import tempfile
 import zipfile
@@ -35,6 +36,47 @@ def _copy_zip_member(archive: zipfile.ZipFile, member: str, destination: Path) -
         shutil.copyfileobj(source, target, length=1024 * 1024)
 
 
+def _technical_identity(archive: zipfile.ZipFile, model_id: str) -> str:
+    """Read an optional editor override without changing the source archive name."""
+    try:
+        editor = json.loads(archive.read("editor.json").decode("utf-8"))
+    except (KeyError, UnicodeDecodeError, json.JSONDecodeError):
+        editor = {}
+    requested = str(editor.get("technicalId") or model_id).strip()
+    technical_id = models.canonical_vehicle_id(requested)
+    if technical_id is None:
+        raise ValueError(f"{model_id}: invalid technical ID override {requested!r}")
+    return technical_id
+
+
+def _renamed_resource_path(member: str, resource_root: str, technical_id: str) -> str:
+    parts = list(PurePosixPath(member).parts)
+    root_parts = list(PurePosixPath(resource_root).parts)
+    if len(parts) >= len(root_parts) + 1 and parts[0].casefold() == "model":
+        actual = parts[1:1 + len(root_parts)]
+        if [part.casefold() for part in actual] == [part.casefold() for part in root_parts]:
+            actual[-1] = technical_id
+            parts[1:1 + len(root_parts)] = actual
+    return PurePosixPath(*parts).as_posix()
+
+
+def _rewrite_resource_references(payload: bytes, resource_root: str, technical_id: str) -> bytes:
+    root = str(resource_root or "").strip().replace("\\", "/").strip("/")
+    if not root or not technical_id:
+        return payload
+    parts = list(PurePosixPath(root).parts)
+    if not parts:
+        return payload
+    parts[-1] = technical_id
+    replacement = "/".join(parts)
+    for separator in ("/", "\\"):
+        old_bytes = str(resource_root).replace("/", separator).replace("\\", separator).strip(separator).encode("utf-8")
+        new_bytes = replacement.replace("/", separator).encode("utf-8")
+        if old_bytes:
+            payload = re.sub(re.escape(old_bytes), new_bytes, payload, flags=re.IGNORECASE)
+    return payload
+
+
 def _assemble_converted_archive(
     archive_path: Path, staging: Path, model_id: str
 ) -> bool:
@@ -50,38 +92,58 @@ def _assemble_converted_archive(
 
         metadata = manifest.get("metadata", {})
         nation = str(metadata.get("nation") or "common")
+        technical_id = _technical_identity(archive, model_id)
+        resource_root = str(metadata.get("resource_root") or "")
         names = set(archive.namelist())
 
         for member in names:
             if member.startswith("model/") and not member.endswith("/"):
-                destination = staging.joinpath(*PurePosixPath(member).parts[1:])
-                _copy_zip_member(archive, member, destination)
+                destination_name = _renamed_resource_path(
+                    member, resource_root, technical_id
+                )
+                destination = staging.joinpath(*PurePosixPath(destination_name).parts[1:])
+                payload = archive.read(member)
+                if PurePosixPath(member).suffix.casefold() in {".xml", ".visual", ".visual_processed", ".model"}:
+                    payload = _rewrite_resource_references(
+                        payload, resource_root, technical_id
+                    )
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(payload)
 
         vehicle_member = "vehicle.xml"
         if vehicle_member in names:
             destination = (
                 staging / "scripts" / "item_defs" / "vehicles" / nation
-                / f"{model_id}.xml"
+                / f"{technical_id}.xml"
             )
-            _copy_zip_member(archive, vehicle_member, destination)
+            payload = _rewrite_resource_references(
+                archive.read(vehicle_member), resource_root, technical_id
+            )
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(payload)
 
         if "list.xml" in names:
-            _copy_zip_member(
-                archive, "list.xml", staging / "_lists" / f"{model_id}.xml"
-            )
+            payload = archive.read("list.xml")
+            payload = _rewrite_resource_references(payload, resource_root, technical_id)
+            destination = staging / "_lists" / f"{technical_id}.xml"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(payload)
 
         for member in names:
             parts = PurePosixPath(member).parts
             if len(parts) == 2 and parts[0] == "components" and member.endswith(".xml"):
                 category = PurePosixPath(parts[1]).stem.casefold()
-                _copy_zip_member(
-                    archive, member, staging / f"_{category}" / f"{model_id}.xml"
+                payload = _rewrite_resource_references(
+                    archive.read(member), resource_root, technical_id
                 )
+                destination = staging / f"_{category}" / f"{technical_id}.xml"
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(payload)
 
         if "text.mo" in names:
             _copy_zip_member(
                 archive, "text.mo",
-                staging / "text" / "lc_messages" / f"{model_id}.mo",
+                staging / "text" / "lc_messages" / f"{technical_id}.mo",
             )
     return True
 
