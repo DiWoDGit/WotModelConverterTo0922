@@ -149,7 +149,7 @@
     $("#run-pack").disabled = !!job.running;
     $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" :
       state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU";
-    $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK VALIDATED";
+    $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK ID TABLE";
     const key = String(job.name) + ":" + String(job.state) + ":" + String(job.finished || "");
     if (job.state && !job.running && key !== state.jobKey) {
       state.jobKey = key;
@@ -1177,6 +1177,8 @@
   }
 
   async function loadIdGrid(nation = state.selectedNation) {
+    if (state.idGridDirty && nation === state.selectedNation &&
+        !window.confirm("Есть несохранённые назначения ID. Перезагрузить таблицу и отменить изменения?")) return;
     try {
       const result = await request("/api/id-grid?nation=" + encodeURIComponent(nation));
       state.idSlots = Array.isArray(result.slots) && result.slots.length === 256
@@ -1323,19 +1325,19 @@
   }
 
   async function runPack() {
-    const preview = await request("/api/pack-preview");
-    state.packPreview = preview;
-    if (!preview.assigned) {
-      toast("Таблицы 16×16 пусты. Сначала назначьте машины по нациям.", "error");
-      return;
-    }
-    if (preview.errors) {
-      toast("Сначала устраните ошибки назначенных машин: отсутствующие или повреждённые архивы.", "error");
-      await loadPacking();
-      return;
-    }
-    if (!window.confirm("Упаковать " + preview.ready + " машин из таблиц 16×16? Содержимое res_mods/0.9.22.0.1 будет полностью заменено.")) return;
     try {
+      const preview = await request("/api/pack-preview");
+      state.packPreview = preview;
+      if (!preview.assigned) {
+        toast("Таблицы 16×16 пусты. Сначала назначьте машины по нациям.", "error");
+        return;
+      }
+      if (preview.errors) {
+        toast("Сначала устраните ошибки назначенных машин: отсутствующие или повреждённые архивы.", "error");
+        await loadPacking();
+        return;
+      }
+      if (!window.confirm("Упаковать " + preview.ready + " машин из таблиц 16×16? Содержимое res_mods/0.9.22.0.1 будет полностью заменено.")) return;
       await post("/api/run/pack", {});
       toast("Упаковка запущена.", "success");
       await refreshStatus();
