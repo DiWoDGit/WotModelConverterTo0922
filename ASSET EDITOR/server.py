@@ -2271,6 +2271,7 @@ def _run_convert(ids: list[str]):
 
 
 def _assigned_pack_records() -> list[dict]:
+    _migrate_legacy_validated_archives()
     records = []
     seen_technical_ids = {}
     for nation, _label in NATIONS:
@@ -2281,7 +2282,7 @@ def _assigned_pack_records() -> list[dict]:
             validated_path = VALIDATED_DIR / f"{archive_id}.zip"
             converted_path = config.CONVERTED_DIR / f"{archive_id}.zip"
             if validated_path.is_file():
-                stage, source = "validated", validated_path
+                stage, source = "vehicle-res", validated_path
             elif converted_path.is_file():
                 stage, source = "converted", converted_path
             else:
@@ -2336,8 +2337,8 @@ def _pack_preview() -> dict:
     return {
         "entries": entries,
         "assigned": len(entries),
-        "ready": sum(1 for entry in entries if entry["stage"] in {"converted", "validated"}),
-        "errors": sum(1 for entry in entries if entry["stage"] not in {"converted", "validated"}),
+        "ready": sum(1 for entry in entries if entry["stage"] in {"converted", "vehicle-res"}),
+        "errors": sum(1 for entry in entries if entry["stage"] not in {"converted", "vehicle-res"}),
     }
 
 
@@ -2347,7 +2348,7 @@ def _run_pack():
         raise ValueError("Таблица 16×16 пуста. Сначала назначьте машины по нациям.")
     invalid = [
         record for record in records
-        if record["stage"] not in {"converted", "validated"}
+        if record["stage"] not in {"converted", "vehicle-res"}
     ]
     if invalid:
         raise ValueError(
@@ -2388,8 +2389,8 @@ def _run_pack():
             selected_csv.unlink(missing_ok=True)
     return {
         "packResult": result, "tree": tech,
-        "assigned": len(records), "validated": sum(
-            1 for record in records if record["stage"] == "validated"
+        "assigned": len(records), "vehicleRes": sum(
+            1 for record in records if record["stage"] == "vehicle-res"
         ),
     }
 
@@ -2482,10 +2483,13 @@ def _job_snapshot() -> dict:
 
 
 def _api_status() -> dict:
+    _migrate_legacy_validated_archives()
     ids = _id_rows()
+    vehicle_res_count = len(list(VALIDATED_DIR.glob("*.zip"))) if VALIDATED_DIR.is_dir() else 0
     return {
         "project": str(PROJECT_ROOT),
-        "validated": len(list(VALIDATED_DIR.glob("*.zip"))) if VALIDATED_DIR.is_dir() else 0,
+        "vehicleRes": vehicle_res_count,
+        "validated": vehicle_res_count,
         "extracted": sum(1 for row in ids if row["extracted"]),
         "converted": sum(1 for row in ids if row["converted"]),
         "ids": len(ids),
@@ -2524,6 +2528,17 @@ def _copy_validated(model_id: str, overwrite: bool = False) -> dict:
     return {"exists": False, "id": model_id, "path": str(destination), "compression": "ZIP_STORED"}
 
 
+_copy_vehicle_res = _copy_validated
+
+
+def _save_vehicle_res(model_id: str, editor: dict) -> dict:
+    model_id = _safe_id(model_id)
+    target = VALIDATED_DIR / f"{model_id}.zip"
+    if not target.is_file():
+        _copy_vehicle_res(model_id)
+    return _save_validated(model_id, editor)
+
+
 def _delete_vehicle_archive(stage: str, model_id: str) -> dict:
     model_id = _safe_id(model_id)
     archive_path = _vehicle_archive(stage, model_id)
@@ -2532,6 +2547,8 @@ def _delete_vehicle_archive(stage: str, model_id: str) -> dict:
     archive_path.unlink()
     if stage == "extracted":
         shared = extractor.rebuild_shared_textures(config.EXTRACTED_DIR)
+    elif stage not in {"converted", "vehicle-res", "validated"}:
+        raise ValueError("Можно удалить архив только из Extracted, Converted или VehicleRes")
     else:
         shared = None
     return {"deleted": True, "id": model_id, "stage": stage, "shared": shared}
@@ -2626,13 +2643,13 @@ class EditorHandler(BaseHTTPRequestHandler):
                 stage = query.get("stage", ["extracted"])[0]
                 if stage == "all":
                     self._json(_id_rows())
-                elif stage in {"extracted", "converted", "validated"}:
+                elif stage in {"extracted", "converted", "vehicle-res", "validated"}:
                     self._json(_stage_rows(stage) if stage != "extracted" else _id_rows())
                 else:
                     self._json({"error": "unknown stage"}, 400)
             elif route == "/api/detail":
                 model_id = query.get("id", [""])[0]
-                stage = query.get("stage", ["validated"])[0]
+                stage = query.get("stage", ["vehicle-res"])[0]
                 include_collision = query.get("collision", ["0"])[0] == "1"
                 self._json(_read_vehicle_data(stage, model_id, include_collision))
             elif route == "/api/modules":
@@ -2730,20 +2747,20 @@ class EditorHandler(BaseHTTPRequestHandler):
                     self._json({"error": "Операция уже выполняется"}, 409)
                     return
                 self._json({"started": True})
-            elif route == "/api/validated/copy":
-                result = _copy_validated(data.get("id", ""), bool(data.get("overwrite")))
+            elif route in {"/api/vehicle-res/copy", "/api/validated/copy"}:
+                result = _copy_vehicle_res(data.get("id", ""), bool(data.get("overwrite")))
                 status = 409 if result.get("exists") else 200
                 self._json(result, status)
             elif route == "/api/vehicle/delete":
                 stage = str(data.get("stage") or "").casefold()
-                if stage not in {"extracted", "converted", "validated"}:
-                    raise ValueError("Можно удалить архив только из Extracted, Converted или Validated")
+                if stage not in {"extracted", "converted", "vehicle-res", "validated"}:
+                    raise ValueError("Можно удалить архив только из Extracted, Converted или VehicleRes")
                 self._json(_delete_vehicle_archive(stage, data.get("id", "")))
-            elif route == "/api/validated/save":
+            elif route in {"/api/vehicle-res/save", "/api/validated/save"}:
                 editor = data.get("editor", {})
                 if not isinstance(editor, dict):
                     raise ValueError("editor должен быть объектом")
-                self._json({"editor": _save_validated(data.get("id", ""), editor)})
+                self._json({"editor": _save_vehicle_res(data.get("id", ""), editor)})
             elif route == "/api/id-grid/save":
                 self._json(_save_id_grid(data.get("nation", ""), data.get("slots")))
             elif route == "/api/collision/open":
