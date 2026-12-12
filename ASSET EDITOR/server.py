@@ -1514,7 +1514,7 @@ def _save_validated(model_id: str, editor: dict) -> dict:
         "textId", "technicalId", "name", "shortName", "description", "role",
         "tier", "nation", "purchasePrice", "purchaseCurrency", "prices",
         "researchExperience", "nextVehicleId", "gridRow", "gridColumn",
-        "sharedModules", "moduleValues", "appearanceOverrides",
+        "treeCoordinatesSet", "sharedModules", "moduleValues", "appearanceOverrides",
         "moduleSelection", "gunSettings", "armorValues",
     }
     old_tier = existing.get("tier")
@@ -1987,6 +1987,7 @@ def _tree_archive_summary(stage: str, archive_path: Path, nation: str) -> dict |
                 "tier": editor.get("tier") or 1,
                 "gridRow": editor.get("gridRow") or editor.get("tier") or 1,
                 "gridColumn": editor.get("gridColumn") or 1,
+                "treeCoordinatesSet": bool(editor.get("treeCoordinatesSet")),
                 "purchasePrice": editor.get("purchasePrice") or 0,
                 "researchExperience": editor.get("researchExperience") or 0,
                 "nextVehicleId": editor.get("nextVehicleId") or "",
@@ -2113,13 +2114,20 @@ def _tree_data(nation: str | None = None) -> list[dict]:
         archive_id = str(archive.get("id") or "")
         if not archive_id:
             archive_id = str((vehicle_res or converted or extracted or archive_item or {}).get("id") or "")
+        has_stock_node = stock is not None
         stock = stock or {
             "gridRow": (vehicle_res or converted or archive_item or {}).get("gridRow", 1),
             "gridColumn": (vehicle_res or converted or archive_item or {}).get("gridColumn", 1),
             "treeChildren": [], "treeParents": [],
         }
-        row_num = max(1, int((vehicle_res or converted or {}).get("gridRow") or stock.get("gridRow") or 1))
-        column_num = max(1, int((vehicle_res or converted or {}).get("gridColumn") or stock.get("gridColumn") or 1))
+        if vehicle_res and vehicle_res.get("treeCoordinatesSet"):
+            position = vehicle_res
+        elif has_stock_node:
+            position = stock
+        else:
+            position = vehicle_res or converted or stock
+        row_num = max(1, int(position.get("gridRow") or stock.get("gridRow") or 1))
+        column_num = max(1, int(position.get("gridColumn") or stock.get("gridColumn") or 1))
         children = stock.get("treeChildren", [])
         parents = stock.get("treeParents", [])
         has_slot = bool(archive_id and archive_id.casefold() in assigned_archives)
