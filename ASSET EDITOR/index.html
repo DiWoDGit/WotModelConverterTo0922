@@ -161,6 +161,7 @@
                 <button class="module-tab" data-module="guns"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehiclegun.png" alt="">Орудие</button>
                 <button class="module-tab" data-module="turrets"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleturret.png" alt="">Башня</button>
                 <button class="module-tab" data-module="radios"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleradio.png" alt="">Радио</button>
+                <button class="module-tab" data-module="fueltanks"><span class="module-symbol">▰</span>Топливный бак</button>
                 <button class="module-tab" data-module="shells"><span class="module-symbol">◈</span>Снаряды</button>
               </div>
               <div class="module-tree-overview">
@@ -187,6 +188,9 @@
                 <div class="gun-grid">
                   <label class="field"><span>Мин. УВН (°)</span><input id="gun-min" type="number" step="0.1"></label>
                   <label class="field"><span>Макс. УВН (°)</span><input id="gun-max" type="number" step="0.1"></label>
+                  <label class="field"><span>Точка крепления · X</span><input id="gun-mount-x" type="number" step="0.001"></label>
+                  <label class="field"><span>Точка крепления · Y</span><input id="gun-mount-y" type="number" step="0.001"></label>
+                  <label class="field"><span>Точка крепления · Z</span><input id="gun-mount-z" type="number" step="0.001"></label>
                   <label class="field full-span"><span>Кривая наклона / зависимости угла (JSON)</span><textarea id="gun-curve" rows="3" placeholder='[{"speed":0,"min":-5,"max":20}]'></textarea></label>
                 </div>
               </div>
