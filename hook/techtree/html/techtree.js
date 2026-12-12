@@ -458,6 +458,7 @@
 
   reportError('INFO', 'HTML TECH TREE PAGE LOADED url=' + window.location.href +
     ' userAgent=' + navigator.userAgent);
+  reportError('INFO', 'HTML TECH TREE SWF GEOMETRY nationTab=111x68 nodeCanvas=251x143 nodeBounds=128x36 actionCanvas=114x57');
   reportError('INFO', 'HTML INITIALIZATION: requesting available nations from Python');
   request('get_nations', {});
 })();
