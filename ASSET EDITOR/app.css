@@ -135,7 +135,8 @@ p { color: var(--muted); line-height: 1.55; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; margin: 2px 0 15px; }
 .wide-search { width: 330px; }
 .toolbar-note { display: flex; align-items: center; gap: 8px; color: #7e8c9b; font-size: 10px; }
-.vehicle-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(240px,1fr)); gap: 12px; align-items: stretch; }
+.vehicle-grid { display: flex; flex-wrap: nowrap; gap: 12px; align-items: stretch; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 12px; }
+.vehicle-grid .vehicle-card { flex: 0 0 250px; width: 250px; }
 .vehicle-card { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; overflow: hidden; transition: .16s ease; min-width: 0; }
 .vehicle-card:hover { border-color: #566578; transform: translateY(-2px); }
 .vehicle-card-image { height: 154px; padding: 9px; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 70%,#3b4651 0,#222b35 45%,#161d25 78%); border-bottom: 1px solid var(--line-soft); }
