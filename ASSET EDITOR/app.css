@@ -548,3 +548,21 @@ p { color: var(--muted); line-height: 1.55; }
 
 .packing-list-item.error { color: #e6a1a1; border-color: rgba(198,90,93,.35); }
 .packing-list-item.error span:last-child { color: #e6a1a1; }
+
+
+/* Expand the operation console to use the available viewport height. */
+.process-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 180px);
+}
+.process-panel > .panel-header,
+.process-panel > .job-progress {
+  flex: 0 0 auto;
+}
+.process-panel > .job-log {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: calc(100vh - 310px);
+  max-height: none;
+}

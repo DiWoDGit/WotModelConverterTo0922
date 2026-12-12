@@ -18,7 +18,7 @@
       <nav class="tabs" aria-label="Разделы редактора">
         <button class="tab active" data-tab="sources"><span class="tab-number">01</span><span>Источники и Convert</span></button>
         <button class="tab" data-tab="converted"><span class="tab-number">02</span><span>Converted</span></button>
-        <button class="tab" data-tab="validated"><span class="tab-number">03</span><span>Validated Editor</span></button>
+        <button class="tab" data-tab="validated"><span class="tab-number">03</span><span>VehicleRes Editor</span></button>
         <button class="tab" data-tab="tech"><span class="tab-number">04</span><span>Дерево наций</span></button>
         <button class="tab" data-tab="ids"><span class="tab-number">05</span><span>ID 0–255 · 16×16</span></button>
         <button class="tab" data-tab="packing"><span class="tab-number">06</span><span>Упаковка</span></button>
@@ -57,7 +57,7 @@
           <div class="stat-card"><span>Всего ID</span><strong id="stat-ids">—</strong><small>Из extract.csv</small></div>
           <div class="stat-card"><span>Извлечено</span><strong id="stat-extracted">—</strong><small>Extracted ZIP</small></div>
           <div class="stat-card"><span>Конвертировано</span><strong id="stat-converted">—</strong><small>Converted ZIP</small></div>
-          <div class="stat-card"><span>Validated</span><strong id="stat-validated">—</strong><small>Выбраны для изменений и упаковки</small></div>
+          <div class="stat-card"><span>Validated</span><strong id="stat-validated">—</strong><small>Назначены в 16×16 · попадут в игру</small></div>
         </div>
         <div class="source-layout">
           <div class="panel source-list-panel">
@@ -99,7 +99,7 @@
 
       <section class="view" id="view-converted">
         <div class="section-heading">
-          <div><h2>Converted archive library</h2><p>Все готовые ZIP без сжатия. Выберите машину, проверьте внешний вид и скопируйте архив в Validated.</p></div>
+          <div><h2>Converted archive library</h2><p>Конвертированные архивы, готовые для игры. Чтобы менять параметры, создайте редактируемую копию в VehicleRes.</p></div>
           <div class="action-row"><span class="counter-chip" id="converted-total">0 MACHINES</span><button class="button button-secondary" id="refresh-converted">Обновить список</button></div>
         </div>
         <div class="toolbar">
@@ -111,31 +111,31 @@
 
       <section class="view" id="view-validated">
         <div class="section-heading">
-          <div><h2>Validated vehicle workshop</h2><p>Здесь только машины, которые вы выбрали из Converted для изменений и последующей упаковки. Имя ZIP остаётся исходным.</p></div>
+          <div><h2>VehicleRes · подготовка к модификации</h2><p>Редактируемые копии машин из Converted. После изменений их можно назначить в таблицу 16×16 вместе с исходными Converted-архивами.</p></div>
           <div class="action-row"><span class="counter-chip" id="validated-total">0 MACHINES</span><button class="button button-secondary" id="save-validated-table">Сохранить таблицу</button><button class="button button-primary" id="save-vehicle">Сохранить машину</button></div>
         </div>
         <div class="panel validated-registry">
-          <div class="panel-header"><div><h3>Таблица Validated</h3><span class="muted">Быстрое редактирование текстовых и технических свойств, без переименования ZIP</span></div><span class="stage-pill">REGISTRY</span></div>
+          <div class="panel-header"><div><h3>Реестр VehicleRes</h3><span class="muted">Быстрое редактирование текстовых и технических свойств, без переименования ZIP</span></div><span class="stage-pill">REGISTRY</span></div>
           <div class="tech-table-wrap registry-table-wrap">
             <table class="tech-table registry-table">
               <thead><tr><th>Archive ID</th><th>Имя</th><th>Короткое имя</th><th>Описание</th><th>Technical ID</th><th>Роль</th><th>Уровень</th><th>Нация</th></tr></thead>
-              <tbody id="validated-registry-body"><tr><td colspan="8" class="empty-state">Загрузка Validated…</td></tr></tbody>
+              <tbody id="validated-registry-body"><tr><td colspan="8" class="empty-state">Загрузка VehicleRes…</td></tr></tbody>
             </table>
           </div>
-          <div class="panel-footer"><span>Archive ID фиксирован и служит ключом этапов Extracted → Converted → Validated</span><span>Изменения применяются к файлам при сохранении</span></div>
+          <div class="panel-footer"><span>Archive ID фиксирован и служит ключом этапов Extracted → Converted → VehicleRes</span><span>Изменения применяются к файлам при сохранении</span></div>
         </div>
         <div class="editor-layout">
           <aside class="panel editor-vehicle-panel">
-            <div class="panel-header"><div><h3>Validated</h3><span class="muted" id="validated-list-count">Архивы для редактирования</span></div></div>
+            <div class="panel-header"><div><h3>VehicleRes</h3><span class="muted" id="validated-list-count">Архивы для редактирования</span></div></div>
             <input class="search-input full-width" type="search" id="validated-search" placeholder="Найти машину…">
-            <div class="validated-list" id="validated-list"><div class="empty-state">Скопируйте Converted ZIP в Validated.</div></div>
+            <div class="validated-list" id="validated-list"><div class="empty-state">Скопируйте Converted ZIP в VehicleRes.</div></div>
           </aside>
 
           <div class="editor-workspace">
             <div class="panel editor-identity-panel">
               <div class="editor-vehicle-heading">
                 <div class="editor-thumb" id="editor-thumb"><div class="image-placeholder">—</div></div>
-                <div class="editor-title"><div class="eyebrow" id="editor-archive-id">NO ARCHIVE</div><h2 id="editor-heading">Выберите машину</h2><span class="muted" id="editor-subheading">Validated data</span></div>
+                <div class="editor-title"><div class="eyebrow" id="editor-archive-id">NO ARCHIVE</div><h2 id="editor-heading">Выберите машину</h2><span class="muted" id="editor-subheading">VehicleRes · данные для модификации</span></div>
                 <span class="stage-pill">ZIP_STORED</span>
               </div>
               <div class="identity-fields-row">
@@ -160,7 +160,7 @@
                   <label class="field"><span>Боны</span><input id="field-price-crystal" type="number" min="0"></label>
                 </div>
               </div>
-              <div class="identity-note"><span class="note-icon">i</span><span>Имя, короткое имя и описание — обычные редактируемые тексты. Технический ID можно переопределить отдельно; имя ZIP/папки архива остаётся ключом этапов Extracted → Converted → Validated.</span></div>
+              <div class="identity-note"><span class="note-icon">i</span><span>Имя, короткое имя и описание — обычные редактируемые тексты. Технический ID можно переопределить отдельно; имя ZIP/папки архива остаётся ключом этапов Extracted → Converted → VehicleRes.</span></div>
             </div>
 
             <div class="panel editor-module-panel">
@@ -236,15 +236,15 @@
         <div class="nation-selector" id="nation-selector"></div>
         <div class="tree-legend status-legend">
           <span><i class="legend-dot status-empty"></i> Пусто</span>
-          <span><i class="legend-dot status-assigned"></i> 1/1 · назначено</span>
+          <span><i class="legend-dot status-assigned"></i> Назначено</span>
           <span><i class="legend-dot status-missing"></i> ID есть, Converted нет</span>
           <span><i class="legend-dot status-orphan"></i> Нет входящей связи</span>
           <span><i class="legend-dot status-module"></i> Есть потомок, нет ID в 16×16</span>
-          <span><i class="legend-dot status-ready"></i> Готово</span>
+          <span><i class="legend-dot status-ready"></i> Попадёт в игру</span>
         </div>
         <div class="panel tech-board-panel">
           <div class="panel-header">
-            <div><h3>Сетка дерева</h3><span class="muted">Стрелки повторяют связи исходного дерева. Перетаскивайте только машины из Validated.</span></div>
+            <div><h3>Сетка дерева</h3><span class="muted">Стрелки показывают связи исходного дерева. Перетаскивайте машины из Converted или VehicleRes.</span></div>
             <span class="stage-pill">NATION GRAPH</span>
           </div>
           <div class="tech-grid-scroll" id="tech-grid-scroll">
@@ -254,11 +254,11 @@
         </div>
         <div class="panel tech-pool-panel">
           <div class="panel-header">
-            <div><h3>Сборка · карточки машин</h3><span class="muted">Converted-машины; «Готов» означает, что машина назначена в таблице 16×16</span></div>
+            <div><h3>Готовые к использованию</h3><span class="muted">Converted и VehicleRes. В игру попадут только машины, назначенные в таблице 16×16.</span></div>
             <input class="search-input tech-pool-search" type="search" id="tech-card-search" placeholder="Поиск машины…">
           </div>
           <div class="tech-vehicle-pool" id="tech-vehicle-pool">
-            <div class="empty-state">Загрузка карточек Validated…</div>
+            <div class="empty-state">Загрузка Converted и VehicleRes…</div>
           </div>
         </div>
       </section>
@@ -271,8 +271,8 @@
         <div class="nation-selector" id="id-grid-nation-selector"></div>
         <div class="tree-legend id-grid-legend">
           <span><i class="legend-dot status-empty"></i> Пусто</span>
-          <span><i class="legend-dot status-assigned"></i> Сборка</span>
-          <span><i class="legend-dot status-ready"></i> Готов</span>
+          <span><i class="legend-dot status-assigned"></i> Назначено в таблице</span>
+          <span><i class="legend-dot status-ready"></i> Попадёт в игру</span>
           <span><i class="legend-dot status-missing"></i> Архив отсутствует</span>
           <span>Ячейки нумеруются от 0 до 255 слева направо и сверху вниз</span>
         </div>
@@ -282,14 +282,14 @@
           <div class="panel-footer"><span id="id-grid-save-state">Изменения не сохранены</span><span>Перетаскивание машины в ячейку назначает ей ID этой ячейки</span></div>
         </div>
         <div class="panel tech-pool-panel">
-          <div class="panel-header"><div><h3>Сборка · Converted</h3><span class="muted">Перетащите машину в свободную ячейку 16×16. Уже назначенные машины помечены «Готов».</span></div><input class="search-input tech-pool-search" type="search" id="id-grid-search" placeholder="Поиск машины…"></div>
+          <div class="panel-header"><div><h3>Converted + VehicleRes</h3><span class="muted">Назначайте архивы любого из двух этапов. В игру попадут только машины из ячеек этой таблицы.</span></div><input class="search-input tech-pool-search" type="search" id="id-grid-search" placeholder="Поиск машины…"></div>
           <div class="tech-vehicle-pool" id="id-grid-pool"><div class="empty-state">Загрузка Converted…</div></div>
         </div>
       </section>
 
       <section class="view" id="view-packing">
         <div class="section-heading">
-          <div><h2>Сборка клиента</h2><p>Упаковка использует машины из таблиц 16×16: берёт архив Validated, если он есть, иначе Converted. ID ячейки записывается во внутреннее поле машины.</p></div>
+          <div><h2>Сборка клиента</h2><p>Упаковка использует только машины из таблиц 16×16: берёт архив VehicleRes, если он есть, иначе Converted. ID ячейки записывается во внутреннее поле машины.</p></div>
         </div>
         <div class="packing-layout">
           <div class="panel packing-card">
@@ -298,7 +298,7 @@
             <h2>Pack assigned vehicles</h2>
             <p>Папка <code>res_mods/0.9.22.0.1</code> будет полностью очищена и собрана заново. В неё попадут ресурсы всех машин, назначенных в таблицах 16×16, обновлённые списки, деревья наций и штатные hook-файлы.</p>
             <div class="packing-checklist">
-              <div><span class="check-mark">✓</span><span>Converted / Validated ZIP без сжатия</span></div>
+              <div><span class="check-mark">✓</span><span>Converted / VehicleRes ZIP без сжатия</span></div>
               <div><span class="check-mark">✓</span><span>Обновлённые vehicle и list XML</span></div>
               <div><span class="check-mark">✓</span><span>Пересборка связей дерева наций</span></div>
               <div><span class="check-mark">✓</span><span>Полная замена целевой папки res_mods</span></div>
@@ -335,7 +335,7 @@
   <div class="modal-backdrop" id="copy-modal" hidden>
     <div class="modal modal-small">
       <div class="modal-header"><div><div class="eyebrow">VALIDATED ARCHIVE</div><h2>Архив уже существует</h2></div><button class="icon-button" id="cancel-copy">×</button></div>
-      <div class="modal-body"><p id="copy-warning-text">Файл с этим ID уже есть в Validated. Заменить существующий архив?</p><div class="warning-panel">Будет перезаписан только выбранный ZIP. Остальные машины останутся без изменений.</div></div>
+      <div class="modal-body"><p id="copy-warning-text">Файл с этим ID уже есть в VehicleRes. Заменить редактируемую копию?</p><div class="warning-panel">Будет перезаписан только выбранный ZIP. Остальные машины останутся без изменений.</div></div>
       <div class="modal-footer"><button class="button button-secondary" id="copy-cancel">Отмена</button><button class="button button-danger" id="copy-overwrite">Заменить архив</button></div>
     </div>
   </div>

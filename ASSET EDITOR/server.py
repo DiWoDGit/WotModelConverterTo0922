@@ -31,7 +31,10 @@ if str(PROJECT_ROOT) not in sys.path:
 from modules import config, extractor, conversion, packaging, model_converter, pack_engine
 from modules.localization import read_po, write_po
 
-VALIDATED_DIR = config.OUTPUT_DIR / "Validated"
+VEHICLE_RES_DIR = config.OUTPUT_DIR / "VehicleRes"
+LEGACY_VALIDATED_DIR = config.OUTPUT_DIR / "Validated"
+VALIDATED_DIR = VEHICLE_RES_DIR  # Backwards-compatible name for the editable archive stage.
+_LEGACY_VALIDATED_MIGRATED = False
 ID_GRID_DIR = ASSET_DIR / "data" / "tech_trees"
 SETTINGS_FILE = ASSET_DIR / "settings.json"
 LOG_FILE = ASSET_DIR / "asset_editor.log"
@@ -690,12 +693,59 @@ def _default_editor(model_id: str, manifest: dict, list_root, vehicle_root, tran
         "armorValues": {},
     }
 
+def _migrate_legacy_validated_archives() -> None:
+    """Keep archives created by older builds when moving the editor stage to VehicleRes."""
+    global _LEGACY_VALIDATED_MIGRATED
+    if _LEGACY_VALIDATED_MIGRATED:
+        return
+    if LEGACY_VALIDATED_DIR == VEHICLE_RES_DIR or not LEGACY_VALIDATED_DIR.is_dir():
+        return
+    try:
+        for source in LEGACY_VALIDATED_DIR.glob("*.zip"):
+            destination = VEHICLE_RES_DIR / source.name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if destination.exists():
+                source.unlink()
+            else:
+                source.replace(destination)
+        _LEGACY_VALIDATED_MIGRATED = True
+    except OSError as exc:
+        _write_asset_log(f"[VehicleRes migration] {type(exc).__name__}: {exc}")
+
+
+def _source_display_defaults(model_id: str) -> dict:
+    """Recover localized display text from Extracted for older Converted ZIPs."""
+    source = config.EXTRACTED_DIR / f"{_safe_id(model_id)}.zip"
+    if not source.is_file():
+        return {}
+    try:
+        with zipfile.ZipFile(source, "r") as archive:
+            names = set(archive.namelist())
+            list_member = _list_member(names, model_id)
+            list_root = _xml_root(archive.read(list_member)) if list_member else None
+            vehicle_root = _xml_root(archive.read("vehicle.xml")) if "vehicle.xml" in names else None
+            translations = {}
+            if "text.po" in names:
+                try:
+                    translations = read_po(archive.read("text.po"))
+                except Exception:
+                    translations = {}
+            manifest = _read_manifest(archive)
+            return _default_editor(
+                model_id, manifest, list_root, vehicle_root, translations
+            )
+    except (OSError, zipfile.BadZipFile, RuntimeError, KeyError, ValueError):
+        return {}
+
+
 def _vehicle_archive(stage: str, model_id: str) -> Path:
     model_id = _safe_id(model_id)
+    if stage in {"vehicle-res", "vehicle_res", "validated"}:
+        _migrate_legacy_validated_archives()
+        return VALIDATED_DIR / f"{model_id}.zip"
     roots = {
         "extracted": config.EXTRACTED_DIR,
         "converted": config.CONVERTED_DIR,
-        "validated": VALIDATED_DIR,
     }
     if stage not in roots:
         raise ValueError("Неизвестный этап архива")
@@ -737,6 +787,17 @@ def _read_vehicle_data(stage: str, model_id: str, include_collision: bool = Fals
             ):
                 defaults[key] = source_value
         editor = defaults
+        if stage != "extracted" and any(
+            not str(editor.get(key) or "").strip() or str(editor.get(key)).strip() == model_id
+            for key in ("name", "shortName", "description")
+        ):
+            original_text = _source_display_defaults(model_id)
+            for key in ("name", "shortName", "description"):
+                if (
+                    not str(editor.get(key) or "").strip()
+                    or str(editor.get(key)).strip() == model_id
+                ) and original_text.get(key):
+                    editor[key] = original_text[key]
         _normalise_editor_economy(editor)
         component_files = {
             name: archive.read(name)
@@ -818,7 +879,32 @@ def _vehicle_summary(stage: str, model_id: str) -> dict:
         return {"id": model_id, "name": "", "shortName": "", "description": "", "stage": stage}
 
 
+def _assigned_vehicle_ids() -> set[str]:
+    assigned = set()
+    for nation, _label in NATIONS:
+        try:
+            assigned.update(
+                str(value).casefold()
+                for value in _read_id_grid(nation)
+                if value
+            )
+        except ValueError as exc:
+            _write_asset_log(f"[ID GRID] {nation}: {exc}")
+    return assigned
+
+
+def _assigned_vehicle_count() -> int:
+    total = 0
+    for nation, _label in NATIONS:
+        try:
+            total += sum(1 for value in _read_id_grid(nation) if value)
+        except ValueError as exc:
+            _write_asset_log(f"[ID GRID] {nation}: {exc}")
+    return total
+
+
 def _id_rows() -> list[dict]:
+    assigned_ids = _assigned_vehicle_ids()
     ids = []
     source = config.EXTRACT_CSV
     if source.is_file():
@@ -835,28 +921,33 @@ def _id_rows() -> list[dict]:
     for model_id in sorted(set(ids), key=str.casefold):
         extracted = (config.EXTRACTED_DIR / f"{model_id}.zip").is_file()
         converted = (config.CONVERTED_DIR / f"{model_id}.zip").is_file()
-        validated = (VALIDATED_DIR / f"{model_id}.zip").is_file()
+        vehicle_res = (VALIDATED_DIR / f"{model_id}.zip").is_file()
         result.append({
             "id": model_id, "extracted": extracted,
-            "converted": converted, "validated": validated,
+            "converted": converted, "vehicleRes": vehicle_res,
+            "validated": model_id.casefold() in assigned_ids,
             "convert": extracted,
         })
     return result
 
 
 def _stage_rows(stage: str) -> list[dict]:
-    directory = {
-        "extracted": config.EXTRACTED_DIR,
-        "converted": config.CONVERTED_DIR,
-        "validated": VALIDATED_DIR,
-    }[stage]
+    if stage in {"vehicle-res", "vehicle_res", "validated"}:
+        _migrate_legacy_validated_archives()
+        stage = "vehicle-res"
+        directory = VALIDATED_DIR
+    else:
+        directory = {
+            "extracted": config.EXTRACTED_DIR,
+            "converted": config.CONVERTED_DIR,
+        }[stage]
     if not directory.is_dir():
         return []
     ids = sorted(
         (path.stem for path in directory.glob("*.zip") if SAFE_ID.fullmatch(path.stem)),
         key=str.casefold,
     )
-    return [_vehicle_summary(stage, model_id) for model_id in ids]
+    return [_vehicle_summary("vehicle-res" if stage == "vehicle-res" else stage, model_id) for model_id in ids]
 
 
 def _write_component_overrides(files: dict[str, bytes], editor: dict) -> None:
@@ -1407,7 +1498,7 @@ def _save_validated(model_id: str, editor: dict) -> dict:
     model_id = _safe_id(model_id)
     target = VALIDATED_DIR / f"{model_id}.zip"
     if not target.is_file():
-        raise FileNotFoundError(f"Validated/{model_id}.zip не найден")
+        raise FileNotFoundError(f"VehicleRes/{model_id}.zip не найден")
     files = _archive_files(target)
     manifest = {}
     try:
@@ -1423,7 +1514,7 @@ def _save_validated(model_id: str, editor: dict) -> dict:
         "textId", "technicalId", "name", "shortName", "description", "role",
         "tier", "nation", "purchasePrice", "purchaseCurrency", "prices",
         "researchExperience", "nextVehicleId", "gridRow", "gridColumn",
-        "sharedModules", "moduleValues", "appearanceOverrides",
+        "treeCoordinatesSet", "sharedModules", "moduleValues", "appearanceOverrides",
         "moduleSelection", "gunSettings", "armorValues",
     }
     old_tier = existing.get("tier")
@@ -1790,13 +1881,19 @@ def _tree_xml_nodes(nation: str) -> dict[str, dict]:
     if not source.is_file():
         source = config.MODIFIED_TECHTREE_DIR / filename
     if not source.is_file():
+        _write_asset_log(f"[TECH TREE] source file not found: {filename}")
         return {}
     try:
-        root = ET.fromstring(source.read_bytes())
-    except (OSError, ET.ParseError):
+        root = _xml_root(source.read_bytes())
+    except OSError as exc:
+        _write_asset_log(f"[TECH TREE] cannot read {source}: {exc}")
         return {}
-    nodes = next((child for child in list(root) if _local_name(child.tag) == "nodes"), None)
+    if root is None:
+        _write_asset_log(f"[TECH TREE] cannot parse XML: {source}")
+        return {}
+    nodes = next((node for node in root.iter() if _local_name(node.tag) == "nodes"), None)
     if nodes is None:
+        _write_asset_log(f"[TECH TREE] <nodes> section not found: {source}")
         return {}
     result = {}
     for node in list(nodes):
@@ -1829,11 +1926,98 @@ def _tree_xml_nodes(nation: str) -> dict[str, dict]:
     return result
 
 
+def _tree_archive_summary(stage: str, archive_path: Path, nation: str) -> dict | None:
+    """Read only the manifest, editor metadata and display XML needed for one tree node."""
+    model_id = archive_path.stem
+    try:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            manifest = _read_manifest(archive)
+            editor = _read_editor(archive)
+            metadata = manifest.get("metadata", {}) if isinstance(manifest, dict) else {}
+            actual_nation = str(
+                editor.get("nation") or metadata.get("nation") or "ussr"
+            ).casefold()
+            if actual_nation != nation.casefold():
+                return None
+
+            # Converted archives do not yet have editor.json. Extract only the
+            # two small definition XMLs and PO file rather than loading all modules.
+            if not editor.get("name") or not editor.get("description"):
+                names = set(archive.namelist())
+                list_member = _list_member(names, model_id)
+                list_root = _xml_root(archive.read(list_member)) if list_member else None
+                vehicle_root = _xml_root(archive.read("vehicle.xml")) if "vehicle.xml" in names else None
+                translations = {}
+                if "text.po" in names:
+                    try:
+                        translations = read_po(archive.read("text.po"))
+                    except Exception:
+                        translations = {}
+                defaults = _default_editor(
+                    model_id, manifest, list_root, vehicle_root, translations
+                )
+                for key, value in defaults.items():
+                    if editor.get(key) in (None, ""):
+                        editor[key] = value
+
+            if stage != "extracted" and (not editor.get("name") or not editor.get("description")):
+                original_text = _source_display_defaults(model_id)
+                for key in ("name", "shortName", "description"):
+                    if not editor.get(key) and original_text.get(key):
+                        editor[key] = original_text[key]
+
+            editor.setdefault("technicalId", model_id)
+            editor.setdefault("name", model_id)
+            editor.setdefault("shortName", "")
+            editor.setdefault("description", "")
+            editor.setdefault("tier", 1)
+            editor.setdefault("gridRow", editor.get("tier") or 1)
+            editor.setdefault("gridColumn", 1)
+            editor.setdefault("purchasePrice", 0)
+            editor.setdefault("researchExperience", 0)
+            editor.setdefault("nextVehicleId", "")
+            editor["nation"] = actual_nation
+            return {
+                "id": model_id,
+                "name": editor.get("name") or model_id,
+                "shortName": editor.get("shortName") or "",
+                "description": editor.get("description") or "",
+                "technicalId": editor.get("technicalId") or model_id,
+                "nation": actual_nation,
+                "tier": editor.get("tier") or 1,
+                "gridRow": editor.get("gridRow") or editor.get("tier") or 1,
+                "gridColumn": editor.get("gridColumn") or 1,
+                "treeCoordinatesSet": bool(editor.get("treeCoordinatesSet")),
+                "purchasePrice": editor.get("purchasePrice") or 0,
+                "researchExperience": editor.get("researchExperience") or 0,
+                "nextVehicleId": editor.get("nextVehicleId") or "",
+                "stage": stage,
+            }
+    except (OSError, zipfile.BadZipFile, RuntimeError, KeyError, ValueError):
+        return None
+
+
 def _stage_index(stage: str, nation: str) -> tuple[dict[str, dict], dict[str, dict]]:
     by_technical_id: dict[str, dict] = {}
     by_archive_id: dict[str, dict] = {}
-    for summary in _stage_rows(stage):
-        if str(summary.get("nation") or "ussr").casefold() != nation.casefold():
+    if stage == "extracted":
+        directory = config.EXTRACTED_DIR
+    elif stage == "converted":
+        directory = config.CONVERTED_DIR
+    elif stage in {"vehicle-res", "vehicle_res", "validated"}:
+        _migrate_legacy_validated_archives()
+        directory = VALIDATED_DIR
+        stage = "vehicle-res"
+    else:
+        raise ValueError(f"Unknown tree archive stage: {stage}")
+
+    if not directory.is_dir():
+        return by_technical_id, by_archive_id
+    for archive_path in sorted(directory.glob("*.zip"), key=lambda item: item.name.casefold()):
+        if not SAFE_ID.fullmatch(archive_path.stem):
+            continue
+        summary = _tree_archive_summary(stage, archive_path, nation)
+        if summary is None:
             continue
         by_archive_id[summary["id"].casefold()] = summary
         technical_id = str(summary.get("technicalId") or summary["id"]).casefold()
@@ -1842,14 +2026,17 @@ def _stage_index(stage: str, nation: str) -> tuple[dict[str, dict], dict[str, di
 
 
 def _nation_archives(nation: str) -> dict:
-    stages = {stage: _stage_index(stage, nation) for stage in ("extracted", "converted", "validated")}
+    stages = {
+        stage: _stage_index(stage, nation)
+        for stage in ("extracted", "converted", "vehicle-res")
+    }
     extracted_by_tech, extracted_by_archive = stages["extracted"]
     converted_by_tech, converted_by_archive = stages["converted"]
-    validated_by_tech, validated_by_archive = stages["validated"]
+    vehicle_res_by_tech, vehicle_res_by_archive = stages["vehicle-res"]
     return {
         "extracted_by_tech": extracted_by_tech, "extracted_by_archive": extracted_by_archive,
         "converted_by_tech": converted_by_tech, "converted_by_archive": converted_by_archive,
-        "validated_by_tech": validated_by_tech, "validated_by_archive": validated_by_archive,
+        "vehicle_res_by_tech": vehicle_res_by_tech, "vehicle_res_by_archive": vehicle_res_by_archive,
     }
 
 
@@ -1922,36 +2109,41 @@ def _tree_data(nation: str | None = None) -> list[dict]:
         seen.add(key)
         extracted = archives["extracted_by_tech"].get(key) or archives["extracted_by_archive"].get(key)
         converted = archives["converted_by_tech"].get(key) or archives["converted_by_archive"].get(key)
-        validated = archives["validated_by_tech"].get(key) or archives["validated_by_archive"].get(key)
-        archive = validated or converted or extracted or archive_item or {}
+        vehicle_res = archives["vehicle_res_by_tech"].get(key) or archives["vehicle_res_by_archive"].get(key)
+        archive = vehicle_res or converted or extracted or archive_item or {}
         archive_id = str(archive.get("id") or "")
         if not archive_id:
-            archive_id = str((converted or validated or extracted or archive_item or {}).get("id") or "")
+            archive_id = str((vehicle_res or converted or extracted or archive_item or {}).get("id") or "")
+        has_stock_node = stock is not None
         stock = stock or {
-            "gridRow": (validated or archive_item or {}).get("gridRow", 1),
-            "gridColumn": (validated or archive_item or {}).get("gridColumn", 1),
+            "gridRow": (vehicle_res or converted or archive_item or {}).get("gridRow", 1),
+            "gridColumn": (vehicle_res or converted or archive_item or {}).get("gridColumn", 1),
             "treeChildren": [], "treeParents": [],
         }
-        row_num = max(1, int((validated or {}).get("gridRow") or stock.get("gridRow") or 1))
-        column_num = max(1, int((validated or {}).get("gridColumn") or stock.get("gridColumn") or 1))
+        if vehicle_res and vehicle_res.get("treeCoordinatesSet"):
+            position = vehicle_res
+        elif has_stock_node:
+            position = stock
+        else:
+            position = vehicle_res or converted or stock
+        row_num = max(1, int(position.get("gridRow") or stock.get("gridRow") or 1))
+        column_num = max(1, int(position.get("gridColumn") or stock.get("gridColumn") or 1))
         children = stock.get("treeChildren", [])
         parents = stock.get("treeParents", [])
         has_slot = bool(archive_id and archive_id.casefold() in assigned_archives)
-        is_converted = bool(converted or validated)
-        is_validated = bool(validated)
+        is_converted = bool(converted or vehicle_res)
         if not is_converted:
             status = "missing"
+        elif has_slot:
+            status = "ready"
         elif not parents and (row_num != 1 or column_num != 1):
             status = "orphan"
-        elif has_slot and is_validated:
-            status = "ready"
-        elif has_slot:
-            status = "assigned"
         elif children:
             status = "module"
         else:
-            status = "assigned"
-        main = validated or converted or extracted or archive_item or {}
+            status = "building"
+        main = vehicle_res or converted or extracted or archive_item or {}
+        source_stage = "vehicle-res" if vehicle_res else ("converted" if converted else ("extracted" if extracted else ""))
         rows.append({
             "id": archive_id or technical_id, "archiveId": archive_id,
             "extractId": (extracted or {}).get("id", ""),
@@ -1960,17 +2152,18 @@ def _tree_data(nation: str | None = None) -> list[dict]:
             "nation": nation_id, "tier": main.get("tier", 1),
             "purchasePrice": main.get("purchasePrice", 0),
             "researchExperience": main.get("researchExperience", 0),
-            "nextVehicleId": (validated or {}).get("nextVehicleId", ""),
+            "nextVehicleId": main.get("nextVehicleId", ""),
             "gridRow": row_num, "gridColumn": column_num,
             "treeChildren": children, "treeParents": parents,
-            "converted": is_converted, "validated": is_validated,
+            "converted": is_converted, "validated": has_slot,
+            "vehicleRes": bool(vehicle_res), "sourceStage": source_stage,
             "hasIdSlot": has_slot, "status": status, "image": main.get("image", ""),
         })
 
     for key, stock in stock_nodes.items():
         add_row(stock["technicalId"], stock, None)
     # Include custom converted IDs that do not have a node in the original stock tree.
-    for stage_name in ("validated", "converted", "extracted"):
+    for stage_name in ("vehicle_res", "converted", "extracted"):
         for item in archives[f"{stage_name}_by_archive"].values():
             technical_id = str(item.get("technicalId") or item["id"])
             add_row(technical_id, stock_nodes.get(technical_id.casefold()), item)
@@ -2005,6 +2198,8 @@ def _id_grid_data(nation: str) -> dict:
             "name": row["name"], "nation": row["nation"],
             "converted": row["converted"], "validated": row["validated"],
             "orphan": row["status"] == "orphan",
+            "sourceStage": row["sourceStage"], "vehicleRes": row["vehicleRes"],
+            "assigned": row["hasIdSlot"],
             "gridRow": row["gridRow"], "gridColumn": row["gridColumn"],
         }
         for row in _tree_data(nation_id) if row.get("archiveId") and row.get("converted")
@@ -2153,6 +2348,7 @@ def _run_convert(ids: list[str]):
 
 
 def _assigned_pack_records() -> list[dict]:
+    _migrate_legacy_validated_archives()
     records = []
     seen_technical_ids = {}
     for nation, _label in NATIONS:
@@ -2163,7 +2359,7 @@ def _assigned_pack_records() -> list[dict]:
             validated_path = VALIDATED_DIR / f"{archive_id}.zip"
             converted_path = config.CONVERTED_DIR / f"{archive_id}.zip"
             if validated_path.is_file():
-                stage, source = "validated", validated_path
+                stage, source = "vehicle-res", validated_path
             elif converted_path.is_file():
                 stage, source = "converted", converted_path
             else:
@@ -2171,7 +2367,7 @@ def _assigned_pack_records() -> list[dict]:
                     "nation": nation, "internalId": internal_id,
                     "archiveId": archive_id, "technicalId": "",
                     "name": archive_id, "stage": "missing", "source": None,
-                    "error": "Архив отсутствует в Converted и Validated",
+                    "error": "Архив отсутствует в Converted и VehicleRes",
                 })
                 continue
             try:
@@ -2218,8 +2414,8 @@ def _pack_preview() -> dict:
     return {
         "entries": entries,
         "assigned": len(entries),
-        "ready": sum(1 for entry in entries if entry["stage"] in {"converted", "validated"}),
-        "errors": sum(1 for entry in entries if entry["stage"] not in {"converted", "validated"}),
+        "ready": sum(1 for entry in entries if entry["stage"] in {"converted", "vehicle-res"}),
+        "errors": sum(1 for entry in entries if entry["stage"] not in {"converted", "vehicle-res"}),
     }
 
 
@@ -2229,7 +2425,7 @@ def _run_pack():
         raise ValueError("Таблица 16×16 пуста. Сначала назначьте машины по нациям.")
     invalid = [
         record for record in records
-        if record["stage"] not in {"converted", "validated"}
+        if record["stage"] not in {"converted", "vehicle-res"}
     ]
     if invalid:
         raise ValueError(
@@ -2270,8 +2466,8 @@ def _run_pack():
             selected_csv.unlink(missing_ok=True)
     return {
         "packResult": result, "tree": tech,
-        "assigned": len(records), "validated": sum(
-            1 for record in records if record["stage"] == "validated"
+        "assigned": len(records), "vehicleRes": sum(
+            1 for record in records if record["stage"] == "vehicle-res"
         ),
     }
 
@@ -2364,10 +2560,13 @@ def _job_snapshot() -> dict:
 
 
 def _api_status() -> dict:
+    _migrate_legacy_validated_archives()
     ids = _id_rows()
+    vehicle_res_count = len(list(VALIDATED_DIR.glob("*.zip"))) if VALIDATED_DIR.is_dir() else 0
     return {
         "project": str(PROJECT_ROOT),
-        "validated": len(list(VALIDATED_DIR.glob("*.zip"))) if VALIDATED_DIR.is_dir() else 0,
+        "vehicleRes": vehicle_res_count,
+        "validated": _assigned_vehicle_count(),
         "extracted": sum(1 for row in ids if row["extracted"]),
         "converted": sum(1 for row in ids if row["converted"]),
         "ids": len(ids),
@@ -2400,10 +2599,25 @@ def _copy_validated(model_id: str, overwrite: bool = False) -> dict:
     except Exception:
         pass
     editor = _default_editor(model_id, manifest, list_root, vehicle_root, translations)
+    original_text = _source_display_defaults(model_id)
+    for key in ("name", "shortName", "description"):
+        if not editor.get(key) and original_text.get(key):
+            editor[key] = original_text[key]
     files[EDITOR_MEMBER] = json.dumps(editor, ensure_ascii=False, indent=2).encode("utf-8")
     _refresh_manifest(files, manifest)
     _write_stored_zip(destination, files)
     return {"exists": False, "id": model_id, "path": str(destination), "compression": "ZIP_STORED"}
+
+
+_copy_vehicle_res = _copy_validated
+
+
+def _save_vehicle_res(model_id: str, editor: dict) -> dict:
+    model_id = _safe_id(model_id)
+    target = VALIDATED_DIR / f"{model_id}.zip"
+    if not target.is_file():
+        _copy_vehicle_res(model_id)
+    return _save_validated(model_id, editor)
 
 
 def _delete_vehicle_archive(stage: str, model_id: str) -> dict:
@@ -2414,6 +2628,8 @@ def _delete_vehicle_archive(stage: str, model_id: str) -> dict:
     archive_path.unlink()
     if stage == "extracted":
         shared = extractor.rebuild_shared_textures(config.EXTRACTED_DIR)
+    elif stage not in {"converted", "vehicle-res", "validated"}:
+        raise ValueError("Можно удалить архив только из Extracted, Converted или VehicleRes")
     else:
         shared = None
     return {"deleted": True, "id": model_id, "stage": stage, "shared": shared}
@@ -2454,20 +2670,26 @@ class EditorHandler(BaseHTTPRequestHandler):
 
     def _json(self, value, status=200):
         payload = json.dumps(value, ensure_ascii=False, default=str).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
 
     def _file(self, payload: bytes, content_type: str):
-        self.send_response(200)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
 
     def _body(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -2508,13 +2730,13 @@ class EditorHandler(BaseHTTPRequestHandler):
                 stage = query.get("stage", ["extracted"])[0]
                 if stage == "all":
                     self._json(_id_rows())
-                elif stage in {"extracted", "converted", "validated"}:
+                elif stage in {"extracted", "converted", "vehicle-res", "validated"}:
                     self._json(_stage_rows(stage) if stage != "extracted" else _id_rows())
                 else:
                     self._json({"error": "unknown stage"}, 400)
             elif route == "/api/detail":
                 model_id = query.get("id", [""])[0]
-                stage = query.get("stage", ["validated"])[0]
+                stage = query.get("stage", ["vehicle-res"])[0]
                 include_collision = query.get("collision", ["0"])[0] == "1"
                 self._json(_read_vehicle_data(stage, model_id, include_collision))
             elif route == "/api/modules":
@@ -2572,6 +2794,9 @@ class EditorHandler(BaseHTTPRequestHandler):
                 self._json(_model_mesh(VALIDATED_DIR / f"{model_id}.zip"))
             else:
                 self._json({"error": "not found"}, 404)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+            return
         except FileNotFoundError as exc:
             self._json({"error": str(exc)}, 404)
         except Exception as exc:
@@ -2612,26 +2837,29 @@ class EditorHandler(BaseHTTPRequestHandler):
                     self._json({"error": "Операция уже выполняется"}, 409)
                     return
                 self._json({"started": True})
-            elif route == "/api/validated/copy":
-                result = _copy_validated(data.get("id", ""), bool(data.get("overwrite")))
+            elif route in {"/api/vehicle-res/copy", "/api/validated/copy"}:
+                result = _copy_vehicle_res(data.get("id", ""), bool(data.get("overwrite")))
                 status = 409 if result.get("exists") else 200
                 self._json(result, status)
             elif route == "/api/vehicle/delete":
                 stage = str(data.get("stage") or "").casefold()
-                if stage not in {"extracted", "converted", "validated"}:
-                    raise ValueError("Можно удалить архив только из Extracted, Converted или Validated")
+                if stage not in {"extracted", "converted", "vehicle-res", "validated"}:
+                    raise ValueError("Можно удалить архив только из Extracted, Converted или VehicleRes")
                 self._json(_delete_vehicle_archive(stage, data.get("id", "")))
-            elif route == "/api/validated/save":
+            elif route in {"/api/vehicle-res/save", "/api/validated/save"}:
                 editor = data.get("editor", {})
                 if not isinstance(editor, dict):
                     raise ValueError("editor должен быть объектом")
-                self._json({"editor": _save_validated(data.get("id", ""), editor)})
+                self._json({"editor": _save_vehicle_res(data.get("id", ""), editor)})
             elif route == "/api/id-grid/save":
                 self._json(_save_id_grid(data.get("nation", ""), data.get("slots")))
             elif route == "/api/collision/open":
                 self._json(_launch_moderngl(data.get("id", "")))
             else:
                 self._json({"error": "not found"}, 404)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+            return
         except FileNotFoundError as exc:
             self._json({"error": str(exc)}, 404)
         except Exception as exc:

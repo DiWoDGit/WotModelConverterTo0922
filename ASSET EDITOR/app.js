@@ -15,7 +15,7 @@
   };
   const pageTitles = {
     sources: "Источники и конвертация", converted: "Converted archive library",
-    validated: "Validated vehicle workshop", tech: "Дерево наций", ids: "Внутренние ID · 16×16", packing: "Упаковка"
+    validated: "VehicleRes Editor", tech: "Дерево наций", ids: "Внутренние ID · 16×16", packing: "Упаковка"
   };
   const TIER_PRICE_DEFAULTS = {
     1: { credits: 0, gold: 2000, crystal: 1000, experience: 0 },
@@ -115,7 +115,7 @@
     $("#stat-converted").textContent = status.converted;
     $("#stat-validated").textContent = status.validated;
     $("#converted-total").textContent = status.converted + " MACHINES";
-    $("#validated-total").textContent = status.validated + " MACHINES";
+    $("#validated-total").textContent = status.vehicleRes + " MACHINES";
     $("#packing-destination").textContent = (status.settings.legacy_client || "") + "/res_mods/0.9.22.0.1";
     $("#path-label").textContent = (status.settings.ru_client || "") + "  ·  " + (status.settings.eu_client || "");
     $("#server-dot").classList.add("online");
@@ -183,7 +183,8 @@
   }
 
   function sourceStatus(row) {
-    if (row.validated) return '<span class="row-state done">Validated</span>';
+    if (row.validated) return '<span class="row-state done">Validated · в игре</span>';
+    if (row.vehicleRes) return '<span class="row-state done">VehicleRes</span>';
     if (row.converted) return '<span class="row-state done">Converted</span>';
     if (row.extracted) return '<span class="row-state">Extracted</span>';
     return '<span class="row-state">Не извлечена</span>';
@@ -322,16 +323,16 @@
         '<div class="vehicle-card-short">' + esc(row.shortName || "—") + '</div>' +
         '<div class="vehicle-card-description">' + esc(row.description || "Описание отсутствует.") + '</div>' +
         '<div class="vehicle-card-footer"><span class="vehicle-card-tag">CONVERTED</span>' +
-        '<button class="button button-secondary button-small" data-copy-id="' + esc(row.id) + '">В Validated</button></div></div>' +
+        '<button class="button button-secondary button-small" data-copy-id="' + esc(row.id) + '">В VehicleRes</button></div></div>' +
         '<button class="card-remove-button" type="button" title="Удалить из Converted" data-delete-stage="converted" data-delete-id="' + esc(row.id) + '">×</button></article>';
     }).join("") : '<div class="empty-state">В Converted пока нет подходящих архивов.</div>';
   }
 
   async function copyToValidated(id, overwrite) {
     try {
-      const result = await post("/api/validated/copy", { id: id, overwrite: !!overwrite });
+      const result = await post("/api/vehicle-res/copy", { id: id, overwrite: !!overwrite });
       closeCopyModal();
-      toast("Архив " + id + " скопирован в Validated без сжатия.", "success");
+      toast("Архив " + id + " подготовлен в VehicleRes для модификации.", "success");
       await loadValidatedList();
       await refreshStatus();
       if (state.tab === "tech") await loadTech();
@@ -339,7 +340,7 @@
     } catch (error) {
       if (error.status === 409) {
         state.copyId = id;
-        $("#copy-warning-text").textContent = "Validated/" + id + ".zip уже существует. Заменить существующий архив данными из Converted?";
+        $("#copy-warning-text").textContent = "VehicleRes/" + id + ".zip уже существует. Заменить редактируемую копию данными из Converted?";
         $("#copy-modal").hidden = false;
         return;
       }
@@ -356,7 +357,7 @@
     state.deleteStage = stage;
     state.deleteId = id;
     const stageNames = {
-      extracted: "Extracted", converted: "Converted", validated: "Validated"
+      extracted: "Extracted", converted: "Converted", "vehicle-res": "VehicleRes", validated: "VehicleRes"
     };
     $("#delete-warning-text").textContent =
       "Удалить " + id + ".zip из " + (stageNames[stage] || stage) + "?";
@@ -408,7 +409,7 @@
 
   async function loadValidatedList() {
     try {
-      state.validated = await request("/api/vehicles?stage=validated");
+      state.validated = await request("/api/vehicles?stage=vehicle-res");
       $("#validated-list-count").textContent = state.validated.length + " архивов для редактирования";
       $("#validated-total").textContent = state.validated.length + " MACHINES";
       renderValidatedList();
@@ -425,7 +426,7 @@
         renderValidatedEditor();
       }
     } catch (error) {
-      toast("Ошибка чтения Validated: " + error.message, "error");
+      toast("Ошибка чтения VehicleRes: " + error.message, "error");
     }
   }
 
@@ -451,7 +452,7 @@
       '<td><input type="number" min="1" max="11" data-registry-field="tier" value="' + esc(row.tier || 1) + '"></td>' +
       '<td><select data-registry-field="nation">' + nations.map(item => '<option value="' + item[0] + '" ' + ((row.nation || "ussr") === item[0] ? "selected" : "") + '>' + item[1] + '</option>').join("") + '</select></td>' +
       '</tr>'
-    ).join("") : '<tr><td colspan="8" class="empty-state">В Validated пока нет машин.</td></tr>';
+    ).join("") : '<tr><td colspan="8" class="empty-state">В VehicleRes пока нет машин.</td></tr>';
   }
 
   async function saveValidatedTable() {
@@ -468,12 +469,12 @@
           const key = input.dataset.registryField;
           editor[key] = key === "tier" ? Number(input.value || 1) : input.value;
         });
-        await post("/api/validated/save", {
+        await post("/api/vehicle-res/save", {
           id: row.dataset.registryId, editor: editor
         });
         saved++;
       }
-      toast("Строки Validated сохранены: " + saved, "success");
+      toast("Строки VehicleRes сохранены: " + saved, "success");
       const selected = state.selectedValidated;
       await loadValidatedList();
       if (selected) await loadValidatedVehicle(selected);
@@ -488,14 +489,14 @@
     $("#validated-list").innerHTML = rows.length ? rows.map(row =>
       '<div class="validated-row ' + (row.id === state.selectedValidated ? "active" : "") + '" data-validated-id="' + esc(row.id) + '">' +
       '<div class="validated-row-copy"><strong>' + esc(row.id) + '</strong><span>' + esc(row.name || row.shortName || "Имя не задано") + '</span></div>' +
-      '<button class="row-remove-button" type="button" title="Удалить из Validated" data-delete-stage="validated" data-delete-id="' + esc(row.id) + '">×</button></div>'
+      '<button class="row-remove-button" type="button" title="Удалить из VehicleRes" data-delete-stage="vehicle-res" data-delete-id="' + esc(row.id) + '">×</button></div>'
     ).join("") : '<div class="empty-state">Машины не найдены.</div>';
   }
 
   async function loadValidatedVehicle(id) {
     try {
       state.selectedValidated = id;
-      const detail = await request("/api/detail?id=" + encodeURIComponent(id) + "&stage=validated");
+      const detail = await request("/api/detail?id=" + encodeURIComponent(id) + "&stage=vehicle-res");
       state.vehicle = detail;
       state.editor = JSON.parse(JSON.stringify(detail.editor || {}));
       state.components = detail.components || {};
@@ -524,7 +525,7 @@
     if (!editor || !state.vehicle) {
       $("#editor-archive-id").textContent = "NO ARCHIVE";
       $("#editor-heading").textContent = "Выберите машину";
-      $("#editor-subheading").textContent = "Validated data";
+      $("#editor-subheading").textContent = "VehicleRes · данные для модификации";
       $("#editor-thumb").innerHTML = '<div class="image-placeholder">—</div>';
       [
         "field-technical-id", "field-name", "field-short-name",
@@ -545,7 +546,7 @@
     thumb.innerHTML = "";
     const img = new Image();
     img.alt = editor.name || state.selectedValidated;
-    img.src = "/api/image?stage=validated&id=" + encodeURIComponent(state.selectedValidated);
+    img.src = "/api/image?stage=vehicle-res&id=" + encodeURIComponent(state.selectedValidated);
     img.onerror = () => { thumb.innerHTML = '<div class="image-placeholder">NO PREVIEW</div>'; };
     thumb.appendChild(img);
 
@@ -994,11 +995,11 @@
     try {
       collectModuleFields();
       updateEditorFromFields();
-      const result = await post("/api/validated/save", {
+      const result = await post("/api/vehicle-res/save", {
         id: state.selectedValidated, editor: state.editor
       });
       state.editor = result.editor;
-      $("#editor-save-state").textContent = "Сохранено в Validated/" + state.selectedValidated + ".zip";
+      $("#editor-save-state").textContent = "Сохранено в VehicleRes/" + state.selectedValidated + ".zip";
       toast("Изменения сохранены.", "success");
       await loadValidatedList();
     } catch (error) {
@@ -1010,9 +1011,11 @@
     if (state.techDirty && !window.confirm("Есть несохранённые координаты дерева. Обновить и отменить эти изменения?")) return;
     state.techDirty = false;
     try {
-      const result = await request("/api/tech");
+      const nation = state.selectedNation || "usa";
+      const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
       renderNationSelector(result.nations || []);
-      await selectNation(state.selectedNation);
+      state.techRows = result.vehicles || [];
+      renderTechBoard();
     } catch (error) {
       toast("Не удалось загрузить дерево наций: " + error.message, "error");
     }
@@ -1069,7 +1072,7 @@
     })[status] || "status-empty";
     const statusLabel = {
       missing: "ID есть, нет в Converted", orphan: "Нет входящей связи",
-      module: "Есть потомок · нет в модульном дереве", assigned: "1/1", ready: "Готово", building: "Сборка"
+      module: "Есть потомок · нет в модульном дереве", assigned: "Назначено", ready: "Попадёт в игру", building: "Сборка"
     };
     let markup = '<div class="tech-grid-corner">R / C</div>';
     for (let column = 1; column <= maxColumn; column++) {
@@ -1104,24 +1107,29 @@
       }
     }
     grid.innerHTML = markup;
-    drawTechConnectors();
+    try {
+      drawTechConnectors();
+    } catch (error) {
+      sendClientLog("Tech tree connector rendering failed: " + error.message, error.stack);
+    }
     $("#tech-row-count").textContent = rows.length + " ID в дереве · " +
-      rows.filter(row => row.converted).length + " Converted · " +
-      rows.filter(row => row.validated).length + " Validated";
+      rows.filter(row => row.converted).length + " готово · " +
+      rows.filter(row => row.validated).length + " попадёт в игру";
 
     const filter = state.techSearch.trim().toLowerCase();
-    const poolRows = rows.filter(row => row.validated &&
+    const poolRows = rows.filter(row => row.converted &&
       (row.id + " " + row.name + " " + row.shortName + " " + row.technicalId)
         .toLowerCase().includes(filter)
     );
     $("#tech-vehicle-pool").innerHTML = poolRows.length ? poolRows.map(row =>
       '<article class="tech-pool-card" draggable="true" data-tech-card-id="' + esc(row.id) + '">' +
-      '<div class="tech-pool-image"><img loading="lazy" src="/api/image?stage=validated&id=' + encodeURIComponent(row.id) +
+      '<div class="tech-pool-image"><img loading="lazy" src="/api/image?stage=' + encodeURIComponent(row.sourceStage || "converted") + '&id=' + encodeURIComponent(row.id) +
       '" alt="" onerror="this.style.visibility=\'hidden\'"></div>' +
       '<div class="tech-pool-copy"><strong>' + esc(row.name || "Имя не задано") + '</strong>' +
-      '<span>' + esc(row.technicalId || row.id) + '</span><small>Клетка ' + Number(row.gridRow || 1) + ' : ' + Number(row.gridColumn || 1) + '</small></div>' +
+      '<span>' + esc(row.technicalId || row.id) + '</span><small>' + (row.vehicleRes ? "VehicleRes" : "Converted") +
+      ' · Клетка ' + Number(row.gridRow || 1) + ' : ' + Number(row.gridColumn || 1) + '</small></div>' +
       '<span class="tech-drag-grip" aria-hidden="true">⋮⋮</span></article>'
-    ).join("") : '<div class="empty-state">В Validated нет машин для выбранной нации.</div>';
+    ).join("") : '<div class="empty-state">Нет архивов Converted или VehicleRes для выбранной нации.</div>';
     $("#save-tech").textContent = state.techDirty ? "Сохранить изменения *" : "Сохранить изменения";
   }
 
@@ -1177,6 +1185,9 @@
   }
 
   async function loadIdGrid(nation = state.selectedNation) {
+    if (!$("#id-grid-nation-selector").innerHTML.trim()) {
+      renderNationSelector([]);
+    }
     if (state.idGridDirty && nation === state.selectedNation &&
         !window.confirm("Есть несохранённые назначения ID. Перезагрузить таблицу и отменить изменения?")) return;
     try {
@@ -1208,14 +1219,15 @@
         else status = "ready";
       }
       statuses.push(status);
+      const sourceLabel = vehicle && vehicle.vehicleRes ? "VehicleRes" : "Converted";
       return '<div class="id-grid-cell status-' + status + '" data-id-slot="' + index + '" ' +
         (archiveId ? 'draggable="true" data-id-grid-vehicle-id="' + esc(archiveId) + '"' : "") + '>' +
         '<span class="id-slot-number">' + index + '</span>' +
-        (vehicle ? '<strong>' + esc(vehicle.name || vehicle.technicalId || vehicle.id) + '</strong><small>' + esc(vehicle.technicalId || vehicle.id) + '</small>' :
-          archiveId ? '<strong>' + esc(archiveId) + '</strong><small>Нет в Converted</small>' :
+        (vehicle ? '<strong>' + esc(vehicle.name || vehicle.technicalId || vehicle.id) + '</strong><small>' + esc(vehicle.technicalId || vehicle.id) + '</small><small>' + sourceLabel + '</small>' :
+          archiveId ? '<strong>' + esc(archiveId) + '</strong><small>Нет в Converted / VehicleRes</small>' :
           '<span class="id-slot-state">—</span>') +
-        (archiveId ? '<button class="id-grid-clear" type="button" title="Очистить ячейку" data-clear-id-slot="' + index + '">×</button>' : "") +
-        (vehicle ? '<span class="id-slot-state">Готов</span>' : "") +
+        (archiveId ? '<button class="id-grid-clear" type="button" title="Убрать из списка игры" data-clear-id-slot="' + index + '">×</button>' : "") +
+        (vehicle ? '<span class="id-slot-state">Попадёт в игру</span>' : "") +
         '</div>';
     }).join("");
     $("#id-grid-count").textContent = count + " / 256 назначено";
@@ -1226,12 +1238,14 @@
     );
     $("#id-grid-pool").innerHTML = poolRows.length ? poolRows.map(row => {
       const ready = assigned.has(String(row.id).toLowerCase());
+      const sourceStage = row.sourceStage || "converted";
+      const sourceLabel = row.vehicleRes ? "VehicleRes" : "Converted";
       return '<article class="tech-pool-card" draggable="true" data-id-grid-pool-id="' + esc(row.id) + '">' +
-        '<div class="tech-pool-image"><img loading="lazy" src="/api/image?stage=converted&id=' + encodeURIComponent(row.id) +
+        '<div class="tech-pool-image"><img loading="lazy" src="/api/image?stage=' + encodeURIComponent(sourceStage) + '&id=' + encodeURIComponent(row.id) +
         '" alt="" onerror="this.style.visibility=\'hidden\'"></div>' +
         '<div class="tech-pool-copy"><strong>' + esc(row.name || "Имя не задано") + '</strong><span>' +
-        esc(row.technicalId || row.id) + '</span><small>' + esc(row.id) + '</small></div>' +
-        '<span class="id-grid-pool-state ' + (ready ? "ready" : "building") + '">' + (ready ? "Готов" : "Сборка") + '</span></article>';
+        esc(row.technicalId || row.id) + '</span><small>' + esc(row.id) + ' · ' + sourceLabel + '</small></div>' +
+        '<span class="id-grid-pool-state ' + (ready ? "ready" : "building") + '">' + (ready ? "В игре" : sourceLabel) + '</span></article>';
     }).join("") : '<div class="empty-state">В Converted нет машин этой нации.</div>';
   }
 
@@ -1271,14 +1285,14 @@
   }
 
   async function saveTech() {
-    const validatedRows = state.techRows.filter(vehicle => vehicle.validated);
-    if (!validatedRows.length) {
-      toast("В Validated нет машин для выбранной нации.", "info");
+    const changedRows = state.techRows.filter(vehicle => vehicle.converted && vehicle.treeCoordinatesDirty);
+    if (!changedRows.length) {
+      toast("Нет изменённых координат дерева.", "info");
       return;
     }
     let saved = 0;
     try {
-      for (const vehicle of validatedRows) {
+      for (const vehicle of changedRows) {
         const editor = {
           technicalId: vehicle.technicalId,
           tier: vehicle.tier,
@@ -1287,16 +1301,17 @@
           nextVehicleId: vehicle.nextVehicleId,
           gridRow: Math.max(1, Number(vehicle.gridRow) || 1),
           gridColumn: Math.max(1, Number(vehicle.gridColumn) || 1),
+          treeCoordinatesSet: true,
           nation: vehicle.nation
         };
-        await post("/api/validated/save", { id: vehicle.id, editor: editor });
+        await post("/api/vehicle-res/save", { id: vehicle.id, editor: editor });
         saved++;
       }
       state.techDirty = false;
-      toast("Сохранено размещение машин: " + saved, "success");
+      toast("Сохранены координаты дерева: " + saved, "success");
       await loadTech();
     } catch (error) {
-      toast("Сохранено " + saved + " из " + validatedRows.length + ": " + error.message, "error");
+      toast("Сохранено " + saved + " из " + changedRows.length + ": " + error.message, "error");
     }
   }
 
@@ -1309,9 +1324,9 @@
       $("#packing-count").textContent = preview.ready;
       $("#packing-ready-label").textContent = "готово из " + preview.assigned + " назначенных";
       $("#packing-list").innerHTML = preview.entries.length ? preview.entries.map(row => {
-        const stageLabel = row.stage === "validated" ? "Validated" :
+        const stageLabel = row.stage === "vehicle-res" ? "VehicleRes" :
           row.stage === "converted" ? "Converted" :
-          row.stage === "missing" ? "Нет в Converted" : "Ошибка";
+          row.stage === "missing" ? "Нет в Converted / VehicleRes" : "Ошибка";
         const detail = row.error || (row.nation + " · ID " + row.internalId + " · " + stageLabel);
         return '<div class="packing-list-item ' + (row.stage === "missing" || row.stage === "error" ? "error" : "") + '">' +
           '<span>' + esc(row.archiveId) + ' · ' + esc(row.name || row.technicalId) + '</span>' +
@@ -1579,10 +1594,12 @@
             Number(item.gridColumn || 1) === nextColumn) {
           item.gridRow = previousRow;
           item.gridColumn = previousColumn;
+          item.treeCoordinatesDirty = true;
         }
       });
       moved.gridRow = nextRow;
       moved.gridColumn = nextColumn;
+      moved.treeCoordinatesDirty = true;
       state.techDirty = true;
       renderTechBoard();
     });

@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from modules import packaging
+from modules import conversion, packaging
+from modules.localization import read_po, write_po
 
 
 SERVER_PATH = ROOT / "ASSET EDITOR" / "server.py"
@@ -518,6 +519,184 @@ class AssetEditorFeatureTests(unittest.TestCase):
                 asset_server._append_log("model load failed")
                 self.assertIn("model load failed", log_path.read_text(encoding="utf-8"))
 
+
+    def test_conversion_remaps_list_localization_to_vehicle_domain(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            (source / "list.xml").write_text(
+                "<root><Target><description>#usa_vehicles:description</description></Target></root>",
+                encoding="utf-8",
+            )
+            (source / "text.po").write_bytes(write_po({
+                ("usa_vehicles", "description"): "Translated vehicle description",
+            }))
+
+            engine_output = root / "engine"
+            lists = engine_output / "_lists"
+            lists.mkdir(parents=True)
+            (lists / "Target.xml").write_text(
+                "<root><Target><description>#Target:description</description></Target></root>",
+                encoding="utf-8",
+            )
+            destination = root / "reshaped" / "Target"
+            destination.parent.mkdir(parents=True)
+
+            conversion._reshape_output(
+                engine_output, destination, "Target", {"nation": "usa"},
+                source, "source-digest",
+            )
+
+            entries = read_po((destination / "text.po").read_bytes())
+            self.assertEqual(
+                entries[("Target", "description")],
+                "Translated vehicle description",
+            )
+            self.assertEqual(
+                entries[("usa_vehicles", "description")],
+                "Translated vehicle description",
+            )
+
+    def test_old_converted_vehicle_can_recover_description_from_extracted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            extracted = Path(temporary)
+            archive_path = extracted / "Target.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr(
+                    "list.xml",
+                    "<root><Target><description>#usa_vehicles:description</description></Target></root>",
+                )
+                archive.writestr(
+                    "text.po",
+                    write_po({("usa_vehicles", "description"): "Original description"}),
+                )
+                archive.writestr("sha.json", json.dumps({"metadata": {"nation": "usa"}}))
+            with patch.object(asset_server.config, "EXTRACTED_DIR", extracted):
+                defaults = asset_server._source_display_defaults("Target")
+        self.assertEqual(defaults["description"], "Original description")
+
+    def test_vehicle_res_copy_creates_editable_archive_from_converted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            converted = root / "Converted"
+            vehicle_res = root / "VehicleRes"
+            converted.mkdir()
+            with zipfile.ZipFile(converted / "Target.zip", "w") as archive:
+                archive.writestr("sha.json", json.dumps({"metadata": {"nation": "usa"}}))
+                archive.writestr(
+                    "list.xml",
+                    "<root><Target><userString>#Target:name</userString>"
+                    "<description>#Target:description</description><level>3</level></Target></root>",
+                )
+                archive.writestr(
+                    "text.po",
+                    write_po({
+                        ("Target", "name"): "Target name",
+                        ("Target", "description"): "Target description",
+                    }),
+                )
+                archive.writestr("vehicle.xml", "<root/>")
+            with (
+                patch.object(asset_server.config, "CONVERTED_DIR", converted),
+                patch.object(asset_server, "VALIDATED_DIR", vehicle_res),
+                patch.object(asset_server, "_migrate_legacy_validated_archives"),
+            ):
+                result = asset_server._copy_vehicle_res("Target")
+            self.assertTrue((vehicle_res / "Target.zip").is_file())
+            with zipfile.ZipFile(vehicle_res / "Target.zip") as archive:
+                editor = json.loads(archive.read("editor.json").decode("utf-8"))
+            self.assertEqual(editor["description"], "Target description")
+            self.assertEqual(result["path"], str(vehicle_res / "Target.zip"))
+
+    def test_id_table_can_select_converted_and_vehicle_res_archives(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            converted = root / "Converted"
+            vehicle_res = root / "VehicleRes"
+            converted.mkdir()
+            vehicle_res.mkdir()
+            for archive_path in (
+                converted / "ModifiedTank.zip",
+                converted / "BaseTank.zip",
+                vehicle_res / "ModifiedTank.zip",
+            ):
+                with zipfile.ZipFile(archive_path, "w") as archive:
+                    archive.writestr("placeholder", b"x")
+            slots = [None] * 256
+            slots[5] = "ModifiedTank"
+            slots[6] = "BaseTank"
+
+            def vehicle_data(stage, model_id, include_collision=False):
+                return {
+                    "editor": {"nation": "usa", "technicalId": model_id, "name": model_id},
+                    "metadata": {"nation": "usa"},
+                }
+
+            with (
+                patch.object(asset_server, "NATIONS", [("usa", "США")]),
+                patch.object(asset_server, "_read_id_grid", return_value=slots),
+                patch.object(asset_server, "_read_vehicle_data", side_effect=vehicle_data),
+                patch.object(asset_server, "VALIDATED_DIR", vehicle_res),
+                patch.object(asset_server.config, "CONVERTED_DIR", converted),
+                patch.object(asset_server, "_migrate_legacy_validated_archives"),
+            ):
+                records = asset_server._assigned_pack_records()
+
+            stages = {row["archiveId"]: row["stage"] for row in records}
+            self.assertEqual(stages, {
+                "ModifiedTank": "vehicle-res",
+                "BaseTank": "converted",
+            })
+
+    def test_tree_data_keeps_stock_nodes_without_any_archive(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            tree_dir = Path(temporary)
+            (tree_dir / "usa-tree.xml").write_text(
+                "<root><nodes><Root><row>1</row><column>1</column>"
+                "<lines><Child /></lines></Root><Child><row>2</row><column>2</column>"
+                "</Child></nodes></root>",
+                encoding="utf-8",
+            )
+            empty_stage = ({}, {})
+            archives = {
+                "extracted_by_tech": {}, "extracted_by_archive": {},
+                "converted_by_tech": {}, "converted_by_archive": {},
+                "vehicle_res_by_tech": {}, "vehicle_res_by_archive": {},
+            }
+            with (
+                patch.object(asset_server.config, "ORIGINAL_TECHTREE_DIR", tree_dir),
+                patch.object(asset_server.config, "MODIFIED_TECHTREE_DIR", tree_dir / "modified"),
+                patch.object(asset_server, "_nation_archives", return_value=archives),
+                patch.object(asset_server, "_read_id_grid", return_value=[None] * 256),
+            ):
+                rows = asset_server._tree_data("usa")
+            by_id = {row["technicalId"]: row for row in rows}
+            self.assertEqual(set(by_id), {"Root", "Child"})
+            self.assertEqual(by_id["Root"]["treeChildren"], ["Child"])
+            self.assertFalse(by_id["Child"]["validated"])
+            self.assertEqual(by_id["Child"]["status"], "missing")
+
+    def test_tree_archive_index_filters_by_selected_nation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            extracted = Path(temporary)
+            for name, nation in (("A01_Tank", "usa"), ("G01_Tank", "germany")):
+                with zipfile.ZipFile(extracted / f"{name}.zip", "w") as archive:
+                    archive.writestr(
+                        "sha.json",
+                        json.dumps({"metadata": {"nation": nation}}),
+                    )
+                    archive.writestr(
+                        "editor.json",
+                        json.dumps({
+                            "nation": nation, "technicalId": name,
+                            "name": name, "description": "Description",
+                        }),
+                    )
+            with patch.object(asset_server.config, "EXTRACTED_DIR", extracted):
+                by_tech, by_archive = asset_server._stage_index("extracted", "usa")
+        self.assertEqual(set(by_tech), {"a01_tank"})
+        self.assertEqual(set(by_archive), {"a01_tank"})
 
 if __name__ == "__main__":
     unittest.main()
