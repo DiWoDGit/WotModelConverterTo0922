@@ -282,3 +282,7 @@ p { color: var(--muted); line-height: 1.55; }
   .source-layout { grid-template-columns: minmax(340px,.95fr) minmax(410px,1.05fr); }
   .module-edit-grid { grid-template-columns: minmax(190px,.75fr) minmax(280px,1.25fr); }
 }
+
+.model-preview-panel { padding-bottom: 13px; overflow: hidden; }
+.model-stage { margin: 13px; height: 370px; }
+.field input.invalid, .field textarea.invalid { border-color: var(--red); box-shadow: 0 0 0 2px rgba(214,107,112,.12); }
