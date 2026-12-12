@@ -270,15 +270,15 @@ class AssetEditorFeatureTests(unittest.TestCase):
 
     def test_asset_editor_javascript_does_not_reference_undefined_triple_dollar(self):
         source = (asset_server.ASSET_DIR / "app.js").read_text(encoding="utf-8")
-        self.assertNotIn("$$(", source)
-        self.assertIn("const $ = (selector, root = document)", source)
+        self.assertNotIn("$$$(", source)
+        self.assertIn("const $$ = (selector, root = document)", source)
 
     def test_missing_extract_csv_does_not_fall_back_to_input_csv_ids(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             extract_csv = root / "extract.csv"
             input_csv = root / "input.csv"
-            input_csv.write_text("model_id\\nR45_IS-7\\n", encoding="utf-8")
+            input_csv.write_text("model_id\nR45_IS-7\n", encoding="utf-8")
             with patch.object(asset_server.config, "EXTRACT_CSV", extract_csv), patch.object(
                 asset_server.config, "INPUT_CSV", input_csv
             ):
@@ -287,7 +287,7 @@ class AssetEditorFeatureTests(unittest.TestCase):
     def test_run_extract_reuses_existing_extract_csv_without_scanning_clients(self):
         with tempfile.TemporaryDirectory() as temporary:
             extract_csv = Path(temporary) / "extract.csv"
-            extract_csv.write_text("ID,Client\\nR45_IS-7,RU\\n", encoding="utf-8")
+            extract_csv.write_text("ID,Client\nR45_IS-7,RU\n", encoding="utf-8")
             with patch.object(asset_server.config, "EXTRACT_CSV", extract_csv), patch.object(
                 asset_server.extractor, "generate_extract_csv"
             ) as generate, patch.object(
