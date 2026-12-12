@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import os
+import multiprocessing
 import shutil
 import tempfile
 import zipfile
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
@@ -345,13 +348,131 @@ def _write_converted_archive(
         temporary.unlink(missing_ok=True)
 
 
+def _conversion_worker_count(workers: int | None, model_count: int) -> int:
+    """Choose a conservative process count; WOT_CONVERT_WORKERS overrides the default."""
+    if model_count < 2:
+        return 1
+    if workers is None:
+        configured = os.environ.get("WOT_CONVERT_WORKERS", "").strip()
+        if configured:
+            try:
+                workers = int(configured)
+            except ValueError:
+                workers = None
+        if workers is None:
+            workers = min(4, os.cpu_count() or 1)
+    return max(1, min(16, int(workers), model_count))
+
+
+def _convert_one_vehicle(
+    extracted_dir: str,
+    converted_dir: str,
+    model_id: str,
+    force: bool,
+) -> dict:
+    """Convert one vehicle in an isolated process and temporary workspace."""
+    extracted_dir = Path(extracted_dir)
+    converted_dir = Path(converted_dir)
+    source_folder = extracted_dir / model_id
+    source_archive = extracted_dir / f"{model_id}.zip"
+    converted_archive = converted_dir / f"{model_id}.zip"
+
+    if not source_archive.is_file() and not source_folder.is_dir():
+        return {"model_id": model_id, "status": "missing"}
+
+    try:
+        with tempfile.TemporaryDirectory(prefix=f"wot_convert_{model_id}_") as temp_name:
+            temporary_root = Path(temp_name)
+            if source_archive.is_file():
+                source_sha_data = _read_zip_manifest(source_archive)
+                source_hashes = source_sha_data.get("files", {})
+                shared_textures = source_sha_data.get("shared_textures", {})
+                metadata = source_sha_data.get("metadata", {})
+                if not isinstance(source_hashes, dict) or not source_hashes:
+                    raise ValueError("missing or invalid Extracted zip manifest")
+                if not isinstance(shared_textures, dict):
+                    shared_textures = {}
+                source_digest = _digest_from_hashes(
+                    {**source_hashes, **shared_textures}, metadata
+                )
+                source = temporary_root / "extracted"
+                source.mkdir(parents=True, exist_ok=True)
+                _extract_zip_safely(source_archive, source)
+                _materialize_shared_textures(extracted_dir, source, shared_textures)
+            else:
+                source_sha_data = read_json(source_folder / config.EXTRACTED_SHA_NAME)
+                if not source_sha_data.get("files"):
+                    raise ValueError("missing or invalid Extracted sha.json")
+                metadata = source_sha_data.get("metadata", {})
+                shared_textures = source_sha_data.get("shared_textures", {})
+                if not isinstance(shared_textures, dict):
+                    shared_textures = {}
+                source_digest = _digest_from_hashes(
+                    {**source_sha_data.get("files", {}), **shared_textures}, metadata
+                )
+                # Never materialize shared resources into the user's Extracted folder.
+                source = temporary_root / "extracted"
+                shutil.copytree(source_folder, source)
+                _materialize_shared_textures(extracted_dir, source, shared_textures)
+
+            current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
+            if (
+                not force
+                and current.get("sha256") == source_digest
+                and current.get("metadata") == metadata
+            ):
+                return {"model_id": model_id, "status": "unchanged"}
+
+            package_path = temporary_root / "extracted_vehicle.zip"
+            engine_output = temporary_root / "converted"
+            reshaped_output = temporary_root / "reshaped"
+            _write_synthetic_package(source, package_path, model_id, metadata)
+            result = conversion_engine.main(
+                model_ids=[model_id],
+                output_dir=engine_output,
+                package_files=[package_path],
+                extracted_res_root=None,
+                report_path=None,
+                log_path=temporary_root / "convert.log",
+                audit_output=False,
+            )
+            if result != 0:
+                raise RuntimeError(f"legacy conversion engine returned {result}")
+            if not engine_output.exists():
+                raise RuntimeError("legacy conversion engine produced no output")
+            _reshape_output(
+                engine_output, reshaped_output, model_id, metadata,
+                source, source_digest,
+            )
+            _promote_shared_modules(reshaped_output)
+            _write_converted_archive(
+                reshaped_output, converted_archive, source_digest, metadata
+            )
+
+        return {"model_id": model_id, "status": "converted"}
+    except Exception as exc:
+        return {
+            "model_id": model_id,
+            "status": "failed",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
 def convert_all(
     extracted_dir: Path | None = None,
     converted_dir: Path | None = None,
     input_csv: Path | None = None,
     clean_output: bool = True,
     force: bool = False,
+    workers: int | None = None,
 ) -> dict:
+    """Convert all requested vehicles; both CLI and Asset Editor use this pipeline.
+
+    Vehicles are independent archives, so each worker owns its temporary engine
+    output and writes only its own Converted/<vehicle>.zip. This keeps the
+    converter's existing per-vehicle output semantics while allowing CPU-heavy
+    Havok/XML work to run concurrently.
+    """
     extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     input_csv = Path(input_csv or config.INPUT_CSV)
@@ -375,98 +496,67 @@ def convert_all(
         _clear_directory(converted_dir)
     else:
         converted_dir.mkdir(parents=True, exist_ok=True)
+
+    worker_count = _conversion_worker_count(workers, len(model_ids))
+    print(
+        f"Конвертация {len(model_ids)} машин; параллельных процессов: "
+        f"{worker_count}"
+    )
     summary = {
         "requested": len(model_ids), "converted": 0, "unchanged": 0,
         "missing": [], "failed": [],
     }
 
-    for index, model_id in enumerate(model_ids, 1):
-        source_folder = extracted_dir / model_id
-        source_archive = extracted_dir / f"{model_id}.zip"
-        converted_archive = converted_dir / f"{model_id}.zip"
-        converted_folder = converted_dir / model_id
-
-        if not source_archive.is_file() and not source_folder.is_dir():
+    def record_result(index: int, result: dict) -> None:
+        model_id = result.get("model_id") or model_ids[index - 1]
+        status = result.get("status")
+        if status == "converted":
+            summary["converted"] += 1
+            print(f"[{index}/{len(model_ids)}] {model_id}: saved {model_id}.zip")
+        elif status == "unchanged":
+            summary["unchanged"] += 1
+            print(f"[{index}/{len(model_ids)}] {model_id}: archive unchanged")
+        elif status == "missing":
             summary["missing"].append(model_id)
             print(f"[{index}/{len(model_ids)}] {model_id}: no extracted data, skipped")
-            continue
-
-        try:
-            with tempfile.TemporaryDirectory(prefix=f"wot_convert_{model_id}_") as temp_name:
-                temporary_root = Path(temp_name)
-                if source_archive.is_file():
-                    source_sha_data = _read_zip_manifest(source_archive)
-                    source_hashes = source_sha_data.get("files", {})
-                    shared_textures = source_sha_data.get("shared_textures", {})
-                    metadata = source_sha_data.get("metadata", {})
-                    if not isinstance(source_hashes, dict) or not source_hashes:
-                        raise ValueError("missing or invalid Extracted zip manifest")
-                    if not isinstance(shared_textures, dict):
-                        shared_textures = {}
-                    source_digest = _digest_from_hashes(
-                        {**source_hashes, **shared_textures}, metadata
-                    )
-                    source = temporary_root / "extracted"
-                    source.mkdir(parents=True, exist_ok=True)
-                    _extract_zip_safely(source_archive, source)
-                    _materialize_shared_textures(extracted_dir, source, shared_textures)
-                else:
-                    source_sha_data = read_json(source_folder / config.EXTRACTED_SHA_NAME)
-                    if not source_sha_data.get("files"):
-                        raise ValueError("missing or invalid Extracted sha.json")
-                    metadata = source_sha_data.get("metadata", {})
-                    shared_textures = source_sha_data.get("shared_textures", {})
-                    if not isinstance(shared_textures, dict):
-                        shared_textures = {}
-                    source_digest = _digest_from_hashes(
-                        {**source_sha_data.get("files", {}), **shared_textures}, metadata
-                    )
-                    # Never materialize shared resources into the user's Extracted folder.
-                    source = temporary_root / "extracted"
-                    shutil.copytree(source_folder, source)
-                    _materialize_shared_textures(extracted_dir, source, shared_textures)
-
-                current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
-                if (
-                    not force
-                    and current.get("sha256") == source_digest
-                    and current.get("metadata") == metadata
-                ):
-                    summary["unchanged"] += 1
-                    print(f"[{index}/{len(model_ids)}] {model_id}: archive unchanged")
-                    continue
-
-                package_path = temporary_root / "extracted_vehicle.zip"
-                engine_output = temporary_root / "converted"
-                reshaped_output = temporary_root / "reshaped"
-                _write_synthetic_package(source, package_path, model_id, metadata)
-                result = conversion_engine.main(
-                    model_ids=[model_id],
-                    output_dir=engine_output,
-                    package_files=[package_path],
-                    extracted_res_root=None,
-                    report_path=None,
-                )
-                if result != 0:
-                    raise RuntimeError(f"legacy conversion engine returned {result}")
-                if not engine_output.exists():
-                    raise RuntimeError("legacy conversion engine produced no output")
-                _reshape_output(
-                    engine_output, reshaped_output, model_id, metadata,
-                    source, source_digest,
-                )
-                _promote_shared_modules(reshaped_output)
-                _write_converted_archive(
-                    reshaped_output, converted_archive, source_digest, metadata
-                )
-
-            summary["converted"] += 1
-            print(f"[{index}/{len(model_ids)}] {model_id}: saved {converted_archive.name}")
-        except Exception as exc:
+        else:
             summary["failed"].append({
                 "model_id": model_id,
-                "error": f"{type(exc).__name__}: {exc}",
+                "error": result.get("error", "unknown conversion worker error"),
             })
-            print(f"[{index}/{len(model_ids)}] {model_id}: FAILED — {type(exc).__name__}: {exc}")
+            print(
+                f"[{index}/{len(model_ids)}] {model_id}: FAILED — "
+                f"{result.get('error', 'unknown conversion worker error')}"
+            )
+
+    tasks = [
+        (str(extracted_dir), str(converted_dir), model_id, force)
+        for model_id in model_ids
+    ]
+    if worker_count == 1:
+        for index, task in enumerate(tasks, 1):
+            record_result(index, _convert_one_vehicle(*task))
+    else:
+        # Use spawn on every platform. The web editor runs jobs from HTTP
+        # threads; forking a threaded server can inherit unsafe runtime state.
+        context = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(
+            max_workers=worker_count, mp_context=context
+        ) as executor:
+            futures = {
+                executor.submit(_convert_one_vehicle, *task): index
+                for index, task in enumerate(tasks, 1)
+            }
+            for future in as_completed(futures):
+                index = futures[future]
+                try:
+                    result = future.result()
+                except Exception as exc:
+                    result = {
+                        "model_id": model_ids[index - 1],
+                        "status": "failed",
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                record_result(index, result)
 
     return summary
