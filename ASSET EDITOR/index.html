@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11151b">
+  <title>Wot Asset Editor</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">W</div>
+        <div><strong>WOT ASSET</strong><span>EDITOR</span></div>
+      </div>
+      <div class="sidebar-section">РАБОЧИЙ ПРОЦЕСС</div>
+      <nav class="tabs" aria-label="Разделы редактора">
+        <button class="tab active" data-tab="sources"><span class="tab-number">01</span><span>Источники и Convert</span></button>
+        <button class="tab" data-tab="converted"><span class="tab-number">02</span><span>Converted</span></button>
+        <button class="tab" data-tab="validated"><span class="tab-number">03</span><span>Validated Editor</span></button>
+        <button class="tab" data-tab="tech"><span class="tab-number">04</span><span>Дерево наций</span></button>
+        <button class="tab" data-tab="packing"><span class="tab-number">05</span><span>Упаковка</span></button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="client-card">
+        <div class="client-card-title">ПОДКЛЮЧЕНИЕ</div>
+        <div class="client-line"><span class="status-dot" id="server-dot"></span><span id="server-label">Локальный сервер</span></div>
+        <div class="client-line muted" id="path-label">Загрузка конфигурации…</div>
+        <button class="button button-quiet button-full" id="open-settings">Настройки клиентов <span>↗</span></button>
+      </div>
+      <div class="sidebar-footer">LOCAL WORKSPACE <span>0.9.22.0.1</span></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">WORLD OF TANKS · ASSET PIPELINE</div>
+          <h1 id="page-title">Источники и конвертация</h1>
+        </div>
+        <div class="topbar-right">
+          <div class="pipeline-status"><span class="status-dot" id="job-dot"></span><span id="job-label">Ожидание операций</span></div>
+          <button class="icon-button" id="refresh-all" title="Обновить"><span>⟳</span></button>
+        </div>
+      </header>
+
+      <section class="view active" id="view-sources">
+        <div class="section-heading">
+          <div><h2>Подготовка машин</h2><p>Экстракция из двух клиентов → проверка исходных данных → конвертация выбранных ID.</p></div>
+          <div class="action-row">
+            <button class="button button-secondary" id="run-extract"><span class="button-icon">⌕</span> Извлечь ID RU + EU</button>
+            <button class="button button-primary" id="run-convert"><span class="button-icon">▶</span> Run Convert <b id="convert-count">0</b></button>
+          </div>
+        </div>
+        <div class="stats-grid compact-stats">
+          <div class="stat-card"><span>Всего ID</span><strong id="stat-ids">—</strong><small>Из extract.csv</small></div>
+          <div class="stat-card"><span>Извлечено</span><strong id="stat-extracted">—</strong><small>Extracted ZIP</small></div>
+          <div class="stat-card"><span>Конвертировано</span><strong id="stat-converted">—</strong><small>Converted ZIP</small></div>
+          <div class="stat-card"><span>Validated</span><strong id="stat-validated">—</strong><small>Готовы к редактору</small></div>
+        </div>
+        <div class="source-layout">
+          <div class="panel source-list-panel">
+            <div class="panel-header">
+              <div><h3>Список ID машин</h3><span class="muted" id="source-count">0 записей</span></div>
+              <div class="source-tools">
+                <input class="search-input" type="search" id="source-search" placeholder="Поиск ID…" autocomplete="off">
+                <button class="button button-quiet button-small" id="select-unconverted">Выбрать новые</button>
+              </div>
+            </div>
+            <div class="list-header"><span>ID машины</span><span>Состояние</span><span>Convert</span></div>
+            <div class="vehicle-id-list" id="source-list"><div class="empty-state">Список машин пока не загружен.</div></div>
+            <div class="panel-footer"><span id="source-selected-label">Отмечено: 0</span><span>Выбор не запускает обработку автоматически</span></div>
+          </div>
+          <div class="panel source-detail-panel">
+            <div class="panel-header"><div><h3>Карточка машины</h3><span class="muted">Только просмотр исходных данных</span></div><span class="stage-pill">EXTRACTED</span></div>
+            <div class="source-preview">
+              <div class="vehicle-image-frame large-preview" id="source-image-frame"><div class="image-placeholder">SELECT<br>VEHICLE</div></div>
+              <div class="source-description">
+                <div class="eyebrow" id="source-id-label">NO VEHICLE SELECTED</div>
+                <h2 id="source-name">Выберите машину в списке</h2>
+                <div class="short-name" id="source-short-name">—</div>
+                <p id="source-description">После выбора ID содержимое архива загружается отдельно. Это может занять несколько секунд.</p>
+              </div>
+            </div>
+            <div class="convert-flag-block">
+              <div><strong>Convert</strong><span>Добавить машину в очередь Run Convert</span></div>
+              <label class="switch"><input type="checkbox" id="source-convert-flag" disabled><span class="switch-track"></span></label>
+            </div>
+            <div class="detail-meta"><span id="source-origin">Источник: —</span><span id="source-detail-state">Ожидание выбора</span></div>
+          </div>
+        </div>
+        <div class="panel process-panel">
+          <div class="panel-header"><div><h3>Журнал операций</h3><span class="muted">Текущий процесс локального сервера</span></div><span class="stage-pill" id="job-stage">IDLE</span></div>
+          <div class="job-progress"><div class="job-progress-bar" id="job-progress-bar"></div></div>
+          <pre class="job-log" id="job-log">Готов к работе.</pre>
+        </div>
+      </section>
+
+      <section class="view" id="view-converted">
+        <div class="section-heading">
+          <div><h2>Converted archive library</h2><p>Все готовые ZIP без сжатия. Выберите машину, проверьте внешний вид и скопируйте архив в Validated.</p></div>
+          <div class="action-row"><span class="counter-chip" id="converted-total">0 MACHINES</span><button class="button button-secondary" id="refresh-converted">Обновить список</button></div>
+        </div>
+        <div class="toolbar">
+          <input class="search-input wide-search" type="search" id="converted-search" placeholder="Фильтр по ID или имени…" autocomplete="off">
+          <div class="toolbar-note"><span class="green-dot"></span> ZIP_STORED · Без сжатия</div>
+        </div>
+        <div class="vehicle-grid" id="converted-grid"><div class="empty-state">Конвертированные машины появятся здесь.</div></div>
+      </section>
+
+      <section class="view" id="view-validated">
+        <div class="section-heading">
+          <div><h2>Validated vehicle workshop</h2><p>Редактирование XML, технических параметров, модулей, брони и связей. Имя архива остаётся исходным.</p></div>
+          <div class="action-row"><span class="counter-chip" id="validated-total">0 MACHINES</span><button class="button button-primary" id="save-vehicle">Сохранить изменения</button></div>
+        </div>
+        <div class="editor-layout">
+          <aside class="panel editor-vehicle-panel">
+            <div class="panel-header"><div><h3>Validated</h3><span class="muted" id="validated-list-count">Архивы для редактирования</span></div></div>
+            <input class="search-input full-width" type="search" id="validated-search" placeholder="Найти машину…">
+            <div class="validated-list" id="validated-list"><div class="empty-state">Скопируйте Converted ZIP в Validated.</div></div>
+          </aside>
+
+          <div class="editor-workspace">
+            <div class="panel editor-identity-panel">
+              <div class="editor-vehicle-heading">
+                <div class="editor-thumb" id="editor-thumb"><div class="image-placeholder">—</div></div>
+                <div class="editor-title"><div class="eyebrow" id="editor-archive-id">NO ARCHIVE</div><h2 id="editor-heading">Выберите машину</h2><span class="muted" id="editor-subheading">Validated data</span></div>
+                <span class="stage-pill">ZIP_STORED</span>
+              </div>
+              <div class="form-grid identity-grid">
+                <label class="field"><span>Текстовый ID</span><input id="field-text-id" type="text"></label>
+                <label class="field"><span>Технический ID</span><input id="field-technical-id" type="text"></label>
+                <label class="field"><span>Имя машины</span><input id="field-name" type="text"></label>
+                <label class="field"><span>Короткое имя</span><input id="field-short-name" type="text"></label>
+                <label class="field full-span"><span>Описание</span><textarea id="field-description" rows="2"></textarea></label>
+                <label class="field"><span>Роль</span><select id="field-role"><option value="lightTank">Лёгкий танк</option><option value="mediumTank">Средний танк</option><option value="heavyTank">Тяжёлый танк</option><option value="AT-SPG">ПТ-САУ</option><option value="SPG">САУ</option></select></label>
+                <label class="field"><span>Уровень</span><input id="field-tier" type="number" min="1" max="11"></label>
+                <label class="field"><span>Нация</span><select id="field-nation"><option value="usa">США</option><option value="germany">Германия</option><option value="ussr">СССР</option><option value="china">Китай</option><option value="france">Франция</option><option value="uk">Великобритания</option><option value="japan">Япония</option><option value="czech">Чехословакия</option><option value="sweden">Швеция</option><option value="poland">Польша</option><option value="italy">Италия</option></select></label>
+                <label class="field"><span>Стоимость покупки</span><input id="field-price" type="number" min="0"></label>
+                <label class="field"><span>Опыт исследования</span><input id="field-xp" type="number" min="0"></label>
+                <label class="field"><span>Следующая машина · технический ID</span><input id="field-next" type="text" placeholder="G10_PzIII_AusfJ"></label>
+              </div>
+              <div class="identity-note"><span class="note-icon">i</span><span>Text ID и Technical ID редактируются отдельно. Имя ZIP/папки архива не меняется: оно связывает Extracted → Converted → Validated.</span></div>
+            </div>
+
+            <div class="panel editor-module-panel">
+              <div class="panel-header"><div><h3>Модули машины</h3><span class="muted">Выберите общий модуль или измените его параметры</span></div></div>
+              <div class="module-tabs" id="module-tabs">
+                <button class="module-tab active" data-module="chassis"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehiclechassis.png" alt="">Шасси</button>
+                <button class="module-tab" data-module="engines"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleengine.png" alt="">Двигатель</button>
+                <button class="module-tab" data-module="guns"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehiclegun.png" alt="">Орудие</button>
+                <button class="module-tab" data-module="turrets"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleturret.png" alt="">Башня</button>
+                <button class="module-tab" data-module="radios"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleradio.png" alt="">Радио</button>
+                <button class="module-tab" data-module="shells"><span class="module-symbol">◈</span>Снаряды</button>
+              </div>
+              <div class="module-edit-grid">
+                <div class="module-library">
+                  <div class="subheading">МОДУЛЬ В АРХИВЕ</div>
+                  <div class="module-current" id="module-current">Данные модулей загружаются вместе с машиной.</div>
+                  <label class="field"><span>Общий модуль из библиотеки</span><select id="shared-module-select"><option value="">Не заменять</option></select></label>
+                  <button class="button button-secondary button-small button-full" id="apply-shared-module">Использовать общий модуль</button>
+                  <label class="field module-appearance-field"><span>Внешний вид (только шасси / орудие / башня)</span><input id="module-appearance" type="text" placeholder="Путь к model / visual"></label>
+                  <button class="button button-quiet button-small" id="convert-to-shared">Сохранить как shared selection</button>
+                </div>
+                <div class="module-properties">
+                  <div class="subheading">ПАРАМЕТРЫ ВЫБРАННОГО МОДУЛЯ</div>
+                  <div class="module-field-table" id="module-field-table"><div class="empty-state">Выберите модуль.</div></div>
+                </div>
+              </div>
+              <div class="editor-subsection gun-settings">
+                <div class="subheading">НАСТРОЙКИ ОРУДИЯ · УГЛЫ ВЕРТИКАЛЬНОЙ НАВОДКИ</div>
+                <div class="gun-grid">
+                  <label class="field"><span>Мин. УВН (°)</span><input id="gun-min" type="number" step="0.1"></label>
+                  <label class="field"><span>Макс. УВН (°)</span><input id="gun-max" type="number" step="0.1"></label>
+                  <label class="field full-span"><span>Кривая наклона / зависимости угла (JSON)</span><textarea id="gun-curve" rows="3" placeholder='[{"speed":0,"min":-5,"max":20}]'></textarea></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel armor-panel">
+              <div class="panel-header"><div><h3>Броня и коллизия</h3><span class="muted">Толщина брони настраивается по материалам коллизии</span></div><button class="button button-secondary button-small" id="open-moderngl">Открыть в ModernGL ↗</button></div>
+              <div class="collision-layout">
+                <div class="collision-stage" id="collision-stage"><canvas id="collision-canvas"></canvas><div class="collision-overlay">Загрузка геометрии…</div><div class="collision-controls">ЛКМ — вращение · Колесо — масштаб</div></div>
+                <div class="armor-legend">
+                  <div class="subheading">ЛЕГЕНДА ARMOR</div>
+                  <div class="armor-legend-list" id="armor-legend-list"><div class="empty-state">Материалы не загружены.</div></div>
+                  <div class="armor-scale"><span>ТОНЬШЕ</span><div class="armor-gradient"></div><span>ТОЛЩЕ</span></div>
+                  <div class="armor-help">Цвет рассчитывается относительно минимального и максимального значения толщины в текущей машине.</div>
+                </div>
+              </div>
+            </div>
+            <div class="editor-footer"><span id="editor-save-state">Изменения ещё не сохранены</span><button class="button button-primary" id="save-vehicle-bottom">Сохранить машину</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-tech">
+        <div class="section-heading">
+          <div><h2>Nation tech tree</h2><p>Таблица будущего дерева из проверенных архивов. Связи задаются индивидуально в редакторе машины.</p></div>
+          <div class="action-row"><button class="button button-secondary" id="refresh-tech">Обновить</button><button class="button button-primary" id="save-tech">Сохранить изменения</button></div>
+        </div>
+        <div class="nation-selector" id="nation-selector"></div>
+        <div class="tree-legend">
+          <span><i class="legend-dot grey"></i> Есть в таблице</span>
+          <span><i class="legend-dot red"></i> Следующий ID не найден</span>
+          <span><i class="legend-dot green"></i> Связь разрешена</span>
+        </div>
+        <div class="panel tech-table-panel">
+          <div class="tech-table-wrap">
+            <table class="tech-table">
+              <thead><tr><th>Машина</th><th>ID архива</th><th>Технический ID</th><th>Уровень</th><th>Покупка</th><th>Опыт</th><th>Следующая техника (ID)</th><th>Строка</th><th>Колонка</th><th>Связь</th></tr></thead>
+              <tbody id="tech-table-body"><tr><td colspan="10" class="empty-state">Загрузка дерева…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-footer"><span id="tech-row-count">0 машин</span><span>Красная связь — ID указан, но целевой машины пока нет в таблице</span></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-packing">
+        <div class="section-heading">
+          <div><h2>Сборка клиента</h2><p>Финальная операция. Использует только Validated и пересобирает дерево наций и legacy-ресурсы.</p></div>
+        </div>
+        <div class="packing-layout">
+          <div class="panel packing-card">
+            <div class="packing-illustration"><div class="pack-stack"><span></span><span></span><span></span><b>W</b></div></div>
+            <div class="eyebrow">FINAL PIPELINE STAGE</div>
+            <h2>Pack Validated</h2>
+            <p>Папка <code>res_mods/0.9.22.0.1</code> будет полностью очищена и собрана заново. В неё попадут конвертированные ресурсы из Validated, обновлённые листы и дерево наций, а также штатные hook-файлы.</p>
+            <div class="packing-checklist">
+              <div><span class="check-mark">✓</span><span>Validated ZIP без сжатия</span></div>
+              <div><span class="check-mark">✓</span><span>Обновлённые vehicle и list XML</span></div>
+              <div><span class="check-mark">✓</span><span>Пересборка связей дерева наций</span></div>
+              <div><span class="check-mark">✓</span><span>Полная замена целевой папки res_mods</span></div>
+            </div>
+            <button class="button button-primary button-large button-full" id="run-pack"><span class="button-icon">▣</span> PACK VALIDATED</button>
+            <div class="packing-warning"><strong>Внимание.</strong> Существующее содержимое выбранной папки версии res_mods будет удалено перед установкой.</div>
+          </div>
+          <div class="packing-side">
+            <div class="panel"><div class="panel-header"><div><h3>Путь назначения</h3><span class="muted">Настраивается в подключениях</span></div></div><div class="destination-path" id="packing-destination">Загрузка…</div></div>
+            <div class="panel"><div class="panel-header"><div><h3>Состав Validated</h3><span class="muted">Архивы, доступные для упаковки</span></div></div><div class="packing-count"><strong id="packing-count">0</strong><span>машин готовы к упаковке</span></div><div class="packing-list" id="packing-list"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="main-footer"><span>WOT ASSET EDITOR</span><span>Extraction · Conversion · Validation · Tech tree · Packaging</span></footer>
+    </main>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+
+  <div class="modal-backdrop" id="settings-modal" hidden>
+    <div class="modal">
+      <div class="modal-header"><div><div class="eyebrow">LOCAL CONFIGURATION</div><h2>Пути игровых клиентов</h2></div><button class="icon-button" id="close-settings" aria-label="Закрыть">×</button></div>
+      <div class="modal-body">
+        <label class="field"><span>RU клиент · каталог игры</span><input id="setting-ru" type="text"></label>
+        <label class="field"><span>EU клиент · каталог игры</span><input id="setting-eu" type="text"></label>
+        <label class="field"><span>Legacy клиент 0.9.22.0.1</span><input id="setting-legacy" type="text"></label>
+        <label class="field"><span>Приоритет источника при совпадении</span><select id="setting-priority"><option value="RU">RU</option><option value="EU">EU</option></select></label>
+      </div>
+      <div class="modal-footer"><span>Сохранение меняет локальный settings.json.</span><button class="button button-primary" id="save-settings">Сохранить</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="copy-modal" hidden>
+    <div class="modal modal-small">
+      <div class="modal-header"><div><div class="eyebrow">VALIDATED ARCHIVE</div><h2>Архив уже существует</h2></div><button class="icon-button" id="cancel-copy">×</button></div>
+      <div class="modal-body"><p id="copy-warning-text">Файл с этим ID уже есть в Validated. Заменить существующий архив?</p><div class="warning-panel">Будет перезаписан только выбранный ZIP. Остальные машины останутся без изменений.</div></div>
+      <div class="modal-footer"><button class="button button-secondary" id="copy-cancel">Отмена</button><button class="button button-danger" id="copy-overwrite">Заменить архив</button></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
