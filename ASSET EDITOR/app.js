@@ -518,8 +518,6 @@
       }
       renderValidatedList();
       renderValidatedEditor();
-      await loadCollision();
-      await loadModel();
       await loadModuleLibrary();
     } catch (error) {
       toast("Не удалось открыть " + id + ": " + error.message, "error");
@@ -552,7 +550,6 @@
       $("#module-current").textContent = "Выберите машину.";
       $("#module-field-table").innerHTML = '<div class="empty-state">Нет выбранной машины.</div>';
       $("#editor-save-state").textContent = "Нет выбранной машины";
-      $("#armor-legend-list").innerHTML = '<div class="empty-state">Материалы не загружены.</div>';
       return;
     }
     $("#editor-archive-id").textContent = "ARCHIVE NAME · " + state.selectedValidated;
@@ -644,11 +641,6 @@
     } catch (error) {
       $("#gun-curve").classList.add("invalid");
       throw new Error("Кривая углов орудия содержит некорректный JSON.");
-    }
-    editor.appearanceOverrides = editor.appearanceOverrides || {};
-    const appearance = $("#module-appearance").value.trim();
-    if (appearance && ["chassis", "guns", "turrets"].includes(state.moduleCategory)) {
-      editor.appearanceOverrides[state.moduleCategory] = appearance;
     }
     const category = state.moduleCategory;
     const selected = $("#local-module-record");
@@ -772,38 +764,150 @@
   }
 
 
-  function renderModuleModelPicker() {
-    const select = $("#module-model-select");
-    if (!select) return;
-    const selectedPath = String($("#module-appearance").value || "");
-    const files = (state.vehicle && state.vehicle.files) || [];
-    const models = files.filter(path => /\.(visual_processed|visual|model)$/i.test(path)).sort((a, b) => a.localeCompare(b));
-    const options = models.map(path =>
-      '<option value="' + esc(path) + '" ' + (path === selectedPath ? "selected" : "") + '>' + esc(path) + '</option>'
-    ).join("");
-    const custom = selectedPath && !models.includes(selectedPath)
-      ? '<option value="' + esc(selectedPath) + '" selected>Текущий путь · ' + esc(selectedPath) + '</option>'
-      : "";
-    select.innerHTML = '<option value="">Не переопределять модель</option>' + custom + options;
+      const MODULE_FIELD_DEFINITIONS = {
+    common: {
+      weight: { label: "Масса модуля", description: "Масса установленного модуля, килограммы.", type: "number", step: "0.01" },
+      maxhealth: { label: "Прочность модуля", description: "Максимальное количество очков прочности модуля.", type: "integer", step: "1", min: "0" },
+      healthparamsmaxhealth: { label: "Прочность модуля", description: "Максимальное количество очков прочности модуля.", type: "integer", step: "1", min: "0" }
+    },
+    guns: {
+      shotdispersionradius: { label: "Разброс на 100 м", description: "Радиус круга разброса орудия на дистанции 100 метров, метры. Это игровая характеристика точности, а не угол в радианах.", type: "number", step: "0.001", min: "0" },
+      dispersion: { label: "Разброс на 100 м", description: "Разброс орудия на дистанции 100 метров, метры.", type: "number", step: "0.001", min: "0" },
+      aimingtime: { label: "Время сведения", description: "Время сведения прицела, секунды.", type: "number", step: "0.01", min: "0" },
+      aimtime: { label: "Время сведения", description: "Время сведения прицела, секунды.", type: "number", step: "0.01", min: "0" },
+      reloadtime: { label: "Перезарядка", description: "Время перезарядки между выстрелами, секунды.", type: "number", step: "0.01", min: "0" },
+      maxammo: { label: "Боекомплект", description: "Максимальное число снарядов, доступных орудию.", type: "integer", step: "1", min: "0" },
+      rotationspeed: { label: "Скорость поворота орудия", description: "Скорость вращения орудия, градусы в секунду.", type: "number", step: "0.1", min: "0" },
+      shotdispersionfactorsturretrotation: { label: "Разброс при повороте башни", description: "Величина увеличения разброса при вращении башни. Игровой коэффициент точности.", type: "number", step: "0.001", min: "0" },
+      shotdispersionfactorsaftershot: { label: "Разброс после выстрела", description: "Коэффициент увеличения разброса после выстрела.", type: "number", step: "0.001", min: "0" },
+      shotdispersionfactorswhilegundamaged: { label: "Разброс при повреждении орудия", description: "Коэффициент разброса при повреждённом орудии.", type: "number", step: "0.001", min: "0" },
+      shotdispersionfactorsaftershotinburst: { label: "Разброс после выстрела в очереди", description: "Коэффициент увеличения разброса после выстрела внутри очереди.", type: "number", step: "0.001", min: "0" },
+      clipcount: { label: "Снарядов в магазине", description: "Количество снарядов в одном магазине.", type: "integer", step: "1", min: "1" },
+      cliprate: { label: "Темп стрельбы в магазине", description: "Число выстрелов в минуту внутри магазина; клиент вычисляет интервал как 60 / rate.", type: "number", step: "0.01", min: "0.01" },
+      burstcount: { label: "Снарядов в очереди", description: "Количество выстрелов в одной очереди.", type: "integer", step: "1", min: "1" },
+      burstrate: { label: "Темп стрельбы в очереди", description: "Число выстрелов в минуту внутри очереди; клиент вычисляет интервал как 60 / rate.", type: "number", step: "0.01", min: "0.01" },
+      pitchlimitsminpitch: { label: "Кривая минимального УВН", description: "Кривая угла склонения: пары «доля поворота башни 0–1, угол в градусах». Сохраняйте пары в исходном порядке.", type: "curve" },
+      pitchlimitsmaxpitch: { label: "Кривая максимального УВН", description: "Кривая угла возвышения: пары «доля поворота башни 0–1, угол в градусах». Сохраняйте пары в исходном порядке.", type: "curve" }
+    },
+    gunShots: {
+      piercingpower: { label: "Бронепробиваемость", description: "Два значения пробития в миллиметрах: первое для 50 м, второе для 500 м. Клиент линейно интерполирует пробитие между этими дистанциями.", type: "vector" },
+      speed: { label: "Скорость снаряда", description: "Начальная скорость полёта снаряда, метры в секунду.", type: "number", step: "0.1", min: "0" },
+      gravity: { label: "Гравитация снаряда", description: "Ускорение, используемое при расчёте баллистической траектории, м/с².", type: "number", step: "0.01", min: "0" },
+      maxdistance: { label: "Максимальная дальность полёта", description: "Ограничение дальности полёта снаряда, метры.", type: "number", step: "1", min: "0" },
+      maxheight: { label: "Максимальная высота полёта", description: "Ограничение высоты баллистической траектории, метры.", type: "number", step: "1", min: "0" }
+    },
+    engines: {
+      power: { label: "Мощность двигателя", description: "Мощность двигателя, лошадиные силы.", type: "number", step: "1", min: "0" },
+      firestartingchance: { label: "Вероятность возгорания", description: "Вероятность возгорания двигателя при повреждении. XML хранит долю от 0 до 1, не проценты.", type: "number", step: "0.001", min: "0", max: "1" }
+    },
+    chassis: {
+      maxload: { label: "Грузоподъёмность ходовой", description: "Максимальная допустимая масса установленной конфигурации, килограммы.", type: "number", step: "0.1", min: "0" },
+      rotationspeed: { label: "Скорость поворота ходовой", description: "Скорость разворота ходовой части, градусы в секунду.", type: "number", step: "0.1", min: "0" },
+      rotationspeedlimit: { label: "Предел скорости поворота", description: "Верхний предел скорости разворота ходовой части, градусы в секунду.", type: "number", step: "0.1", min: "0" },
+      shotdispersionfactorsvehiclemovement: { label: "Разброс при движении", description: "Игровой коэффициент увеличения разброса при движении машины. Клиент нормализует входное значение по скорости движения.", type: "number", step: "0.001", min: "0" },
+      shotdispersionfactorsvehiclerotation: { label: "Разброс при повороте корпуса", description: "Игровой коэффициент увеличения разброса при вращении корпуса машины.", type: "number", step: "0.001", min: "0" },
+      terrainresistance: { label: "Сопротивление грунта", description: "Три коэффициента для мягкого, среднего и твёрдого грунта. Клиент требует неубывающий порядок значений.", type: "vector" }
+    },
+    turrets: {
+      rotationspeed: { label: "Скорость поворота башни", description: "Скорость вращения башни, градусы в секунду.", type: "number", step: "0.1", min: "0" },
+      circularvisionradius: { label: "Обзор", description: "Радиус кругового обзора башни, метры.", type: "number", step: "1", min: "0" }
+    },
+    radios: {
+      distance: { label: "Дальность связи", description: "Дальность действия радиостанции, метры.", type: "number", step: "1", min: "0" }
+    },
+    shells: {
+      caliber: { label: "Калибр снаряда", description: "Калибр снаряда, миллиметры. В структуре клиента это характеристика снаряда, а не орудия.", type: "number", step: "0.1", min: "0" },
+      kind: { label: "Тип снаряда", description: "Идентификатор игровой разновидности снаряда, например ARMOR_PIERCING, HOLLOW_CHARGE или HIGH_EXPLOSIVE.", type: "text" },
+      damagearmor: { label: "Урон по машине", description: "Урон по бронемашине за попадание, единицы прочности.", type: "number", step: "1", min: "0" },
+      damagedevices: { label: "Урон по модулям", description: "Урон внутренним и внешним модулям за попадание, единицы прочности.", type: "number", step: "1", min: "0" },
+      damage: { label: "Урон", description: "Урон снаряда за попадание, единицы прочности.", type: "number", step: "1", min: "0" },
+      explosionradius: { label: "Радиус взрыва", description: "Радиус взрыва фугасного снаряда, метры.", type: "number", step: "0.1", min: "0" },
+      normalizationangle: { label: "Угол нормализации", description: "Угол нормализации бронебойного снаряда, градусы.", type: "number", step: "0.1", min: "0" },
+      ricochetangle: { label: "Угол рикошета", description: "Предельный угол рикошета, градусы.", type: "number", step: "0.1", min: "0" },
+      piercingpowerlossfactorbydistance: { label: "Потеря пробития на дистанции", description: "Коэффициент снижения бронепробиваемости снаряда с ростом дистанции.", type: "number", step: "0.001", min: "0" },
+      stunradius: { label: "Радиус оглушения", description: "Радиус действия оглушения, метры.", type: "number", step: "0.1", min: "0" },
+      stunduration: { label: "Длительность оглушения", description: "Базовая длительность оглушения, секунды.", type: "number", step: "0.1", min: "0" },
+      stunfactor: { label: "Коэффициент оглушения", description: "Множитель эффекта оглушения, доля от 0 до 1.", type: "number", step: "0.001", min: "0", max: "1" },
+      hasstun: { label: "Есть оглушение", description: "Включает механику оглушения для данного снаряда.", type: "boolean" }
+    }
+  };
+
+  function normalizeModuleFieldName(value) {
+    return String(value || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
   }
 
-    function renderModules() {
+  function moduleFieldDefinition(category, field) {
+    const rawPath = String(field.xmlPath || field.path || "").replace(/^[^:]+:/, "");
+    const segments = rawPath.split("/").map(part => part.replace(/\[\d+\]$/, ""));
+    const normalized = segments.map(normalizeModuleFieldName);
+    const leaf = normalized[normalized.length - 1] || normalizeModuleFieldName(field.name);
+    const compound = normalized.slice(-2).join("");
+    if (category === "guns") {
+      const shotsIndex = normalized.indexOf("shots");
+      if (shotsIndex >= 0 && normalized.length > shotsIndex + 2) {
+        const shotField = normalized.slice(shotsIndex + 2).join("");
+        const definition = MODULE_FIELD_DEFINITIONS.gunShots[shotField] || MODULE_FIELD_DEFINITIONS.gunShots[leaf];
+        if (definition) return Object.assign({}, definition, {context: "Снаряд: " + segments[shotsIndex + 1]});
+      }
+    }
+    const categoryDefinitions = MODULE_FIELD_DEFINITIONS[category] || {};
+    const definition = categoryDefinitions[compound] || categoryDefinitions[leaf] ||
+      MODULE_FIELD_DEFINITIONS.common[compound] || MODULE_FIELD_DEFINITIONS.common[leaf];
+    return definition ? Object.assign({}, definition) : null;
+  }
+
+  function moduleFieldFormat(type) {
+    return ({
+      number: "число",
+      integer: "целое число",
+      text: "текст",
+      boolean: "да / нет",
+      vector: "несколько чисел через пробел",
+      curve: "кривая (пары значений)"
+    })[type] || "";
+  }
+
+  function renderModuleFieldControl(category, selectedRecord, field, definition) {
+    const path = moduleFieldPath(selectedRecord, field);
+    const legacyPath = field.path || "";
+    const value = getModuleValue(category, path, field.value == null ? "" : field.value, legacyPath);
+    const rawValue = value == null ? "" : String(value);
+    const attrs = ' data-module-path="' + esc(path) + '" data-module-legacy-path="' +
+      esc(legacyPath) + '" aria-label="' + esc(definition.label) + '"';
+    if (definition.type === "curve" || definition.type === "vector") {
+      return '<textarea rows="' + (definition.type === "curve" ? "3" : "2") + '"' + attrs +
+        ' placeholder="Значения в исходном формате XML">' + esc(rawValue) + '</textarea>';
+    }
+    if (definition.type === "boolean") {
+      const normalizedValue = rawValue.toLowerCase();
+      return '<select' + attrs + '><option value="true" ' +
+        (normalizedValue === "true" || normalizedValue === "1" ? "selected" : "") +
+        '>Да</option><option value="false" ' +
+        (normalizedValue === "false" || normalizedValue === "0" || !rawValue ? "selected" : "") +
+        '>Нет</option></select>';
+    }
+    const inputType = definition.type === "number" || definition.type === "integer" ? "number" : "text";
+    const step = definition.step ? ' step="' + esc(definition.step) + '"' : "";
+    const min = definition.min != null ? ' min="' + esc(definition.min) + '"' : "";
+    const max = definition.max != null ? ' max="' + esc(definition.max) + '"' : "";
+    return '<input type="' + inputType + '"' + step + min + max + attrs +
+      ' placeholder="Не задано" value="' + esc(rawValue) + '">';
+  }
+
+  function renderModules() {
     renderModuleTree();
     $$(".module-tab").forEach(button => button.classList.toggle("active", button.dataset.module === state.moduleCategory));
     const category = state.moduleCategory;
     const hullMode = category === "hull";
-    const appearanceMode = ["chassis", "guns", "turrets"].includes(category);
     $("#shared-module-select").disabled = hullMode;
     $("#apply-shared-module").disabled = hullMode;
     $("#convert-to-shared").disabled = hullMode;
     $("#module-add").disabled = hullMode;
     $("#module-delete").disabled = hullMode;
-    $("#module-appearance").disabled = !appearanceMode;
-    $(".module-appearance-field").style.display = appearanceMode ? "" : "none";
     const records = currentModuleRecords();
     if (!records.length) {
       $("#module-current").textContent = "В архиве отсутствуют записи этой категории.";
-      $("#module-field-table").innerHTML = '<div class="empty-state">Нет параметров для редактирования.</div>';
+      $("#module-field-table").innerHTML = '<div class="empty-state">Нет подтверждённых игровых параметров для этой категории.</div>';
       $("#module-add").disabled = true;
       $("#module-delete").disabled = true;
       renderModuleLinks(null);
@@ -813,102 +917,37 @@
       if (state.moduleIndex < 0 && selectedIndex >= 0) state.moduleIndex = selectedIndex;
       state.moduleIndex = Math.max(0, Math.min(state.moduleIndex, records.length - 1));
       const options = records.map((record, index) =>
-        '<option value="' + index + '" ' + (index === state.moduleIndex ? "selected" : "") + '>' + esc(record.name) + ' · ' + esc(record.id) + '</option>'
+        '<option value="' + index + '" ' + (index === state.moduleIndex ? "selected" : "") + '>' +
+        esc(record.name) + " · " + esc(record.id) + '</option>'
       ).join("");
-      $("#module-current").innerHTML = '<label class="field"><span>Выбранная запись</span><select id="local-module-record">' + options + '</select></label>';
+      $("#module-current").innerHTML = '<label class="field"><span>Выбранная запись</span><select id="local-module-record">' +
+        options + '</select></label>';
       const selected = records[state.moduleIndex];
-      const schema = new Map();
-      records.forEach(record => (record.fields || []).forEach(field => {
-        const key = String(field.xmlPath || field.path);
-        if (!schema.has(key)) schema.set(key, field);
-      }));
-      const standardFields = {
-        guns: [
-          ["aimTime", "Время сведения", "Время сведения прицела, секунды."],
-          ["caliber", "Калибр", "Калибр ствола, миллиметры."],
-          ["clipCapacity", "Размер барабана", "Количество снарядов в барабане. Пустое значение означает, что барабан не задан."],
-          ["clipReloadTime", "Перезарядка барабана", "Время полной перезарядки барабана, секунды."],
-          ["dispersion", "Разброс орудия", "Разброс на дистанции 100 метров."],
-          ["fireRate", "Скорострельность", "Число выстрелов в минуту."],
-          ["maxAmmo", "Боекомплект", "Максимальное количество снарядов."],
-          ["moveDownArc", "Угол склонения", "Максимальный угол опускания орудия."],
-          ["moveUpArc", "Угол возвышения", "Максимальный угол подъёма орудия."],
-          ["reloadTime", "Время перезарядки", "Время перезарядки одного выстрела, секунды."],
-          ["traverseSpeed", "Скорость поворота", "Скорость поворота, градусы в секунду."]
-        ],
-        engines: [
-          ["power", "Мощность двигателя", "Мощность двигателя, лошадиные силы."],
-          ["fireChance", "Вероятность возгорания", "Вероятность возгорания двигателя при повреждении."],
-          ["weight", "Масса", "Масса двигателя, килограммы."]
-        ],
-        turrets: [
-          ["hp", "Прочность башни", "Количество очков прочности башни."],
-          ["traverseSpeed", "Скорость поворота", "Скорость поворота башни, градусы в секунду."],
-          ["traverseLeftArc", "Поворот влево", "Предельный угол поворота влево."],
-          ["traverseRightArc", "Поворот вправо", "Предельный угол поворота вправо."],
-          ["viewRange", "Обзор", "Дальность обзора, метры."],
-          ["weight", "Масса", "Масса башни, килограммы."]
-        ],
-        chassis: [
-          ["loadLimit", "Грузоподъёмность", "Допустимая нагрузка на ходовую часть, килограммы."],
-          ["traverseSpeed", "Скорость поворота", "Скорость поворота ходовой части."],
-          ["weight", "Масса", "Масса ходовой части, килограммы."]
-        ],
-        radios: [
-          ["signalRange", "Дальность связи", "Дальность связи радиостанции, метры."],
-          ["weight", "Масса", "Масса радиостанции, килограммы."]
-        ],
-        shells: [
-          ["damage", "Урон", "Средний урон снаряда за попадание."],
-          ["penetration", "Бронепробиваемость", "Бронепробиваемость снаряда, миллиметры."],
-          ["type", "Тип снаряда", "Тип снаряда, определяющий его игровые свойства."]
-        ],
-        fueltanks: [
-          ["weight", "Масса", "Масса топливного бака, килограммы."]
-        ]
-      };
-      (standardFields[category] || []).forEach(([name, label, description]) => {
-        const xmlPath = "component-xml:" + name + "[0]";
-        if (!schema.has(xmlPath)) {
-          schema.set(xmlPath, {
-            name, label, description,
-            xmlPath,
-            path: "component/" + name
-          });
-        }
-      });
-      const ownFields = new Map((selected.fields || []).map(field => [String(field.xmlPath || field.path), field]));
-      const fields = Array.from(schema.entries()).sort((a, b) =>
-        String(a[1].label || a[1].name).localeCompare(String(b[1].label || b[1].name), "ru")
-      );
-      $("#module-field-table").innerHTML = fields.length ? fields.map(([schemaKey, schemaField]) => {
-        const ownField = ownFields.get(schemaKey);
-        const field = ownField || schemaField;
+      const fields = (selected.fields || []).map(field => {
+        const definition = moduleFieldDefinition(category, field);
+        return definition ? { ...field, definition } : null;
+      }).filter(Boolean).sort((a,b) => String(a.definition.label).localeCompare(String(b.definition.label), "ru"));
+      $("#module-field-table").innerHTML = fields.length ? fields.map(field => {
+        const definition = field.definition;
         const path = moduleFieldPath(selected, field);
-        const legacyPath = ownField ? ownField.path : "";
-        const value = getModuleValue(category, path, ownField ? ownField.value : "", legacyPath);
-        const assigned = !!ownField || (value != null && String(value).trim() !== "");
-        const description = field.description || "XML-параметр модуля.";
+        const value = getModuleValue(category, path, field.value == null ? "" : field.value, field.path || "");
+        const assigned = value != null && String(value).trim() !== "";
+        const context = definition.context ? " · " + definition.context : "";
         return '<div class="module-field-row ' + (assigned ? "assigned" : "unassigned") + '">' +
           '<div class="module-field-copy">' +
-          '<strong title="' + esc(field.name || schemaKey) + '">' + esc(field.label || field.name || schemaKey) + '</strong>' +
-          '<small>' + esc(description) + '</small>' +
-          '<code>' + esc(field.name || schemaKey) + '</code></div>' +
-          '<input type="text" data-module-path="' + esc(path) + '" data-module-legacy-path="' + esc(legacyPath) +
-          '" aria-label="' + esc(field.label || field.name || schemaKey) + '" placeholder="Не задано" value="' + esc(value == null ? "" : value) + '">' +
+          '<strong title="' + esc(field.name || field.xmlPath || "") + '">' + esc(definition.label) + '</strong>' +
+          '<small>' + esc(definition.description + context) + ' Формат: ' + esc(moduleFieldFormat(definition.type)) + '.</small>' +
+          '<code>' + esc(field.name || "") + '</code></div>' +
+          renderModuleFieldControl(category, selected, field, definition) +
           '</div>';
-      }).join("") : '<div class="empty-state">У этого набора модулей нет распознанных XML-параметров.</div>';
+      }).join("") : '<div class="empty-state">В этом модуле нет XML-полей с подтверждённым игровым назначением. Неизвестные и технические узлы скрыты.</div>';
       $("#module-add").disabled = false;
       $("#module-delete").disabled = false;
       renderModuleLinks(selected);
     }
-    $("#module-appearance").value = ((state.editor || {}).appearanceOverrides || {})[category] || "";
-    renderModuleModelPicker();
   }
 
-
-
-    function getModuleValue(category, path, original, legacyPath) {
+      function getModuleValue(category, path, original, legacyPath) {
     const map = (state.editor || {}).moduleValues || {};
     const values = map[category] || {};
     if (Object.prototype.hasOwnProperty.call(values, path)) return values[path];
@@ -998,182 +1037,6 @@
     };
     $("#editor-save-state").textContent = "Есть несохранённые изменения";
     toast("Модуль отмечен как shared selection для текущей машины.", "success");
-  }
-
-  async function loadCollision() {
-    const overlay = $("#collision-overlay");
-    overlay.classList.remove("hidden");
-    overlay.textContent = "Загрузка геометрии…";
-    state.collision = null;
-    try {
-      const mesh = await request("/api/collision?id=" + encodeURIComponent(state.selectedValidated));
-      if (!mesh.available) {
-        overlay.textContent = mesh.reason || "Коллизия недоступна.";
-        $("#armor-legend-list").innerHTML = '<div class="empty-state">Материалы брони не найдены.</div>';
-        drawCollision();
-        return;
-      }
-      state.collision = mesh;
-      renderArmor();
-      overlay.classList.add("hidden");
-      drawCollision();
-    } catch (error) {
-      overlay.textContent = error.message;
-      drawCollision();
-    }
-  }
-
-  async function loadModel() {
-    const overlay = $("#model-overlay");
-    overlay.classList.remove("hidden");
-    overlay.textContent = "Загрузка модели…";
-    state.model = null;
-    try {
-      const mesh = await request("/api/model?id=" + encodeURIComponent(state.selectedValidated));
-      if (!mesh.available) {
-        overlay.textContent = mesh.reason || "Геометрия модели недоступна.";
-        drawModel();
-        return;
-      }
-      state.model = mesh;
-      overlay.classList.add("hidden");
-      drawModel();
-    } catch (error) {
-      overlay.textContent = error.message;
-      drawModel();
-    }
-  }
-
-  function armorEntries() {
-    if (!state.collision || !state.collision.materials) return [];
-    const values = (state.editor || {}).armorValues || {};
-    return state.collision.materials.map(material => ({
-      name: material.name,
-      armor: values[material.name] == null ? Number(material.armor || 0) : Number(values[material.name])
-    }));
-  }
-
-  function armorColor(value, min, max) {
-    const ratio = max <= min ? .5 : Math.max(0, Math.min(1, (value - min) / (max - min)));
-    const stops = [[58,166,161],[200,177,80],[205,101,83]];
-    const scaled = ratio * 2;
-    const section = Math.min(1, Math.floor(scaled));
-    const local = scaled - section;
-    const a = stops[section];
-    const b = stops[section + 1];
-    const rgb = a.map((channel, index) => Math.round(channel + (b[index] - channel) * local));
-    return "rgb(" + rgb.join(",") + ")";
-  }
-
-  function renderArmor() {
-    const entries = armorEntries();
-    if (!entries.length) return;
-    const values = entries.map(item => item.armor);
-    const min = Math.min.apply(null, values);
-    const max = Math.max.apply(null, values);
-    $("#armor-legend-list").innerHTML = entries.map(item =>
-      '<div class="armor-item"><i class="armor-swatch" style="background:' + armorColor(item.armor, min, max) + '"></i>' +
-      '<span>' + esc(item.name) + '</span><input type="number" step="0.1" min="0" data-armor-name="' + esc(item.name) + '" value="' + esc(item.armor) + '" title="Толщина брони, мм"></div>'
-    ).join("");
-    drawCollision();
-  }
-
-  const camera = { yaw: -.45, pitch: .35, scale: 1, dragging: false, lastX: 0, lastY: 0 };
-  function rotatePoint(point) {
-    let x = point[0], y = point[1], z = point[2];
-    const cy = Math.cos(camera.yaw), sy = Math.sin(camera.yaw);
-    const x1 = x * cy - z * sy;
-    const z1 = x * sy + z * cy;
-    const cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch);
-    const y2 = y * cp - z1 * sp;
-    const z2 = y * sp + z1 * cp;
-    return [x1, y2, z2];
-  }
-
-  function drawMeshCanvas(canvas, mesh, colorResolver) {
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const width = Math.max(1, rect.width);
-    const height = Math.max(1, rect.height);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-    }
-    const context = canvas.getContext("2d");
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    context.clearRect(0, 0, width, height);
-    if (!mesh || !mesh.triangles || !mesh.triangles.length) return;
-
-    const minimum = [Infinity, Infinity, Infinity];
-    const maximum = [-Infinity, -Infinity, -Infinity];
-    mesh.triangles.forEach(triangle => triangle.points.forEach(point => {
-      for (let axis = 0; axis < 3; axis++) {
-        minimum[axis] = Math.min(minimum[axis], point[axis]);
-        maximum[axis] = Math.max(maximum[axis], point[axis]);
-      }
-    }));
-    const center = minimum.map((value, axis) => (value + maximum[axis]) * .5);
-    const extent = Math.max.apply(null, maximum.map((value, axis) => value - minimum[axis])) || 1;
-    const factor = Math.min(width, height) * .79 / extent * camera.scale;
-    const rendered = mesh.triangles.map(triangle => {
-      const rotated = triangle.points.map(point => rotatePoint(point.map((value, axis) => value - center[axis])));
-      const zAverage = rotated.reduce((sum, point) => sum + point[2], 0) / 3;
-      const projected = rotated.map(point => {
-        const depth = Math.max(.25, extent * 2.8 - point[2]);
-        const perspective = (extent * 2.8) / depth;
-        return [
-          width / 2 + point[0] * factor * perspective,
-          height / 2 - point[1] * factor * perspective
-        ];
-      });
-      return { points: projected, depth: zAverage, color: colorResolver(triangle) };
-    }).sort((a, b) => a.depth - b.depth);
-    rendered.forEach(triangle => {
-      context.beginPath();
-      context.moveTo(triangle.points[0][0], triangle.points[0][1]);
-      context.lineTo(triangle.points[1][0], triangle.points[1][1]);
-      context.lineTo(triangle.points[2][0], triangle.points[2][1]);
-      context.closePath();
-      context.fillStyle = triangle.color;
-      context.globalAlpha = .86;
-      context.fill();
-      context.globalAlpha = .3;
-      context.strokeStyle = "#d9e3eb";
-      context.lineWidth = .55;
-      context.stroke();
-    });
-    context.globalAlpha = 1;
-  }
-
-  function drawCollision() {
-    const materials = armorEntries();
-    const materialMap = new Map(materials.map(item => [item.name, item.armor]));
-    const armor = materials.map(item => item.armor);
-    const minArmor = armor.length ? Math.min(...armor) : 0;
-    const maxArmor = armor.length ? Math.max(...armor) : 1;
-    drawMeshCanvas($("#collision-canvas"), state.collision, triangle => {
-      const value = materialMap.has(triangle.material) ? materialMap.get(triangle.material) : 0;
-      return armorColor(value, minArmor, maxArmor);
-    });
-  }
-
-  function drawModel() {
-    const palette = ["#8da7b7", "#c5a06e", "#8ba98a", "#b58e9b", "#9d98bd", "#b8b8a0"];
-    drawMeshCanvas($("#model-canvas"), state.model, triangle => {
-      const index = Number(triangle.materialIndex || 0);
-      return palette[index % palette.length];
-    });
-  }
-
-  async function openModernGL() {
-    if (!state.selectedValidated) return;
-    try {
-      const result = await post("/api/collision/open", { id: state.selectedValidated });
-      toast("Окно ModernGL запущено (PID " + result.pid + ").", "success");
-    } catch (error) {
-      toast(error.message, "error");
-    }
   }
 
   async function saveValidated() {
@@ -1704,14 +1567,6 @@
         $("#editor-save-state").textContent = "Есть несохранённые изменения";
       }
     });
-    $("#module-model-select").addEventListener("change", event => {
-      $("#module-appearance").value = event.target.value || "";
-      if (!state.editor) return;
-      state.editor.appearanceOverrides = state.editor.appearanceOverrides || {};
-      if (event.target.value) state.editor.appearanceOverrides[state.moduleCategory] = event.target.value;
-      else delete state.editor.appearanceOverrides[state.moduleCategory];
-      $("#editor-save-state").textContent = "Есть несохранённые изменения";
-    });
     $("#module-add").addEventListener("click", async () => {
       const record = currentModuleRecords()[state.moduleIndex];
       if (!record || state.moduleCategory === "hull" || !state.selectedValidated) return;
@@ -1759,13 +1614,6 @@
     $("#shared-module-select").addEventListener("focus", loadModuleLibrary);
     $("#apply-shared-module").addEventListener("click", applySharedModule);
     $("#convert-to-shared").addEventListener("click", convertCurrentToShared);
-    $("#module-appearance").addEventListener("input", () => {
-      if (state.editor) {
-        state.editor.appearanceOverrides = state.editor.appearanceOverrides || {};
-        state.editor.appearanceOverrides[state.moduleCategory] = $("#module-appearance").value;
-      $("#editor-save-state").textContent = "Есть несохранённые изменения";
-      }
-    });
     ["field-technical-id", "field-name", "field-short-name", "field-description", "field-role",
       "field-tier", "field-nation", "field-currency", "field-price-credits", "field-price-gold",
       "field-price-crystal", "field-xp", "field-next", "gun-min", "gun-max", "gun-curve"].forEach(id => {
@@ -1783,44 +1631,6 @@
     });
     $("#save-vehicle").addEventListener("click", saveValidated);
     $("#save-vehicle-bottom").addEventListener("click", saveValidated);
-    $("#armor-legend-list").addEventListener("input", event => {
-      const input = event.target.closest("[data-armor-name]");
-      if (!input || !state.editor) return;
-      state.editor.armorValues = state.editor.armorValues || {};
-      state.editor.armorValues[input.dataset.armorName] = Number(input.value || 0);
-      drawCollision();
-    });
-    $("#open-moderngl").addEventListener("click", openModernGL);
-
-    ["#collision-canvas", "#model-canvas"].forEach(selector => {
-      const canvas = $(selector);
-      canvas.addEventListener("pointerdown", event => {
-        camera.dragging = true;
-        camera.lastX = event.clientX;
-        camera.lastY = event.clientY;
-        event.currentTarget.setPointerCapture(event.pointerId);
-      });
-      canvas.addEventListener("pointermove", event => {
-        if (!camera.dragging) return;
-        const dx = event.clientX - camera.lastX;
-        const dy = event.clientY - camera.lastY;
-        camera.lastX = event.clientX;
-        camera.lastY = event.clientY;
-        camera.yaw += dx * .009;
-        camera.pitch = Math.max(-1.35, Math.min(1.35, camera.pitch + dy * .009));
-        drawCollision();
-        drawModel();
-      });
-      canvas.addEventListener("pointerup", () => { camera.dragging = false; });
-      canvas.addEventListener("pointercancel", () => { camera.dragging = false; });
-      canvas.addEventListener("wheel", event => {
-        event.preventDefault();
-        camera.scale = Math.max(.4, Math.min(3.2, camera.scale * (event.deltaY > 0 ? .9 : 1.1)));
-        drawCollision();
-        drawModel();
-      }, { passive: false });
-    });
-
     $("#refresh-tech").addEventListener("click", loadTech);
     $("#nation-selector").addEventListener("click", event => {
       const button = event.target.closest("[data-nation]");
@@ -1981,11 +1791,6 @@
     state.refreshTimer = window.setInterval(async () => {
       await refreshStatus();
     }, 1400);
-    if (window.ResizeObserver) {
-      const observer = new ResizeObserver(drawCollision);
-      observer.observe($("#collision-stage"));
-      observer.observe($("#model-stage"));
-    } else window.addEventListener("resize", drawCollision);
   }
 
   window.addEventListener("beforeunload", () => {

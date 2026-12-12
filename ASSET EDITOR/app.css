@@ -639,3 +639,38 @@ p { color: var(--muted); line-height: 1.55; }
   .module-field-table { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
   .module-edit-grid { grid-template-columns: minmax(190px, .7fr) minmax(0, 1.3fr); }
 }
+
+/* Recognized module vectors and pitch curves keep their original XML text format. */
+.module-field-row textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  resize: vertical;
+  background: #10161d;
+  border: 1px solid #536171;
+  border-radius: 4px;
+  color: #b9c3ce;
+  padding: 7px 8px;
+  font: 10px/1.45 "Consolas", monospace;
+  white-space: pre-wrap;
+}
+.module-field-row.assigned textarea {
+  border-color: #347fbd;
+  color: #e0efff;
+}
+.module-field-row select {
+  width: 100%;
+  min-width: 0;
+  background: #10161d;
+  border: 1px solid #536171;
+  border-radius: 4px;
+  color: #b9c3ce;
+  padding: 7px 8px;
+  font-size: 10px;
+}
+.module-field-note {
+  margin: 0 0 9px;
+  color: #7f8e9e;
+  font-size: 9px;
+  line-height: 1.4;
+}
