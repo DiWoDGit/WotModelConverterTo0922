@@ -1,0 +1,1025 @@
+(() => {
+  "use strict";
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const state = {
+    tab: "sources", ids: [], marked: new Set(), selectedSource: null,
+    sourceDetail: null, converted: [], validated: [], selectedValidated: null,
+    vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
+    moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [],
+    collision: null, copyId: null, jobKey: "", refreshTimer: null
+  };
+  const pageTitles = {
+    sources: "Источники и конвертация", converted: "Converted archive library",
+    validated: "Validated vehicle workshop", tech: "Дерево наций", packing: "Упаковка"
+  };
+  const stockImages = {
+    chassis: "/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehiclechassis.png",
+    engines: "/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleengine.png",
+    guns: "/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehiclegun.png",
+    turrets: "/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleturret.png",
+    radios: "/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleradio.png"
+  };
+
+  async function request(url, options = {}) {
+    const response = await fetch(url, Object.assign({
+      cache: "no-store",
+      headers: options.body ? { "Content-Type": "application/json" } : {}
+    }, options));
+    let payload;
+    const type = response.headers.get("content-type") || "";
+    if (type.includes("application/json")) payload = await response.json();
+    else payload = await response.text();
+    if (!response.ok) {
+      const error = new Error(payload && payload.error ? payload.error : "HTTP " + response.status);
+      error.status = response.status;
+      error.payload = payload;
+      throw error;
+    }
+    return payload;
+  }
+
+  function post(url, data) {
+    return request(url, { method: "POST", body: JSON.stringify(data || {}) });
+  }
+
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+  }
+
+  function toast(message, type = "info") {
+    const item = document.createElement("div");
+    item.className = "toast " + (type === "error" ? "error" : type === "success" ? "success" : "");
+    item.textContent = message;
+    $("#toast-region").appendChild(item);
+    setTimeout(() => item.remove(), 4200);
+  }
+
+  function setTab(name) {
+    if (!pageTitles[name]) return;
+    state.tab = name;
+    $$(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === name));
+    $$(".view").forEach(view => view.classList.toggle("active", view.id === "view-" + name));
+    $("#page-title").textContent = pageTitles[name];
+    if (name === "converted") loadConverted();
+    if (name === "validated") loadValidatedList();
+    if (name === "tech") loadTech();
+    if (name === "packing") loadPacking();
+  }
+
+  function renderStatus(status) {
+    $("#stat-ids").textContent = status.ids;
+    $("#stat-extracted").textContent = status.extracted;
+    $("#stat-converted").textContent = status.converted;
+    $("#stat-validated").textContent = status.validated;
+    $("#converted-total").textContent = status.converted + " MACHINES";
+    $("#validated-total").textContent = status.validated + " MACHINES";
+    $("#packing-count").textContent = status.validated;
+    $("#packing-destination").textContent = (status.settings.legacy_client || "") + "/res_mods/0.9.22.0.1";
+    $("#path-label").textContent = (status.settings.ru_client || "") + "  ·  " + (status.settings.eu_client || "");
+    $("#server-dot").classList.add("online");
+    $("#server-label").textContent = "Сервер доступен";
+  }
+
+  async function refreshStatus() {
+    try {
+      const status = await request("/api/status");
+      renderStatus(status);
+      renderJob(status.job);
+      return status;
+    } catch (error) {
+      $("#server-dot").className = "status-dot error";
+      $("#server-label").textContent = "Нет соединения";
+      $("#path-label").textContent = error.message;
+      return null;
+    }
+  }
+
+  function renderJob(job) {
+    const dot = $("#job-dot");
+    dot.className = "status-dot " + (job.running ? "running" : job.state === "error" ? "error" : job.state === "done" ? "online" : "");
+    $("#job-label").textContent = job.running ? "Выполняется: " + job.name : job.state === "error" ? "Ошибка операции" : job.state === "done" ? "Операция завершена" : "Ожидание операций";
+    $("#job-stage").textContent = String(job.state || "idle").toUpperCase();
+    $("#job-progress-bar").style.width = job.running ? "68%" : job.state === "done" ? "100%" : "0%";
+    $("#job-log").textContent = job.log && job.log.length ? job.log.join("\n") : job.state === "done" ? "Операция завершена." : "Готов к работе.";
+    $("#job-log").scrollTop = $("#job-log").scrollHeight;
+    $("#run-extract").disabled = !!job.running;
+    $("#run-convert").disabled = !!job.running;
+    $("#run-pack").disabled = !!job.running;
+    $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" : "⌕  Извлечь ID RU + EU";
+    $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK VALIDATED";
+    const key = String(job.name) + ":" + String(job.state) + ":" + String(job.finished || "");
+    if (job.state && !job.running && key !== state.jobKey) {
+      state.jobKey = key;
+      if (job.state === "done") {
+        toast("Операция " + job.name + " завершена.", "success");
+        refreshAfterJob(job.name);
+      } else if (job.state === "error") {
+        toast(job.error || "Операция завершилась с ошибкой.", "error");
+      }
+    }
+  }
+
+  async function refreshAfterJob(name) {
+    await refreshStatus();
+    if (name === "extract") await loadIds();
+    if (name === "convert") {
+      await loadIds();
+      if (state.tab === "converted") await loadConverted();
+    }
+    if (name === "pack") await loadPacking();
+  }
+
+  function sourceStatus(row) {
+    if (row.validated) return '<span class="row-state done">Validated</span>';
+    if (row.converted) return '<span class="row-state done">Converted</span>';
+    if (row.extracted) return '<span class="row-state">Extracted</span>';
+    return '<span class="row-state">Не извлечена</span>';
+  }
+
+  function renderIds() {
+    const filter = $("#source-search").value.trim().toLowerCase();
+    const rows = state.ids.filter(row => row.id.toLowerCase().includes(filter));
+    $("#source-count").textContent = rows.length + " записей";
+    $("#source-list").innerHTML = rows.length ? rows.map(row => {
+      const selected = row.id === state.selectedSource;
+      const marked = state.marked.has(row.id);
+      const disabled = row.converted || !row.extracted;
+      return '<div class="vehicle-row ' + (selected ? "selected " : "") + (marked ? "marked" : "") + '" data-source-id="' + esc(row.id) + '">' +
+        '<span class="vehicle-id" title="' + esc(row.id) + '">' + esc(row.id) + '</span>' +
+        sourceStatus(row) +
+        '<span class="row-check"><input type="checkbox" aria-label="Convert ' + esc(row.id) + '" data-convert-id="' + esc(row.id) + '" ' +
+        (marked ? "checked " : "") + (disabled ? "disabled" : "") + '></span></div>';
+    }).join("") : '<div class="empty-state">По заданному фильтру машины не найдены.</div>';
+    $("#source-selected-label").textContent = "Отмечено: " + state.marked.size;
+    $("#convert-count").textContent = state.marked.size;
+  }
+
+  async function loadIds() {
+    try {
+      state.ids = await request("/api/vehicles?stage=all");
+      const validIds = new Set(state.ids.filter(row => !row.converted && row.extracted).map(row => row.id));
+      state.marked = new Set(Array.from(state.marked).filter(id => validIds.has(id)));
+      renderIds();
+      await refreshStatus();
+    } catch (error) {
+      toast("Не удалось загрузить список ID: " + error.message, "error");
+    }
+  }
+
+  function emptySourceDetail() {
+    $("#source-id-label").textContent = "NO VEHICLE SELECTED";
+    $("#source-name").textContent = "Выберите машину в списке";
+    $("#source-short-name").textContent = "—";
+    $("#source-description").textContent = "После выбора ID содержимое архива загружается отдельно.";
+    $("#source-origin").textContent = "Источник: —";
+    $("#source-detail-state").textContent = "Ожидание выбора";
+    $("#source-image-frame").innerHTML = '<div class="image-placeholder">SELECT<br>VEHICLE</div>';
+    $("#source-convert-flag").checked = false;
+    $("#source-convert-flag").disabled = true;
+  }
+
+  async function selectSource(id) {
+    const row = state.ids.find(item => item.id === id);
+    if (!row) return;
+    state.selectedSource = id;
+    renderIds();
+    $("#source-detail-state").textContent = "Загрузка архива…";
+    $("#source-name").textContent = "Загрузка…";
+    $("#source-id-label").textContent = id;
+    $("#source-convert-flag").checked = state.marked.has(id);
+    $("#source-convert-flag").disabled = row.converted || !row.extracted;
+    const detailRequest = request("/api/detail?id=" + encodeURIComponent(id) + "&stage=extracted");
+    const imageRequest = request("/api/detail?id=" + encodeURIComponent(id) + "&stage=extracted");
+    try {
+      const detail = await detailRequest;
+      state.sourceDetail = detail;
+      const editor = detail.editor || {};
+      $("#source-name").textContent = editor.name || id;
+      $("#source-short-name").textContent = editor.shortName || "—";
+      $("#source-description").textContent = editor.description || "Описание отсутствует в исходных данных.";
+      $("#source-origin").textContent = "Клиент: " + ((detail.metadata || {}).client || "—") + " · Нация: " + ((detail.metadata || {}).nation || "—");
+      $("#source-detail-state").textContent = "Архив загружен";
+      const imageFrame = $("#source-image-frame");
+      imageFrame.innerHTML = "";
+      if (detail.image) {
+        const image = new Image();
+        image.alt = editor.name || id;
+        image.src = "/api/image?stage=extracted&id=" + encodeURIComponent(id) + "&member=" + encodeURIComponent(detail.image);
+        image.onerror = () => { imageFrame.innerHTML = '<div class="image-placeholder">PREVIEW<br>NOT FOUND</div>'; };
+        imageFrame.appendChild(image);
+      } else {
+        imageFrame.innerHTML = '<div class="image-placeholder">NO PREVIEW</div>';
+      }
+    } catch (error) {
+      $("#source-name").textContent = id;
+      $("#source-description").textContent = error.message;
+      $("#source-detail-state").textContent = "Не удалось прочитать архив";
+    }
+  }
+
+  async function startExtract() {
+    try {
+      const result = await post("/api/run/extract", {});
+      toast("Экстракция запущена.", "success");
+      await refreshStatus();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function runConvert() {
+    const ids = Array.from(state.marked);
+    if (!ids.length) {
+      toast("Сначала отметьте машины флагом Convert.", "info");
+      return;
+    }
+    if (!window.confirm("Конвертировать отмеченные машины (" + ids.length + ")?")) return;
+    try {
+      await post("/api/run/convert", { ids: ids });
+      toast("Пакетная конвертация запущена.", "success");
+      state.marked.clear();
+      renderIds();
+      await refreshStatus();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function loadConverted() {
+    try {
+      state.converted = await request("/api/vehicles?stage=converted");
+      renderConverted();
+    } catch (error) {
+      toast("Ошибка загрузки Converted: " + error.message, "error");
+    }
+  }
+
+  function renderConverted() {
+    const filter = $("#converted-search").value.trim().toLowerCase();
+    const rows = state.converted.filter(row =>
+      (row.id + " " + row.name + " " + row.shortName).toLowerCase().includes(filter)
+    );
+    $("#converted-total").textContent = state.converted.length + " MACHINES";
+    $("#converted-grid").innerHTML = rows.length ? rows.map(row => {
+      const imageUrl = "/api/image?stage=converted&id=" + encodeURIComponent(row.id);
+      return '<article class="vehicle-card" data-converted-id="' + esc(row.id) + '">' +
+        '<div class="vehicle-card-image"><img loading="lazy" src="' + imageUrl + '" alt="' + esc(row.name) + '" onerror="this.style.display=\'none\'"></div>' +
+        '<div class="vehicle-card-body"><div class="vehicle-card-id">' + esc(row.id) + '</div>' +
+        '<h3>' + esc(row.name || row.id) + '</h3>' +
+        '<div class="vehicle-card-description">' + esc(row.description || row.shortName || "Описание отсутствует.") + '</div>' +
+        '<div class="vehicle-card-footer"><span class="vehicle-card-tag">CONVERTED</span>' +
+        '<button class="button button-secondary button-small" data-copy-id="' + esc(row.id) + '">Копировать в Validated</button></div></div></article>';
+    }).join("") : '<div class="empty-state">В Converted пока нет подходящих архивов.</div>';
+  }
+
+  async function copyToValidated(id, overwrite) {
+    try {
+      const result = await post("/api/validated/copy", { id: id, overwrite: !!overwrite });
+      closeCopyModal();
+      toast("Архив " + id + " скопирован в Validated без сжатия.", "success");
+      await loadValidatedList();
+      await refreshStatus();
+      if (state.tab === "tech") await loadTech();
+      return result;
+    } catch (error) {
+      if (error.status === 409) {
+        state.copyId = id;
+        $("#copy-warning-text").textContent = "Validated/" + id + ".zip уже существует. Заменить существующий архив данными из Converted?";
+        $("#copy-modal").hidden = false;
+        return;
+      }
+      toast(error.message, "error");
+    }
+  }
+
+  function closeCopyModal() {
+    $("#copy-modal").hidden = true;
+    state.copyId = null;
+  }
+
+  async function loadValidatedList() {
+    try {
+      state.validated = await request("/api/vehicles?stage=validated");
+      $("#validated-list-count").textContent = state.validated.length + " архивов для редактирования";
+      $("#validated-total").textContent = state.validated.length + " MACHINES";
+      renderValidatedList();
+      if (state.selectedValidated && !state.validated.some(row => row.id === state.selectedValidated)) {
+        state.selectedValidated = null;
+        state.vehicle = null;
+      }
+      if (!state.selectedValidated && state.validated.length) {
+        await loadValidatedVehicle(state.validated[0].id);
+      } else if (!state.validated.length) {
+        state.vehicle = null;
+        state.editor = null;
+        renderValidatedEditor();
+      }
+    } catch (error) {
+      toast("Ошибка чтения Validated: " + error.message, "error");
+    }
+  }
+
+  function renderValidatedList() {
+    const filter = $("#validated-search").value.trim().toLowerCase();
+    const rows = state.validated.filter(row => (row.id + " " + row.name).toLowerCase().includes(filter));
+    $("#validated-list").innerHTML = rows.length ? rows.map(row =>
+      '<div class="validated-row ' + (row.id === state.selectedValidated ? "active" : "") + '" data-validated-id="' + esc(row.id) + '">' +
+      '<strong>' + esc(row.id) + '</strong><span>' + esc(row.name || row.shortName || "Validated") + '</span></div>'
+    ).join("") : '<div class="empty-state">Машины не найдены.</div>';
+  }
+
+  async function loadValidatedVehicle(id) {
+    try {
+      state.selectedValidated = id;
+      const detail = await request("/api/detail?id=" + encodeURIComponent(id) + "&stage=validated");
+      state.vehicle = detail;
+      state.editor = JSON.parse(JSON.stringify(detail.editor || {}));
+      state.components = detail.components || {};
+      state.moduleCategory = "chassis";
+      state.moduleIndex = 0;
+      renderValidatedList();
+      renderValidatedEditor();
+      await loadCollision();
+      await loadModuleLibrary();
+    } catch (error) {
+      toast("Не удалось открыть " + id + ": " + error.message, "error");
+    }
+  }
+
+  function setInput(id, value) {
+    const input = $("#" + id);
+    if (input) input.value = value == null ? "" : value;
+  }
+
+  function renderValidatedEditor() {
+    const editor = state.editor;
+    if (!editor || !state.vehicle) {
+      $("#editor-archive-id").textContent = "NO ARCHIVE";
+      $("#editor-heading").textContent = "Выберите машину";
+      $("#editor-subheading").textContent = "Validated data";
+      $("#editor-thumb").innerHTML = '<div class="image-placeholder">—</div>';
+      [
+        "field-text-id", "field-technical-id", "field-name", "field-short-name",
+        "field-description", "field-role", "field-tier", "field-nation", "field-price",
+        "field-xp", "field-next", "gun-min", "gun-max", "gun-curve"
+      ].forEach(id => setInput(id, ""));
+      $("#module-current").textContent = "Выберите машину.";
+      $("#module-field-table").innerHTML = '<div class="empty-state">Нет выбранной машины.</div>';
+      $("#editor-save-state").textContent = "Нет выбранной машины";
+      $("#armor-legend-list").innerHTML = '<div class="empty-state">Материалы не загружены.</div>';
+      return;
+    }
+    $("#editor-archive-id").textContent = "ARCHIVE NAME · " + state.selectedValidated;
+    $("#editor-heading").textContent = editor.name || state.selectedValidated;
+    $("#editor-subheading").textContent = "Text ID: " + (editor.textId || state.selectedValidated);
+    const thumb = $("#editor-thumb");
+    thumb.innerHTML = "";
+    const img = new Image();
+    img.alt = editor.name || state.selectedValidated;
+    img.src = "/api/image?stage=validated&id=" + encodeURIComponent(state.selectedValidated);
+    img.onerror = () => { thumb.innerHTML = '<div class="image-placeholder">NO PREVIEW</div>'; };
+    thumb.appendChild(img);
+
+    setInput("field-text-id", editor.textId || state.selectedValidated);
+    setInput("field-technical-id", editor.technicalId || state.selectedValidated);
+    setInput("field-name", editor.name);
+    setInput("field-short-name", editor.shortName);
+    setInput("field-description", editor.description);
+    setInput("field-role", editor.role || "mediumTank");
+    setInput("field-tier", editor.tier || 1);
+    setInput("field-nation", editor.nation || "ussr");
+    setInput("field-price", editor.purchasePrice || 0);
+    setInput("field-xp", editor.researchExperience || 0);
+    setInput("field-next", editor.nextVehicleId || "");
+    const gun = editor.gunSettings || {};
+    setInput("gun-min", gun.minElevation == null ? -5 : gun.minElevation);
+    setInput("gun-max", gun.maxElevation == null ? 20 : gun.maxElevation);
+    setInput("gun-curve", JSON.stringify(gun.curve || [], null, 2));
+    renderModules();
+    renderArmor();
+    $("#editor-save-state").textContent = "Изменения не сохранены";
+  }
+
+  function updateEditorFromFields() {
+    if (!state.editor) return;
+    const editor = state.editor;
+    editor.textId = $("#field-text-id").value.trim();
+    editor.technicalId = $("#field-technical-id").value.trim();
+    editor.name = $("#field-name").value;
+    editor.shortName = $("#field-short-name").value;
+    editor.description = $("#field-description").value;
+    editor.role = $("#field-role").value;
+    editor.tier = Number($("#field-tier").value || 1);
+    editor.nation = $("#field-nation").value;
+    editor.purchasePrice = Number($("#field-price").value || 0);
+    editor.researchExperience = Number($("#field-xp").value || 0);
+    editor.nextVehicleId = $("#field-next").value.trim();
+    editor.gunSettings = editor.gunSettings || {};
+    editor.gunSettings.minElevation = Number($("#gun-min").value || 0);
+    editor.gunSettings.maxElevation = Number($("#gun-max").value || 0);
+    try {
+      editor.gunSettings.curve = JSON.parse($("#gun-curve").value || "[]");
+      $("#gun-curve").classList.remove("invalid");
+    } catch (error) {
+      $("#gun-curve").classList.add("invalid");
+      throw new Error("Кривая углов орудия содержит некорректный JSON.");
+    }
+    editor.appearanceOverrides = editor.appearanceOverrides || {};
+    const appearance = $("#module-appearance").value.trim();
+    if (appearance && ["chassis", "guns", "turrets"].includes(state.moduleCategory)) {
+      editor.appearanceOverrides[state.moduleCategory] = appearance;
+    }
+    const category = state.moduleCategory;
+    const selected = $("#local-module-record");
+    if (selected && editor.moduleSelection) {
+      editor.moduleSelection[category] = Number(selected.value || 0);
+    }
+    $("#editor-save-state").textContent = "Есть несохранённые изменения";
+  }
+
+  function currentModuleRecords() {
+    return (state.components[state.moduleCategory] || []).slice();
+  }
+
+  function renderModules() {
+    $$(".module-tab").forEach(button => button.classList.toggle("active", button.dataset.module === state.moduleCategory));
+    const records = currentModuleRecords();
+    if (!records.length) {
+      $("#module-current").textContent = "В архиве отсутствуют записи этой категории.";
+      $("#module-field-table").innerHTML = '<div class="empty-state">Нет параметров для редактирования.</div>';
+    } else {
+      state.moduleIndex = Math.max(0, Math.min(state.moduleIndex, records.length - 1));
+      const options = records.map((record, index) =>
+        '<option value="' + index + '" ' + (index === state.moduleIndex ? "selected" : "") + '>' + esc(record.name) + ' · ' + esc(record.id) + '</option>'
+      ).join("");
+      $("#module-current").innerHTML = '<label class="field"><span>Выбранная запись</span><select id="local-module-record">' + options + '</select></label>';
+      const selected = records[state.moduleIndex];
+      const fields = selected.fields || [];
+      $("#module-field-table").innerHTML = fields.length ? fields.map(field =>
+        '<div class="module-field-row"><span title="' + esc(field.path) + '">' + esc(field.label) + '</span>' +
+        '<input type="text" data-module-path="' + esc(field.path) + '" value="' + esc(getModuleValue(state.moduleCategory, field.path, field.value)) + '"></div>'
+      ).join("") : '<div class="empty-state">Параметры модуля не распознаны.</div>';
+    }
+    const image = stockImages[state.moduleCategory];
+    if (image && !$("#module-icon")) {
+      const img = new Image();
+      img.id = "module-icon";
+      img.src = image;
+    }
+    $("#module-appearance").value = ((state.editor || {}).appearanceOverrides || {})[state.moduleCategory] || "";
+  }
+
+  function getModuleValue(category, path, original) {
+    const map = (state.editor || {}).moduleValues || {};
+    return map[category] && Object.prototype.hasOwnProperty.call(map[category], path) ? map[category][path] : original;
+  }
+
+  function collectModuleFields() {
+    if (!state.editor) return;
+    const category = state.moduleCategory;
+    state.editor.moduleValues = state.editor.moduleValues || {};
+    state.editor.moduleValues[category] = state.editor.moduleValues[category] || {};
+    $$("[data-module-path]").forEach(input => {
+      state.editor.moduleValues[category][input.dataset.modulePath] = input.value;
+    });
+  }
+
+  async function loadModuleLibrary() {
+    const category = state.moduleCategory;
+    try {
+      state.moduleLibrary = await request("/api/modules?category=" + encodeURIComponent(category));
+      renderModuleLibrary();
+    } catch (error) {
+      $("#shared-module-select").innerHTML = '<option value="">Не удалось загрузить библиотеку</option>';
+    }
+  }
+
+  function renderModuleLibrary() {
+    const options = state.moduleLibrary.map((module, index) =>
+      '<option value="' + index + '">' + esc(module.name) + " · " + esc(module.vehicleId) + " [" + esc(module.moduleId) + "]</option>"
+    ).join("");
+    $("#shared-module-select").innerHTML = '<option value="">Не заменять</option>' + options;
+  }
+
+  async function changeModuleCategory(category) {
+    collectModuleFields();
+    state.moduleCategory = category;
+    state.moduleIndex = 0;
+    renderModules();
+    await loadModuleLibrary();
+  }
+
+  async function applySharedModule() {
+    if (!state.editor) return;
+    collectModuleFields();
+    const index = Number($("#shared-module-select").value);
+    const selected = state.moduleLibrary[index];
+    if (!selected) {
+      toast("Выберите модуль из библиотеки.", "info");
+      return;
+    }
+    state.editor.sharedModules = state.editor.sharedModules || {};
+    state.editor.sharedModules[state.moduleCategory] = {
+      vehicleId: selected.vehicleId, moduleId: selected.moduleId
+    };
+    const source = state.validated.find(row => row.id === selected.vehicleId);
+    toast("Выбран shared-модуль " + selected.moduleId + ". Параметры будут скопированы при сохранении.", "success");
+    if (source) $("#module-current").textContent = "Источник: " + source.id + " · " + selected.name;
+    $("#editor-save-state").textContent = "Есть несохранённые изменения";
+  }
+
+  function convertCurrentToShared() {
+    if (!state.editor || !state.selectedValidated) return;
+    const records = currentModuleRecords();
+    const selected = records[state.moduleIndex];
+    if (!selected) {
+      toast("В этой категории нет модуля.", "info");
+      return;
+    }
+    state.editor.sharedModules = state.editor.sharedModules || {};
+    state.editor.sharedModules[state.moduleCategory] = {
+      vehicleId: state.selectedValidated, moduleId: selected.id
+    };
+    $("#editor-save-state").textContent = "Есть несохранённые изменения";
+    toast("Модуль отмечен как shared selection для текущей машины.", "success");
+  }
+
+  async function loadCollision() {
+    const overlay = $(".collision-overlay");
+    overlay.classList.remove("hidden");
+    overlay.textContent = "Загрузка геометрии…";
+    state.collision = null;
+    try {
+      const mesh = await request("/api/collision?id=" + encodeURIComponent(state.selectedValidated));
+      if (!mesh.available) {
+        overlay.textContent = mesh.reason || "Коллизия недоступна.";
+        $("#armor-legend-list").innerHTML = '<div class="empty-state">Материалы брони не найдены.</div>';
+        drawCollision();
+        return;
+      }
+      state.collision = mesh;
+      renderArmor();
+      overlay.classList.add("hidden");
+      drawCollision();
+    } catch (error) {
+      overlay.textContent = error.message;
+      drawCollision();
+    }
+  }
+
+  function armorEntries() {
+    if (!state.collision || !state.collision.materials) return [];
+    const values = (state.editor || {}).armorValues || {};
+    return state.collision.materials.map(material => ({
+      name: material.name,
+      armor: values[material.name] == null ? Number(material.armor || 0) : Number(values[material.name])
+    }));
+  }
+
+  function armorColor(value, min, max) {
+    const ratio = max <= min ? .5 : Math.max(0, Math.min(1, (value - min) / (max - min)));
+    const stops = [[58,166,161],[200,177,80],[205,101,83]];
+    const scaled = ratio * 2;
+    const section = Math.min(1, Math.floor(scaled));
+    const local = scaled - section;
+    const a = stops[section];
+    const b = stops[section + 1];
+    const rgb = a.map((channel, index) => Math.round(channel + (b[index] - channel) * local));
+    return "rgb(" + rgb.join(",") + ")";
+  }
+
+  function renderArmor() {
+    const entries = armorEntries();
+    if (!entries.length) return;
+    const values = entries.map(item => item.armor);
+    const min = Math.min.apply(null, values);
+    const max = Math.max.apply(null, values);
+    $("#armor-legend-list").innerHTML = entries.map(item =>
+      '<div class="armor-item"><i class="armor-swatch" style="background:' + armorColor(item.armor, min, max) + '"></i>' +
+      '<span>' + esc(item.name) + '</span><input type="number" step="0.1" min="0" data-armor-name="' + esc(item.name) + '" value="' + esc(item.armor) + '" title="Толщина брони, мм"></div>'
+    ).join("");
+    drawCollision();
+  }
+
+  const camera = { yaw: -.45, pitch: .35, scale: 1, dragging: false, lastX: 0, lastY: 0 };
+  function rotatePoint(point) {
+    let x = point[0], y = point[1], z = point[2];
+    const cy = Math.cos(camera.yaw), sy = Math.sin(camera.yaw);
+    const x1 = x * cy - z * sy;
+    const z1 = x * sy + z * cy;
+    const cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch);
+    const y2 = y * cp - z1 * sp;
+    const z2 = y * sp + z1 * cp;
+    return [x1, y2, z2];
+  }
+
+  function drawCollision() {
+    const canvas = $("#collision-canvas");
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+    }
+    const context = canvas.getContext("2d");
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    context.clearRect(0, 0, width, height);
+    if (!state.collision || !state.collision.triangles || !state.collision.triangles.length) return;
+    const materials = armorEntries();
+    const materialMap = new Map(materials.map(item => [item.name, item.armor]));
+    const armor = materials.map(item => item.armor);
+    const minArmor = armor.length ? Math.min(...armor) : 0;
+    const maxArmor = armor.length ? Math.max(...armor) : 1;
+    const points = [];
+    state.collision.triangles.forEach(triangle => triangle.points.forEach(point => points.push(point)));
+    const minimum = [0,1,2].map(axis => Math.min(...points.map(point => point[axis])));
+    const maximum = [0,1,2].map(axis => Math.max(...points.map(point => point[axis])));
+    const center = minimum.map((value, axis) => (value + maximum[axis]) * .5);
+    const extent = Math.max(...maximum.map((value, axis) => value - minimum[axis])) || 1;
+    const factor = Math.min(width, height) * .79 / extent * camera.scale;
+    const rendered = state.collision.triangles.map(triangle => {
+      const rotated = triangle.points.map(point => rotatePoint(point.map((value, axis) => value - center[axis])));
+      const zAverage = rotated.reduce((sum, point) => sum + point[2], 0) / 3;
+      const projected = rotated.map(point => {
+        const depth = Math.max(.25, extent * 2.8 - point[2]);
+        const perspective = (extent * 2.8) / depth;
+        return [
+          width / 2 + point[0] * factor * perspective,
+          height / 2 - point[1] * factor * perspective
+        ];
+      });
+      const value = materialMap.has(triangle.material) ? materialMap.get(triangle.material) : 0;
+      return { points: projected, depth: zAverage, material: triangle.material, armor: value };
+    }).sort((a, b) => a.depth - b.depth);
+    rendered.forEach(triangle => {
+      context.beginPath();
+      context.moveTo(triangle.points[0][0], triangle.points[0][1]);
+      context.lineTo(triangle.points[1][0], triangle.points[1][1]);
+      context.lineTo(triangle.points[2][0], triangle.points[2][1]);
+      context.closePath();
+      context.fillStyle = armorColor(triangle.armor, minArmor, maxArmor);
+      context.globalAlpha = .83;
+      context.fill();
+      context.globalAlpha = .28;
+      context.strokeStyle = "#d9e3eb";
+      context.lineWidth = .55;
+      context.stroke();
+    });
+    context.globalAlpha = 1;
+  }
+
+  async function openModernGL() {
+    if (!state.selectedValidated) return;
+    try {
+      const result = await post("/api/collision/open", { id: state.selectedValidated });
+      toast("Окно ModernGL запущено (PID " + result.pid + ").", "success");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function saveValidated() {
+    if (!state.editor || !state.selectedValidated) {
+      toast("Сначала выберите машину.", "info");
+      return;
+    }
+    try {
+      collectModuleFields();
+      updateEditorFromFields();
+      const result = await post("/api/validated/save", {
+        id: state.selectedValidated, editor: state.editor
+      });
+      state.editor = result.editor;
+      $("#editor-save-state").textContent = "Сохранено в Validated/" + state.selectedValidated + ".zip";
+      toast("Изменения сохранены.", "success");
+      await loadValidatedList();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function loadTech() {
+    try {
+      const result = await request("/api/tech");
+      renderNationSelector(result.nations || []);
+      state.techRows = result.vehicles || [];
+      renderTechRows();
+    } catch (error) {
+      toast("Не удалось загрузить дерево наций: " + error.message, "error");
+    }
+  }
+
+  function renderNationSelector(nations) {
+    const available = nations.length ? nations : [
+      { id: "usa", name: "США" }, { id: "germany", name: "Германия" },
+      { id: "ussr", name: "СССР" }, { id: "china", name: "Китай" },
+      { id: "france", name: "Франция" }, { id: "uk", name: "Великобритания" },
+      { id: "japan", name: "Япония" }, { id: "czech", name: "Чехословакия" },
+      { id: "sweden", name: "Швеция" }, { id: "poland", name: "Польша" },
+      { id: "italy", name: "Италия" }
+    ];
+    if (!available.some(nation => nation.id === state.selectedNation)) state.selectedNation = available[0].id;
+    $("#nation-selector").innerHTML = available.map(nation =>
+      '<button class="nation-button ' + (nation.id === state.selectedNation ? "active" : "") + '" data-nation="' + esc(nation.id) + '">' + esc(nation.name) + '</button>'
+    ).join("");
+  }
+
+  async function selectNation(nation) {
+    state.selectedNation = nation;
+    $$(".nation-button").forEach(button => button.classList.toggle("active", button.dataset.nation === nation));
+    try {
+      const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
+      state.techRows = result.vehicles || [];
+      renderTechRows();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  function renderTechRows() {
+    const rows = state.techRows;
+    $("#tech-row-count").textContent = rows.length + " машин";
+    $("#tech-table-body").innerHTML = rows.length ? rows.map(row => {
+      const statusClass = row.linkState === "missing" ? "missing" : row.linkState === "valid" ? "valid" : "";
+      return '<tr data-tech-id="' + esc(row.id) + '">' +
+        '<td><div class="tech-vehicle"><img class="tech-thumb" loading="lazy" src="/api/image?stage=validated&id=' + encodeURIComponent(row.id) + '" onerror="this.style.visibility=\'hidden\'" alt=""><span>' + esc(row.name) + '</span></div></td>' +
+        '<td><code>' + esc(row.id) + '</code></td>' +
+        '<td><input class="wide" data-tech-field="technicalId" value="' + esc(row.technicalId) + '"></td>' +
+        '<td><input type="number" min="1" max="11" data-tech-field="tier" value="' + esc(row.tier) + '"></td>' +
+        '<td><input type="number" min="0" data-tech-field="purchasePrice" value="' + esc(row.purchasePrice) + '"></td>' +
+        '<td><input type="number" min="0" data-tech-field="researchExperience" value="' + esc(row.researchExperience) + '"></td>' +
+        '<td><input class="wide" data-tech-field="nextVehicleId" value="' + esc(row.nextVehicleId) + '" placeholder="Technical ID"></td>' +
+        '<td><input type="number" min="1" data-tech-field="gridRow" value="' + esc(row.gridRow) + '"></td>' +
+        '<td><input type="number" min="1" data-tech-field="gridColumn" value="' + esc(row.gridColumn) + '"></td>' +
+        '<td><i class="tech-status ' + statusClass + '" title="' + esc(row.linkState) + '"></i></td></tr>';
+    }).join("") : '<tr><td colspan="10" class="empty-state">В Validated нет машин для выбранной нации.</td></tr>';
+  }
+
+  async function saveTech() {
+    const rows = $$("#tech-table-body tr[data-tech-id]");
+    if (!rows.length) {
+      toast("Нет строк для сохранения.", "info");
+      return;
+    }
+    let saved = 0;
+    try {
+      for (const row of rows) {
+        const id = row.dataset.techId;
+        const vehicle = state.techRows.find(item => item.id === id);
+        if (!vehicle) continue;
+        const editor = {
+          technicalId: vehicle.technicalId,
+          tier: vehicle.tier,
+          purchasePrice: vehicle.purchasePrice,
+          researchExperience: vehicle.researchExperience,
+          nextVehicleId: vehicle.nextVehicleId,
+          gridRow: vehicle.gridRow,
+          gridColumn: vehicle.gridColumn,
+          nation: vehicle.nation
+        };
+        $$("[data-tech-field]", row).forEach(input => {
+          const key = input.dataset.techField;
+          editor[key] = ["tier", "purchasePrice", "researchExperience", "gridRow", "gridColumn"].includes(key)
+            ? Number(input.value || 0) : input.value.trim();
+          vehicle[key] = editor[key];
+        });
+        await post("/api/validated/save", { id: id, editor: editor });
+        saved++;
+      }
+      toast("Сохранено строк: " + saved, "success");
+      await loadTech();
+    } catch (error) {
+      toast("Сохранено " + saved + " из " + rows.length + ": " + error.message, "error");
+    }
+  }
+
+  async function loadPacking() {
+    try {
+      const status = await request("/api/status");
+      const rows = await request("/api/vehicles?stage=validated");
+      $("#packing-count").textContent = rows.length;
+      $("#packing-list").innerHTML = rows.length ? rows.map(row =>
+        '<div class="packing-list-item"><span>' + esc(row.id) + '</span><span>' + esc(row.name || "Validated") + '</span></div>'
+      ).join("") : '<div class="empty-state">Validated пуста.</div>';
+      $("#packing-destination").textContent = status.settings.legacy_client + "/res_mods/0.9.22.0.1";
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function runPack() {
+    const count = Number($("#packing-count").textContent || 0);
+    if (!count) {
+      toast("Validated пуста. Нечего упаковывать.", "error");
+      return;
+    }
+    if (!window.confirm("Упаковать " + count + " машин? Содержимое res_mods/0.9.22.0.1 будет полностью удалено и собрано заново.")) return;
+    try {
+      await post("/api/run/pack", {});
+      toast("Упаковка запущена.", "success");
+      await refreshStatus();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function openSettings() {
+    try {
+      const settings = await request("/api/settings");
+      setInput("setting-ru", settings.ru_client);
+      setInput("setting-eu", settings.eu_client);
+      setInput("setting-legacy", settings.legacy_client);
+      setInput("setting-priority", settings.priority || "RU");
+      $("#settings-modal").hidden = false;
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function saveSettings() {
+    try {
+      await post("/api/settings", {
+        ru_client: $("#setting-ru").value,
+        eu_client: $("#setting-eu").value,
+        legacy_client: $("#setting-legacy").value,
+        priority: $("#setting-priority").value
+      });
+      $("#settings-modal").hidden = true;
+      toast("Настройки сохранены.", "success");
+      await refreshStatus();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  function bindEvents() {
+    $$(".tab").forEach(button => button.addEventListener("click", () => setTab(button.dataset.tab)));
+    $("#run-extract").addEventListener("click", startExtract);
+    $("#run-convert").addEventListener("click", runConvert);
+    $("#source-search").addEventListener("input", renderIds);
+    $("#source-list").addEventListener("click", event => {
+      const check = event.target.closest("[data-convert-id]");
+      if (check) return;
+      const row = event.target.closest("[data-source-id]");
+      if (row) selectSource(row.dataset.sourceId);
+    });
+    $("#source-list").addEventListener("change", event => {
+      const input = event.target.closest("[data-convert-id]");
+      if (!input) return;
+      if (input.checked) state.marked.add(input.dataset.convertId);
+      else state.marked.delete(input.dataset.convertId);
+      renderIds();
+      if (state.selectedSource === input.dataset.convertId) $("#source-convert-flag").checked = input.checked;
+    });
+    $("#source-convert-flag").addEventListener("change", event => {
+      const id = state.selectedSource;
+      if (!id) return;
+      if (event.target.checked) state.marked.add(id);
+      else state.marked.delete(id);
+      renderIds();
+    });
+    $("#select-unconverted").addEventListener("click", () => {
+      state.ids.forEach(row => {
+        if (row.extracted && !row.converted) state.marked.add(row.id);
+      });
+      renderIds();
+      if (state.selectedSource) $("#source-convert-flag").checked = state.marked.has(state.selectedSource);
+    });
+
+    $("#refresh-converted").addEventListener("click", loadConverted);
+    $("#converted-search").addEventListener("input", renderConverted);
+    $("#converted-grid").addEventListener("click", event => {
+      const button = event.target.closest("[data-copy-id]");
+      if (button) copyToValidated(button.dataset.copyId, false);
+    });
+
+    $("#validated-search").addEventListener("input", renderValidatedList);
+    $("#validated-list").addEventListener("click", event => {
+      const row = event.target.closest("[data-validated-id]");
+      if (row) loadValidatedVehicle(row.dataset.validatedId);
+    });
+    $("#module-tabs").addEventListener("click", event => {
+      const button = event.target.closest("[data-module]");
+      if (button) changeModuleCategory(button.dataset.module);
+    });
+    $("#module-current").addEventListener("change", event => {
+      if (event.target.id === "local-module-record") {
+        collectModuleFields();
+        state.moduleIndex = Number(event.target.value || 0);
+        renderModules();
+      }
+    });
+    $("#module-field-table").addEventListener("change", collectModuleFields);
+    $("#shared-module-select").addEventListener("focus", loadModuleLibrary);
+    $("#apply-shared-module").addEventListener("click", applySharedModule);
+    $("#convert-to-shared").addEventListener("click", convertCurrentToShared);
+    $("#module-appearance").addEventListener("input", () => {
+      if (state.editor) {
+        state.editor.appearanceOverrides = state.editor.appearanceOverrides || {};
+        state.editor.appearanceOverrides[state.moduleCategory] = $("#module-appearance").value;
+      }
+    });
+    ["field-text-id", "field-technical-id", "field-name", "field-short-name", "field-description", "field-role", "field-tier", "field-nation", "field-price", "field-xp", "field-next", "gun-min", "gun-max", "gun-curve"].forEach(id => {
+      $("#" + id).addEventListener("input", () => {
+        if ($("#editor-save-state")) $("#editor-save-state").textContent = "Есть несохранённые изменения";
+      });
+    });
+    $("#save-vehicle").addEventListener("click", saveValidated);
+    $("#save-vehicle-bottom").addEventListener("click", saveValidated);
+    $("#armor-legend-list").addEventListener("input", event => {
+      const input = event.target.closest("[data-armor-name]");
+      if (!input || !state.editor) return;
+      state.editor.armorValues = state.editor.armorValues || {};
+      state.editor.armorValues[input.dataset.armorName] = Number(input.value || 0);
+      drawCollision();
+    });
+    $("#open-moderngl").addEventListener("click", openModernGL);
+
+    $("#collision-canvas").addEventListener("pointerdown", event => {
+      camera.dragging = true;
+      camera.lastX = event.clientX;
+      camera.lastY = event.clientY;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    });
+    $("#collision-canvas").addEventListener("pointermove", event => {
+      if (!camera.dragging) return;
+      const dx = event.clientX - camera.lastX;
+      const dy = event.clientY - camera.lastY;
+      camera.lastX = event.clientX;
+      camera.lastY = event.clientY;
+      camera.yaw += dx * .009;
+      camera.pitch = Math.max(-1.35, Math.min(1.35, camera.pitch + dy * .009));
+      drawCollision();
+    });
+    $("#collision-canvas").addEventListener("pointerup", () => { camera.dragging = false; });
+    $("#collision-canvas").addEventListener("pointercancel", () => { camera.dragging = false; });
+    $("#collision-canvas").addEventListener("wheel", event => {
+      event.preventDefault();
+      camera.scale = Math.max(.4, Math.min(3.2, camera.scale * (event.deltaY > 0 ? .9 : 1.1)));
+      drawCollision();
+    }, { passive: false });
+
+    $("#refresh-tech").addEventListener("click", loadTech);
+    $("#nation-selector").addEventListener("click", event => {
+      const button = event.target.closest("[data-nation]");
+      if (button) selectNation(button.dataset.nation);
+    });
+    $("#tech-table-body").addEventListener("input", event => {
+      const row = event.target.closest("[data-tech-id]");
+      const input = event.target.closest("[data-tech-field]");
+      if (!row || !input) return;
+      const vehicle = state.techRows.find(item => item.id === row.dataset.techId);
+      if (!vehicle) return;
+      const field = input.dataset.techField;
+      vehicle[field] = ["tier", "purchasePrice", "researchExperience", "gridRow", "gridColumn"].includes(field)
+        ? Number(input.value || 0) : input.value;
+    });
+    $("#save-tech").addEventListener("click", saveTech);
+
+    $("#run-pack").addEventListener("click", runPack);
+    $("#refresh-all").addEventListener("click", async () => {
+      await refreshStatus();
+      if (state.tab === "sources") await loadIds();
+      else if (state.tab === "converted") await loadConverted();
+      else if (state.tab === "validated") await loadValidatedList();
+      else if (state.tab === "tech") await loadTech();
+      else await loadPacking();
+    });
+    $("#open-settings").addEventListener("click", openSettings);
+    $("#close-settings").addEventListener("click", () => { $("#settings-modal").hidden = true; });
+    $("#save-settings").addEventListener("click", saveSettings);
+    $("#cancel-copy").addEventListener("click", closeCopyModal);
+    $("#copy-cancel").addEventListener("click", closeCopyModal);
+    $("#copy-overwrite").addEventListener("click", () => {
+      if (state.copyId) copyToValidated(state.copyId, true);
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    emptySourceDetail();
+    await refreshStatus();
+    await loadIds();
+    const modal = $("#settings-modal");
+    $("#open-settings").addEventListener("dblclick", () => { modal.hidden = false; });
+    state.refreshTimer = window.setInterval(async () => {
+      await refreshStatus();
+    }, 1400);
+    if (window.ResizeObserver) {
+      const observer = new ResizeObserver(drawCollision);
+      observer.observe($("#collision-stage"));
+    } else window.addEventListener("resize", drawCollision);
+  }
+
+  window.addEventListener("beforeunload", () => {
+    if (state.refreshTimer) clearInterval(state.refreshTimer);
+  });
+  document.addEventListener("DOMContentLoaded", init);
+})();
