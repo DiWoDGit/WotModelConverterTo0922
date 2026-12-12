@@ -6,6 +6,7 @@ import re
 import shutil
 import tempfile
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
 from modules import config
@@ -321,12 +322,59 @@ def _replace_directory(source: Path, destination: Path) -> None:
         _remove_path(backup)
 
 
+def _assign_internal_ids(staging: Path, internal_ids: dict[str, int]) -> int:
+    """Write the selected 0..255 nation-table ID into each staged vehicle list entry."""
+    lists_dir = staging / "_lists"
+    if not internal_ids:
+        return 0
+    if not lists_dir.is_dir():
+        raise ValueError("No vehicle list fragments were generated for internal ID assignment")
+    assigned_keys = set()
+    assigned = 0
+    for fragment in sorted(lists_dir.glob("*.xml"), key=lambda item: item.name.casefold()):
+        key = fragment.stem.casefold()
+        numeric_id = internal_ids.get(key)
+        if numeric_id is None:
+            continue
+        assigned_keys.add(key)
+        numeric_id = int(numeric_id)
+        if not 0 <= numeric_id <= 255:
+            raise ValueError(f"{fragment.stem}: internal ID must be between 0 and 255")
+        root = ET.fromstring(fragment.read_bytes())
+        entries = [child for child in list(root) if isinstance(child.tag, str)]
+        if len(entries) != 1:
+            raise ValueError(
+                f"{fragment.name}: expected one vehicle entry, found {len(entries)}"
+            )
+        entry = entries[0]
+        id_node = next(
+            (child for child in list(entry)
+             if child.tag.rsplit("}", 1)[-1].casefold() == "id"),
+            None,
+        )
+        if id_node is None:
+            id_node = ET.SubElement(entry, "id")
+        id_node.text = str(numeric_id)
+        ET.indent(root, space="  ")
+        fragment.write_bytes(
+            ET.tostring(root, encoding="utf-8", xml_declaration=True)
+        )
+        assigned += 1
+    missing = sorted(set(internal_ids) - assigned_keys)
+    if missing:
+        raise ValueError(
+            "Не найдены list.xml для назначенных машин: " + ", ".join(missing)
+        )
+    return assigned
+
+
 def pack_all(
     converted_dir: Path | None = None,
     res_mods_version: Path | None = None,
     old_packages_dir: Path | None = None,
     input_csv: Path | None = None,
     clean_res_mods_root: bool = False,
+    internal_ids: dict[str, int] | None = None,
 ) -> int:
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     res_mods_version = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)
@@ -359,6 +407,8 @@ def pack_all(
             staging = temporary_root / "legacy_layout"
             staging.mkdir(parents=True, exist_ok=True)
             count = _assemble_converted(converted_dir, staging, model_ids)
+            assigned_internal_ids = _assign_internal_ids(staging, internal_ids or {})
+            print(f"[LIST IDS] assigned {assigned_internal_ids} internal vehicle IDs")
             if not count:
                 raise ValueError("No converted vehicles were found to pack")
 
@@ -380,6 +430,8 @@ def pack_all(
         staging = Path(temporary) / "legacy_layout"
         staging.mkdir(parents=True, exist_ok=True)
         count = _assemble_converted(converted_dir, staging, model_ids)
+        assigned_internal_ids = _assign_internal_ids(staging, internal_ids or {})
+        print(f"[LIST IDS] assigned {assigned_internal_ids} internal vehicle IDs")
         if not count:
             raise ValueError("No converted vehicles were found to pack")
 

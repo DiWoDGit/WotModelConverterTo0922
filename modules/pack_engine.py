@@ -766,26 +766,32 @@ def _merge_list_entry(target_root: ET.Element, incoming: ET.Element) -> tuple[st
             used_ids.add(value)
             max_id = max(max_id, value)
     was_present = existing is not None
-    if existing is not None:
-        old_id = _numeric_id(_first_child_text(existing, "id"))
-        if old_id is not None:
-            assigned_id = old_id
-        else:
-            candidate = _numeric_id(_first_child_text(incoming, "id"))
-            if candidate is None or candidate in used_ids:
-                candidate = max_id + 1
-                while candidate in used_ids:
-                    candidate += 1
-            assigned_id = candidate
-        _set_child_text(incoming, "id", str(assigned_id))
+    old_id = _numeric_id(_first_child_text(existing, "id")) if existing is not None else None
+    requested_id = _numeric_id(_first_child_text(incoming, "id"))
+    reserved_ids = used_ids - ({old_id} if old_id is not None else set())
+    if requested_id is not None:
+        if requested_id in reserved_ids:
+            owner = next(
+                (
+                    _local_name(entry.tag)
+                    for entry in list(target_root)
+                    if isinstance(entry.tag, str)
+                    and _numeric_id(_first_child_text(entry, "id")) == requested_id
+                    and _local_name(entry.tag).casefold() != key.casefold()
+                ),
+                "another vehicle",
+            )
+            raise ValueError(
+                f"Internal vehicle ID {requested_id} for {key} is already used by {owner}"
+            )
+        assigned_id = requested_id
+    elif old_id is not None:
+        assigned_id = old_id
     else:
-        candidate = _numeric_id(_first_child_text(incoming, "id"))
-        if candidate is None or candidate in used_ids:
-            candidate = max_id + 1
-            while candidate in used_ids:
-                candidate += 1
-        assigned_id = candidate
-        _set_child_text(incoming, "id", str(assigned_id))
+        assigned_id = max_id + 1
+        while assigned_id in used_ids:
+            assigned_id += 1
+    _set_child_text(incoming, "id", str(assigned_id))
     changed = existing is None or _canonical_xml(existing) != _canonical_xml(incoming)
     if changed:
         _replace_by_key(target_root, incoming, key)

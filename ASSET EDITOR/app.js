@@ -5,28 +5,29 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const state = {
     tab: "sources", extractCsvExists: false, ids: [], marked: new Set(), selectedSource: null,
-    sourceDetail: null, converted: [], validated: [], selectedValidated: null,
+    sourceDetail: null, converted: [], validated: [], selectedValidated: null, packPreview: null,
     pendingConvertIds: [],
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
     moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [],
+    idSlots: Array(256).fill(null), idVehicles: [], idGridDirty: false,
     collision: null, model: null, copyId: null, deleteId: null, deleteStage: null,
     techSearch: "", techDirty: false, jobKey: "", refreshTimer: null
   };
   const pageTitles = {
     sources: "Источники и конвертация", converted: "Converted archive library",
-    validated: "Validated vehicle workshop", tech: "Дерево наций", packing: "Упаковка"
+    validated: "Validated vehicle workshop", tech: "Дерево наций", ids: "Внутренние ID · 16×16", packing: "Упаковка"
   };
   const TIER_PRICE_DEFAULTS = {
-    1: { credits: 0, gold: 2000, crystal: 1000 },
-    2: { credits: 3000, gold: 2500, crystal: 1500 },
-    3: { credits: 12000, gold: 3000, crystal: 2000 },
-    4: { credits: 60000, gold: 3500, crystal: 2500 },
-    5: { credits: 300000, gold: 4500, crystal: 3000 },
-    6: { credits: 560000, gold: 6000, crystal: 4500 },
-    7: { credits: 1050000, gold: 8000, crystal: 6000 },
-    8: { credits: 2100000, gold: 11000, crystal: 8000 },
-    9: { credits: 3050000, gold: 17500, crystal: 12000 },
-    10: { credits: 6100000, gold: 25000, crystal: 15000 }
+    1: { credits: 0, gold: 2000, crystal: 1000, experience: 0 },
+    2: { credits: 3000, gold: 2500, crystal: 1500, experience: 500 },
+    3: { credits: 12000, gold: 3000, crystal: 2000, experience: 3000 },
+    4: { credits: 60000, gold: 3500, crystal: 2500, experience: 11000 },
+    5: { credits: 300000, gold: 4500, crystal: 3000, experience: 18000 },
+    6: { credits: 560000, gold: 6000, crystal: 4500, experience: 29000 },
+    7: { credits: 1050000, gold: 8000, crystal: 6000, experience: 44000 },
+    8: { credits: 2100000, gold: 11000, crystal: 8000, experience: 65000 },
+    9: { credits: 3050000, gold: 17500, crystal: 12000, experience: 77000 },
+    10: { credits: 6100000, gold: 25000, crystal: 15000, experience: 90000 }
   };
 
   function defaultPricesForTier(tier) {
@@ -103,6 +104,7 @@
     if (name === "converted") loadConverted();
     if (name === "validated") loadValidatedList();
     if (name === "tech") loadTech();
+    if (name === "ids") loadIdGrid();
     if (name === "packing") loadPacking();
   }
 
@@ -114,7 +116,6 @@
     $("#stat-validated").textContent = status.validated;
     $("#converted-total").textContent = status.converted + " MACHINES";
     $("#validated-total").textContent = status.validated + " MACHINES";
-    $("#packing-count").textContent = status.validated;
     $("#packing-destination").textContent = (status.settings.legacy_client || "") + "/res_mods/0.9.22.0.1";
     $("#path-label").textContent = (status.settings.ru_client || "") + "  ·  " + (status.settings.eu_client || "");
     $("#server-dot").classList.add("online");
@@ -148,7 +149,7 @@
     $("#run-pack").disabled = !!job.running;
     $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" :
       state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU";
-    $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK VALIDATED";
+    $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK ID TABLE";
     const key = String(job.name) + ":" + String(job.state) + ":" + String(job.finished || "");
     if (job.state && !job.running && key !== state.jobKey) {
       state.jobKey = key;
@@ -177,6 +178,8 @@
       if (state.tab === "converted") await loadConverted();
     }
     if (name === "pack") await loadPacking();
+    if (name === "convert" && state.tab === "tech") await loadTech();
+    if (name === "convert" && state.tab === "ids") await loadIdGrid();
   }
 
   function sourceStatus(row) {
@@ -554,11 +557,11 @@
     setInput("field-tier", editor.tier || 1);
     setInput("field-nation", editor.nation || "ussr");
     const prices = editor.prices || defaultPricesForTier(editor.tier || 1);
-    setInput("field-currency", editor.purchaseCurrency || "credits");
+    setInput("field-currency", editor.purchaseCurrency || "experience");
     setInput("field-price-credits", prices.credits == null ? 0 : prices.credits);
     setInput("field-price-gold", prices.gold == null ? 0 : prices.gold);
     setInput("field-price-crystal", prices.crystal == null ? 0 : prices.crystal);
-    setInput("field-xp", editor.researchExperience || 0);
+    setInput("field-xp", editor.researchExperience == null ? (prices.experience || 0) : editor.researchExperience);
     setInput("field-next", editor.nextVehicleId || "");
     const gun = editor.gunSettings || {};
     setInput("gun-min", gun.minElevation == null ? -5 : gun.minElevation);
@@ -578,10 +581,12 @@
     setInput("field-price-credits", prices.credits);
     setInput("field-price-gold", prices.gold);
     setInput("field-price-crystal", prices.crystal);
+    setInput("field-xp", prices.experience);
     if (state.editor) {
       state.editor.tier = tier;
       state.editor.prices = prices;
-      state.editor.purchaseCurrency = $("#field-currency").value || "credits";
+      state.editor.researchExperience = prices.experience;
+      state.editor.purchaseCurrency = $("#field-currency").value || "experience";
       state.editor.purchasePrice = prices[state.editor.purchaseCurrency] || 0;
     }
     $("#editor-save-state").textContent = "Есть несохранённые изменения";
@@ -597,11 +602,12 @@
     editor.role = $("#field-role").value;
     editor.tier = Number($("#field-tier").value || 1);
     editor.nation = $("#field-nation").value;
-    editor.purchaseCurrency = $("#field-currency").value || "credits";
+    editor.purchaseCurrency = $("#field-currency").value || "experience";
     editor.prices = {
       credits: Number($("#field-price-credits").value || 0),
       gold: Number($("#field-price-gold").value || 0),
-      crystal: Number($("#field-price-crystal").value || 0)
+      crystal: Number($("#field-price-crystal").value || 0),
+      experience: Number($("#field-xp").value || 0)
     };
     editor.purchasePrice = Number(editor.prices[editor.purchaseCurrency] || 0);
     editor.textOverrides = ["name", "shortName", "description"];
@@ -1022,9 +1028,11 @@
       { id: "italy", name: "Италия" }
     ];
     if (!available.some(nation => nation.id === state.selectedNation)) state.selectedNation = available[0].id;
-    $("#nation-selector").innerHTML = available.map(nation =>
+    const markup = available.map(nation =>
       '<button class="nation-button ' + (nation.id === state.selectedNation ? "active" : "") + '" data-nation="' + esc(nation.id) + '">' + esc(nation.name) + '</button>'
     ).join("");
+    $("#nation-selector").innerHTML = markup;
+    $("#id-grid-nation-selector").innerHTML = markup;
   }
 
   async function selectNation(nation) {
@@ -1032,12 +1040,17 @@
       if (!window.confirm("Есть несохранённые координаты текущей нации. Переключиться без сохранения?")) return;
       state.techDirty = false;
     }
+    if (state.idGridDirty && nation !== state.selectedNation) {
+      if (!window.confirm("Есть несохранённые назначения ID текущей нации. Переключиться без сохранения?")) return;
+      state.idGridDirty = false;
+    }
     state.selectedNation = nation;
     $$(".nation-button").forEach(button => button.classList.toggle("active", button.dataset.nation === nation));
     try {
       const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
       state.techRows = result.vehicles || [];
       renderTechBoard();
+      if (state.tab === "ids") await loadIdGrid(nation);
     } catch (error) {
       toast(error.message, "error");
     }
@@ -1049,6 +1062,15 @@
     const maxColumn = Math.max(16, ...rows.map(row => Math.max(1, Number(row.gridColumn) || 1))) + 1;
     const grid = $("#tech-grid");
     grid.style.gridTemplateColumns = "42px repeat(" + maxColumn + ", 178px)";
+    const statusRank = { missing: 6, orphan: 5, module: 4, assigned: 3, ready: 2, building: 1 };
+    const statusClass = status => ({
+      missing: "status-missing", orphan: "status-orphan", module: "status-module",
+      assigned: "status-assigned", ready: "status-ready", building: "status-assigned"
+    })[status] || "status-empty";
+    const statusLabel = {
+      missing: "ID есть, нет в Converted", orphan: "Нет входящей связи",
+      module: "Есть потомок · нет в модульном дереве", assigned: "1/1", ready: "Готово", building: "Сборка"
+    };
     let markup = '<div class="tech-grid-corner">R / C</div>';
     for (let column = 1; column <= maxColumn; column++) {
       markup += '<div class="tech-grid-column-header">' + column + '</div>';
@@ -1060,25 +1082,35 @@
           Number(item.gridRow || 1) === rowNumber &&
           Number(item.gridColumn || 1) === column
         );
-        const cards = occupants.map(item =>
-          '<div class="tech-cell-vehicle" title="' + esc(item.name || item.id) + '">' +
-          '<strong>' + esc(item.name || "Имя не задано") + '</strong>' +
-          '<span>' + esc(item.technicalId || item.id) + '</span></div>'
-        ).join("");
-        markup += '<div class="tech-grid-cell ' +
+        const chosenStatus = occupants.length ? occupants.slice().sort((a,b) =>
+          (statusRank[b.status] || 0) - (statusRank[a.status] || 0)
+        )[0].status : "empty";
+        const cards = occupants.map(item => {
+          const convertButton = !item.converted && item.extractId
+            ? '<button class="tech-convert-button" type="button" data-tech-convert-id="' + esc(item.extractId) + '">Конвертировать</button>'
+            : "";
+          return '<div class="tech-cell-vehicle" title="' + esc(item.name || item.technicalId || item.id) + '">' +
+            '<strong>' + esc(item.name || "Имя не задано") + '</strong>' +
+            '<span>' + esc(item.technicalId || item.id) + '</span>' +
+            '<small class="tech-cell-status">' + esc(statusLabel[item.status] || "Сборка") + '</small>' +
+            convertButton + '</div>';
+        }).join("");
+        markup += '<div class="tech-grid-cell ' + statusClass(chosenStatus) + ' ' +
           (rowNumber === 1 && column === 1 ? "origin-cell" : "") +
-          (occupants.length ? " occupied-cell" : "") +
+          (occupants.length ? " occupied-cell" : " status-empty") +
           '" data-cell-row="' + rowNumber + '" data-cell-column="' + column + '">' +
           '<span class="tech-cell-coordinates">' + rowNumber + ' : ' + column + '</span>' +
-          (cards || '<span class="tech-cell-empty">Перетащите машину</span>') + '</div>';
+          (cards || '<span class="tech-cell-empty">Пусто</span>') + '</div>';
       }
     }
     grid.innerHTML = markup;
-    $("#tech-row-count").textContent = rows.length + " машин · " +
-      rows.filter(row => Number(row.gridRow) > 0 && Number(row.gridColumn) > 0).length + " размещено";
+    drawTechConnectors();
+    $("#tech-row-count").textContent = rows.length + " ID в дереве · " +
+      rows.filter(row => row.converted).length + " Converted · " +
+      rows.filter(row => row.validated).length + " Validated";
 
     const filter = state.techSearch.trim().toLowerCase();
-    const poolRows = rows.filter(row =>
+    const poolRows = rows.filter(row => row.validated &&
       (row.id + " " + row.name + " " + row.shortName + " " + row.technicalId)
         .toLowerCase().includes(filter)
     );
@@ -1087,20 +1119,166 @@
       '<div class="tech-pool-image"><img loading="lazy" src="/api/image?stage=validated&id=' + encodeURIComponent(row.id) +
       '" alt="" onerror="this.style.visibility=\'hidden\'"></div>' +
       '<div class="tech-pool-copy"><strong>' + esc(row.name || "Имя не задано") + '</strong>' +
-      '<span>' + esc(row.id) + '</span><small>Клетка ' + Number(row.gridRow || 1) + ' : ' + Number(row.gridColumn || 1) + '</small></div>' +
+      '<span>' + esc(row.technicalId || row.id) + '</span><small>Клетка ' + Number(row.gridRow || 1) + ' : ' + Number(row.gridColumn || 1) + '</small></div>' +
       '<span class="tech-drag-grip" aria-hidden="true">⋮⋮</span></article>'
     ).join("") : '<div class="empty-state">В Validated нет машин для выбранной нации.</div>';
     $("#save-tech").textContent = state.techDirty ? "Сохранить изменения *" : "Сохранить изменения";
   }
 
+  function drawTechConnectors() {
+    const grid = $("#tech-grid");
+    const old = grid.querySelector(".tech-connectors");
+    if (old) old.remove();
+    const gridRect = grid.getBoundingClientRect();
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "tech-connectors");
+    svg.setAttribute("width", String(Math.max(grid.scrollWidth, gridRect.width)));
+    svg.setAttribute("height", String(Math.max(grid.scrollHeight, gridRect.height)));
+    svg.setAttribute("viewBox", "0 0 " + Math.max(grid.scrollWidth, gridRect.width) + " " + Math.max(grid.scrollHeight, gridRect.height));
+    const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+    const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+    marker.setAttribute("id", "tech-arrowhead");
+    marker.setAttribute("markerWidth", "7");
+    marker.setAttribute("markerHeight", "7");
+    marker.setAttribute("refX", "5");
+    marker.setAttribute("refY", "3");
+    marker.setAttribute("orient", "auto");
+    const tip = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    tip.setAttribute("d", "M0,0 L6,3 L0,6 Z");
+    tip.setAttribute("fill", "#c69a55");
+    marker.appendChild(tip);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+    const byId = new Map(rowsForTreeConnectors().map(row => [String(row.technicalId || "").toLowerCase(), row]));
+    state.techRows.forEach(source => {
+      (source.treeChildren || []).forEach(childId => {
+        const target = byId.get(String(childId).toLowerCase());
+        if (!target) return;
+        const sourceCell = grid.querySelector('[data-cell-row="' + Number(source.gridRow || 1) + '"][data-cell-column="' + Number(source.gridColumn || 1) + '"]');
+        const targetCell = grid.querySelector('[data-cell-row="' + Number(target.gridRow || 1) + '"][data-cell-column="' + Number(target.gridColumn || 1) + '"]');
+        if (!sourceCell || !targetCell) return;
+        const a = sourceCell.getBoundingClientRect();
+        const b = targetCell.getBoundingClientRect();
+        const x1 = a.right - gridRect.left, y1 = a.top + a.height / 2 - gridRect.top;
+        const x2 = b.left - gridRect.left, y2 = b.top + b.height / 2 - gridRect.top;
+        const bend = Math.max(18, Math.abs(x2 - x1) * .35);
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", "M " + x1 + " " + y1 + " C " + (x1 + bend) + " " + y1 + ", " + (x2 - bend) + " " + y2 + ", " + x2 + " " + y2);
+        path.setAttribute("marker-end", "url(#tech-arrowhead)");
+        if (!source.validated || !target.validated) path.setAttribute("class", "connector-muted");
+        svg.appendChild(path);
+      });
+    });
+    grid.appendChild(svg);
+  }
+
+  function rowsForTreeConnectors() {
+    return state.techRows.filter(row => row.technicalId);
+  }
+
+  async function loadIdGrid(nation = state.selectedNation) {
+    if (state.idGridDirty && nation === state.selectedNation &&
+        !window.confirm("Есть несохранённые назначения ID. Перезагрузить таблицу и отменить изменения?")) return;
+    try {
+      const result = await request("/api/id-grid?nation=" + encodeURIComponent(nation));
+      state.idSlots = Array.isArray(result.slots) && result.slots.length === 256
+        ? result.slots.slice() : Array(256).fill(null);
+      state.idVehicles = result.vehicles || [];
+      state.idGridDirty = false;
+      $("#id-grid-save-state").textContent = "Изменения не сохранены";
+      renderIdGrid();
+    } catch (error) {
+      toast("Не удалось загрузить таблицу ID: " + error.message, "error");
+    }
+  }
+
+  function renderIdGrid() {
+    const grid = $("#id-grid");
+    const byId = new Map(state.idVehicles.map(row => [String(row.id).toLowerCase(), row]));
+    const assigned = new Set(state.idSlots.filter(Boolean).map(value => String(value).toLowerCase()));
+    const statuses = [];
+    let count = 0;
+    grid.innerHTML = state.idSlots.map((archiveId, index) => {
+      const vehicle = archiveId ? byId.get(String(archiveId).toLowerCase()) : null;
+      let status = "empty";
+      if (archiveId) {
+        count++;
+        if (!vehicle) status = "missing";
+        else if (vehicle.orphan) status = "orphan";
+        else status = "ready";
+      }
+      statuses.push(status);
+      return '<div class="id-grid-cell status-' + status + '" data-id-slot="' + index + '" ' +
+        (archiveId ? 'draggable="true" data-id-grid-vehicle-id="' + esc(archiveId) + '"' : "") + '>' +
+        '<span class="id-slot-number">' + index + '</span>' +
+        (vehicle ? '<strong>' + esc(vehicle.name || vehicle.technicalId || vehicle.id) + '</strong><small>' + esc(vehicle.technicalId || vehicle.id) + '</small>' :
+          archiveId ? '<strong>' + esc(archiveId) + '</strong><small>Нет в Converted</small>' :
+          '<span class="id-slot-state">—</span>') +
+        (archiveId ? '<button class="id-grid-clear" type="button" title="Очистить ячейку" data-clear-id-slot="' + index + '">×</button>' : "") +
+        (vehicle ? '<span class="id-slot-state">Готов</span>' : "") +
+        '</div>';
+    }).join("");
+    $("#id-grid-count").textContent = count + " / 256 назначено";
+    $("#id-grid-save-state").textContent = state.idGridDirty ? "Есть несохранённые изменения *" : "Изменения не сохранены";
+    const filter = ($("#id-grid-search").value || "").trim().toLowerCase();
+    const poolRows = state.idVehicles.filter(row =>
+      (row.id + " " + row.name + " " + row.technicalId).toLowerCase().includes(filter)
+    );
+    $("#id-grid-pool").innerHTML = poolRows.length ? poolRows.map(row => {
+      const ready = assigned.has(String(row.id).toLowerCase());
+      return '<article class="tech-pool-card" draggable="true" data-id-grid-pool-id="' + esc(row.id) + '">' +
+        '<div class="tech-pool-image"><img loading="lazy" src="/api/image?stage=converted&id=' + encodeURIComponent(row.id) +
+        '" alt="" onerror="this.style.visibility=\'hidden\'"></div>' +
+        '<div class="tech-pool-copy"><strong>' + esc(row.name || "Имя не задано") + '</strong><span>' +
+        esc(row.technicalId || row.id) + '</span><small>' + esc(row.id) + '</small></div>' +
+        '<span class="id-grid-pool-state ' + (ready ? "ready" : "building") + '">' + (ready ? "Готов" : "Сборка") + '</span></article>';
+    }).join("") : '<div class="empty-state">В Converted нет машин этой нации.</div>';
+  }
+
+  function moveIdGridVehicle(vehicleId, slotIndex) {
+    const previousIndex = state.idSlots.findIndex(value => String(value || "").toLowerCase() === String(vehicleId).toLowerCase());
+    const targetId = state.idSlots[slotIndex];
+    if (targetId && String(targetId).toLowerCase() !== String(vehicleId).toLowerCase() && previousIndex < 0) {
+      toast("Ячейка занята. Перетащите назначенную машину, чтобы поменять их местами.", "info");
+      return;
+    }
+    if (previousIndex >= 0 && previousIndex !== slotIndex) state.idSlots[previousIndex] = targetId || null;
+    state.idSlots[slotIndex] = vehicleId;
+    state.idGridDirty = true;
+    renderIdGrid();
+  }
+
+  async function saveIdGrid() {
+    try {
+      await post("/api/id-grid/save", { nation: state.selectedNation, slots: state.idSlots });
+      state.idGridDirty = false;
+      $("#id-grid-save-state").textContent = "Сохранено";
+      toast("Таблица ID для нации сохранена.", "success");
+      await loadIdGrid(state.selectedNation);
+    } catch (error) {
+      toast("Не удалось сохранить таблицу ID: " + error.message, "error");
+    }
+  }
+
+  async function convertTechVehicle(archiveId) {
+    try {
+      await post("/api/run/convert", { ids: [archiveId] });
+      state.pendingConvertIds = [archiveId];
+      toast("Конвертация запущена для " + archiveId + ".", "success");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
   async function saveTech() {
-    if (!state.techRows.length) {
+    const validatedRows = state.techRows.filter(vehicle => vehicle.validated);
+    if (!validatedRows.length) {
       toast("В Validated нет машин для выбранной нации.", "info");
       return;
     }
     let saved = 0;
     try {
-      for (const vehicle of state.techRows) {
+      for (const vehicle of validatedRows) {
         const editor = {
           technicalId: vehicle.technicalId,
           tier: vehicle.tier,
@@ -1118,32 +1296,48 @@
       toast("Сохранено размещение машин: " + saved, "success");
       await loadTech();
     } catch (error) {
-      toast("Сохранено " + saved + " из " + state.techRows.length + ": " + error.message, "error");
+      toast("Сохранено " + saved + " из " + validatedRows.length + ": " + error.message, "error");
     }
   }
 
   async function loadPacking() {
     try {
-      const status = await request("/api/status");
-      const rows = await request("/api/vehicles?stage=validated");
-      $("#packing-count").textContent = rows.length;
-      $("#packing-list").innerHTML = rows.length ? rows.map(row =>
-        '<div class="packing-list-item"><span>' + esc(row.id) + '</span><span>' + esc(row.name || "Validated") + '</span></div>'
-      ).join("") : '<div class="empty-state">Validated пуста.</div>';
+      const [status, preview] = await Promise.all([
+        request("/api/status"), request("/api/pack-preview")
+      ]);
+      state.packPreview = preview;
+      $("#packing-count").textContent = preview.ready;
+      $("#packing-ready-label").textContent = "готово из " + preview.assigned + " назначенных";
+      $("#packing-list").innerHTML = preview.entries.length ? preview.entries.map(row => {
+        const stageLabel = row.stage === "validated" ? "Validated" :
+          row.stage === "converted" ? "Converted" :
+          row.stage === "missing" ? "Нет в Converted" : "Ошибка";
+        const detail = row.error || (row.nation + " · ID " + row.internalId + " · " + stageLabel);
+        return '<div class="packing-list-item ' + (row.stage === "missing" || row.stage === "error" ? "error" : "") + '">' +
+          '<span>' + esc(row.archiveId) + ' · ' + esc(row.name || row.technicalId) + '</span>' +
+          '<span>' + esc(detail) + '</span></div>';
+      }).join("") : '<div class="empty-state">Таблицы 16×16 пока пусты.</div>';
       $("#packing-destination").textContent = status.settings.legacy_client + "/res_mods/0.9.22.0.1";
+      $("#run-pack").disabled = !!preview.errors || !preview.ready;
     } catch (error) {
       toast(error.message, "error");
     }
   }
 
   async function runPack() {
-    const count = Number($("#packing-count").textContent || 0);
-    if (!count) {
-      toast("Validated пуста. Нечего упаковывать.", "error");
-      return;
-    }
-    if (!window.confirm("Упаковать " + count + " машин? Содержимое res_mods/0.9.22.0.1 будет полностью удалено и собрано заново.")) return;
     try {
+      const preview = await request("/api/pack-preview");
+      state.packPreview = preview;
+      if (!preview.assigned) {
+        toast("Таблицы 16×16 пусты. Сначала назначьте машины по нациям.", "error");
+        return;
+      }
+      if (preview.errors) {
+        toast("Сначала устраните ошибки назначенных машин: отсутствующие или повреждённые архивы.", "error");
+        await loadPacking();
+        return;
+      }
+      if (!window.confirm("Упаковать " + preview.ready + " машин из таблиц 16×16? Содержимое res_mods/0.9.22.0.1 будет полностью заменено.")) return;
       await post("/api/run/pack", {});
       toast("Упаковка запущена.", "success");
       await refreshStatus();
@@ -1288,9 +1482,9 @@
     $("#field-tier").addEventListener("change", applyTierPriceDefaults);
     $("#field-currency").addEventListener("change", () => {
       if (!state.editor) return;
-      state.editor.purchaseCurrency = $("#field-currency").value || "credits";
+      state.editor.purchaseCurrency = $("#field-currency").value || "experience";
       const prices = state.editor.prices || defaultPricesForTier(state.editor.tier);
-      state.editor.purchasePrice = Number(prices[state.editor.purchaseCurrency] || 0);
+      state.editor.purchasePrice = Number(state.editor.purchaseCurrency === "experience" ? $("#field-xp").value : prices[state.editor.purchaseCurrency] || 0);
       $("#editor-save-state").textContent = "Есть несохранённые изменения";
     });
     $("#save-vehicle").addEventListener("click", saveValidated);
@@ -1338,6 +1532,10 @@
       const button = event.target.closest("[data-nation]");
       if (button) selectNation(button.dataset.nation);
     });
+    $("#id-grid-nation-selector").addEventListener("click", event => {
+      const button = event.target.closest("[data-nation]");
+      if (button) selectNation(button.dataset.nation);
+    });
     $("#tech-card-search").addEventListener("input", event => {
       state.techSearch = event.target.value || "";
       renderTechBoard();
@@ -1347,6 +1545,10 @@
       if (!card || !event.dataTransfer) return;
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", card.dataset.techCardId);
+    });
+    $("#tech-grid").addEventListener("click", event => {
+      const convert = event.target.closest("[data-tech-convert-id]");
+      if (convert) convertTechVehicle(convert.dataset.techConvertId);
     });
     $("#tech-grid").addEventListener("dragover", event => {
       const cell = event.target.closest("[data-cell-row]");
@@ -1385,6 +1587,47 @@
       renderTechBoard();
     });
     $("#save-tech").addEventListener("click", saveTech);
+    $("#refresh-id-grid").addEventListener("click", () => loadIdGrid());
+    $("#save-id-grid").addEventListener("click", saveIdGrid);
+    $("#id-grid-search").addEventListener("input", renderIdGrid);
+    $("#id-grid-pool").addEventListener("dragstart", event => {
+      const card = event.target.closest("[data-id-grid-pool-id]");
+      if (!card || !event.dataTransfer) return;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", card.dataset.idGridPoolId);
+    });
+    $("#id-grid").addEventListener("dragstart", event => {
+      const cell = event.target.closest("[data-id-grid-vehicle-id]");
+      if (!cell || !event.dataTransfer) return;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", cell.dataset.idGridVehicleId);
+    });
+    $("#id-grid").addEventListener("dragover", event => {
+      const cell = event.target.closest("[data-id-slot]");
+      if (!cell) return;
+      event.preventDefault();
+      cell.classList.add("drop-target");
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    });
+    $("#id-grid").addEventListener("dragleave", event => {
+      const cell = event.target.closest("[data-id-slot]");
+      if (cell && !cell.contains(event.relatedTarget)) cell.classList.remove("drop-target");
+    });
+    $("#id-grid").addEventListener("drop", event => {
+      const cell = event.target.closest("[data-id-slot]");
+      if (!cell) return;
+      event.preventDefault();
+      cell.classList.remove("drop-target");
+      const vehicleId = event.dataTransfer && event.dataTransfer.getData("text/plain");
+      if (vehicleId) moveIdGridVehicle(vehicleId, Number(cell.dataset.idSlot));
+    });
+    $("#id-grid").addEventListener("click", event => {
+      const clear = event.target.closest("[data-clear-id-slot]");
+      if (!clear) return;
+      state.idSlots[Number(clear.dataset.clearIdSlot)] = null;
+      state.idGridDirty = true;
+      renderIdGrid();
+    });
 
     $("#run-pack").addEventListener("click", runPack);
     $("#refresh-all").addEventListener("click", async () => {
@@ -1393,6 +1636,7 @@
       else if (state.tab === "converted") await loadConverted();
       else if (state.tab === "validated") await loadValidatedList();
       else if (state.tab === "tech") await loadTech();
+      else if (state.tab === "ids") await loadIdGrid();
       else await loadPacking();
     });
     $("#open-settings").addEventListener("click", openSettings);

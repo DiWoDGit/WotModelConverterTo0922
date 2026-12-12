@@ -405,23 +405,98 @@ class AssetEditorFeatureTests(unittest.TestCase):
 
     def test_tier_prices_match_the_configured_schedule(self):
         expected = {
-            1: (0, 2000, 1000), 2: (3000, 2500, 1500),
-            3: (12000, 3000, 2000), 4: (60000, 3500, 2500),
-            5: (300000, 4500, 3000), 6: (560000, 6000, 4500),
-            7: (1050000, 8000, 6000), 8: (2100000, 11000, 8000),
-            9: (3050000, 17500, 12000), 10: (6100000, 25000, 15000),
+            1: (0, 2000, 1000, 0), 2: (3000, 2500, 1500, 500),
+            3: (12000, 3000, 2000, 3000), 4: (60000, 3500, 2500, 11000),
+            5: (300000, 4500, 3000, 18000), 6: (560000, 6000, 4500, 29000),
+            7: (1050000, 8000, 6000, 44000), 8: (2100000, 11000, 8000, 65000),
+            9: (3050000, 17500, 12000, 77000), 10: (6100000, 25000, 15000, 90000),
         }
         for tier, values in expected.items():
             prices = asset_server._prices_for_tier(tier)
             self.assertEqual(
-                (prices["credits"], prices["gold"], prices["crystal"]), values
+                (prices["credits"], prices["gold"], prices["crystal"], prices["experience"]),
+                values,
             )
         editor = {"tier": 8, "prices": {"credits": 1}, "purchaseCurrency": "crystal"}
         asset_server._normalise_editor_economy(editor)
         self.assertEqual(editor["prices"], {
-            "credits": 1, "gold": 11000, "crystal": 8000
+            "credits": 1, "gold": 11000, "crystal": 8000, "experience": 65000
         })
         self.assertEqual(editor["purchasePrice"], 8000)
+
+    def test_id_grid_saves_exactly_256_unique_ids_per_nation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(asset_server, "ID_GRID_DIR", Path(temporary)):
+                slots = [None] * 256
+                slots[0] = "A01_Tank"
+                slots[255] = "A02_Tank"
+                saved = asset_server._save_id_grid("usa", slots)
+                self.assertEqual(saved["assigned"], 2)
+                self.assertEqual(asset_server._read_id_grid("usa"), slots)
+                self.assertEqual(asset_server._read_id_grid("germany"), [None] * 256)
+                duplicate = list(slots)
+                duplicate[1] = "A01_Tank"
+                with self.assertRaisesRegex(ValueError, "повторно"):
+                    asset_server._save_id_grid("usa", duplicate)
+                with self.assertRaisesRegex(ValueError, "256"):
+                    asset_server._save_id_grid("usa", slots[:255])
+
+    def test_assigned_internal_ids_are_written_to_list_fragments(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            staging = Path(temporary)
+            lists = staging / "_lists"
+            lists.mkdir()
+            fragment = lists / "A01_Tank.xml"
+            fragment.write_text(
+                '<root><A01_Tank><id>91</id></A01_Tank></root>',
+                encoding="utf-8",
+            )
+            count = packaging._assign_internal_ids(staging, {"a01_tank": 7})
+            self.assertEqual(count, 1)
+            root = asset_server.ET.fromstring(fragment.read_bytes())
+            self.assertEqual(root.findtext("A01_Tank/id"), "7")
+
+    def test_assigned_internal_id_requires_a_matching_list_fragment(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            staging = Path(temporary)
+            (staging / "_lists").mkdir()
+            with self.assertRaisesRegex(ValueError, "Не найдены list.xml"):
+                packaging._assign_internal_ids(staging, {"missing_tank": 7})
+
+    def test_nation_tree_parser_preserves_coordinates_and_parent_links(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            tree_dir = Path(temporary)
+            (tree_dir / "usa-tree.xml").write_text(
+                "<root><nodes>"
+                "<Root><row>1</row><column>1</column><lines><Child /></lines></Root>"
+                "<Child><row>2</row><column>3</column></Child>"
+                "</nodes></root>",
+                encoding="utf-8",
+            )
+            with (
+                patch.object(asset_server.config, "ORIGINAL_TECHTREE_DIR", tree_dir),
+                patch.object(asset_server.config, "MODIFIED_TECHTREE_DIR", tree_dir / "modified"),
+            ):
+                rows = asset_server._tree_xml_nodes("usa")
+            self.assertEqual(rows["root"]["gridRow"], 1)
+            self.assertEqual(rows["root"]["treeChildren"], ["Child"])
+            self.assertEqual(rows["child"]["gridColumn"], 3)
+            self.assertEqual(rows["child"]["treeParents"], ["Root"])
+
+    def test_legacy_list_merge_honours_internal_id_and_rejects_duplicate(self):
+        target = asset_server.ET.fromstring(
+            "<root><Existing><id>5</id></Existing></root>"
+        )
+        incoming = asset_server.ET.fromstring(
+            "<NewTank><id>7</id></NewTank>"
+        )
+        status, assigned = asset_server.pack_engine._merge_list_entry(target, incoming)
+        self.assertEqual((status, assigned), ("added", 7))
+        duplicate = asset_server.ET.fromstring(
+            "<OtherTank><id>5</id></OtherTank>"
+        )
+        with self.assertRaisesRegex(ValueError, "already used"):
+            asset_server.pack_engine._merge_list_entry(target, duplicate)
 
     def test_model_preview_finds_unprocessed_visual_pair(self):
         self.assertEqual(
