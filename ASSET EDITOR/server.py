@@ -1802,7 +1802,7 @@ def _tree_xml_nodes(nation: str) -> dict[str, dict]:
     for node in list(nodes):
         if not isinstance(node.tag, str):
             continue
-        technical_id = _local_name(node.tag)
+        technical_id = node.tag.rsplit("}", 1)[-1].split(":")[-1]
         row_node = next((child for child in list(node) if _local_name(child.tag) == "row"), None)
         column_node = next((child for child in list(node) if _local_name(child.tag) == "column"), None)
         try:
@@ -1814,7 +1814,7 @@ def _tree_xml_nodes(nation: str) -> dict[str, dict]:
         except (TypeError, ValueError):
             grid_column = 1
         lines = next((child for child in list(node) if _local_name(child.tag) == "lines"), None)
-        children = [_local_name(child.tag) for child in list(lines or []) if isinstance(child.tag, str)]
+        children = [child.tag.rsplit("}", 1)[-1].split(":")[-1] for child in list(lines or []) if isinstance(child.tag, str)]
         result[technical_id.casefold()] = {
             "technicalId": technical_id, "gridRow": grid_row,
             "gridColumn": grid_column, "treeChildren": children,
