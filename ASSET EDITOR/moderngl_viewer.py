@@ -157,8 +157,7 @@ class Viewer:
         glfw.set_key_callback(self.window, self.on_key)
 
         self.context = moderngl.create_context()
-        self.context.enable(moderngl.DEPTH_TEST | moderngl.CULL_FACE)
-        self.context.front_face = "ccw"
+        self.context.enable(moderngl.DEPTH_TEST)
         self.program = self.context.program(
             vertex_shader=VERTEX_SHADER, fragment_shader=FRAGMENT_SHADER
         )
