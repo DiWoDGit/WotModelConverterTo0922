@@ -298,3 +298,26 @@ p { color: var(--muted); line-height: 1.55; }
   border-radius: 4px; font-size: 9px;
 }
 .registry-table textarea { min-width: 200px; max-width: 280px; min-height: 29px; max-height: 78px; resize: vertical; }
+
+.module-tree-overview { padding: 13px 15px 14px; border-bottom: 1px solid var(--line-soft); }
+.module-tree-grid { display: grid; grid-template-columns: repeat(3,minmax(145px,1fr)); gap: 8px; }
+.module-tree-branch { min-width: 0; border: 1px solid #303d4a; border-radius: 6px; background: #141c24; padding: 8px; }
+.module-tree-branch-title { display: flex; align-items: center; gap: 7px; color: #b6c1cc; font-size: 9px; font-weight: 700; margin-bottom: 7px; }
+.module-tree-branch-title img { width: 25px; height: 23px; object-fit: contain; }
+.module-tree-nodes { display: flex; flex-wrap: wrap; gap: 5px; }
+.module-tree-node { min-width: 0; max-width: 100%; padding: 6px 7px; background: #222d37; border: 1px solid #344352; border-radius: 4px; color: #bdc9d4; text-align: left; }
+.module-tree-node:hover { border-color: #9c7a4c; }
+.module-tree-node.active { background: var(--accent-soft); border-color: #9e7947; color: #f0d1a2; }
+.module-tree-node strong,.module-tree-node span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.module-tree-node strong { font-size: 9px; font-weight: 600; }
+.module-tree-node span { margin-top: 3px; color: #78889a; font: 8px "Consolas",monospace; }
+.module-tree-empty { color: #667586; font-size: 9px; padding: 8px 3px; }
+.module-tree-next { display: flex; align-items: center; gap: 12px; padding: 10px 4px 0; }
+.module-tree-next > div { display: flex; flex-direction: column; gap: 4px; }
+.module-tree-next > div span { color: #728191; font-size: 8px; letter-spacing: .12em; }
+.module-tree-next > div strong { color: var(--accent-bright); font: 10px "Consolas",monospace; }
+.tree-arrow { color: var(--accent); font-size: 22px; }
+.muted-arrow { color: #667586; }
+@media (max-width: 1350px) {
+  .module-tree-grid { grid-template-columns: repeat(2,minmax(145px,1fr)); }
+}
