@@ -769,14 +769,17 @@ def rebuild_shared_textures(extracted_dir: Path) -> dict:
                 if member in previous_shared:
                     payloads.setdefault(member, previous_shared[member])
 
-        # Older manifests may predate the per-vehicle shared_textures field.
-        for record in previous_index.get("textures", []):
-            if not isinstance(record, dict):
-                continue
-            users = record.get("vehicles", [])
-            member = str(record.get("path") or "")
-            if model_id in users and member in previous_shared:
-                payloads.setdefault(member, previous_shared[member])
+        # Restore index references only for manifests created before the
+        # shared_textures field existed. A present-but-empty map means a fresh
+        # extraction intentionally no longer references those old textures.
+        if "shared_textures" not in manifest:
+            for record in previous_index.get("textures", []):
+                if not isinstance(record, dict):
+                    continue
+                users = record.get("vehicles", [])
+                member = str(record.get("path") or "")
+                if model_id in users and member in previous_shared:
+                    payloads.setdefault(member, previous_shared[member])
 
         vehicles[model_id] = {
             "archive": archive_path,
