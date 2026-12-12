@@ -290,14 +290,28 @@ def _vehicle_module_selections(vehicle_root: ET.Element | None) -> dict:
 
 def _flatten_fields(root: ET.Element, parent: str = "") -> list[dict]:
     result = []
+
+    for attribute, value in root.attrib.items():
+        path = f"{parent}/@attr:{attribute}" if parent else f"@attr:{attribute}"
+        result.append({
+            "path": path, "name": attribute, "value": str(value),
+            "label": f"@{attribute}",
+        })
+
     for index, node in enumerate(list(root)):
         path = f"{parent}/{index}" if parent else str(index)
-        name = _local_name(node.tag)
+        for attribute, value in node.attrib.items():
+            result.append({
+                "path": f"{path}/@attr:{attribute}",
+                "name": attribute, "value": str(value),
+                "label": f"{node.tag.rsplit('}', 1)[-1]} · @{attribute}",
+            })
         if list(node):
             result.extend(_flatten_fields(node, path))
         elif node.text and node.text.strip():
             result.append({
-                "path": path, "name": name, "value": node.text.strip(),
+                "path": path, "name": _local_name(node.tag),
+                "value": node.text.strip(),
                 "label": node.tag.rsplit("}", 1)[-1],
             })
     return result
@@ -306,7 +320,12 @@ def _flatten_fields(root: ET.Element, parent: str = "") -> list[dict]:
 def _set_index_path(root: ET.Element, path: str, value) -> bool:
     try:
         node = root
-        for part in str(path).split("/"):
+        parts = str(path).split("/")
+        for part in parts:
+            if part.startswith("@attr:"):
+                attribute = part[len("@attr:"):]
+                node.set(attribute, str(value))
+                return True
             node = list(node)[int(part)]
         node.text = str(value)
         return True
