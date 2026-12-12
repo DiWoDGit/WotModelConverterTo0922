@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import multiprocessing
 import shutil
@@ -427,15 +428,17 @@ def _convert_one_vehicle(
             engine_output = temporary_root / "converted"
             reshaped_output = temporary_root / "reshaped"
             _write_synthetic_package(source, package_path, model_id, metadata)
-            result = conversion_engine.main(
-                model_ids=[model_id],
-                output_dir=engine_output,
-                package_files=[package_path],
-                extracted_res_root=None,
-                report_path=None,
-                log_path=Path(os.devnull),
-                audit_output=False,
-            )
+            with open(os.devnull, "w", encoding="utf-8") as sink:
+                with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+                    result = conversion_engine.main(
+                        model_ids=[model_id],
+                        output_dir=engine_output,
+                        package_files=[package_path],
+                        extracted_res_root=None,
+                        report_path=None,
+                        log_path=Path(os.devnull),
+                        audit_output=False,
+                    )
             if result != 0:
                 raise RuntimeError(f"legacy conversion engine returned {result}")
             if not engine_output.exists():
