@@ -5,7 +5,7 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const state = {
     tab: "sources", extractCsvExists: false, ids: [], marked: new Set(), selectedSource: null,
-    sourceDetail: null, converted: [], validated: [], selectedValidated: null,
+    sourceDetail: null, converted: [], validated: [], selectedValidated: null, packPreview: null,
     pendingConvertIds: [],
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
     moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [],
@@ -116,7 +116,6 @@
     $("#stat-validated").textContent = status.validated;
     $("#converted-total").textContent = status.converted + " MACHINES";
     $("#validated-total").textContent = status.validated + " MACHINES";
-    $("#packing-count").textContent = status.validated;
     $("#packing-destination").textContent = (status.settings.legacy_client || "") + "/res_mods/0.9.22.0.1";
     $("#path-label").textContent = (status.settings.ru_client || "") + "  ·  " + (status.settings.eu_client || "");
     $("#server-dot").classList.add("online");
@@ -1070,7 +1069,7 @@
     })[status] || "status-empty";
     const statusLabel = {
       missing: "ID есть, нет в Converted", orphan: "Нет входящей связи",
-      module: "Есть потомок · нет ID", assigned: "1/1", ready: "Готово", building: "Сборка"
+      module: "Есть потомок · нет в модульном дереве", assigned: "1/1", ready: "Готово", building: "Сборка"
     };
     let markup = '<div class="tech-grid-corner">R / C</div>';
     for (let column = 1; column <= maxColumn; column++) {
@@ -1204,8 +1203,7 @@
         count++;
         if (!vehicle) status = "missing";
         else if (vehicle.orphan) status = "orphan";
-        else if (vehicle.validated) status = "ready";
-        else status = "assigned";
+        else status = "ready";
       }
       statuses.push(status);
       return '<div class="id-grid-cell status-' + status + '" data-id-slot="' + index + '" ' +
@@ -1215,7 +1213,7 @@
           archiveId ? '<strong>' + esc(archiveId) + '</strong><small>Нет в Converted</small>' :
           '<span class="id-slot-state">—</span>') +
         (archiveId ? '<button class="id-grid-clear" type="button" title="Очистить ячейку" data-clear-id-slot="' + index + '">×</button>' : "") +
-        (vehicle ? '<span class="id-slot-state">' + (vehicle.validated ? "Готов" : "Сборка") + '</span>' : "") +
+        (vehicle ? '<span class="id-slot-state">Готов</span>' : "") +
         '</div>';
     }).join("");
     $("#id-grid-count").textContent = count + " / 256 назначено";
@@ -1302,25 +1300,41 @@
 
   async function loadPacking() {
     try {
-      const status = await request("/api/status");
-      const rows = await request("/api/vehicles?stage=validated");
-      $("#packing-count").textContent = rows.length;
-      $("#packing-list").innerHTML = rows.length ? rows.map(row =>
-        '<div class="packing-list-item"><span>' + esc(row.id) + '</span><span>' + esc(row.name || "Validated") + '</span></div>'
-      ).join("") : '<div class="empty-state">Validated пуста.</div>';
+      const [status, preview] = await Promise.all([
+        request("/api/status"), request("/api/pack-preview")
+      ]);
+      state.packPreview = preview;
+      $("#packing-count").textContent = preview.ready;
+      $("#packing-ready-label").textContent = "готово из " + preview.assigned + " назначенных";
+      $("#packing-list").innerHTML = preview.entries.length ? preview.entries.map(row => {
+        const stageLabel = row.stage === "validated" ? "Validated" :
+          row.stage === "converted" ? "Converted" :
+          row.stage === "missing" ? "Нет в Converted" : "Ошибка";
+        const detail = row.error || (row.nation + " · ID " + row.internalId + " · " + stageLabel);
+        return '<div class="packing-list-item ' + (row.stage === "missing" || row.stage === "error" ? "error" : "") + '">' +
+          '<span>' + esc(row.archiveId) + ' · ' + esc(row.name || row.technicalId) + '</span>' +
+          '<span>' + esc(detail) + '</span></div>';
+      }).join("") : '<div class="empty-state">Таблицы 16×16 пока пусты.</div>';
       $("#packing-destination").textContent = status.settings.legacy_client + "/res_mods/0.9.22.0.1";
+      $("#run-pack").disabled = !!preview.errors || !preview.ready;
     } catch (error) {
       toast(error.message, "error");
     }
   }
 
   async function runPack() {
-    const count = Number($("#packing-count").textContent || 0);
-    if (!count) {
-      toast("Validated пуста. Нечего упаковывать.", "error");
+    const preview = await request("/api/pack-preview");
+    state.packPreview = preview;
+    if (!preview.assigned) {
+      toast("Таблицы 16×16 пусты. Сначала назначьте машины по нациям.", "error");
       return;
     }
-    if (!window.confirm("Упаковать " + count + " машин? Содержимое res_mods/0.9.22.0.1 будет полностью удалено и собрано заново.")) return;
+    if (preview.errors) {
+      toast("Сначала устраните ошибки назначенных машин: отсутствующие или повреждённые архивы.", "error");
+      await loadPacking();
+      return;
+    }
+    if (!window.confirm("Упаковать " + preview.ready + " машин из таблиц 16×16? Содержимое res_mods/0.9.22.0.1 будет полностью заменено.")) return;
     try {
       await post("/api/run/pack", {});
       toast("Упаковка запущена.", "success");
