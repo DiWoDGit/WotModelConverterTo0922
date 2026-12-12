@@ -192,10 +192,8 @@
     $("#source-id-label").textContent = id;
     $("#source-convert-flag").checked = state.marked.has(id);
     $("#source-convert-flag").disabled = row.converted || !row.extracted;
-    const detailRequest = request("/api/detail?id=" + encodeURIComponent(id) + "&stage=extracted");
-    const imageRequest = request("/api/detail?id=" + encodeURIComponent(id) + "&stage=extracted");
     try {
-      const detail = await detailRequest;
+      const detail = await request("/api/detail?id=" + encodeURIComponent(id) + "&stage=extracted");
       state.sourceDetail = detail;
       const editor = detail.editor || {};
       $("#source-name").textContent = editor.name || id;
@@ -435,8 +433,12 @@
     }
     const category = state.moduleCategory;
     const selected = $("#local-module-record");
-    if (selected && editor.moduleSelection) {
-      editor.moduleSelection[category] = Number(selected.value || 0);
+    if (selected) {
+      const record = currentModuleRecords()[Number(selected.value || 0)];
+      if (record) {
+        editor.moduleSelection = editor.moduleSelection || {};
+        editor.moduleSelection[category] = record.id;
+      }
     }
     $("#editor-save-state").textContent = "Есть несохранённые изменения";
   }
