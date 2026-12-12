@@ -503,8 +503,31 @@
     return (state.components[state.moduleCategory] || []).slice();
   }
 
+  function renderModuleTree() {
+    const categories = [
+      ["chassis", "Шасси"], ["engines", "Двигатель"], ["guns", "Орудие"],
+      ["turrets", "Башня"], ["radios", "Радио"], ["shells", "Снаряды"]
+    ];
+    $("#module-tree-grid").innerHTML = categories.map(item => {
+      const records = state.components[item[0]] || [];
+      const icon = stockImages[item[0]] || stockImages.guns;
+      return '<div class="module-tree-branch">' +
+        '<div class="module-tree-branch-title"><img src="' + icon + '" alt="">' + item[1] + '</div>' +
+        '<div class="module-tree-nodes">' + (records.length ? records.map((record, index) =>
+          '<button class="module-tree-node ' + (item[0] === state.moduleCategory && index === state.moduleIndex ? "active" : "") +
+          '" data-tree-module="' + item[0] + '" data-tree-index="' + index + '">' +
+          '<strong>' + esc(record.name || record.id) + '</strong><span>' + esc(record.id) + '</span></button>'
+        ).join("") : '<span class="module-tree-empty">Нет данных</span>') + '</div></div>';
+    }).join("");
+    const next = String((state.editor || {}).nextVehicleId || "").trim();
+    $("#module-tree-next").innerHTML = next
+      ? '<span class="tree-arrow">→</span><div><span>СЛЕДУЮЩАЯ ТЕХНИКА</span><strong>' + esc(next) + '</strong></div>'
+      : '<span class="tree-arrow muted-arrow">→</span><div><span>СЛЕДУЮЩАЯ ТЕХНИКА</span><strong class="muted">ID не задан</strong></div>';
+  }
+
   function renderModules() {
-    $$(".module-tab").forEach(button => button.classList.toggle("active", button.dataset.module === state.moduleCategory));
+    renderModuleTree();
+    $(".module-tab").forEach(button => button.classList.toggle("active", button.dataset.module === state.moduleCategory));
     const records = currentModuleRecords();
     if (!records.length) {
       $("#module-current").textContent = "В архиве отсутствуют записи этой категории.";
@@ -1011,6 +1034,15 @@
     $("#module-tabs").addEventListener("click", event => {
       const button = event.target.closest("[data-module]");
       if (button) changeModuleCategory(button.dataset.module);
+    });
+    $("#module-tree-grid").addEventListener("click", event => {
+      const button = event.target.closest("[data-tree-module]");
+      if (!button) return;
+      collectModuleFields();
+      state.moduleCategory = button.dataset.treeModule;
+      state.moduleIndex = Number(button.dataset.treeIndex || 0);
+      renderModules();
+      loadModuleLibrary();
     });
     $("#module-current").addEventListener("change", event => {
       if (event.target.id === "local-module-record") {
