@@ -284,7 +284,15 @@ def _vehicle_module_selections(vehicle_root: ET.Element | None) -> dict:
             None,
         )
         if guns is not None and list(guns):
-            selections.setdefault("guns", _module_id(list(guns)[0]))
+            selected_gun = list(guns)[0]
+            selections.setdefault("guns", _module_id(selected_gun))
+            shell_section = next(
+                (child for child in list(selected_gun)
+                 if _local_name(child.tag).casefold() == "shells"),
+                None,
+            )
+            if shell_section is not None and list(shell_section):
+                selections.setdefault("shells", _module_id(list(shell_section)[0]))
     return selections
 
 
@@ -1097,8 +1105,13 @@ def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: st
                 inline_definition=True,
             )
         elif category == "shells":
-            # Shell catalogue entries are stored directly below shells.xml.
+            # Shell definitions are root-level in shells.xml and referenced
+            # from each gun's <shells> list in vehicle.xml.
             _replace_shared_shell(files, source_id, source)
+            _replace_vehicle_module_reference(
+                vehicle_root, category, target_id, source_id, source,
+                inline_definition=False,
+            )
         else:
             member = f"components/{category}.xml"
             if member not in files:
