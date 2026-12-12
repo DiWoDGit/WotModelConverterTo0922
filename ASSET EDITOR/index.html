@@ -111,7 +111,17 @@
       <section class="view" id="view-validated">
         <div class="section-heading">
           <div><h2>Validated vehicle workshop</h2><p>Редактирование XML, технических параметров, модулей, брони и связей. Имя архива остаётся исходным.</p></div>
-          <div class="action-row"><span class="counter-chip" id="validated-total">0 MACHINES</span><button class="button button-primary" id="save-vehicle">Сохранить изменения</button></div>
+          <div class="action-row"><span class="counter-chip" id="validated-total">0 MACHINES</span><button class="button button-secondary" id="save-validated-table">Сохранить таблицу</button><button class="button button-primary" id="save-vehicle">Сохранить машину</button></div>
+        </div>
+        <div class="panel validated-registry">
+          <div class="panel-header"><div><h3>Таблица Validated</h3><span class="muted">Быстрое редактирование текстовых и технических свойств, без переименования ZIP</span></div><span class="stage-pill">REGISTRY</span></div>
+          <div class="tech-table-wrap registry-table-wrap">
+            <table class="tech-table registry-table">
+              <thead><tr><th>Archive ID</th><th>Text ID</th><th>Имя</th><th>Короткое имя</th><th>Описание</th><th>Technical ID</th><th>Роль</th><th>Уровень</th><th>Нация</th></tr></thead>
+              <tbody id="validated-registry-body"><tr><td colspan="9" class="empty-state">Загрузка Validated…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-footer"><span>Archive ID фиксирован и служит ключом этапов Extracted → Converted → Validated</span><span>Изменения применяются к файлам при сохранении</span></div>
         </div>
         <div class="editor-layout">
           <aside class="panel editor-vehicle-panel">
