@@ -56,7 +56,7 @@
           <div class="stat-card"><span>Всего ID</span><strong id="stat-ids">—</strong><small>Из extract.csv</small></div>
           <div class="stat-card"><span>Извлечено</span><strong id="stat-extracted">—</strong><small>Extracted ZIP</small></div>
           <div class="stat-card"><span>Конвертировано</span><strong id="stat-converted">—</strong><small>Converted ZIP</small></div>
-          <div class="stat-card"><span>Validated</span><strong id="stat-validated">—</strong><small>Готовы к редактору</small></div>
+          <div class="stat-card"><span>Validated</span><strong id="stat-validated">—</strong><small>Выбраны для изменений и упаковки</small></div>
         </div>
         <div class="source-layout">
           <div class="panel source-list-panel">
@@ -64,10 +64,10 @@
               <div><h3>Список ID машин</h3><span class="muted" id="source-count">0 записей</span></div>
               <div class="source-tools">
                 <input class="search-input" type="search" id="source-search" placeholder="Поиск ID…" autocomplete="off">
-                <button class="button button-quiet button-small" id="select-unconverted">Выбрать новые</button>
+                <button class="button button-quiet button-small" id="select-unconverted">Выбрать извлечённые</button>
               </div>
             </div>
-            <div class="list-header"><span>ID машины</span><span>Состояние</span><span>Convert</span></div>
+            <div class="list-header"><span>ID машины</span><span>Состояние</span><span>Convert</span><span></span></div>
             <div class="vehicle-id-list" id="source-list"><div class="empty-state">Список машин пока не загружен.</div></div>
             <div class="panel-footer"><span id="source-selected-label">Отмечено: 0</span><span>Выбор не запускает обработку автоматически</span></div>
           </div>
@@ -110,7 +110,7 @@
 
       <section class="view" id="view-validated">
         <div class="section-heading">
-          <div><h2>Validated vehicle workshop</h2><p>Редактирование XML, технических параметров, модулей, брони и связей. Имя архива остаётся исходным.</p></div>
+          <div><h2>Validated vehicle workshop</h2><p>Здесь только машины, которые вы выбрали из Converted для изменений и последующей упаковки. Имя ZIP остаётся исходным.</p></div>
           <div class="action-row"><span class="counter-chip" id="validated-total">0 MACHINES</span><button class="button button-secondary" id="save-validated-table">Сохранить таблицу</button><button class="button button-primary" id="save-vehicle">Сохранить машину</button></div>
         </div>
         <div class="panel validated-registry">
@@ -138,8 +138,7 @@
                 <span class="stage-pill">ZIP_STORED</span>
               </div>
               <div class="form-grid identity-grid">
-                <label class="field"><span>Текстовый ID</span><input id="field-text-id" type="text"></label>
-                <label class="field"><span>Технический ID</span><input id="field-technical-id" type="text"></label>
+                <label class="field"><span>Технический ID машины</span><input id="field-technical-id" type="text"></label>
                 <label class="field"><span>Имя машины</span><input id="field-name" type="text"></label>
                 <label class="field"><span>Короткое имя</span><input id="field-short-name" type="text"></label>
                 <label class="field full-span"><span>Описание</span><textarea id="field-description" rows="2"></textarea></label>
@@ -150,7 +149,7 @@
                 <label class="field"><span>Опыт исследования</span><input id="field-xp" type="number" min="0"></label>
                 <label class="field"><span>Следующая машина · технический ID</span><input id="field-next" type="text" placeholder="G10_PzIII_AusfJ"></label>
               </div>
-              <div class="identity-note"><span class="note-icon">i</span><span>Text ID и Technical ID редактируются отдельно. Имя ZIP/папки архива не меняется: оно связывает Extracted → Converted → Validated.</span></div>
+              <div class="identity-note"><span class="note-icon">i</span><span>Имя, короткое имя и описание — обычные редактируемые тексты. Технический ID можно переопределить отдельно; имя ZIP/папки архива остаётся ключом этапов Extracted → Converted → Validated.</span></div>
             </div>
 
             <div class="panel editor-module-panel">
@@ -219,23 +218,33 @@
 
       <section class="view" id="view-tech">
         <div class="section-heading">
-          <div><h2>Nation tech tree</h2><p>Таблица будущего дерева из проверенных архивов. Связи задаются индивидуально в редакторе машины.</p></div>
+          <div><h2>Nation tech tree</h2><p>Верхняя сетка — дерево выбранной нации. Перетаскивайте карточки Validated в нужные координаты.</p></div>
           <div class="action-row"><button class="button button-secondary" id="refresh-tech">Обновить</button><button class="button button-primary" id="save-tech">Сохранить изменения</button></div>
         </div>
         <div class="nation-selector" id="nation-selector"></div>
         <div class="tree-legend">
-          <span><i class="legend-dot grey"></i> Есть в таблице</span>
-          <span><i class="legend-dot red"></i> Следующий ID не найден</span>
-          <span><i class="legend-dot green"></i> Связь разрешена</span>
+          <span><i class="legend-dot origin"></i> Начальная клетка 1 : 1</span>
+          <span><i class="legend-dot placed"></i> Машина размещена</span>
+          <span>Перетаскивание карточки задаёт строку и колонку</span>
         </div>
-        <div class="panel tech-table-panel">
-          <div class="tech-table-wrap">
-            <table class="tech-table">
-              <thead><tr><th>Машина</th><th>ID архива</th><th>Технический ID</th><th>Уровень</th><th>Покупка</th><th>Опыт</th><th>Следующая техника (ID)</th><th>Строка</th><th>Колонка</th><th>Связь</th></tr></thead>
-              <tbody id="tech-table-body"><tr><td colspan="10" class="empty-state">Загрузка дерева…</td></tr></tbody>
-            </table>
+        <div class="panel tech-board-panel">
+          <div class="panel-header">
+            <div><h3>Сетка дерева</h3><span class="muted">Прокручиваемая область; количество строк и колонок увеличивается по мере размещения машин</span></div>
+            <span class="stage-pill">CELL 1 : 1 VISIBLE</span>
           </div>
-          <div class="panel-footer"><span id="tech-row-count">0 машин</span><span>Красная связь — ID указан, но целевой машины пока нет в таблице</span></div>
+          <div class="tech-grid-scroll" id="tech-grid-scroll">
+            <div class="tech-grid" id="tech-grid"><div class="empty-state">Загрузка дерева…</div></div>
+          </div>
+          <div class="panel-footer"><span id="tech-row-count">0 машин</span><span>При замене занятой клетки машины меняются местами</span></div>
+        </div>
+        <div class="panel tech-pool-panel">
+          <div class="panel-header">
+            <div><h3>Validated · карточки машин</h3><span class="muted">Перетащите карточку вверх в клетку сетки</span></div>
+            <input class="search-input tech-pool-search" type="search" id="tech-card-search" placeholder="Поиск машины…">
+          </div>
+          <div class="tech-vehicle-pool" id="tech-vehicle-pool">
+            <div class="empty-state">Загрузка карточек Validated…</div>
+          </div>
         </div>
       </section>
 
@@ -289,6 +298,17 @@
       <div class="modal-header"><div><div class="eyebrow">VALIDATED ARCHIVE</div><h2>Архив уже существует</h2></div><button class="icon-button" id="cancel-copy">×</button></div>
       <div class="modal-body"><p id="copy-warning-text">Файл с этим ID уже есть в Validated. Заменить существующий архив?</p><div class="warning-panel">Будет перезаписан только выбранный ZIP. Остальные машины останутся без изменений.</div></div>
       <div class="modal-footer"><button class="button button-secondary" id="copy-cancel">Отмена</button><button class="button button-danger" id="copy-overwrite">Заменить архив</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="delete-modal" hidden>
+    <div class="modal modal-small">
+      <div class="modal-header"><div><div class="eyebrow">DELETE VEHICLE ARCHIVE</div><h2>Удалить архив?</h2></div><button class="icon-button" id="delete-close" aria-label="Закрыть">×</button></div>
+      <div class="modal-body">
+        <p id="delete-warning-text">Удалить выбранный ZIP?</p>
+        <div class="warning-panel">Будет удалён только архив выбранного этапа. Для Extracted общий DDS-архив и индекс использований будут пересчитаны.</div>
+      </div>
+      <div class="modal-footer"><button class="button button-secondary" id="delete-cancel">Отмена</button><button class="button button-danger" id="delete-confirm">Удалить архив</button></div>
     </div>
   </div>
 
