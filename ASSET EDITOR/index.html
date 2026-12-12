@@ -137,17 +137,27 @@
                 <div class="editor-title"><div class="eyebrow" id="editor-archive-id">NO ARCHIVE</div><h2 id="editor-heading">Выберите машину</h2><span class="muted" id="editor-subheading">Validated data</span></div>
                 <span class="stage-pill">ZIP_STORED</span>
               </div>
-              <div class="form-grid identity-grid">
+              <div class="identity-fields-row">
                 <label class="field"><span>Технический ID машины</span><input id="field-technical-id" type="text"></label>
                 <label class="field"><span>Имя машины</span><input id="field-name" type="text"></label>
                 <label class="field"><span>Короткое имя</span><input id="field-short-name" type="text"></label>
+              </div>
+              <div class="form-grid identity-grid">
                 <label class="field full-span"><span>Описание</span><textarea id="field-description" rows="2"></textarea></label>
                 <label class="field"><span>Роль</span><select id="field-role"><option value="lightTank">Лёгкий танк</option><option value="mediumTank">Средний танк</option><option value="heavyTank">Тяжёлый танк</option><option value="AT-SPG">ПТ-САУ</option><option value="SPG">САУ</option></select></label>
-                <label class="field"><span>Уровень</span><input id="field-tier" type="number" min="1" max="11"></label>
+                <label class="field"><span>Уровень</span><input id="field-tier" type="number" min="1" max="10"></label>
                 <label class="field"><span>Нация</span><select id="field-nation"><option value="usa">США</option><option value="germany">Германия</option><option value="ussr">СССР</option><option value="china">Китай</option><option value="france">Франция</option><option value="uk">Великобритания</option><option value="japan">Япония</option><option value="czech">Чехословакия</option><option value="sweden">Швеция</option><option value="poland">Польша</option><option value="italy">Италия</option></select></label>
-                <label class="field"><span>Стоимость покупки</span><input id="field-price" type="number" min="0"></label>
                 <label class="field"><span>Опыт исследования</span><input id="field-xp" type="number" min="0"></label>
                 <label class="field"><span>Следующая машина · технический ID</span><input id="field-next" type="text" placeholder="G10_PzIII_AusfJ"></label>
+              </div>
+              <div class="panel economy-panel">
+                <div class="panel-header"><div><h3>Стоимость и валюта исследования</h3><span class="muted">Уровень задаёт стартовые цены. Их можно скорректировать вручную.</span></div></div>
+                <div class="economy-fields">
+                  <label class="field"><span>Валюта покупки по умолчанию</span><select id="field-currency"><option value="credits">Серебро</option><option value="gold">Золото</option><option value="crystal">Боны</option></select></label>
+                  <label class="field"><span>Серебро</span><input id="field-price-credits" type="number" min="0"></label>
+                  <label class="field"><span>Золото</span><input id="field-price-gold" type="number" min="0"></label>
+                  <label class="field"><span>Боны</span><input id="field-price-crystal" type="number" min="0"></label>
+                </div>
               </div>
               <div class="identity-note"><span class="note-icon">i</span><span>Имя, короткое имя и описание — обычные редактируемые тексты. Технический ID можно переопределить отдельно; имя ZIP/папки архива остаётся ключом этапов Extracted → Converted → Validated.</span></div>
             </div>
@@ -155,6 +165,7 @@
             <div class="panel editor-module-panel">
               <div class="panel-header"><div><h3>Модули машины</h3><span class="muted">Выберите общий модуль или измените его параметры</span></div></div>
               <div class="module-tabs" id="module-tabs">
+                <button class="module-tab" data-module="hull"><span class="module-symbol">▣</span>Корпус</button>
                 <button class="module-tab active" data-module="chassis"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehiclechassis.png" alt="">Шасси</button>
                 <button class="module-tab" data-module="engines"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleengine.png" alt="">Двигатель</button>
                 <button class="module-tab" data-module="guns"><img src="/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehiclegun.png" alt="">Орудие</button>
