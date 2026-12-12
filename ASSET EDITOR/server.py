@@ -2589,20 +2589,26 @@ class EditorHandler(BaseHTTPRequestHandler):
 
     def _json(self, value, status=200):
         payload = json.dumps(value, ensure_ascii=False, default=str).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
 
     def _file(self, payload: bytes, content_type: str):
-        self.send_response(200)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
 
     def _body(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -2707,6 +2713,9 @@ class EditorHandler(BaseHTTPRequestHandler):
                 self._json(_model_mesh(VALIDATED_DIR / f"{model_id}.zip"))
             else:
                 self._json({"error": "not found"}, 404)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+            return
         except FileNotFoundError as exc:
             self._json({"error": str(exc)}, 404)
         except Exception as exc:
@@ -2767,6 +2776,9 @@ class EditorHandler(BaseHTTPRequestHandler):
                 self._json(_launch_moderngl(data.get("id", "")))
             else:
                 self._json({"error": "not found"}, 404)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+            return
         except FileNotFoundError as exc:
             self._json({"error": str(exc)}, 404)
         except Exception as exc:
