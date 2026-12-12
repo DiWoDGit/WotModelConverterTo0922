@@ -42,13 +42,16 @@ def main(
     extracted_res_root: Path | None = None,
     report_path: Path | None = None,
     external_packages: list[Path] | None = None,
+    log_path: Path | None = None,
+    audit_output: bool = True,
 ) -> int:
     active_packages_dir = Path(packages_dir) if packages_dir is not None else NEW_PACKAGES_DIR
     active_output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     active_model_ids = list(model_ids) if model_ids is not None else None
-    logger = configure_file_logger(config.LOG_DIR / "convert.log", "wot-convert")
+    active_log_path = Path(log_path) if log_path is not None else config.LOG_DIR / "convert.log"
+    logger = configure_file_logger(active_log_path, "wot-convert")
     restore_console = install_console_tee(logger)
-    restore_audit = install_path_audit(logger, [active_output_dir])
+    restore_audit = install_path_audit(logger, [active_output_dir]) if audit_output else (lambda: None)
     logger.info("CONVERT_START script_dir=%s", SCRIPT_DIR)
     logger.info("CONVERT_PATHS new_client=%s new_packages=%s old_client=%s output=%s",
                 NEW_CLIENT_DIR, active_packages_dir, OLD_CLIENT_DIR, active_output_dir)
@@ -108,10 +111,11 @@ def main(
         resources = group.get("resources", {})
         logger.info("DISCOVERED_VEHICLE model=%s resources=%d sources=%s",
                     group.get("model_id"), len(resources), ",".join(sorted(set(group.get("sources", [])))))
-        for rel, payload, source_name in resources.values():
-            logger.debug("SOURCE_RESOURCE model=%s resource=%s archive=%s bytes=%d sha256=%s",
-                         group.get("model_id"), rel.as_posix(), source_name, len(payload),
-                         hashlib.sha256(payload).hexdigest())
+        if audit_output:
+            for rel, payload, source_name in resources.values():
+                logger.debug("SOURCE_RESOURCE model=%s resource=%s archive=%s bytes=%d sha256=%s",
+                             group.get("model_id"), rel.as_posix(), source_name, len(payload),
+                             hashlib.sha256(payload).hexdigest())
     xml.attach_vehicle_config_xml(groups, packages, model_ids)
     xml.attach_vehicle_list_entries(groups, packages, model_ids)
 
@@ -383,15 +387,16 @@ def main(
         )
     logger.info("CONVERSION_REPORT %s",
                 json.dumps(report_payload, ensure_ascii=False, sort_keys=True))
-    for output_path in sorted((path for path in active_output_dir.rglob("*") if path.is_file()),
-                              key=lambda path: path.as_posix().casefold()):
-        try:
-            payload = output_path.read_bytes()
-            logger.info("OUTPUT_FILE path=%s bytes=%d sha256=%s",
-                        output_path.relative_to(active_output_dir).as_posix(), len(payload),
-                        hashlib.sha256(payload).hexdigest())
-        except OSError:
-            logger.exception("OUTPUT_FILE_READ_FAILED path=%s", output_path)
+    if audit_output:
+        for output_path in sorted((path for path in active_output_dir.rglob("*") if path.is_file()),
+                                  key=lambda path: path.as_posix().casefold()):
+            try:
+                payload = output_path.read_bytes()
+                logger.info("OUTPUT_FILE path=%s bytes=%d sha256=%s",
+                            output_path.relative_to(active_output_dir).as_posix(), len(payload),
+                            hashlib.sha256(payload).hexdigest())
+            except OSError:
+                logger.exception("OUTPUT_FILE_READ_FAILED path=%s", output_path)
 
     print("\nИтог:")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
