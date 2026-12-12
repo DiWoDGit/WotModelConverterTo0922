@@ -891,9 +891,9 @@ def _find_module_in_archive(archive_path: Path, category: str, module_id: str):
     with zipfile.ZipFile(archive_path, "r") as archive:
         names = set(archive.namelist())
         # Chassis and turret definitions live inline in vehicle.xml in 0.9.22.
-        if category in {"chassis", "turrets"} and "vehicle.xml" in names:
+        if "vehicle.xml" in names:
             vehicle_root = _xml_root(archive.read("vehicle.xml"))
-            if vehicle_root is not None:
+            if vehicle_root is not None and category in {"chassis", "turrets"}:
                 for module_category, node in pack_engine._config_module_nodes(vehicle_root):
                     if module_category == category and _module_id(node).casefold() == module_id.casefold():
                         return ET.fromstring(ET.tostring(node, encoding="utf-8"))
@@ -911,6 +911,13 @@ def _find_module_in_archive(archive_path: Path, category: str, module_id: str):
                 ]
                 for node in candidates:
                     if _module_id(node).casefold() == module_id.casefold():
+                        return ET.fromstring(ET.tostring(node, encoding="utf-8"))
+        # Some modules are present only as inline definitions in vehicle.xml.
+        if "vehicle.xml" in names:
+            vehicle_root = _xml_root(archive.read("vehicle.xml"))
+            if vehicle_root is not None:
+                for module_category, node in pack_engine._config_module_nodes(vehicle_root):
+                    if module_category == category and _module_id(node).casefold() == module_id.casefold():
                         return ET.fromstring(ET.tostring(node, encoding="utf-8"))
     return None
 
