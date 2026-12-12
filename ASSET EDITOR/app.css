@@ -321,3 +321,5 @@ p { color: var(--muted); line-height: 1.55; }
 @media (max-width: 1350px) {
   .module-tree-grid { grid-template-columns: repeat(2,minmax(145px,1fr)); }
 }
+
+.vehicle-card-short { color: #b6a17f; font-size: 9px; margin: -2px 0 7px; min-height: 12px; }
