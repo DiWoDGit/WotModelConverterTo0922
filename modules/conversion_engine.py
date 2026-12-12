@@ -239,9 +239,10 @@ def main(
                 } for detail in component_errors)
                 report["status"] = "failed"
             reports.append(report)
-            logger.info("VEHICLE_REPORT model=%s status=%s report=%s",
-                        group["model_id"], report.get("status"),
-                        json.dumps(report, ensure_ascii=False, sort_keys=True))
+            if audit_output:
+                logger.info("VEHICLE_REPORT model=%s status=%s report=%s",
+                            group["model_id"], report.get("status"),
+                            json.dumps(report, ensure_ascii=False, sort_keys=True))
             print(
                 f"  [{report['status'].upper()}] {report['output_files']} files "
                 f"-> {report['output_directory']}"
@@ -385,8 +386,9 @@ def main(
             json.dumps(report_payload, ensure_ascii=False, indent=2, sort_keys=True),
             encoding="utf-8",
         )
-    logger.info("CONVERSION_REPORT %s",
-                json.dumps(report_payload, ensure_ascii=False, sort_keys=True))
+    if audit_output:
+        logger.info("CONVERSION_REPORT %s",
+                    json.dumps(report_payload, ensure_ascii=False, sort_keys=True))
     if audit_output:
         for output_path in sorted((path for path in active_output_dir.rglob("*") if path.is_file()),
                                   key=lambda path: path.as_posix().casefold()):
