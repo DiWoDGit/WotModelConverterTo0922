@@ -201,16 +201,16 @@ def _write_converted_archive(
     os.close(descriptor)
     temporary = Path(temporary_name)
     try:
-        with zipfile.ZipFile(
-            temporary, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
-        ) as archive:
+        # Converted vehicle archives are intentionally uncompressed. The editor
+        # reads many small resources repeatedly while displaying and editing tanks.
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as archive:
             for path in sorted(
                 source.rglob("*"), key=lambda item: item.as_posix().casefold()
             ):
                 if path.is_file():
                     archive.write(
                         path, path.relative_to(source).as_posix(),
-                        compress_type=zipfile.ZIP_DEFLATED, compresslevel=6,
+                        compress_type=zipfile.ZIP_STORED,
                     )
         temporary.replace(destination)
     finally:
@@ -221,6 +221,7 @@ def convert_all(
     extracted_dir: Path | None = None,
     converted_dir: Path | None = None,
     input_csv: Path | None = None,
+    clean_output: bool = True,
 ) -> dict:
     extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
@@ -241,7 +242,10 @@ def convert_all(
             "clean conversion must never delete extracted originals"
         )
 
-    _clear_directory(converted_dir)
+    if clean_output:
+        _clear_directory(converted_dir)
+    else:
+        converted_dir.mkdir(parents=True, exist_ok=True)
     summary = {
         "requested": len(model_ids), "converted": 0, "unchanged": 0,
         "missing": [], "failed": [],
