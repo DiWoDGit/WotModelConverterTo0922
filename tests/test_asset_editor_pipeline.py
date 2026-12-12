@@ -846,5 +846,24 @@ class AssetEditorFeatureTests(unittest.TestCase):
                 self.assertIsNone(deleted.find("shared/Gun_B"))
                 self.assertIsNone(turret_deleted.find("shared/Turret_A/guns/Gun_B"))
                 self.assertEqual(editor_deleted["moduleLinks"]["turrets"]["Turret_A"]["guns"], ["Gun_A"])
+
+    def test_id_grid_pool_keeps_converted_archives_outside_the_nation_tree(self):
+        archive = {
+            "id": "CustomTank", "technicalId": "CustomTank",
+            "name": "Custom Tank", "nation": "usa", "tier": 5,
+            "gridRow": 5, "gridColumn": 2, "stage": "converted",
+        }
+        archives = {
+            "converted_by_archive": {"customtank": archive},
+            "vehicle_res_by_archive": {},
+        }
+        with (
+            patch.object(asset_server, "_read_id_grid", return_value=[None] * 256),
+            patch.object(asset_server, "_nation_archives", return_value=archives),
+        ):
+            result = asset_server._id_grid_data("usa")
+        self.assertEqual([row["id"] for row in result["vehicles"]], ["CustomTank"])
+        self.assertEqual(result["vehicles"][0]["sourceStage"], "converted")
+
 if __name__ == "__main__":
     unittest.main()

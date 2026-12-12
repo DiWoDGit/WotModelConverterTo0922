@@ -2583,22 +2583,49 @@ def _tree_data(nation: str | None = None) -> list[dict]:
 
 def _id_grid_data(nation: str) -> dict:
     nation_id = str(nation or "ussr").casefold()
+    if nation_id not in {key for key, _label in NATIONS}:
+        raise ValueError(f"Неизвестная нация: {nation_id}")
     slots = _read_id_grid(nation_id)
-    vehicles = [
-        {
-            "id": row["archiveId"], "technicalId": row["technicalId"],
-            "name": row["name"], "nation": row["nation"],
-            "converted": row["converted"], "validated": row["validated"],
-            "orphan": row["status"] == "orphan",
-            "sourceStage": row["sourceStage"], "vehicleRes": row["vehicleRes"],
-            "assigned": row["hasIdSlot"],
-            "gridRow": row["gridRow"], "gridColumn": row["gridColumn"],
-        }
-        for row in _tree_data(nation_id) if row.get("archiveId") and row.get("converted")
-    ]
+    archives = _nation_archives(nation_id)
+    by_archive = {}
+    # The 16x16 ID assignment pool is intentionally broader than the visible
+    # nation tree: every converted archive for this nation remains selectable.
+    for stage_name in ("converted", "vehicle_res"):
+        for key, item in archives[f"{stage_name}_by_archive"].items():
+            current = by_archive.get(key)
+            if current is None or stage_name == "vehicle_res":
+                by_archive[key] = dict(item)
+                by_archive[key]["stage"] = (
+                    "vehicle-res" if stage_name == "vehicle_res" else "converted"
+                )
+    assigned = {str(value).casefold() for value in slots if value}
+    vehicles = []
+    for archive_key, row in sorted(
+        by_archive.items(), key=lambda item: (
+            int(item[1].get("tier") or 1),
+            str(item[1].get("name") or item[1].get("id") or "").casefold(),
+        )
+    ):
+        archive_id = str(row.get("id") or archive_key)
+        technical_id = str(row.get("technicalId") or archive_id)
+        grid_row = max(1, int(row.get("gridRow") or row.get("tier") or 1))
+        grid_column = max(1, int(row.get("gridColumn") or 1))
+        has_slot = archive_id.casefold() in assigned
+        vehicles.append({
+            "id": archive_id,
+            "technicalId": technical_id,
+            "name": row.get("name") or technical_id,
+            "nation": nation_id,
+            "converted": True,
+            "validated": has_slot,
+            "orphan": (grid_row != 1 or grid_column != 1) and not has_slot,
+            "sourceStage": row["stage"],
+            "vehicleRes": row["stage"] == "vehicle-res",
+            "assigned": has_slot,
+            "gridRow": grid_row,
+            "gridColumn": grid_column,
+        })
     return {"nation": nation_id, "slots": slots, "vehicles": vehicles}
-
-
 
 
 def _build_techtrees() -> dict:
