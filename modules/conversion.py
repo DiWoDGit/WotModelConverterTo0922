@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 from modules import config
 from modules import conversion_engine, xml_converter
 from modules.hashing import directory_hashes, read_json, write_json_atomic
-from modules.localization import read_po, domains_from_po
+from modules.localization import read_po, write_po, domains_from_po
 
 
 def _source_digest(source: Path, sha_data: dict) -> str:
@@ -131,7 +131,22 @@ def _reshape_output(
             (temporary / "text.mo").write_bytes(xml_converter._write_gnu_mo_catalog(all_messages))
 
         if (source / "text.po").is_file():
-            shutil.copy2(source / "text.po", temporary / "text.po")
+            entries = read_po((source / "text.po").read_bytes())
+            source_list = source / "list.xml"
+            if source_list.is_file():
+                for ref in xml_converter._extract_list_localization_refs(source_list.read_bytes()):
+                    original_key = (ref["domain"], ref["msgid"])
+                    translated = entries.get(original_key)
+                    if translated is None:
+                        translated = next(
+                            (value for (domain, msgid), value in entries.items()
+                             if domain.casefold() == ref["domain"].casefold()
+                             and msgid == ref["msgid"]),
+                            None,
+                        )
+                    if translated is not None:
+                        entries[(model_id, ref["msgid"])] = translated
+            (temporary / "text.po").write_bytes(write_po(entries))
 
         write_json_atomic(temporary / config.CONVERTED_SHA_NAME, {
             "sha256": source_digest,
