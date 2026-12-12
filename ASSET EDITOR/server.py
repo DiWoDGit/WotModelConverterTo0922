@@ -824,10 +824,6 @@ def _id_rows() -> list[dict]:
                     continue
                 if SAFE_ID.fullmatch(model_id):
                     ids.append(model_id)
-    else:
-        input_file = config.INPUT_CSV
-        if input_file.is_file():
-            ids = model_converter.read_model_ids(input_file)
     result = []
     for model_id in sorted(set(ids), key=str.casefold):
         extracted = (config.EXTRACTED_DIR / f"{model_id}.zip").is_file()
@@ -1915,7 +1911,9 @@ def _build_techtrees() -> dict:
 
 
 def _run_extract():
-    generated = extractor.generate_extract_csv()
+    generated = None
+    if not config.EXTRACT_CSV.is_file():
+        generated = extractor.generate_extract_csv()
     _clear_source_icon_cache()
     extracted = extractor.extract_all()
     return {"ids": generated, "extraction": extracted}
@@ -2076,6 +2074,7 @@ def _api_status() -> dict:
         "extracted": sum(1 for row in ids if row["extracted"]),
         "converted": sum(1 for row in ids if row["converted"]),
         "ids": len(ids),
+        "extractCsvExists": config.EXTRACT_CSV.is_file(),
         "job": _job_snapshot(),
         "settings": SETTINGS.copy(),
     }

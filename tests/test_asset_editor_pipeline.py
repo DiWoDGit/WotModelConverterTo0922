@@ -270,8 +270,48 @@ class AssetEditorFeatureTests(unittest.TestCase):
 
     def test_asset_editor_javascript_does_not_reference_undefined_triple_dollar(self):
         source = (asset_server.ASSET_DIR / "app.js").read_text(encoding="utf-8")
-        self.assertNotIn("$$$(", source)
-        self.assertIn("const $$ = (selector, root = document)", source)
+        self.assertNotIn("$$(", source)
+        self.assertIn("const $ = (selector, root = document)", source)
+
+    def test_missing_extract_csv_does_not_fall_back_to_input_csv_ids(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            extract_csv = root / "extract.csv"
+            input_csv = root / "input.csv"
+            input_csv.write_text("model_id\\nR45_IS-7\\n", encoding="utf-8")
+            with patch.object(asset_server.config, "EXTRACT_CSV", extract_csv), patch.object(
+                asset_server.config, "INPUT_CSV", input_csv
+            ):
+                self.assertEqual(asset_server._id_rows(), [])
+
+    def test_run_extract_reuses_existing_extract_csv_without_scanning_clients(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            extract_csv = Path(temporary) / "extract.csv"
+            extract_csv.write_text("ID,Client\\nR45_IS-7,RU\\n", encoding="utf-8")
+            with patch.object(asset_server.config, "EXTRACT_CSV", extract_csv), patch.object(
+                asset_server.extractor, "generate_extract_csv"
+            ) as generate, patch.object(
+                asset_server.extractor, "extract_all", return_value={"extracted": 1}
+            ) as extract:
+                result = asset_server._run_extract()
+        generate.assert_not_called()
+        extract.assert_called_once_with()
+        self.assertIsNone(result["ids"])
+        self.assertEqual(result["extraction"], {"extracted": 1})
+
+    def test_run_extract_generates_extract_csv_only_when_missing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            extract_csv = Path(temporary) / "extract.csv"
+            with patch.object(asset_server.config, "EXTRACT_CSV", extract_csv), patch.object(
+                asset_server.extractor, "generate_extract_csv", return_value={"generated": 1}
+            ) as generate, patch.object(
+                asset_server.extractor, "extract_all", return_value={"extracted": 1}
+            ) as extract:
+                result = asset_server._run_extract()
+        generate.assert_called_once_with()
+        extract.assert_called_once_with()
+        self.assertEqual(result["ids"], {"generated": 1})
+        self.assertEqual(result["extraction"], {"extracted": 1})
     def test_per_vehicle_list_and_localized_fields_are_loaded(self):
         list_root = asset_server.ET.fromstring(
             """<root><Target>

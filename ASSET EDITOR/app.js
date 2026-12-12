@@ -4,7 +4,7 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const state = {
-    tab: "sources", ids: [], marked: new Set(), selectedSource: null,
+    tab: "sources", extractCsvExists: false, ids: [], marked: new Set(), selectedSource: null,
     sourceDetail: null, converted: [], validated: [], selectedValidated: null,
     pendingConvertIds: [],
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
@@ -107,6 +107,7 @@
   }
 
   function renderStatus(status) {
+    state.extractCsvExists = !!status.extractCsvExists;
     $("#stat-ids").textContent = status.ids;
     $("#stat-extracted").textContent = status.extracted;
     $("#stat-converted").textContent = status.converted;
@@ -145,7 +146,8 @@
     $("#run-extract").disabled = !!job.running;
     $("#run-convert").disabled = !!job.running;
     $("#run-pack").disabled = !!job.running;
-    $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" : "⌕  Извлечь ID RU + EU";
+    $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" :
+      state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU";
     $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK VALIDATED";
     const key = String(job.name) + ":" + String(job.state) + ":" + String(job.finished || "");
     if (job.state && !job.running && key !== state.jobKey) {
@@ -1427,8 +1429,13 @@
     });
     bindEvents();
     emptySourceDetail();
-    await refreshStatus();
+    const status = await refreshStatus();
     await loadIds();
+    if (status && !status.extractCsvExists && window.confirm(
+      "Файл extract.csv отсутствует. Собрать список ID из клиентов RU и EU и запустить извлечение?"
+    )) {
+      await startExtract();
+    }
     const modal = $("#settings-modal");
     $("#open-settings").addEventListener("dblclick", () => { modal.hidden = false; });
     state.refreshTimer = window.setInterval(async () => {
