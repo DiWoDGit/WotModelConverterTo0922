@@ -289,21 +289,21 @@
 
       <section class="view" id="view-packing">
         <div class="section-heading">
-          <div><h2>Сборка клиента</h2><p>Финальная операция. Использует только Validated и пересобирает дерево наций и legacy-ресурсы.</p></div>
+          <div><h2>Сборка клиента</h2><p>Упаковка использует машины из таблиц 16×16: берёт архив Validated, если он есть, иначе Converted. ID ячейки записывается во внутреннее поле машины.</p></div>
         </div>
         <div class="packing-layout">
           <div class="panel packing-card">
             <div class="packing-illustration"><div class="pack-stack"><span></span><span></span><span></span><b>W</b></div></div>
             <div class="eyebrow">FINAL PIPELINE STAGE</div>
-            <h2>Pack Validated</h2>
-            <p>Папка <code>res_mods/0.9.22.0.1</code> будет полностью очищена и собрана заново. В неё попадут конвертированные ресурсы из Validated, обновлённые листы и дерево наций, а также штатные hook-файлы.</p>
+            <h2>Pack assigned vehicles</h2>
+            <p>Папка <code>res_mods/0.9.22.0.1</code> будет полностью очищена и собрана заново. В неё попадут ресурсы всех машин, назначенных в таблицах 16×16, обновлённые списки, деревья наций и штатные hook-файлы.</p>
             <div class="packing-checklist">
-              <div><span class="check-mark">✓</span><span>Validated ZIP без сжатия</span></div>
+              <div><span class="check-mark">✓</span><span>Converted / Validated ZIP без сжатия</span></div>
               <div><span class="check-mark">✓</span><span>Обновлённые vehicle и list XML</span></div>
               <div><span class="check-mark">✓</span><span>Пересборка связей дерева наций</span></div>
               <div><span class="check-mark">✓</span><span>Полная замена целевой папки res_mods</span></div>
             </div>
-            <button class="button button-primary button-large button-full" id="run-pack"><span class="button-icon">▣</span> PACK VALIDATED</button>
+            <button class="button button-primary button-large button-full" id="run-pack"><span class="button-icon">▣</span> PACK ID TABLE</button>
             <div class="packing-warning"><strong>Внимание.</strong> Существующее содержимое выбранной папки версии res_mods будет удалено перед установкой.</div>
           </div>
           <div class="packing-side">
