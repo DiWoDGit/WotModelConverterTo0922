@@ -8,7 +8,7 @@
     sourceDetail: null, converted: [], validated: [], selectedValidated: null,
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
     moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [],
-    collision: null, copyId: null, jobKey: "", refreshTimer: null
+    collision: null, model: null, copyId: null, jobKey: "", refreshTimer: null
   };
   const pageTitles = {
     sources: "Источники и конвертация", converted: "Converted archive library",
@@ -342,6 +342,7 @@
       renderValidatedList();
       renderValidatedEditor();
       await loadCollision();
+      await loadModel();
       await loadModuleLibrary();
     } catch (error) {
       toast("Не удалось открыть " + id + ": " + error.message, "error");
@@ -573,6 +574,27 @@
     }
   }
 
+  async function loadModel() {
+    const overlay = $("#model-overlay");
+    overlay.classList.remove("hidden");
+    overlay.textContent = "Загрузка модели…";
+    state.model = null;
+    try {
+      const mesh = await request("/api/model?id=" + encodeURIComponent(state.selectedValidated));
+      if (!mesh.available) {
+        overlay.textContent = mesh.reason || "Геометрия модели недоступна.";
+        drawModel();
+        return;
+      }
+      state.model = mesh;
+      overlay.classList.add("hidden");
+      drawModel();
+    } catch (error) {
+      overlay.textContent = error.message;
+      drawModel();
+    }
+  }
+
   function armorEntries() {
     if (!state.collision || !state.collision.materials) return [];
     const values = (state.editor || {}).armorValues || {};
@@ -619,8 +641,7 @@
     return [x1, y2, z2];
   }
 
-  function drawCollision() {
-    const canvas = $("#collision-canvas");
+  function drawMeshCanvas(canvas, mesh, colorResolver) {
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     const width = Math.max(1, rect.width);
@@ -633,20 +654,20 @@
     const context = canvas.getContext("2d");
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, width, height);
-    if (!state.collision || !state.collision.triangles || !state.collision.triangles.length) return;
-    const materials = armorEntries();
-    const materialMap = new Map(materials.map(item => [item.name, item.armor]));
-    const armor = materials.map(item => item.armor);
-    const minArmor = armor.length ? Math.min(...armor) : 0;
-    const maxArmor = armor.length ? Math.max(...armor) : 1;
-    const points = [];
-    state.collision.triangles.forEach(triangle => triangle.points.forEach(point => points.push(point)));
-    const minimum = [0,1,2].map(axis => Math.min(...points.map(point => point[axis])));
-    const maximum = [0,1,2].map(axis => Math.max(...points.map(point => point[axis])));
+    if (!mesh || !mesh.triangles || !mesh.triangles.length) return;
+
+    const minimum = [Infinity, Infinity, Infinity];
+    const maximum = [-Infinity, -Infinity, -Infinity];
+    mesh.triangles.forEach(triangle => triangle.points.forEach(point => {
+      for (let axis = 0; axis < 3; axis++) {
+        minimum[axis] = Math.min(minimum[axis], point[axis]);
+        maximum[axis] = Math.max(maximum[axis], point[axis]);
+      }
+    }));
     const center = minimum.map((value, axis) => (value + maximum[axis]) * .5);
-    const extent = Math.max(...maximum.map((value, axis) => value - minimum[axis])) || 1;
+    const extent = Math.max.apply(null, maximum.map((value, axis) => value - minimum[axis])) || 1;
     const factor = Math.min(width, height) * .79 / extent * camera.scale;
-    const rendered = state.collision.triangles.map(triangle => {
+    const rendered = mesh.triangles.map(triangle => {
       const rotated = triangle.points.map(point => rotatePoint(point.map((value, axis) => value - center[axis])));
       const zAverage = rotated.reduce((sum, point) => sum + point[2], 0) / 3;
       const projected = rotated.map(point => {
@@ -657,8 +678,7 @@
           height / 2 - point[1] * factor * perspective
         ];
       });
-      const value = materialMap.has(triangle.material) ? materialMap.get(triangle.material) : 0;
-      return { points: projected, depth: zAverage, material: triangle.material, armor: value };
+      return { points: projected, depth: zAverage, color: colorResolver(triangle) };
     }).sort((a, b) => a.depth - b.depth);
     rendered.forEach(triangle => {
       context.beginPath();
@@ -666,15 +686,35 @@
       context.lineTo(triangle.points[1][0], triangle.points[1][1]);
       context.lineTo(triangle.points[2][0], triangle.points[2][1]);
       context.closePath();
-      context.fillStyle = armorColor(triangle.armor, minArmor, maxArmor);
-      context.globalAlpha = .83;
+      context.fillStyle = triangle.color;
+      context.globalAlpha = .86;
       context.fill();
-      context.globalAlpha = .28;
+      context.globalAlpha = .3;
       context.strokeStyle = "#d9e3eb";
       context.lineWidth = .55;
       context.stroke();
     });
     context.globalAlpha = 1;
+  }
+
+  function drawCollision() {
+    const materials = armorEntries();
+    const materialMap = new Map(materials.map(item => [item.name, item.armor]));
+    const armor = materials.map(item => item.armor);
+    const minArmor = armor.length ? Math.min(...armor) : 0;
+    const maxArmor = armor.length ? Math.max(...armor) : 1;
+    drawMeshCanvas($("#collision-canvas"), state.collision, triangle => {
+      const value = materialMap.has(triangle.material) ? materialMap.get(triangle.material) : 0;
+      return armorColor(value, minArmor, maxArmor);
+    });
+  }
+
+  function drawModel() {
+    const palette = ["#8da7b7", "#c5a06e", "#8ba98a", "#b58e9b", "#9d98bd", "#b8b8a0"];
+    drawMeshCanvas($("#model-canvas"), state.model, triangle => {
+      const index = Number(triangle.materialIndex || 0);
+      return palette[index % palette.length];
+    });
   }
 
   async function openModernGL() {
@@ -944,29 +984,34 @@
     });
     $("#open-moderngl").addEventListener("click", openModernGL);
 
-    $("#collision-canvas").addEventListener("pointerdown", event => {
-      camera.dragging = true;
-      camera.lastX = event.clientX;
-      camera.lastY = event.clientY;
-      event.currentTarget.setPointerCapture(event.pointerId);
+    ["#collision-canvas", "#model-canvas"].forEach(selector => {
+      const canvas = $(selector);
+      canvas.addEventListener("pointerdown", event => {
+        camera.dragging = true;
+        camera.lastX = event.clientX;
+        camera.lastY = event.clientY;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      });
+      canvas.addEventListener("pointermove", event => {
+        if (!camera.dragging) return;
+        const dx = event.clientX - camera.lastX;
+        const dy = event.clientY - camera.lastY;
+        camera.lastX = event.clientX;
+        camera.lastY = event.clientY;
+        camera.yaw += dx * .009;
+        camera.pitch = Math.max(-1.35, Math.min(1.35, camera.pitch + dy * .009));
+        drawCollision();
+        drawModel();
+      });
+      canvas.addEventListener("pointerup", () => { camera.dragging = false; });
+      canvas.addEventListener("pointercancel", () => { camera.dragging = false; });
+      canvas.addEventListener("wheel", event => {
+        event.preventDefault();
+        camera.scale = Math.max(.4, Math.min(3.2, camera.scale * (event.deltaY > 0 ? .9 : 1.1)));
+        drawCollision();
+        drawModel();
+      }, { passive: false });
     });
-    $("#collision-canvas").addEventListener("pointermove", event => {
-      if (!camera.dragging) return;
-      const dx = event.clientX - camera.lastX;
-      const dy = event.clientY - camera.lastY;
-      camera.lastX = event.clientX;
-      camera.lastY = event.clientY;
-      camera.yaw += dx * .009;
-      camera.pitch = Math.max(-1.35, Math.min(1.35, camera.pitch + dy * .009));
-      drawCollision();
-    });
-    $("#collision-canvas").addEventListener("pointerup", () => { camera.dragging = false; });
-    $("#collision-canvas").addEventListener("pointercancel", () => { camera.dragging = false; });
-    $("#collision-canvas").addEventListener("wheel", event => {
-      event.preventDefault();
-      camera.scale = Math.max(.4, Math.min(3.2, camera.scale * (event.deltaY > 0 ? .9 : 1.1)));
-      drawCollision();
-    }, { passive: false });
 
     $("#refresh-tech").addEventListener("click", loadTech);
     $("#nation-selector").addEventListener("click", event => {
@@ -1017,6 +1062,7 @@
     if (window.ResizeObserver) {
       const observer = new ResizeObserver(drawCollision);
       observer.observe($("#collision-stage"));
+      observer.observe($("#model-stage"));
     } else window.addEventListener("resize", drawCollision);
   }
 
