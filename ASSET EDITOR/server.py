@@ -208,7 +208,8 @@ def _element_path(root: ET.Element, target: ET.Element) -> str:
 
 
 def _module_id(node: ET.Element) -> str:
-    return _local_name(node.tag)
+    # Preserve case-sensitive XML tag IDs used for resource and module names.
+    return node.tag.rsplit("}", 1)[-1].split(":")[-1]
 
 
 def _module_name(node: ET.Element, translations: dict) -> str:
@@ -914,50 +915,61 @@ def _find_module_in_archive(archive_path: Path, category: str, module_id: str):
     return None
 
 
-def _module_reference_nodes(vehicle_root: ET.Element, category: str):
+def _module_reference_locations(vehicle_root: ET.Element, category: str):
     category = str(category).casefold()
-    sections = {
-        "chassis": ("chassis",),
-        "engines": ("engines",),
-        "radios": ("radios",),
-        "fueltanks": ("fuelTanks",),
+    direct_sections = {
+        "chassis": "chassis",
+        "engines": "engines",
+        "radios": "radios",
+        "fueltanks": "fuelTanks",
     }
-    if category in sections:
-        section_name = sections[category][0]
+    if category in direct_sections:
+        section_name = direct_sections[category]
         section = next(
             (child for child in list(vehicle_root)
              if _local_name(child.tag).casefold() == section_name.casefold()),
             None,
         )
-        return (section, list(section) if section is not None else [])
-    if category == "turrets":
-        for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
-            section = next(
-                (child for child in list(vehicle_root)
-                 if _local_name(child.tag).casefold() == section_name.casefold()),
-                None,
-            )
-            if section is not None and list(section):
-                return section, list(section)
-        return None, []
-    if category == "guns":
-        for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
-            section = next(
-                (child for child in list(vehicle_root)
-                 if _local_name(child.tag).casefold() == section_name.casefold()),
-                None,
-            )
-            if section is None:
-                continue
+        return [(section, list(section))] if section is not None else []
+
+    locations = []
+    for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
+        section = next(
+            (child for child in list(vehicle_root)
+             if _local_name(child.tag).casefold() == section_name.casefold()),
+            None,
+        )
+        if section is None:
+            continue
+        if category == "turrets":
+            if list(section):
+                locations.append((section, list(section)))
+        elif category in {"guns", "shells"}:
             for turret in list(section):
                 guns = next(
                     (child for child in list(turret)
                      if _local_name(child.tag).casefold() == "guns"),
                     None,
                 )
-                if guns is not None:
-                    return guns, list(guns)
-    return None, []
+                if guns is None:
+                    continue
+                if category == "guns":
+                    locations.append((guns, list(guns)))
+                else:
+                    for gun in list(guns):
+                        shells = next(
+                            (child for child in list(gun)
+                             if _local_name(child.tag).casefold() == "shells"),
+                            None,
+                        )
+                        if shells is not None:
+                            locations.append((shells, list(shells)))
+    return locations
+
+
+def _module_reference_nodes(vehicle_root: ET.Element, category: str):
+    locations = _module_reference_locations(vehicle_root, category)
+    return locations[0] if locations else (None, [])
 
 
 def _replace_vehicle_module_reference(
@@ -968,49 +980,80 @@ def _replace_vehicle_module_reference(
     source_node: ET.Element,
     inline_definition: bool,
 ) -> None:
-    parent, candidates = _module_reference_nodes(vehicle_root, category)
-    if parent is None:
+    locations = _module_reference_locations(vehicle_root, category)
+    if not locations:
         raise ValueError(f"В vehicle.xml не найдена секция модулей: {category}")
+
     target_key = str(target_id or "").casefold()
-    match_index = next(
-        (index for index, node in enumerate(candidates)
-         if _module_id(node).casefold() == target_key),
-        0 if candidates else -1,
-    )
+    chosen_parent = None
+    chosen_candidates = []
+    chosen_index = -1
+    for parent, candidates in locations:
+        index = next(
+            (i for i, node in enumerate(candidates)
+             if _module_id(node).casefold() == target_key),
+            -1,
+        )
+        if index >= 0:
+            chosen_parent, chosen_candidates, chosen_index = parent, candidates, index
+            break
+
+    if chosen_parent is None:
+        chosen_parent, chosen_candidates = next(
+            (item for item in locations if item[1]),
+            locations[0],
+        )
+        chosen_index = 0 if chosen_candidates else -1
+
     source_copy = ET.fromstring(ET.tostring(source_node, encoding="utf-8"))
-    if inline_definition:
-        replacement = source_copy
-    else:
-        replacement = ET.Element(source_id)
+    replacement = source_copy if inline_definition else ET.Element(source_id)
+    if not inline_definition:
         replacement.text = "shared"
-    if match_index >= 0:
-        parent.remove(candidates[match_index])
-        parent.insert(match_index, replacement)
+
+    if chosen_index >= 0:
+        chosen_parent.remove(chosen_candidates[chosen_index])
+        chosen_parent.insert(chosen_index, replacement)
     else:
-        parent.append(replacement)
+        chosen_parent.append(replacement)
+
+
+def _replace_shared_shell(files: dict[str, bytes], source_id: str, source_node: ET.Element) -> None:
+    member = "components/shells.xml"
+    root = _xml_root(files.get(member, b"<root/>"))
+    if root is None:
+        root = ET.Element("root")
+    for record in list(root):
+        if _module_id(record).casefold() == source_id.casefold():
+            root.remove(record)
+    root.append(ET.fromstring(ET.tostring(source_node, encoding="utf-8")))
+    ET.indent(root, space="  ")
+    files[member] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
 def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: str) -> None:
     shared = editor.get("sharedModules", {})
-    if not isinstance(shared, dict):
+    if not isinstance(shared, dict) or not shared:
         return
     vehicle_root = _xml_root(files.get("vehicle.xml"))
     if vehicle_root is None:
-        return
+        raise ValueError("Нельзя заменить модуль: vehicle.xml отсутствует или повреждён")
+
     selections = editor.get("moduleSelection", {})
     if not isinstance(selections, dict):
         selections = {}
+
     for category, selected in shared.items():
         if not isinstance(selected, dict):
             continue
         category = str(category).casefold()
-        source_id = str(selected.get("moduleId") or "")
-        source_vehicle = str(selected.get("vehicleId") or "")
+        source_id = str(selected.get("moduleId") or "").strip()
+        source_vehicle = str(selected.get("vehicleId") or "").strip()
         if category not in MODULE_CATEGORIES or not source_id or not source_vehicle:
             continue
+
         source = None
         for directory in (VALIDATED_DIR, config.CONVERTED_DIR):
-            source_path = directory / f"{source_vehicle}.zip"
+            source_path = directory / f"{_safe_id(source_vehicle)}.zip"
             source = _find_module_in_archive(source_path, category, source_id)
             if source is not None:
                 break
@@ -1021,10 +1064,15 @@ def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: st
 
         target_id = str(selections.get(category) or "")
         if category in {"chassis", "turrets"}:
+            # Their full definitions are inline in vehicle.xml; component XML
+            # only stores module-name -> numeric-ID registration.
             _replace_vehicle_module_reference(
                 vehicle_root, category, target_id, source_id, source,
                 inline_definition=True,
             )
+        elif category == "shells":
+            # Shell catalogue entries are stored directly below shells.xml.
+            _replace_shared_shell(files, source_id, source)
         else:
             member = f"components/{category}.xml"
             if member not in files:
@@ -1033,7 +1081,8 @@ def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: st
             if root is None:
                 raise ValueError(f"Не удалось прочитать {member}")
             shared_section = next(
-                (node for node in list(root) if _local_name(node.tag).casefold() == "shared"),
+                (node for node in list(root)
+                 if _local_name(node.tag).casefold() == "shared"),
                 None,
             )
             if shared_section is None:
@@ -1043,50 +1092,14 @@ def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: st
                     shared_section.remove(existing)
             shared_section.append(ET.fromstring(ET.tostring(source, encoding="utf-8")))
             ET.indent(root, space="  ")
-            files[member] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+            files[member] = ET.tostring(
+                root, encoding="utf-8", xml_declaration=True
+            )
             _replace_vehicle_module_reference(
                 vehicle_root, category, target_id, source_id, source,
                 inline_definition=False,
             )
         editor.setdefault("moduleSelection", {})[category] = source_id
-
-        appearance = editor.get("appearanceOverrides", {}).get(category)
-        if appearance and category in {"guns", "turrets", "chassis"}:
-            for node in source.iter():
-                if _local_name(node.tag) in {
-                    "undamaged", "damaged", "destroyed", "model",
-                    "visual", "appearance", "modelname", "visualname",
-                } and not list(node):
-                    node.text = str(appearance)
-            if category in {"chassis", "turrets"}:
-                # The inline definition itself is the current vehicle module.
-                parent, candidates = _module_reference_nodes(vehicle_root, category)
-                for candidate in candidates:
-                    if _module_id(candidate).casefold() == source_id.casefold():
-                        for child in candidate.iter():
-                            if _local_name(child.tag) in {
-                                "undamaged", "damaged", "destroyed", "model",
-                                "visual", "appearance", "modelname", "visualname",
-                            } and not list(child):
-                                child.text = str(appearance)
-            elif member in files:
-                root = _xml_root(files[member])
-                if root is not None:
-                    section = next(
-                        (node for node in list(root) if _local_name(node.tag).casefold() == "shared"),
-                        None,
-                    )
-                    if section is not None:
-                        for candidate in list(section):
-                            if _module_id(candidate).casefold() == source_id.casefold():
-                                for child in candidate.iter():
-                                    if _local_name(child.tag) in {
-                                        "undamaged", "damaged", "destroyed", "model",
-                                        "visual", "appearance", "modelname", "visualname",
-                                    } and not list(child):
-                                        child.text = str(appearance)
-                        ET.indent(root, space="  ")
-                        files[member] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
     ET.indent(vehicle_root, space="  ")
     files["vehicle.xml"] = ET.tostring(
