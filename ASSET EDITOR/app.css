@@ -435,6 +435,11 @@ p { color: var(--muted); line-height: 1.55; }
 
 @media (max-width: 1350px) {
   .module-tree-support { grid-template-columns: repeat(2,minmax(145px,1fr)); }
-  .module-tree-progression { grid-template-columns: minmax(125px,1fr) 16px minmax(125px,1fr); }
-  .module-tree-progression .module-tree-connector:nth-of-type(4) { display: none; }
+  .module-tree-progression { grid-template-columns: repeat(4,minmax(125px,1fr)); gap: 18px; }
+  .module-tree-progression .module-tree-connector { display: none; }
+  .module-tree-progression .module-tree-branch { position: relative; }
+  .module-tree-progression .module-tree-branch:not(:last-of-type):after {
+    content: "→"; position: absolute; right: -17px; top: 50%;
+    transform: translateY(-50%); color: var(--accent-bright); font-size: 19px;
+  }
 }
