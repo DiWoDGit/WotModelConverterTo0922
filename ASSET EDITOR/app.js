@@ -934,6 +934,8 @@
   }
 
   async function loadTech() {
+    if (state.techDirty && !window.confirm("Есть несохранённые координаты дерева. Обновить и отменить эти изменения?")) return;
+    state.techDirty = false;
     try {
       const result = await request("/api/tech");
       renderNationSelector(result.nations || []);
@@ -959,8 +961,12 @@
   }
 
   async function selectNation(nation) {
+    if (state.techDirty && nation !== state.selectedNation) {
+      if (!window.confirm("Есть несохранённые координаты текущей нации. Переключиться без сохранения?")) return;
+      state.techDirty = false;
+    }
     state.selectedNation = nation;
-    $$(".nation-button").forEach(button => button.classList.toggle("active", button.dataset.nation === nation));
+    $(".nation-button").forEach(button => button.classList.toggle("active", button.dataset.nation === nation));
     try {
       const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
       state.techRows = result.vehicles || [];
