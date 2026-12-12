@@ -145,6 +145,114 @@ def _reshape_output(
             shutil.rmtree(temporary, ignore_errors=True)
 
 
+
+def _materialize_shared_textures(
+    extracted_dir: Path,
+    source: Path,
+    shared_textures: dict[str, str],
+) -> None:
+    """Copy the selected vehicle's shared DDS resources into its staging tree."""
+    if not shared_textures:
+        return
+    shared_archive = Path(extracted_dir) / "_shared.dds.zip"
+    if not shared_archive.is_file():
+        raise FileNotFoundError("Extracted shared texture archive _shared.dds.zip is missing")
+    with zipfile.ZipFile(shared_archive, "r") as archive:
+        members = set(archive.namelist())
+        for member, expected_hash in shared_textures.items():
+            if member not in members:
+                raise FileNotFoundError(f"Shared texture is missing: {member}")
+            payload = archive.read(member)
+            import hashlib
+            actual_hash = hashlib.sha256(payload).hexdigest()
+            if expected_hash and actual_hash != expected_hash:
+                raise ValueError(f"Shared texture hash mismatch: {member}")
+            relative = PurePosixPath(member)
+            if relative.is_absolute() or ".." in relative.parts:
+                raise ValueError(f"Unsafe shared texture path: {member}")
+            target = source.joinpath(*relative.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(payload)
+
+
+def _promote_shared_modules(destination: Path) -> None:
+    """Store every non-chassis module definition in the component shared catalog."""
+    vehicle_path = destination / "vehicle.xml"
+    if not vehicle_path.is_file():
+        return
+    try:
+        vehicle_root = ET.fromstring(vehicle_path.read_bytes())
+    except ET.ParseError:
+        return
+
+    references = xml_converter._component_refs_from_vehicle_config(vehicle_root)
+    shared_categories = {
+        "engines", "guns", "radios", "fueltanks", "shells", "turrets"
+    }
+    components_dir = destination / "components"
+
+    for category in sorted(shared_categories):
+        component_path = components_dir / f"{category}.xml"
+        component_root = None
+        if component_path.is_file():
+            try:
+                component_root = ET.fromstring(component_path.read_bytes())
+            except ET.ParseError:
+                component_root = None
+        if component_root is None:
+            component_root = ET.Element("root")
+
+        shared = next(
+            (
+                child for child in list(component_root)
+                if child.tag.rsplit("}", 1)[-1].casefold() == "shared"
+            ),
+            None,
+        )
+        if shared is None:
+            shared = ET.SubElement(component_root, "shared")
+
+        known = {
+            child.tag.rsplit("}", 1)[-1].casefold()
+            for child in list(shared)
+        }
+        module_refs = references.get(category, {})
+        for module_ref in module_refs.values():
+            if not list(module_ref):
+                continue
+            module_id = module_ref.tag.rsplit("}", 1)[-1]
+            if module_id.casefold() not in known:
+                shared.append(ET.fromstring(ET.tostring(module_ref, encoding="utf-8")))
+                known.add(module_id.casefold())
+            module_ref.clear()
+            module_ref.text = "shared"
+
+        # Component definitions emitted at the root are vehicle-local until
+        # they are moved under <shared>. Keep ID maps and metadata untouched.
+        for child in list(component_root):
+            local_tag = child.tag.rsplit("}", 1)[-1].casefold()
+            if child is shared or local_tag in {"ids", "icons", "xmlref"}:
+                continue
+            module_id = child.tag.rsplit("}", 1)[-1]
+            if module_id.casefold() not in known:
+                component_root.remove(child)
+                shared.append(child)
+                known.add(module_id.casefold())
+            else:
+                component_root.remove(child)
+
+        if len(list(shared)) or component_path.is_file():
+            components_dir.mkdir(parents=True, exist_ok=True)
+            ET.indent(component_root, space="  ")
+            component_path.write_bytes(
+                ET.tostring(component_root, encoding="utf-8", xml_declaration=True)
+            )
+
+    ET.indent(vehicle_root, space="  ")
+    vehicle_path.write_bytes(
+        ET.tostring(vehicle_root, encoding="utf-8", xml_declaration=True)
+    )
+
 def _clear_directory(path: Path) -> None:
     """Remove only the generated output directory, never the Extracted source tree."""
     if path.is_symlink() or path.is_file():
@@ -222,6 +330,7 @@ def convert_all(
     converted_dir: Path | None = None,
     input_csv: Path | None = None,
     clean_output: bool = True,
+    force: bool = False,
 ) -> dict:
     extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
@@ -268,24 +377,39 @@ def convert_all(
                 if source_archive.is_file():
                     source_sha_data = _read_zip_manifest(source_archive)
                     source_hashes = source_sha_data.get("files", {})
+                    shared_textures = source_sha_data.get("shared_textures", {})
                     metadata = source_sha_data.get("metadata", {})
                     if not isinstance(source_hashes, dict) or not source_hashes:
                         raise ValueError("missing or invalid Extracted zip manifest")
-                    source_digest = _digest_from_hashes(source_hashes, metadata)
+                    if not isinstance(shared_textures, dict):
+                        shared_textures = {}
+                    source_digest = _digest_from_hashes(
+                        {**source_hashes, **shared_textures}, metadata
+                    )
                     source = temporary_root / "extracted"
                     source.mkdir(parents=True, exist_ok=True)
                     _extract_zip_safely(source_archive, source)
+                    _materialize_shared_textures(extracted_dir, source, shared_textures)
                 else:
-                    source = source_folder
-                    source_sha_data = read_json(source / config.EXTRACTED_SHA_NAME)
+                    source_sha_data = read_json(source_folder / config.EXTRACTED_SHA_NAME)
                     if not source_sha_data.get("files"):
                         raise ValueError("missing or invalid Extracted sha.json")
                     metadata = source_sha_data.get("metadata", {})
-                    source_digest = _source_digest(source, source_sha_data)
+                    shared_textures = source_sha_data.get("shared_textures", {})
+                    if not isinstance(shared_textures, dict):
+                        shared_textures = {}
+                    source_digest = _digest_from_hashes(
+                        {**source_sha_data.get("files", {}), **shared_textures}, metadata
+                    )
+                    # Never materialize shared resources into the user's Extracted folder.
+                    source = temporary_root / "extracted"
+                    shutil.copytree(source_folder, source)
+                    _materialize_shared_textures(extracted_dir, source, shared_textures)
 
                 current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
                 if (
-                    current.get("sha256") == source_digest
+                    not force
+                    and current.get("sha256") == source_digest
                     and current.get("metadata") == metadata
                 ):
                     summary["unchanged"] += 1
@@ -311,6 +435,7 @@ def convert_all(
                     engine_output, reshaped_output, model_id, metadata,
                     source, source_digest,
                 )
+                _promote_shared_modules(reshaped_output)
                 _write_converted_archive(
                     reshaped_output, converted_archive, source_digest, metadata
                 )

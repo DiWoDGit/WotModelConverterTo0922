@@ -324,3 +324,122 @@ p { color: var(--muted); line-height: 1.55; }
 }
 
 .vehicle-card-short { color: #b6a17f; font-size: 9px; margin: -2px 0 7px; min-height: 12px; }
+
+
+/* Vehicle archive removal */
+.list-header, .vehicle-row { grid-template-columns: minmax(0,1fr) 90px 58px 26px; }
+.remove-archive-button, .row-remove-button, .card-remove-button {
+  display: grid; place-items: center; border: 1px solid #654047; border-radius: 5px;
+  color: #e8a2a4; background: rgba(132,55,64,.18); font-size: 15px; line-height: 1;
+}
+.remove-archive-button { width: 23px; height: 23px; padding: 0; }
+.remove-archive-button:hover, .row-remove-button:hover, .card-remove-button:hover {
+  color: #fff; background: #8c3e45; border-color: #b65b63;
+}
+.vehicle-card { position: relative; }
+.card-remove-button { position: absolute; top: 8px; right: 8px; width: 27px; height: 27px; }
+.row-remove-button { flex: 0 0 25px; width: 25px; height: 25px; padding: 0; }
+.validated-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.validated-row-copy { min-width: 0; flex: 1; }
+
+/* Nation tech tree board */
+.tree-legend .legend-dot.origin { background: var(--accent-bright); }
+.tree-legend .legend-dot.placed { background: var(--green); }
+.tech-board-panel { overflow: hidden; margin-bottom: 14px; }
+.tech-grid-scroll {
+  overflow: auto; max-height: min(62vh, 690px); min-height: 360px;
+  background: #10161d; scrollbar-gutter: stable;
+}
+.tech-grid {
+  display: grid; width: max-content; min-width: 100%;
+  grid-auto-rows: minmax(108px, auto); background: #111820;
+}
+.tech-grid-corner, .tech-grid-column-header, .tech-grid-row-header {
+  display: grid; place-items: center; color: #9aa8b7; background: #202a35;
+  border-right: 1px solid #364251; border-bottom: 1px solid #364251;
+  font: 10px "Consolas", monospace; position: sticky; z-index: 3;
+}
+.tech-grid-corner { top: 0; left: 0; z-index: 6; min-height: 30px; color: var(--accent-bright); }
+.tech-grid-column-header { top: 0; min-height: 30px; }
+.tech-grid-row-header { left: 0; min-height: 108px; background: #1b2530; }
+.tech-grid-cell {
+  min-width: 178px; min-height: 108px; padding: 7px; position: relative;
+  border-right: 1px solid #25313d; border-bottom: 1px solid #25313d;
+  background: #151d26; transition: background .12s, border-color .12s;
+}
+.tech-grid-cell:nth-child(odd) { background: #17212b; }
+.tech-grid-cell.origin-cell {
+  background: rgba(198,154,85,.10); outline: 2px solid #c69a55; outline-offset: -2px;
+}
+.tech-grid-cell.origin-cell:before {
+  content: "START · 1 : 1"; display: block; color: var(--accent-bright);
+  font: 8px "Consolas", monospace; letter-spacing: .1em; margin: 0 0 5px;
+}
+.tech-grid-cell.drop-target { background: rgba(103,183,140,.16); border-color: var(--green); }
+.tech-cell-coordinates {
+  position: absolute; right: 6px; top: 5px; color: #586879; font: 8px "Consolas", monospace;
+}
+.tech-grid-cell.origin-cell .tech-cell-coordinates { top: 22px; }
+.tech-cell-empty { display: block; margin-top: 37px; text-align: center; color: #526170; font-size: 9px; }
+.tech-cell-vehicle {
+  position: relative; z-index: 1; margin: 18px 0 2px; padding: 7px;
+  border: 1px solid #465565; border-radius: 5px; background: #263441;
+  min-width: 0; display: flex; flex-direction: column; gap: 5px;
+}
+.tech-cell-vehicle strong {
+  color: #e5edf5; font-size: 10px; line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tech-cell-vehicle span { color: #91a1b1; font: 8px "Consolas", monospace; overflow: hidden; text-overflow: ellipsis; }
+.tech-pool-panel { overflow: hidden; }
+.tech-pool-search { width: min(260px, 35vw); }
+.tech-vehicle-pool {
+  display: grid; grid-template-columns: repeat(auto-fill,minmax(230px,1fr));
+  gap: 9px; padding: 13px; max-height: 430px; overflow: auto;
+}
+.tech-pool-card {
+  min-width: 0; display: flex; align-items: center; gap: 10px;
+  padding: 8px; background: #1b2530; border: 1px solid #354354; border-radius: 7px;
+  cursor: grab; user-select: none; transition: .14s ease;
+}
+.tech-pool-card:hover { border-color: #8f754f; background: #232f3b; transform: translateY(-1px); }
+.tech-pool-card:active { cursor: grabbing; }
+.tech-pool-image {
+  flex: 0 0 76px; width: 76px; height: 52px; border-radius: 4px;
+  display: grid; place-items: center; background: #121922; overflow: hidden;
+}
+.tech-pool-image img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tech-pool-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.tech-pool-copy strong { color: #e2eaf2; font-size: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tech-pool-copy span { color: var(--accent-bright); font: 8px "Consolas", monospace; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tech-pool-copy small { color: #758596; font-size: 8px; }
+.tech-drag-grip { color: #8090a1; font-size: 15px; letter-spacing: -3px; padding: 0 3px; }
+
+/* Explicit module progression instead of disconnected category cards */
+.module-tree-grid { display: block; }
+.module-tree-support {
+  display: grid; grid-template-columns: repeat(3,minmax(165px,1fr)); gap: 8px;
+  margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #2a3744;
+}
+.module-tree-progression {
+  display: grid; grid-template-columns: minmax(145px,1fr) 24px minmax(145px,1fr) 24px minmax(145px,1fr) 24px minmax(145px,1fr);
+  gap: 5px; align-items: center;
+}
+.module-tree-connector { color: var(--accent-bright); text-align: center; font-size: 21px; }
+.module-tree-branch { min-width: 0; height: 100%; }
+.module-tree-branch-title { justify-content: flex-start; }
+.module-tree-branch-title small { margin-left: auto; color: #8292a3; font: 8px "Consolas", monospace; }
+.module-tree-nodes { flex-direction: column; align-items: stretch; }
+.module-tree-node { width: 100%; min-height: 35px; }
+.module-tree-node.selected-module { border-color: #538b70; box-shadow: inset 2px 0 var(--green); }
+
+@media (max-width: 1350px) {
+  .module-tree-support { grid-template-columns: repeat(2,minmax(145px,1fr)); }
+  .module-tree-progression { grid-template-columns: repeat(4,minmax(125px,1fr)); gap: 18px; }
+  .module-tree-progression .module-tree-connector { display: none; }
+  .module-tree-progression .module-tree-branch { position: relative; }
+  .module-tree-progression .module-tree-branch:not(:last-of-type):after {
+    content: "→"; position: absolute; right: -17px; top: 50%;
+    transform: translateY(-50%); color: var(--accent-bright); font-size: 19px;
+  }
+}

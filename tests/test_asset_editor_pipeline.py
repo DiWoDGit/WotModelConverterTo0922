@@ -88,6 +88,46 @@ class AssetEditorArchiveTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     packaging._technical_identity(archive, "R155_Object_277")
 
+    def test_shared_module_selection_reads_nested_turret_gun_and_shell_ids(self):
+        vehicle = asset_server.ET.fromstring(
+            """<root><turrets0><Turret_A>shared</Turret_A></turrets0></root>"""
+        )
+        components = {
+            "components/turrets.xml": b"""<root><shared><Turret_A><guns>
+                <Gun_A>shared</Gun_A>
+            </guns></Turret_A></shared></root>""",
+            "components/guns.xml": b"""<root><shared><Gun_A><shells>
+                <Shell_A>shared</Shell_A>
+            </shells></Gun_A></shared></root>""",
+        }
+        selections = asset_server._vehicle_module_selections(vehicle, components)
+        self.assertEqual(
+            selections,
+            {"turrets": "Turret_A", "guns": "Gun_A", "shells": "Shell_A"},
+        )
+
+    def test_shared_gun_and_shell_references_update_inside_parent_modules(self):
+        files = {
+            "components/turrets.xml": b"""<root><shared><Turret_A><guns>
+                <Gun_A>shared</Gun_A>
+            </guns></Turret_A></shared></root>""",
+            "components/guns.xml": b"""<root><shared><Gun_A><shells>
+                <Shell_A>shared</Shell_A>
+            </shells></Gun_A></shared></root>""",
+        }
+        asset_server._replace_nested_shared_reference(
+            files, "turrets", "Turret_A", "guns", "Gun_A", "Gun_B"
+        )
+        asset_server._replace_nested_shared_reference(
+            files, "guns", "Gun_A", "shells", "Shell_A", "Shell_B"
+        )
+        turret_root = asset_server.ET.fromstring(files["components/turrets.xml"])
+        gun_root = asset_server.ET.fromstring(files["components/guns.xml"])
+        self.assertEqual(turret_root.findtext("shared/Turret_A/guns/Gun_B"), "shared")
+        self.assertEqual(gun_root.findtext("shared/Gun_A/shells/Shell_B"), "shared")
+        self.assertIsNone(turret_root.find("shared/Turret_A/guns/Gun_A"))
+        self.assertIsNone(gun_root.find("shared/Gun_A/shells/Shell_A"))
+
     def test_job_log_writer_flushes_each_complete_line(self):
         written = []
         with patch.object(asset_server, "_append_log", side_effect=written.append):
