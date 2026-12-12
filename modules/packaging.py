@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -274,11 +275,56 @@ def install_hook_files(res_mods_version: Path | None = None) -> int:
     return installed
 
 
+def _validate_technical_ids(converted_dir: Path, model_ids: list[str]) -> None:
+    seen: dict[str, str] = {}
+    for model_id in model_ids:
+        archive_path = converted_dir / f"{model_id}.zip"
+        if not archive_path.is_file():
+            continue
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            technical_id = _technical_identity(archive, model_id)
+        key = technical_id.casefold()
+        previous = seen.get(key)
+        if previous is not None and previous.casefold() != model_id.casefold():
+            raise ValueError(
+                f"Technical ID {technical_id!r} is assigned to both "
+                f"{previous!r} and {model_id!r}"
+            )
+        seen[key] = model_id
+
+
+def _remove_path(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+
+
+def _replace_directory(source: Path, destination: Path) -> None:
+    """Replace a directory on the same volume and restore the old one on failure."""
+    backup = destination.with_name(
+        f".{destination.name}.backup-{os.getpid()}"
+    )
+    _remove_path(backup)
+    had_destination = destination.exists() or destination.is_symlink()
+    if had_destination:
+        os.replace(destination, backup)
+    try:
+        os.replace(source, destination)
+    except Exception:
+        if had_destination and backup.exists() and not destination.exists():
+            os.replace(backup, destination)
+        raise
+    else:
+        _remove_path(backup)
+
+
 def pack_all(
     converted_dir: Path | None = None,
     res_mods_version: Path | None = None,
     old_packages_dir: Path | None = None,
     input_csv: Path | None = None,
+    clean_res_mods_root: bool = False,
 ) -> int:
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     res_mods_version = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)
@@ -293,6 +339,40 @@ def pack_all(
     if not old_packages_dir.is_dir():
         raise FileNotFoundError(f"Legacy packages directory not found: {old_packages_dir}")
     tree_files = _selected_techtree_files()
+    _validate_technical_ids(converted_dir, model_ids)
+
+    if clean_res_mods_root:
+        res_mods_root = res_mods_version.parent
+        if res_mods_root.name.casefold() != "res_mods":
+            raise ValueError(
+                "Full res_mods replacement requires res_mods_version to be "
+                "a direct child of the res_mods directory"
+            )
+        client_root = res_mods_root.parent
+        client_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix=".wot_pack_", dir=client_root
+        ) as temporary:
+            temporary_root = Path(temporary)
+            staging = temporary_root / "legacy_layout"
+            staging.mkdir(parents=True, exist_ok=True)
+            count = _assemble_converted(converted_dir, staging, model_ids)
+            if not count:
+                raise ValueError("No converted vehicles were found to pack")
+
+            staged_res_mods = temporary_root / "res_mods"
+            staged_version = staged_res_mods / res_mods_version.name
+            hook_count = install_hook_files(staged_version)
+            print(f"[HOOK] installed={hook_count}; modified XML files override original by filename")
+            result = pack_engine.run(
+                output_dir=staging,
+                res_mods_version=staged_version,
+                old_packages_dir=old_packages_dir,
+                source_catalog_dir=converted_dir,
+            )
+            _replace_directory(staged_res_mods, res_mods_root)
+            print(f"[PACK] replaced complete res_mods directory: {res_mods_root}")
+            return result
 
     with tempfile.TemporaryDirectory(prefix="wot_pack_") as temporary:
         staging = Path(temporary) / "legacy_layout"
