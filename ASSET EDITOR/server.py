@@ -501,6 +501,44 @@ def _replace_numeric_field(root, names: set[str], value) -> bool:
     return False
 
 
+def _apply_appearance_overrides(files: dict[str, bytes], editor: dict) -> None:
+    overrides = editor.get("appearanceOverrides", {})
+    selections = editor.get("moduleSelection", {})
+    if not isinstance(overrides, dict) or not isinstance(selections, dict):
+        return
+    for category in ("chassis", "guns", "turrets"):
+        appearance = str(overrides.get(category) or "").strip()
+        if not appearance:
+            continue
+        filename = f"components/{category}.xml"
+        if filename not in files:
+            continue
+        root = _xml_root(files[filename])
+        if root is None:
+            continue
+        selected_id = str(selections.get(category) or "").casefold()
+        records = list(root)
+        if not selected_id and len(records) == 1:
+            selected_id = records[0].tag.rsplit("}", 1)[-1].casefold()
+        changed = False
+        for record in records:
+            module_id = ""
+            for child in record.iter():
+                if _local_name(child.tag) == "id" and child.text:
+                    module_id = child.text.strip().casefold()
+                    break
+            module_id = module_id or record.tag.rsplit("}", 1)[-1].casefold()
+            if module_id != selected_id:
+                continue
+            for node in record.iter():
+                if _local_name(node.tag) in {"undamaged", "damaged", "model", "visual", "appearance"} and not list(node):
+                    node.text = appearance
+                    changed = True
+        if changed:
+            ET.indent(root, space="  ")
+            files[filename] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
 def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: str) -> None:
     vehicle_root = _xml_root(files.get("vehicle.xml"))
     list_root = _xml_root(files.get("list.xml"))
@@ -668,11 +706,12 @@ def _save_validated(model_id: str, editor: dict) -> dict:
         "textId", "technicalId", "name", "shortName", "description", "role",
         "tier", "nation", "purchasePrice", "researchExperience", "nextVehicleId",
         "gridRow", "gridColumn", "sharedModules", "moduleValues",
-        "appearanceOverrides", "gunSettings", "armorValues",
+        "appearanceOverrides", "moduleSelection", "gunSettings", "armorValues",
     }
     existing.update({key: value for key, value in editor.items() if key in allowed})
     existing["archiveId"] = model_id
     _apply_shared_modules(files, existing, model_id)
+    _apply_appearance_overrides(files, existing)
     _apply_editor_to_files(files, existing, model_id)
     files[EDITOR_MEMBER] = json.dumps(
         existing, ensure_ascii=False, indent=2
@@ -985,6 +1024,25 @@ def _append_log(message: str) -> None:
         JOB["log"] = JOB["log"][-500:]
 
 
+class _JobLogWriter:
+    def __init__(self):
+        self.pending = ""
+
+    def write(self, value):
+        text = str(value)
+        self.pending += text
+        while "\\n" in self.pending:
+            line, self.pending = self.pending.split("\\n", 1)
+            if line:
+                _append_log(line)
+        return len(text)
+
+    def flush(self):
+        if self.pending:
+            _append_log(self.pending)
+            self.pending = ""
+
+
 def _start_job(name: str, operation) -> bool:
     with LOCK:
         if JOB["running"]:
@@ -996,16 +1054,16 @@ def _start_job(name: str, operation) -> bool:
         })
 
     def worker():
-        buffer = io.StringIO()
+        logger = _JobLogWriter()
         try:
-            with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(buffer):
+            with contextlib.redirect_stdout(logger), contextlib.redirect_stderr(logger):
                 result = operation()
-            _append_log(buffer.getvalue())
+            logger.flush()
             with LOCK:
                 JOB["state"] = "done"
                 JOB["result"] = result
         except Exception as exc:
-            _append_log(buffer.getvalue())
+            logger.flush()
             _append_log(f"{type(exc).__name__}: {exc}")
             with LOCK:
                 JOB["state"] = "error"
