@@ -11,7 +11,10 @@
     czech:'CZECH',sweden:'SWEDEN',china:'CHINA',japan:'JAPAN',
     italy:'ITALY',poland:'POLAND'
   };
-  var ROMAN = ['', 'I','II','III','IV','V','VI','VII','VIII','IX','X'];
+  var LEVEL_IMAGES = {
+    '1':16,'2':18,'3':20,'4':22,'5':24,
+    '6':26,'7':28,'8':30,'9':32,'10':34
+  };
   var state = {nations:[],nation:null,tree:null,nodes:[],requests:{},nextId:1,selectedNode:null};
   var stage = document.getElementById('stage');
   var viewport = document.getElementById('tree-viewport');
@@ -344,10 +347,18 @@
     };
     box.appendChild(skin);
 
-    var level = document.createElement('span');
+    var level = document.createElement('img');
     level.className = 'node-level';
-    level.appendChild(document.createTextNode(ROMAN[Number(node.level)] || String(node.level || '')));
-    box.appendChild(level);
+    var levelImage = LEVEL_IMAGES[String(Number(node.level))];
+    if (levelImage) {
+      level.src = 'assets/images/' + levelImage + '.png';
+      level.onerror = function () {
+        reportError('ERROR', 'NATIVE TIER IMAGE FAILED TO LOAD level=' +
+          String(node.level) + ' src=' + String(this.src));
+        this.style.display = 'none';
+      };
+      box.appendChild(level);
+    }
 
     var name = document.createElement('span');
     name.className = 'node-name';
@@ -458,7 +469,7 @@
 
   reportError('INFO', 'HTML TECH TREE PAGE LOADED url=' + window.location.href +
     ' userAgent=' + navigator.userAgent);
-  reportError('INFO', 'HTML TECH TREE SWF GEOMETRY nationTab=111x68 nodeCanvas=251x143 nodeBounds=128x36 actionCanvas=114x57');
+  reportError('INFO', 'HTML TECH TREE SWF GEOMETRY nationTab=111x68 nodeCanvas=251x143 nodeBounds=128x36 actionCanvas=114x57 tierImages=assets/images/16-34.png');
   reportError('INFO', 'HTML INITIALIZATION: requesting available nations from Python');
   request('get_nations', {});
 })();

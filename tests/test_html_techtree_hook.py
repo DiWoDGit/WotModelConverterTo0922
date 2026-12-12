@@ -121,6 +121,9 @@ class HtmlTechTreeHookTests(unittest.TestCase):
         self.assertIn("maxX + 128", js)
         self.assertIn("maxY + 54", js)
         self.assertIn("NODE SWF SPRITE FAILED TO LOAD", js)
+        self.assertIn("LEVEL_IMAGES", js)
+        self.assertIn("'10':34", js)
+        self.assertIn("NATIVE TIER IMAGE FAILED TO LOAD", js)
 
     def test_native_swf_layout_dimensions_and_asset_paths(self):
         css = (ROOT / "hook" / "techtree" / "html" / "techtree.css").read_text(encoding="utf-8")

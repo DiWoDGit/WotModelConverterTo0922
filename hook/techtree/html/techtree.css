@@ -16,7 +16,7 @@ body{font-family:Arial,Helvetica,sans-serif;color:#d9d4c7}
 .tree-node{position:absolute;width:128px;height:54px;cursor:pointer;color:#e5dfd1}
 .tree-node .node-skin{position:absolute;left:-62px;top:-54px;width:251px;height:143px;pointer-events:none}
 .tree-node .node-name{position:absolute;left:28px;top:7px;right:5px;height:13px;font-size:10px;font-weight:bold;line-height:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:1px 1px 2px #000;pointer-events:none}
-.tree-node .node-level{position:absolute;left:4px;top:7px;width:21px;height:13px;text-align:center;font-size:9px;font-weight:bold;line-height:13px;color:#f0e9d8;text-shadow:1px 1px 2px #000;background:rgba(15,15,13,.4);pointer-events:none}
+.tree-node .node-level{position:absolute;left:4px;top:5px;width:auto;height:auto;display:block;pointer-events:none}
 .tree-node .vehicle-icon{position:absolute;left:51px;top:20px;width:75px;height:17px;pointer-events:none}
 .tree-node .node-xp{position:absolute;left:31px;top:30px;width:67px;height:11px;text-align:center;font-size:8px;line-height:10px;color:#b9b19c;text-shadow:1px 1px 1px #000;pointer-events:none}
 .tree-node .node-action{position:absolute;left:-19px;top:16px;width:114px;height:57px;border:0;background:transparent url("assets/nodes/button/1.png") no-repeat 0 0;background-size:114px 57px;color:#e6dec6;text-align:center;font-size:9px;font-weight:bold;line-height:18px;text-shadow:1px 1px 2px #000;cursor:pointer;padding:20px 0 0 0}
