@@ -1237,15 +1237,51 @@
       const button = event.target.closest("[data-nation]");
       if (button) selectNation(button.dataset.nation);
     });
-    $("#tech-table-body").addEventListener("input", event => {
-      const row = event.target.closest("[data-tech-id]");
-      const input = event.target.closest("[data-tech-field]");
-      if (!row || !input) return;
-      const vehicle = state.techRows.find(item => item.id === row.dataset.techId);
-      if (!vehicle) return;
-      const field = input.dataset.techField;
-      vehicle[field] = ["tier", "purchasePrice", "researchExperience", "gridRow", "gridColumn"].includes(field)
-        ? Number(input.value || 0) : input.value;
+    $("#tech-card-search").addEventListener("input", event => {
+      state.techSearch = event.target.value || "";
+      renderTechBoard();
+    });
+    $("#tech-vehicle-pool").addEventListener("dragstart", event => {
+      const card = event.target.closest("[data-tech-card-id]");
+      if (!card || !event.dataTransfer) return;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", card.dataset.techCardId);
+    });
+    $("#tech-grid").addEventListener("dragover", event => {
+      const cell = event.target.closest("[data-cell-row]");
+      if (!cell) return;
+      event.preventDefault();
+      cell.classList.add("drop-target");
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    });
+    $("#tech-grid").addEventListener("dragleave", event => {
+      const cell = event.target.closest("[data-cell-row]");
+      if (cell && !cell.contains(event.relatedTarget)) cell.classList.remove("drop-target");
+    });
+    $("#tech-grid").addEventListener("drop", event => {
+      const cell = event.target.closest("[data-cell-row]");
+      if (!cell) return;
+      event.preventDefault();
+      cell.classList.remove("drop-target");
+      const id = event.dataTransfer && event.dataTransfer.getData("text/plain");
+      const moved = state.techRows.find(item => item.id === id);
+      if (!moved) return;
+      const nextRow = Number(cell.dataset.cellRow);
+      const nextColumn = Number(cell.dataset.cellColumn);
+      const previousRow = Math.max(1, Number(moved.gridRow) || 1);
+      const previousColumn = Math.max(1, Number(moved.gridColumn) || 1);
+      state.techRows.forEach(item => {
+        if (item.id !== moved.id &&
+            Number(item.gridRow || 1) === nextRow &&
+            Number(item.gridColumn || 1) === nextColumn) {
+          item.gridRow = previousRow;
+          item.gridColumn = previousColumn;
+        }
+      });
+      moved.gridRow = nextRow;
+      moved.gridColumn = nextColumn;
+      state.techDirty = true;
+      renderTechBoard();
     });
     $("#save-tech").addEventListener("click", saveTech);
 
