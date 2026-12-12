@@ -498,6 +498,33 @@ def _replace_text_field(root, tags: set[str], value: str, translations: dict) ->
     return updated
 
 
+def _replace_vector_field(root, names: set[str], values: dict) -> bool:
+    if root is None:
+        return False
+    coordinates = {
+        axis: str(values.get(axis, 0))
+        for axis in ("x", "y", "z")
+    }
+    text_value = " ".join(coordinates[axis] for axis in ("x", "y", "z"))
+    for node in root.iter():
+        if _local_name(node.tag) not in names:
+            continue
+        children = {_local_name(child.tag): child for child in list(node)}
+        if all(axis in children for axis in ("x", "y", "z")):
+            for axis in ("x", "y", "z"):
+                children[axis].text = coordinates[axis]
+        else:
+            node.text = text_value
+        return True
+    for axis, value in coordinates.items():
+        _replace_numeric_field(
+            root,
+            {f"gunmount{axis}", f"gunposition{axis}", f"gunpos{axis}"},
+            value,
+        )
+    return False
+
+
 def _replace_numeric_field(root, names: set[str], value) -> bool:
     if root is None or value is None:
         return False
@@ -603,9 +630,32 @@ def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: s
 
     gun = editor.get("gunSettings", {})
     if isinstance(gun, dict):
-        for root in (vehicle_root,):
-            _replace_numeric_field(root, {"mingunelevation", "minpitch", "minangle"}, gun.get("minElevation"))
-            _replace_numeric_field(root, {"maxgunelevation", "maxpitch", "maxangle"}, gun.get("maxElevation"))
+        _replace_numeric_field(
+            vehicle_root,
+            {"mingunelevation", "minpitch", "minangle"},
+            gun.get("minElevation"),
+        )
+        _replace_numeric_field(
+            vehicle_root,
+            {"maxgunelevation", "maxpitch", "maxangle"},
+            gun.get("maxElevation"),
+        )
+        mount = gun.get("mount", {})
+        if isinstance(mount, dict):
+            _replace_vector_field(
+                vehicle_root,
+                {"gunposition", "gunmountposition", "gunmount", "gunpos"},
+                mount,
+            )
+        curve = gun.get("curve")
+        if isinstance(curve, list):
+            serialized_curve = json.dumps(curve, ensure_ascii=False, separators=(",", ":"))
+            for node in vehicle_root.iter() if vehicle_root is not None else []:
+                if _local_name(node.tag) in {
+                    "gunelevationcurve", "gunpitchcurve", "pitchlimits", "elevationcurve"
+                } and not list(node):
+                    node.text = serialized_curve
+                    break
 
     armor_values = editor.get("armorValues", {})
     if isinstance(armor_values, dict) and vehicle_root is not None:
@@ -1097,6 +1147,10 @@ def _build_techtrees() -> dict:
         nodes = root.find("nodes")
         if nodes is None:
             nodes = ET.SubElement(root, "nodes")
+        else:
+            # Rebuild from validated archives instead of retaining unshipped stock nodes.
+            for old_node in list(nodes):
+                nodes.remove(old_node)
         all_targets = {row["technicalId"] for row in vehicles}
         for row in vehicles:
             tech_id = _safe_id(row["technicalId"])
