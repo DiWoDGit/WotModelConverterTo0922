@@ -790,7 +790,7 @@ def rebuild_shared_textures(extracted_dir: Path) -> dict:
     for model_id, vehicle in vehicles.items():
         for member, payload in vehicle["payloads"].items():
             pure = PurePosixPath(member)
-            if pure.suffix.casefold() != ".dds" or not member.casefold().startswith("model/"):
+            if pure.suffix.casefold() != ".dds":
                 continue
             digest = sha256_bytes(payload)
             path_key = member.casefold()
