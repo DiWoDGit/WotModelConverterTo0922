@@ -1589,16 +1589,27 @@ def _build_techtrees() -> dict:
         nodes = root.find("nodes")
         if nodes is None:
             nodes = ET.SubElement(root, "nodes")
-        else:
-            # Rebuild from validated archives instead of retaining unshipped stock nodes.
-            for old_node in list(nodes):
-                nodes.remove(old_node)
-        all_targets = {row["technicalId"] for row in vehicles}
+        # Retain original metadata (shop/level flags and UI properties) for
+        # matching stock nodes; clone the archive-ID template when a technical
+        # ID was overridden. Nodes without a validated archive are pruned later.
+        original_nodes = {
+            child.tag.rsplit("}", 1)[-1].casefold(): child
+            for child in list(nodes)
+        }
+        all_targets = {str(row["technicalId"]).casefold() for row in vehicles}
         for row in vehicles:
             tech_id = _safe_id(row["technicalId"])
-            node = nodes.find(tech_id)
+            node = original_nodes.get(tech_id.casefold())
             if node is None:
-                node = ET.SubElement(nodes, tech_id)
+                template = original_nodes.get(str(row["id"]).casefold())
+                if template is not None:
+                    node = ET.fromstring(ET.tostring(template, encoding="utf-8"))
+                    node.tag = tech_id
+                    nodes.append(node)
+                    original_nodes[tech_id.casefold()] = node
+                else:
+                    node = ET.SubElement(nodes, tech_id)
+                    original_nodes[tech_id.casefold()] = node
             row_node = node.find("row")
             if row_node is None:
                 row_node = ET.SubElement(node, "row")
@@ -1611,11 +1622,12 @@ def _build_techtrees() -> dict:
             if old_lines is not None:
                 node.remove(old_lines)
             next_id = str(row.get("nextVehicleId") or "").strip()
-            if next_id and next_id.casefold() in {
-                item["technicalId"].casefold() for item in vehicles
-            }:
+            if next_id and next_id.casefold() in all_targets:
                 lines = ET.SubElement(node, "lines")
                 ET.SubElement(lines, _safe_id(next_id))
+        for old_node in list(nodes):
+            if old_node.tag.rsplit("}", 1)[-1].casefold() not in all_targets:
+                nodes.remove(old_node)
         grid = root.find("grid")
         if grid is None:
             grid = ET.SubElement(root, "grid")
