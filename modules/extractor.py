@@ -706,8 +706,10 @@ def _write_extracted_archive(
         temporary.unlink(missing_ok=True)
 
 
-SHARED_TEXTURES_ARCHIVE = "_shared.dds.zip"
-SHARED_TEXTURES_INDEX = "_sha.dss.json"
+SHARED_TEXTURES_ARCHIVE = "_shared.zip"
+SHARED_TEXTURES_INDEX = "_sha.json"
+LEGACY_SHARED_TEXTURES_ARCHIVE = "_shared.dds.zip"
+LEGACY_SHARED_TEXTURES_INDEX = "_sha.dss.json"
 
 
 def rebuild_shared_textures(extracted_dir: Path) -> dict:
@@ -724,28 +726,44 @@ def rebuild_shared_textures(extracted_dir: Path) -> dict:
     index_path = extracted_dir / SHARED_TEXTURES_INDEX
 
     previous_index = {}
-    try:
-        previous_index = json.loads(index_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        pass
+    for candidate in (
+        index_path,
+        extracted_dir / LEGACY_SHARED_TEXTURES_INDEX,
+    ):
+        try:
+            loaded = json.loads(candidate.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                previous_index = loaded
+                break
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
 
     previous_shared = {}
-    if shared_archive_path.is_file():
+    previous_archive_path = (
+        shared_archive_path
+        if shared_archive_path.is_file()
+        else extracted_dir / LEGACY_SHARED_TEXTURES_ARCHIVE
+    )
+    if previous_archive_path.is_file():
         try:
-            with zipfile.ZipFile(shared_archive_path, "r") as archive:
+            with zipfile.ZipFile(previous_archive_path, "r") as archive:
                 previous_shared = {
                     info.filename: archive.read(info)
                     for info in archive.infolist()
                     if not info.is_dir()
                 }
         except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
-            print(f"[WARN] Cannot read {SHARED_TEXTURES_ARCHIVE}: {exc}")
+            print(f"[WARN] Cannot read {previous_archive_path.name}: {exc}")
 
+    excluded_archives = {
+        SHARED_TEXTURES_ARCHIVE.casefold(),
+        LEGACY_SHARED_TEXTURES_ARCHIVE.casefold(),
+    }
     vehicles = {}
     archive_paths = sorted(
         (
             path for path in extracted_dir.glob("*.zip")
-            if path.name.casefold() != SHARED_TEXTURES_ARCHIVE.casefold()
+            if path.name.casefold() not in excluded_archives
         ),
         key=lambda item: item.name.casefold(),
     )
@@ -867,6 +885,11 @@ def rebuild_shared_textures(extracted_dir: Path) -> dict:
         "textures": index_records,
     }
     write_json_atomic(index_path, index)
+    for legacy_name in (
+        LEGACY_SHARED_TEXTURES_ARCHIVE,
+        LEGACY_SHARED_TEXTURES_INDEX,
+    ):
+        (extracted_dir / legacy_name).unlink(missing_ok=True)
     return {
         "textures": len(index_records),
         "shared": len(shared_payloads),

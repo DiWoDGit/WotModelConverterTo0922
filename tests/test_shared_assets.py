@@ -86,6 +86,32 @@ class SharedTextureTests(unittest.TestCase):
                 ["A01_First", "A02_Second"],
             )
 
+    def test_legacy_shared_artifacts_are_migrated_to_expected_names(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._write_vehicle(root, "A01_First", b"identical DDS bytes")
+            self._write_vehicle(root, "A02_Second", b"identical DDS bytes")
+            extractor.rebuild_shared_textures(root)
+
+            (root / extractor.SHARED_TEXTURES_ARCHIVE).rename(
+                root / extractor.LEGACY_SHARED_TEXTURES_ARCHIVE
+            )
+            (root / extractor.SHARED_TEXTURES_INDEX).rename(
+                root / extractor.LEGACY_SHARED_TEXTURES_INDEX
+            )
+
+            extractor.rebuild_shared_textures(root)
+
+            self.assertTrue((root / "_shared.zip").is_file())
+            self.assertTrue((root / "_sha.json").is_file())
+            self.assertFalse((root / "_shared.dds.zip").exists())
+            self.assertFalse((root / "_sha.dss.json").exists())
+            with zipfile.ZipFile(root / "_shared.zip", "r") as shared:
+                self.assertEqual(
+                    shared.read("model/textures/common.dds"),
+                    b"identical DDS bytes",
+                )
+
     def test_shared_texture_returns_to_remaining_vehicle_after_deletion(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

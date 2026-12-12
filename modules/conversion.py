@@ -154,9 +154,14 @@ def _materialize_shared_textures(
     """Copy the selected vehicle's shared DDS resources into its staging tree."""
     if not shared_textures:
         return
-    shared_archive = Path(extracted_dir) / "_shared.dds.zip"
+    extracted_dir = Path(extracted_dir)
+    shared_archive = extracted_dir / "_shared.zip"
     if not shared_archive.is_file():
-        raise FileNotFoundError("Extracted shared texture archive _shared.dds.zip is missing")
+        legacy_archive = extracted_dir / "_shared.dds.zip"
+        if legacy_archive.is_file():
+            shared_archive = legacy_archive
+        else:
+            raise FileNotFoundError("Extracted shared texture archive _shared.zip is missing")
     with zipfile.ZipFile(shared_archive, "r") as archive:
         members = set(archive.namelist())
         for member, expected_hash in shared_textures.items():
