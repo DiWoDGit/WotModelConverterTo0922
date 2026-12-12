@@ -154,7 +154,7 @@
               <div class="panel economy-panel">
                 <div class="panel-header"><div><h3>Стоимость и валюта исследования</h3><span class="muted">Уровень задаёт стартовые цены. Их можно скорректировать вручную.</span></div></div>
                 <div class="economy-fields">
-                  <label class="field"><span>Валюта покупки по умолчанию</span><select id="field-currency"><option value="credits">Серебро</option><option value="gold">Золото</option><option value="crystal">Боны</option></select></label>
+                  <label class="field"><span>Валюта покупки по умолчанию</span><select id="field-currency"><option value="experience">Опыт</option><option value="credits">Серебро</option><option value="gold">Золото</option><option value="crystal">Боны</option></select></label>
                   <label class="field"><span>Серебро</span><input id="field-price-credits" type="number" min="0"></label>
                   <label class="field"><span>Золото</span><input id="field-price-gold" type="number" min="0"></label>
                   <label class="field"><span>Боны</span><input id="field-price-crystal" type="number" min="0"></label>
@@ -308,7 +308,7 @@
           </div>
           <div class="packing-side">
             <div class="panel"><div class="panel-header"><div><h3>Путь назначения</h3><span class="muted">Настраивается в подключениях</span></div></div><div class="destination-path" id="packing-destination">Загрузка…</div></div>
-            <div class="panel"><div class="panel-header"><div><h3>Состав Validated</h3><span class="muted">Архивы, доступные для упаковки</span></div></div><div class="packing-count"><strong id="packing-count">0</strong><span>машин готовы к упаковке</span></div><div class="packing-list" id="packing-list"></div></div>
+            <div class="panel"><div class="panel-header"><div><h3>Состав Validated</h3><span class="muted">Архивы, доступные для упаковки</span></div></div><div class="packing-count"><strong id="packing-count">0</strong><span id="packing-ready-label">назначено в таблице 16×16</span></div><div class="packing-list" id="packing-list"></div></div>
           </div>
         </div>
       </section>
