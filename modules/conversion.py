@@ -433,7 +433,7 @@ def _convert_one_vehicle(
                 package_files=[package_path],
                 extracted_res_root=None,
                 report_path=None,
-                log_path=temporary_root / "convert.log",
+                log_path=Path(os.devnull),
                 audit_output=False,
             )
             if result != 0:
