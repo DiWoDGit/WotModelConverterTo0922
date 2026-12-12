@@ -1548,6 +1548,11 @@ def _build_techtrees() -> dict:
         grouped.setdefault(row["nation"], []).append(row)
     modified_dir = config.MODIFIED_TECHTREE_DIR
     modified_dir.mkdir(parents=True, exist_ok=True)
+    active_nations = set(grouped)
+    for stale_tree in modified_dir.glob("*-tree.xml"):
+        nation_id = stale_tree.name[:-len("-tree.xml")].casefold()
+        if nation_id not in active_nations:
+            stale_tree.unlink(missing_ok=True)
     built = []
     for nation, vehicles in grouped.items():
         if nation not in {key for key, _label in NATIONS}:
