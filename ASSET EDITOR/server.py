@@ -534,12 +534,17 @@ def _read_vehicle_data(stage: str, model_id: str, include_collision: bool = Fals
                 translations = {}
         vehicle_root = _xml_root(vehicle_payload)
         list_root = _xml_root(list_payload)
-        if not editor:
-            editor = _default_editor(model_id, manifest, list_root, vehicle_root, translations)
-        else:
-            defaults = _default_editor(model_id, manifest, list_root, vehicle_root, translations)
+        defaults = _default_editor(model_id, manifest, list_root, vehicle_root, translations)
+        if editor:
             defaults.update(editor)
-            editor = defaults
+        # Discard stale raw localization references saved by older editor builds.
+        for key in ("name", "shortName", "description"):
+            value = str(defaults.get(key) or "").strip()
+            if LOCAL_REF.search(value):
+                defaults[key] = _default_editor(
+                    model_id, manifest, list_root, vehicle_root, translations
+                ).get(key, "")
+        editor = defaults
         component_files = {
             name: archive.read(name)
             for name in names
