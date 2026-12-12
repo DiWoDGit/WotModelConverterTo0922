@@ -4,6 +4,7 @@ import contextlib
 import csv
 import io
 import json
+import hashlib
 import math
 import mimetypes
 import os
@@ -142,6 +143,19 @@ def _archive_files(path: Path) -> dict[str, bytes]:
                 raise ValueError(f"Небезопасный путь в архиве: {info.filename}")
             files[info.filename] = archive.read(info)
         return files
+
+
+def _refresh_manifest(files: dict[str, bytes], manifest: dict | None = None) -> None:
+    manifest = dict(manifest or {})
+    manifest.setdefault("metadata", {})
+    manifest["files"] = {
+        name: hashlib.sha256(payload).hexdigest()
+        for name, payload in files.items()
+        if name != "sha.json"
+    }
+    files["sha.json"] = json.dumps(
+        manifest, ensure_ascii=False, sort_keys=True, indent=2
+    ).encode("utf-8")
 
 
 def _write_stored_zip(target: Path, files: dict[str, bytes]) -> None:
@@ -1082,7 +1096,10 @@ def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: st
     if not isinstance(selections, dict):
         selections = {}
 
-    for category, selected in shared.items():
+    # Replace parent modules before child guns and shells so a turret copied
+    # from another vehicle cannot silently overwrite a separately selected gun.
+    for category in ("chassis", "turrets", "engines", "radios", "fueltanks", "guns", "shells"):
+        selected = shared.get(category)
         if not isinstance(selected, dict):
             continue
         category = str(category).casefold()
@@ -1182,6 +1199,7 @@ def _save_validated(model_id: str, editor: dict) -> dict:
     files[EDITOR_MEMBER] = json.dumps(
         existing, ensure_ascii=False, indent=2
     ).encode("utf-8")
+    _refresh_manifest(files, manifest)
     _write_stored_zip(target, files)
     return existing
 
@@ -1785,6 +1803,7 @@ def _copy_validated(model_id: str, overwrite: bool = False) -> dict:
         pass
     editor = _default_editor(model_id, manifest, list_root, vehicle_root, translations)
     files[EDITOR_MEMBER] = json.dumps(editor, ensure_ascii=False, indent=2).encode("utf-8")
+    _refresh_manifest(files, manifest)
     _write_stored_zip(destination, files)
     return {"exists": False, "id": model_id, "path": str(destination), "compression": "ZIP_STORED"}
 
