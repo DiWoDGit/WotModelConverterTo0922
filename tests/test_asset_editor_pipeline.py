@@ -456,6 +456,48 @@ class AssetEditorFeatureTests(unittest.TestCase):
             root = asset_server.ET.fromstring(fragment.read_bytes())
             self.assertEqual(root.findtext("A01_Tank/id"), "7")
 
+    def test_assigned_internal_id_requires_a_matching_list_fragment(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            staging = Path(temporary)
+            (staging / "_lists").mkdir()
+            with self.assertRaisesRegex(ValueError, "Не найдены list.xml"):
+                packaging._assign_internal_ids(staging, {"missing_tank": 7})
+
+    def test_nation_tree_parser_preserves_coordinates_and_parent_links(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            tree_dir = Path(temporary)
+            (tree_dir / "usa-tree.xml").write_text(
+                "<root><nodes>"
+                "<Root><row>1</row><column>1</column><lines><Child /></lines></Root>"
+                "<Child><row>2</row><column>3</column></Child>"
+                "</nodes></root>",
+                encoding="utf-8",
+            )
+            with (
+                patch.object(asset_server.config, "ORIGINAL_TECHTREE_DIR", tree_dir),
+                patch.object(asset_server.config, "MODIFIED_TECHTREE_DIR", tree_dir / "modified"),
+            ):
+                rows = asset_server._tree_xml_nodes("usa")
+            self.assertEqual(rows["root"]["gridRow"], 1)
+            self.assertEqual(rows["root"]["treeChildren"], ["Child"])
+            self.assertEqual(rows["child"]["gridColumn"], 3)
+            self.assertEqual(rows["child"]["treeParents"], ["Root"])
+
+    def test_legacy_list_merge_honours_internal_id_and_rejects_duplicate(self):
+        target = asset_server.ET.fromstring(
+            "<root><Existing><id>5</id></Existing></root>"
+        )
+        incoming = asset_server.ET.fromstring(
+            "<NewTank><id>7</id></NewTank>"
+        )
+        status, assigned = asset_server.pack_engine._merge_list_entry(target, incoming)
+        self.assertEqual((status, assigned), ("added", 7))
+        duplicate = asset_server.ET.fromstring(
+            "<OtherTank><id>5</id></OtherTank>"
+        )
+        with self.assertRaisesRegex(ValueError, "already used"):
+            asset_server.pack_engine._merge_list_entry(target, duplicate)
+
     def test_model_preview_finds_unprocessed_visual_pair(self):
         self.assertEqual(
             asset_server._model_visual_primitive_pairs({
