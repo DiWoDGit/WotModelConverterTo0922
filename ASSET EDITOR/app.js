@@ -16,6 +16,24 @@
     sources: "Источники и конвертация", converted: "Converted archive library",
     validated: "Validated vehicle workshop", tech: "Дерево наций", packing: "Упаковка"
   };
+  const TIER_PRICE_DEFAULTS = {
+    1: { credits: 0, gold: 2000, crystal: 1000 },
+    2: { credits: 3000, gold: 2500, crystal: 1500 },
+    3: { credits: 12000, gold: 3000, crystal: 2000 },
+    4: { credits: 60000, gold: 3500, crystal: 2500 },
+    5: { credits: 300000, gold: 4500, crystal: 3000 },
+    6: { credits: 560000, gold: 6000, crystal: 4500 },
+    7: { credits: 1050000, gold: 8000, crystal: 6000 },
+    8: { credits: 2100000, gold: 11000, crystal: 8000 },
+    9: { credits: 3050000, gold: 17500, crystal: 12000 },
+    10: { credits: 6100000, gold: 25000, crystal: 15000 }
+  };
+
+  function defaultPricesForTier(tier) {
+    const level = Math.max(1, Math.min(10, Number(tier) || 1));
+    return Object.assign({}, TIER_PRICE_DEFAULTS[level]);
+  }
+
   const stockImages = {
     chassis: "/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehiclechassis.png",
     engines: "/template/Pz.Kpfw.%20III%20Ausf.%20J_%20обзор,%20характеристики,%20сравнение%20параметров_files/vehicleengine.png",
@@ -492,7 +510,8 @@
       $("#editor-thumb").innerHTML = '<div class="image-placeholder">—</div>';
       [
         "field-technical-id", "field-name", "field-short-name",
-        "field-description", "field-role", "field-tier", "field-nation", "field-price",
+        "field-description", "field-role", "field-tier", "field-nation", "field-currency",
+        "field-price-credits", "field-price-gold", "field-price-crystal",
         "field-xp", "field-next", "gun-min", "gun-max", "gun-mount-x", "gun-mount-y", "gun-mount-z", "gun-curve"
       ].forEach(id => setInput(id, ""));
       $("#module-current").textContent = "Выберите машину.";
@@ -519,7 +538,11 @@
     setInput("field-role", editor.role || "mediumTank");
     setInput("field-tier", editor.tier || 1);
     setInput("field-nation", editor.nation || "ussr");
-    setInput("field-price", editor.purchasePrice || 0);
+    const prices = editor.prices || defaultPricesForTier(editor.tier || 1);
+    setInput("field-currency", editor.purchaseCurrency || "credits");
+    setInput("field-price-credits", prices.credits == null ? 0 : prices.credits);
+    setInput("field-price-gold", prices.gold == null ? 0 : prices.gold);
+    setInput("field-price-crystal", prices.crystal == null ? 0 : prices.crystal);
     setInput("field-xp", editor.researchExperience || 0);
     setInput("field-next", editor.nextVehicleId || "");
     const gun = editor.gunSettings || {};
@@ -534,6 +557,21 @@
     $("#editor-save-state").textContent = "Изменения не сохранены";
   }
 
+  function applyTierPriceDefaults() {
+    const tier = Number($("#field-tier").value || 1);
+    const prices = defaultPricesForTier(tier);
+    setInput("field-price-credits", prices.credits);
+    setInput("field-price-gold", prices.gold);
+    setInput("field-price-crystal", prices.crystal);
+    if (state.editor) {
+      state.editor.tier = tier;
+      state.editor.prices = prices;
+      state.editor.purchaseCurrency = $("#field-currency").value || "credits";
+      state.editor.purchasePrice = prices[state.editor.purchaseCurrency] || 0;
+    }
+    $("#editor-save-state").textContent = "Есть несохранённые изменения";
+  }
+
   function updateEditorFromFields() {
     if (!state.editor) return;
     const editor = state.editor;
@@ -544,7 +582,14 @@
     editor.role = $("#field-role").value;
     editor.tier = Number($("#field-tier").value || 1);
     editor.nation = $("#field-nation").value;
-    editor.purchasePrice = Number($("#field-price").value || 0);
+    editor.purchaseCurrency = $("#field-currency").value || "credits";
+    editor.prices = {
+      credits: Number($("#field-price-credits").value || 0),
+      gold: Number($("#field-price-gold").value || 0),
+      crystal: Number($("#field-price-crystal").value || 0)
+    };
+    editor.purchasePrice = Number(editor.prices[editor.purchaseCurrency] || 0);
+    editor.textOverrides = ["name", "shortName", "description"];
     editor.researchExperience = Number($("#field-xp").value || 0);
     editor.nextVehicleId = $("#field-next").value.trim();
     editor.gunSettings = editor.gunSettings || {};
@@ -585,6 +630,7 @@
 
   function renderModuleTree() {
     const support = [
+      ["hull", "Корпус · параметры машины"],
       ["engines", "Двигатели"],
       ["radios", "Радиостанции"],
       ["fueltanks", "Топливные баки"]
@@ -1211,10 +1257,20 @@
         state.editor.appearanceOverrides[state.moduleCategory] = $("#module-appearance").value;
       }
     });
-    ["field-technical-id", "field-name", "field-short-name", "field-description", "field-role", "field-tier", "field-nation", "field-price", "field-xp", "field-next", "gun-min", "gun-max", "gun-curve"].forEach(id => {
+    ["field-technical-id", "field-name", "field-short-name", "field-description", "field-role",
+      "field-tier", "field-nation", "field-currency", "field-price-credits", "field-price-gold",
+      "field-price-crystal", "field-xp", "field-next", "gun-min", "gun-max", "gun-curve"].forEach(id => {
       $("#" + id).addEventListener("input", () => {
         if ($("#editor-save-state")) $("#editor-save-state").textContent = "Есть несохранённые изменения";
       });
+    });
+    $("#field-tier").addEventListener("change", applyTierPriceDefaults);
+    $("#field-currency").addEventListener("change", () => {
+      if (!state.editor) return;
+      state.editor.purchaseCurrency = $("#field-currency").value || "credits";
+      const prices = state.editor.prices || defaultPricesForTier(state.editor.tier);
+      state.editor.purchasePrice = Number(prices[state.editor.purchaseCurrency] || 0);
+      $("#editor-save-state").textContent = "Есть несохранённые изменения";
     });
     $("#save-vehicle").addEventListener("click", saveValidated);
     $("#save-vehicle-bottom").addEventListener("click", saveValidated);
