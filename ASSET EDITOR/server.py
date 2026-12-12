@@ -1920,7 +1920,7 @@ def _tree_data(nation: str | None = None) -> list[dict]:
         if key in seen:
             return
         seen.add(key)
-        extracted = archives["extracted_by_tech"].get(key)
+        extracted = archives["extracted_by_tech"].get(key) or archives["extracted_by_archive"].get(key)
         converted = archives["converted_by_tech"].get(key) or archives["converted_by_archive"].get(key)
         validated = archives["validated_by_tech"].get(key) or archives["validated_by_archive"].get(key)
         archive = validated or converted or extracted or archive_item or {}
@@ -1999,19 +1999,15 @@ def _id_grid_data(nation: str) -> dict:
 
 
 def _build_techtrees() -> dict:
-    rows = [row for row in _tree_data() if row.get("validated")]
+    rows = [row for row in _tree_data() if row.get("hasIdSlot")]
     grouped = {}
     for row in rows:
         grouped.setdefault(row["nation"], []).append(row)
     modified_dir = config.MODIFIED_TECHTREE_DIR
     modified_dir.mkdir(parents=True, exist_ok=True)
-    active_nations = set(grouped)
-    for stale_tree in modified_dir.glob("*-tree.xml"):
-        nation_id = stale_tree.name[:-len("-tree.xml")].casefold()
-        if nation_id not in active_nations:
-            stale_tree.unlink(missing_ok=True)
     built = []
-    for nation, vehicles in grouped.items():
+    for nation, _label in NATIONS:
+        vehicles = grouped.get(nation, [])
         if nation not in {key for key, _label in NATIONS}:
             continue
         filename = f"{nation}-tree.xml"
@@ -2028,9 +2024,9 @@ def _build_techtrees() -> dict:
         nodes = root.find("nodes")
         if nodes is None:
             nodes = ET.SubElement(root, "nodes")
-        # Retain original metadata (shop/level flags and UI properties) for
-        # matching stock nodes; clone the archive-ID template when a technical
-        # ID was overridden. Nodes without a validated archive are pruned later.
+        # Retain original metadata for stock nodes and clone the stock template
+        # when a technical ID was overridden. Only IDs assigned in the 16x16
+        # nation table are written to the output tree.
         original_nodes = {
             child.tag.rsplit("}", 1)[-1].casefold(): child
             for child in list(nodes)
@@ -2136,63 +2132,128 @@ def _run_convert(ids: list[str]):
         selected_csv.unlink(missing_ok=True)
 
 
-def _internal_id_assignments(validated_ids: list[str]) -> dict[str, int]:
-    assignments = {}
-    missing = []
-    for archive_id in validated_ids:
-        summary = _vehicle_summary("validated", archive_id)
-        nation = str(summary.get("nation") or "ussr").casefold()
-        technical_id = str(summary.get("technicalId") or archive_id)
-        slots = _read_id_grid(nation)
-        try:
-            numeric_id = next(
-                index for index, value in enumerate(slots)
-                if value and str(value).casefold() == archive_id.casefold()
-            )
-        except StopIteration:
-            missing.append(f"{nation}/{archive_id}")
-            continue
-        key = technical_id.casefold()
-        if key in assignments and assignments[key] != numeric_id:
-            raise ValueError(f"Technical ID {technical_id} назначен в нескольких таблицах ID")
-        assignments[key] = numeric_id
-    if missing:
-        raise ValueError(
-            "Не все машины Validated назначены в таблице 16×16 (вкладка ID 0–255): "
-            + ", ".join(missing)
-        )
-    return assignments
+def _assigned_pack_records() -> list[dict]:
+    records = []
+    seen_technical_ids = {}
+    for nation, _label in NATIONS:
+        for internal_id, archive_value in enumerate(_read_id_grid(nation)):
+            if not archive_value:
+                continue
+            archive_id = _safe_id(archive_value)
+            validated_path = VALIDATED_DIR / f"{archive_id}.zip"
+            converted_path = config.CONVERTED_DIR / f"{archive_id}.zip"
+            if validated_path.is_file():
+                stage, source = "validated", validated_path
+            elif converted_path.is_file():
+                stage, source = "converted", converted_path
+            else:
+                records.append({
+                    "nation": nation, "internalId": internal_id,
+                    "archiveId": archive_id, "technicalId": "",
+                    "name": archive_id, "stage": "missing", "source": None,
+                    "error": "Архив отсутствует в Converted и Validated",
+                })
+                continue
+            try:
+                data = _read_vehicle_data(stage, archive_id)
+                editor = data["editor"]
+                actual_nation = str(
+                    editor.get("nation") or data["metadata"].get("nation") or "ussr"
+                ).casefold()
+                if actual_nation != nation:
+                    raise ValueError(
+                        f"Архив относится к нации {actual_nation}, а назначен в {nation}"
+                    )
+                technical_id = _safe_id(editor.get("technicalId") or archive_id)
+                key = technical_id.casefold()
+                previous = seen_technical_ids.get(key)
+                if previous is not None:
+                    raise ValueError(
+                        f"Technical ID {technical_id} уже назначен: "
+                        f"{previous['nation']} / ячейка {previous['internalId']}"
+                    )
+                record = {
+                    "nation": nation, "internalId": internal_id,
+                    "archiveId": archive_id, "technicalId": technical_id,
+                    "name": editor.get("name") or technical_id,
+                    "stage": stage, "source": source, "error": "",
+                }
+                seen_technical_ids[key] = record
+                records.append(record)
+            except Exception as exc:
+                records.append({
+                    "nation": nation, "internalId": internal_id,
+                    "archiveId": archive_id, "technicalId": "",
+                    "name": archive_id, "stage": "error", "source": None,
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+    return records
+
+
+def _pack_preview() -> dict:
+    entries = [
+        {key: value for key, value in record.items() if key != "source"}
+        for record in _assigned_pack_records()
+    ]
+    return {
+        "entries": entries,
+        "assigned": len(entries),
+        "ready": sum(1 for entry in entries if entry["stage"] in {"converted", "validated"}),
+        "errors": sum(1 for entry in entries if entry["stage"] not in {"converted", "validated"}),
+    }
 
 
 def _run_pack():
-    VALIDATED_DIR.mkdir(parents=True, exist_ok=True)
-    ids = sorted(
-        (path.stem for path in VALIDATED_DIR.glob("*.zip") if SAFE_ID.fullmatch(path.stem)),
-        key=str.casefold,
-    )
-    if not ids:
-        raise ValueError("Папка Validated пуста")
-    internal_ids = _internal_id_assignments(ids)
-    tech = _build_techtrees()
-    with tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", newline="", suffix=".csv", delete=False
-    ) as stream:
-        writer = csv.writer(stream)
-        writer.writerow(["model_id"])
-        writer.writerows([[value] for value in ids])
-        selected_csv = Path(stream.name)
-    try:
-        result = packaging.pack_all(
-            converted_dir=VALIDATED_DIR,
-            res_mods_version=config.LEGACY_RES_MODS_VERSION,
-            old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
-            input_csv=selected_csv,
-            clean_res_mods_root=True,
-            internal_ids=internal_ids,
+    records = _assigned_pack_records()
+    if not records:
+        raise ValueError("Таблица 16×16 пуста. Сначала назначьте машины по нациям.")
+    invalid = [
+        record for record in records
+        if record["stage"] not in {"converted", "validated"}
+    ]
+    if invalid:
+        raise ValueError(
+            "Не все назначенные машины готовы к упаковке: "
+            + "; ".join(
+                f"{item['nation']} ID {item['internalId']} ({item['archiveId']}): {item['error']}"
+                for item in invalid
+            )
         )
-    finally:
-        selected_csv.unlink(missing_ok=True)
-    return {"packResult": result, "tree": tech, "validated": len(ids)}
+    internal_ids = {
+        record["technicalId"].casefold(): record["internalId"]
+        for record in records
+    }
+    tech = _build_techtrees()
+    with tempfile.TemporaryDirectory(prefix="wot_pack_input_") as temporary:
+        package_dir = Path(temporary) / "archives"
+        package_dir.mkdir(parents=True, exist_ok=True)
+        for record in records:
+            shutil.copy2(record["source"], package_dir / f"{record['archiveId']}.zip")
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", newline="", suffix=".csv", delete=False,
+            dir=temporary,
+        ) as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["model_id"])
+            writer.writerows([[record["archiveId"]] for record in records])
+            selected_csv = Path(stream.name)
+        try:
+            result = packaging.pack_all(
+                converted_dir=package_dir,
+                res_mods_version=config.LEGACY_RES_MODS_VERSION,
+                old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
+                input_csv=selected_csv,
+                clean_res_mods_root=True,
+                internal_ids=internal_ids,
+            )
+        finally:
+            selected_csv.unlink(missing_ok=True)
+    return {
+        "packResult": result, "tree": tech,
+        "assigned": len(records), "validated": sum(
+            1 for record in records if record["stage"] == "validated"
+        ),
+    }
 
 
 def _clear_asset_log() -> None:
@@ -2446,6 +2507,8 @@ class EditorHandler(BaseHTTPRequestHandler):
                 })
             elif route == "/api/id-grid":
                 self._json(_id_grid_data(query.get("nation", ["ussr"])[0]))
+            elif route == "/api/pack-preview":
+                self._json(_pack_preview())
             elif route == "/api/image":
                 model_id = _safe_id(query.get("id", [""])[0])
                 stage = query.get("stage", ["converted"])[0]
