@@ -34,7 +34,7 @@ class ParallelConversionTests(unittest.TestCase):
             extracted.mkdir()
             input_csv = root / "input.csv"
             input_csv.write_text(
-                "model_id\nMissing_A\nMissing_B\n",
+                "model_id\nA01_Missing_A\nB02_Missing_B\n",
                 encoding="utf-8",
             )
 
@@ -48,7 +48,7 @@ class ParallelConversionTests(unittest.TestCase):
 
         self.assertEqual(summary["requested"], 2)
         self.assertEqual(summary["converted"], 0)
-        self.assertEqual(summary["missing"], ["Missing_A", "Missing_B"])
+        self.assertEqual(summary["missing"], ["A01_Missing_A", "B02_Missing_B"])
         self.assertEqual(summary["failed"], [])
 
 
