@@ -921,6 +921,19 @@ def _collision_mesh(archive_path: Path) -> dict:
                 editor_values = json.loads(archive.read(EDITOR_MEMBER).decode("utf-8")).get("armorValues", {})
             except (KeyError, UnicodeDecodeError, ValueError, AttributeError):
                 editor_values = {}
+            armor_fields = []
+            if "vehicle.xml" in names:
+                vehicle_root = _xml_root(archive.read("vehicle.xml"))
+                for field in _flatten_fields(vehicle_root) if vehicle_root is not None else []:
+                    if "armor" not in field["name"].casefold():
+                        continue
+                    try:
+                        armor_fields.append((
+                            re.sub(r"[^a-z0-9]", "", field["name"].casefold()),
+                            float(field["value"].split()[0]),
+                        ))
+                    except (ValueError, IndexError):
+                        continue
             primitive_paths = sorted(
                 name for name in names
                 if PurePosixPath(name).suffix.casefold() in {".primitives_processed", ".primitives"}
@@ -959,7 +972,16 @@ def _collision_mesh(archive_path: Path) -> dict:
                         material_kind = int((raw_kind or "0").strip())
                     except ValueError:
                         material_kind = 0
-                    armor_value = editor_values.get(material_id, 0) if isinstance(editor_values, dict) else 0
+                    armor_value = editor_values.get(material_id) if isinstance(editor_values, dict) else None
+                    if armor_value is None:
+                        material_key = re.sub(r"[^a-z0-9]", "", material_id.casefold())
+                        matches = [
+                            value for field_name, value in armor_fields
+                            if material_key and (material_key in field_name or field_name in material_key)
+                        ]
+                        if not matches and armor_fields:
+                            matches = [value for _field_name, value in armor_fields]
+                        armor_value = sum(matches) / len(matches) if matches else 0.0
                     try:
                         armor_value = float(armor_value)
                     except (TypeError, ValueError):
