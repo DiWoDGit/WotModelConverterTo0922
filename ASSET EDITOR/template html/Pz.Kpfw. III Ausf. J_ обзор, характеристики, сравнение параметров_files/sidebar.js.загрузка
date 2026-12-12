@@ -1,0 +1,519 @@
+(function($, window, document, wot_hl, amplify, _, wgsdk, ComparisonManager, CropManager, tooltipReset, IScroll, Modernizr, undefined) {
+
+'use strict';
+
+var ROW_HEIGHT = 21,
+    ROW_PADDING_TOP = 9,
+    ROW_PADDING_BOTTOM = 8,
+    NARROW_WINDOW_WIDTH = 720,
+    CROP_NAMESPACE = 'comparisonsidebar';
+
+function ComparisonSidebar(settings) {
+
+    this.settings = settings;
+    this.$panel = $(this.settings.panelSelector);
+    this.$tankSidebar = $('.' + this.settings.tankClass);
+    this.$tankHeader = this.$tankSidebar.find(this.settings.headerSelector);
+    this.$tanksCompareButton = this.$tankSidebar.find(this.settings.compareButtonSelector);
+    this.panelOpenedClass = this.$panel.data('panelOpenedClass');
+    this.compareOpenedClass = this.$panel.data('compareOpenedClass');
+
+    this.stockConfigSelector = this.settings.stockConfigSelector;
+    this.customConfigSelector = this.settings.customConfigSelector;
+
+    this.isTanksSidebarEnabled = Boolean(this.$tankSidebar.length);
+
+    this.isTankManuallyClosed = false;
+    this.isTankOpened = false;
+    this.isNarrowWindow = false;
+    this.isScrollDestroyed = false;
+    this.additionalTanks = [];
+
+    this.scrollOptions = {
+        mouseWheel: true,
+        scrollbars: 'custom',
+        resizeScrollbars: true,
+        click: true,
+        interactiveScrollbars: true
+    };
+    this.storageManager = new ComparisonManager();
+
+    this.init();
+}
+
+ComparisonSidebar.prototype = {
+
+    init: function() {
+        var tanks = _.without(this.storageManager.tanks,'');
+
+        this.checkWindowWidth();
+        this.initScroll();
+
+        if (this.isNarrowWindow) {
+            this.toggleSidebarPosition();
+        }
+
+        if (this.isTanksSidebarEnabled) {
+            _.each(tanks, _.bind(function(tank) {
+                this.addTank(tank, true);
+            }, this));
+            if (this.getTanksCount() !== 0) {
+                this.closeSidebar(this.$tankSidebar, this.getTanksCount);
+            }
+        }
+
+        this.bindDomHandlers();
+        this.bindAmplifyHandlers();
+
+    },
+
+    bindOverlayClosingClick: function() {
+        $('.js-panel-overlay').on('click.sidebar', _.bind(function(e) {
+            if ($(e.target).hasClass(this.panelOpenedClass)) {
+                this.closeSidebar(this.$tankSidebar, this.getTanksCount);
+            }
+        }, this));
+    },
+
+    unbindOverlayClosingClick: function() {
+        $(document).off('click.sidebar');
+    },
+
+    initScroll: function() {
+        if (this.isTanksSidebarEnabled) {
+            this.tankComparisonWrapper = new IScroll(this.settings.tankComparisonWrapper, this.scrollOptions);
+        }
+    },
+
+    refreshScroll: function() {
+        if (this.isScrollDestroyed) {
+            this.initScroll();
+            this.isScrollDestroyed = false;
+        }
+
+        if (this.isTanksSidebarEnabled) {
+            this.tankComparisonWrapper.refresh();
+        }
+    },
+
+    checkWindowWidth: function() {
+        this.isNarrowWindow = $(window).width() < NARROW_WINDOW_WIDTH;
+    },
+
+    getTanksCount: function() {
+        return this.additionalTanks.length;
+    },
+
+    _compareButtonCallback: function() {
+        if ($(this).parent().hasClass('js-disabled')) {
+            return false;
+        }
+        this.closeSidebar(this.$tankSidebar, this.getTanksCount);
+    },
+
+    bindDomHandlers: function() {
+        _.bindAll(this, 'toggleSidebar', '_compareButtonCallback');
+
+        if (this.isTanksSidebarEnabled) {
+            this.$tankHeader.on('click', this.toggleSidebar);
+
+            this.$tanksCompareButton
+                .on('click', this._compareButtonCallback)
+                .on('click.ga', _.bind(function() {
+                    wgsdk.ga({eventCategory: 'comparison_pool', eventAction: 'click', eventLabel: 'pool_comparetanks'});
+                }, this));
+
+            this.$tankSidebar.find('.js-sidebar-clear-button').on('click', _.bind(function() {
+                wgsdk.ga({eventCategory: 'comparison_pool', eventAction: 'click', eventLabel: 'pool_tanks_clear'});
+
+                this.closeSidebar(this.$tankSidebar, this.getTanksCount);
+                setTimeout(_.bind(function() {
+                    _.each(this.additionalTanks, function(tank) {
+                        amplify.publish('tankscomparison:tank-removed', { tank: tank });
+                    });
+                }, this), 300);
+                setTimeout(function(){
+                    amplify.publish('tankscomparison:remove-filters');
+                }, 300);
+                return false;
+            }, this));
+
+        }
+
+
+        $(window).on('resize.sidebar', _.bind(_.debounce(function() {
+            this.checkWindowWidth();
+            if (!this.isNarrowWindow) {
+                this.refreshScroll();
+            } else {
+                this.toggleSidebarPosition();
+            }
+        }, 150), this));
+    },
+
+    toggleSidebarPosition: function () {
+        if (this.isNarrowWindow) {
+            if (!this.isScrollDestroyed) {
+                if (this.isTanksSidebarEnabled) {
+                    this.tankComparisonWrapper.destroy();
+                }
+                this.isScrollDestroyed = true;
+            }
+
+            if (this.isTanksSidebarEnabled) {
+                this.$tankSidebar
+                    .css({ 'left': '', 'top': '', 'margin': '0' })
+                    .css({ 'bottom': this.isTankOpened ? 0 : this.$tankHeader.height() - this.$tankSidebar.height() })
+                    .toggle(this.getTanksCount() !== 0);
+
+                if (!this.$tankSidebar.hasClass(this.compareOpenedClass)) {
+                    this.$panel.removeClass(this.panelOpenedClass);
+                    CropManager.revoke(CROP_NAMESPACE);
+                }
+            }
+
+        } else {
+            if (this.isTanksSidebarEnabled) {
+                this.$tankSidebar.css('bottom', '');
+            }
+        }
+    },
+
+    toggleSidebar: function(e) {
+        var $currentSidebar = $(e.currentTarget).parents(this.settings.selector),
+            isOpened = this.isTankOpened,
+            getCount = this.getTanksCount,
+            getSiblingsCount = this.getTanksCount,
+            isOtherOpened = $currentSidebar.siblings().hasClass(this.compareOpenedClass),
+            eventLabel;
+
+        if (isOtherOpened) {
+            this.isTankManuallyClosed = false;
+            this.closeSidebar($currentSidebar.siblings(), getSiblingsCount);
+            this.openSidebar($currentSidebar, false);
+
+            CropManager.requestMobileCrop(CROP_NAMESPACE);
+            this.$panel.addClass(this.panelOpenedClass);
+        } else {
+            if (!isOpened) {
+                this.isTankManuallyClosed = false;
+                this.openSidebar($currentSidebar, isOpened);
+
+                CropManager.requestMobileCrop(CROP_NAMESPACE);
+                this.$panel.addClass(this.panelOpenedClass);
+
+                wgsdk.ga({eventCategory: 'comparison_pool', eventAction: 'click', eventLabel: 'pool_tanks_open'});
+            } else {
+                this.isTankManuallyClosed = true;
+                this.closeSidebar($currentSidebar, getCount);
+                this.$panel.removeClass(this.panelOpenedClass);
+
+                CropManager.revoke(CROP_NAMESPACE);
+            }
+        }
+
+        if (!this.isNarrowWindow) {
+            this.refreshScroll();
+        }
+    },
+
+    openSidebar: function($currentSidebar, isOpened) {
+        if (!isOpened) {
+            $currentSidebar
+                .stop(true)
+                .show()
+                .addClass(this.compareOpenedClass);
+        }
+
+        this.isTankOpened = true;
+
+        if (this.isNarrowWindow) {
+            this.bindOverlayClosingClick();
+        }
+    },
+
+    closeSidebar: function($currentSidebar, getCount) {
+        $currentSidebar
+            .stop(true)
+            .removeClass(this.compareOpenedClass)
+            .toggle(getCount.call(this) !== 0);
+
+        if (this.isNarrowWindow) {
+            if (getCount.call(this) !== 0) {
+                $currentSidebar.toggle(true);
+            } else {
+                $currentSidebar.toggle(false);
+            }
+            this.$panel.removeClass(this.panelOpenedClass);
+            CropManager.revoke(CROP_NAMESPACE);
+            this.unbindOverlayClosingClick();
+        }
+
+        this.isTankOpened = false;
+    },
+
+    updateTankState: function() {
+        var tanks = _.cloneDeep(this.additionalTanks),
+            $tankSidebarMessage = this.$tankSidebar.find('.js-compare-message');
+
+        if (this.isNarrowWindow && !this.isTankOpened) {
+            this.$tankSidebar.css({ 'bottom': this.$tankHeader.height() - this.$tankSidebar.height() });
+        }
+
+        this.$tankSidebar.find('.js-tanks-count').text(tanks.length);
+        this.$tanksCompareButton
+            .toggleClass('js-tooltip', (tanks.length < 2))
+            .prop('href', this.$tanksCompareButton.data('url') + '#wot&w_m=cmp&w_vc=' + this.prepareTankCompareURL(tanks))
+            .parent()
+                .toggle(tanks.length > 1);
+
+        $tankSidebarMessage.toggle(tanks.length < 2);
+        if (!this.isNarrowWindow) {
+            this.tankComparisonWrapper.refresh();
+        }
+    },
+
+    isTankImproved: function(tank) {
+        return tank.config || tank.applied_modified_ttc;
+    },
+
+    updateTank: function(currentTank, updatedTank) {
+        var self = this;
+        var foundIndex = _.findIndex(this.additionalTanks, function(tank) {
+            return self.getTankId(currentTank) === self.getTankId(tank);
+        });
+        if (foundIndex !== -1) {
+            this.additionalTanks[foundIndex] = Object.assign({}, this.additionalTanks[foundIndex], updatedTank);
+        }
+        var $tankWrapper = this.$tankSidebar.find('.js-tank-wrapper').filter(function(index, element) {
+            return element.id === self.getTankId(currentTank);
+        });
+        if ($tankWrapper.length > 0) {
+            var $stockConfig = $tankWrapper.find(this.stockConfigSelector);
+            var $customConfig = $tankWrapper.find(this.customConfigSelector);
+            if (this.isTankImproved(updatedTank)) {
+                $stockConfig.hide();
+                $customConfig.show();
+            } else {
+                $stockConfig.show();
+                $customConfig.hide();
+            }
+            $tankWrapper.prop('id', this.getTankId(updatedTank));
+        }
+        this.updateTankState();
+    },
+
+    prepareTankCompareURL: function(tanks) {
+        return _.map(tanks, function(item) {
+            return item.cd + '(' + item.config + ')' + (item.applied_modified_ttc ? '(1)' : '');
+        }).sort();
+    },
+
+    bindAmplifyHandlers: function() {
+        if (this.isTanksSidebarEnabled) {
+            amplify.subscribe('tankscomparison:tank-added', _.bind(function(data) {
+                this.addTank(data.tank);
+            }, this));
+
+            amplify.subscribe('tankscomparison:tank-removed', _.bind(function(data) {
+                this.removeTank(data.tank);
+            }, this));
+            amplify.subscribe('tankscomparison:tank-updated', _.bind(function(data) {
+                this.updateTank(data.currentTank, data.updatedTank);
+            }, this));
+        }
+    },
+
+    getTankId: function(tank) {
+        return tank.cd + '-' + tank.config + '-' + tank.applied_modified_ttc;
+    },
+
+    addTank: function(tank, isInitialAdd) {
+        var addTankSpeed = 150,
+            isPremium = Boolean(tank.premium),
+            hasModifiedTTC = tank.has_modified_ttc,
+            tankUrlTemplate = window.TANK_BY_NAME_URL || '',
+            self = this,
+            configSelector, $template, $tank, $tooltip, tankShapeURL, tankNationPrefix,
+            tankTypePrefix, tankTypePrefixPremiumPostfix, tankLinkPremiumClass,
+            tankLevelPremiumClass;
+
+        isInitialAdd = (isInitialAdd ? true : false);
+
+        this.additionalTanks.push(tank);
+
+        $template = this.$tankSidebar.find('.js-tank-template').clone().removeClass('js-tank-template');
+        $template.prop('id', this.getTankId(tank));
+        configSelector = this.isTankImproved(tank) ? this.customConfigSelector : this.stockConfigSelector;
+        tankNationPrefix = $template.find('.js-tank-flag').data('nationClass');
+        tankTypePrefix = $template.find('.js-tank-type').data('typeIconClass');
+        tankTypePrefixPremiumPostfix = $template.find('.js-tank-type').data('typeIconClassPremiumPostfix');
+        tankLinkPremiumClass = $template.find('.js-tankname').data('premiumClass');
+        tankLevelPremiumClass = $template.find('.js-tank-level').data('premiumClass');
+
+        $tank = $template.find('.js-tank');
+        $tooltip = $template.find('.js-tank-tooltip');
+
+        if (!tank.icon) {
+            tankShapeURL = WG.vars.TANKOPEDIA_IMAGES_URL + '-FAKE-TANK-/-FAKE-TANK-_icon_resized.'.replace(/-FAKE-TANK-/g, encodeURIComponent(tank.tech_name.toLowerCase()))  + 'svg';
+        } else {
+            tankShapeURL = WG.vars.TANKOPEDIA_DEFAULT_IMAGES_URLS.icons[tank.type].resized;
+        }
+
+        $tank
+            .find('.js-tank-shape')
+                .prop({
+                    'src': tankShapeURL,
+                    'alt': ''
+                });
+
+        $tank
+            .find('.js-tankname')
+                .text(tank.name)
+                .toggleClass(tankLinkPremiumClass, isPremium)
+                .prop('href', tankUrlTemplate.replace('000000', tank.cd).replace('-FAKE-TANK-', encodeURIComponent(tank.tech_name)))
+                .prop('id', 'js-sidebar-tank-tooltip-' + this.getTankId(tank));
+
+        if (!isPremium || hasModifiedTTC) {
+            $tank
+                .find(configSelector)
+                    .show();
+        }
+
+        $tank
+            .find('.js-tank-flag')
+                .addClass(tankNationPrefix + tank.nation)
+                .text(tank.nation);
+
+        $tank
+            .find('.js-tank-type')
+                .addClass(tankTypePrefix + tank.type.toLowerCase() + (tank.premium ? tankTypePrefixPremiumPostfix : ''))
+                .text(tank.type);
+
+        $tank
+            .find('.js-tank-level')
+                .toggleClass(tankLevelPremiumClass, Boolean(tank.premium))
+                .text(wgsdk.roman(tank.level));
+
+        $tooltip
+            .addClass('js-tooltip-only-overflow')
+            .text(tank.name)
+            .prop('id', 'js-sidebar-tank-tooltip-' + this.getTankId(tank) + '_tooltip');
+
+        $template.find('.js-sidebar-remove-tank').on('click', _.bind(function(e) {
+            var $parentWrapper = $(e.currentTarget).closest('.js-tank-wrapper');
+            if ($parentWrapper.length) {
+                var id = $parentWrapper.attr('id');
+
+                var tank = this.additionalTanks.find(function (tank) {
+                    return id === self.getTankId(tank);
+                });
+
+                if (tank) {
+                    amplify.publish('tankscomparison:tank-removed', { tank: tank });
+                }
+            }
+            wgsdk.ga({eventCategory: 'comparison_pool', eventAction: 'click', eventLabel: 'pool_remove'});
+            tooltipReset();
+            e.preventDefault();
+        }, this));
+
+        if (this.isNarrowWindow && !this.isOpened) {
+            addTankSpeed = 0;
+        }
+
+        $template
+            .appendTo(this.$tankSidebar.find('.js-tanks-list'))
+            .css({
+                'height': 0,
+                'opacity': 0,
+                'padding-top': 0,
+                'padding-bottom': 0
+            })
+            .show()
+            .animate({
+                    'height': ROW_HEIGHT,
+                    'opacity': 1,
+                    'padding-top': ROW_PADDING_TOP,
+                    'padding-bottom': ROW_PADDING_BOTTOM
+                },
+                addTankSpeed,
+                'linear',
+                _.bind(function() {
+                    this.refreshScroll();
+                }, this)
+            );
+
+        if (!this.isTankOpened && isInitialAdd) {
+            this.updateTankState();
+        }
+
+        if (!isInitialAdd) {
+            this.updateTankState();
+        }
+
+        if (!this.isTankManuallyClosed && !isInitialAdd) {
+            if (!this.isTankOpened) {
+                this.openSidebar(this.$tankSidebar);
+                CropManager.requestMobileCrop(CROP_NAMESPACE);
+                this.$panel.addClass(this.panelOpenedClass);
+            } else {
+                this.$tankSidebar.show();
+            }
+        }
+
+        if (this.isTankManuallyClosed && !isInitialAdd) {
+            this.$tankSidebar.show();
+        }
+    },
+
+    removeTank: function(tank) {
+        var $tank, removeTankSpeed = 150, self = this;
+
+        $tank = this.$tankSidebar.find('.js-tank-wrapper').filter(function (item, value) {
+            return (value.id === self.getTankId(tank));
+        });
+
+        if (this.isNarrowWindow && !this.isOpened) {
+            removeTankSpeed = 0;
+        }
+
+        $tank.animate({ 'opacity': 0, 'height': 0, 'padding-top': 0, 'padding-bottom': 0 }, removeTankSpeed, 'linear', _.bind(function() {
+            $tank.remove();
+            this.refreshScroll();
+        }, this));
+
+        this.additionalTanks = _.reject(this.additionalTanks, function(item) {
+            return self.getTankId(item) === self.getTankId(tank);
+        });
+
+        if (this.getTanksCount() === 0) {
+            this.closeSidebar(this.$tankSidebar, this.getTanksCount);
+        }
+        this.updateTankState();
+    }
+};
+
+
+function initComparisonSidebar(settings) {
+    var defaultSettings = {
+            panelSelector: '.js-panel-overlay',
+            selector: '.js-comparison-sidebar',
+            tankClass: 'js-tank-comparison-sidebar',
+            compareButtonSelector: '.js-sidebar-compare-button',
+            headerSelector: '.js-comparison-header',
+            tankComparisonWrapper: '.js-tank-compare-list',
+            stockConfigSelector: '.js-stock-config',
+            customConfigSelector: '.js-custom-config',
+
+        },
+        sidebar;
+
+    settings = $.extend({}, defaultSettings, settings);
+
+    sidebar = new ComparisonSidebar(settings);
+}
+
+window.initComparisonSidebar = initComparisonSidebar;
+
+})(jQuery, window, document, wot_hl, amplify, _, wgsdk, ComparisonManager, CropManager, tooltipReset, IScroll, Modernizr);

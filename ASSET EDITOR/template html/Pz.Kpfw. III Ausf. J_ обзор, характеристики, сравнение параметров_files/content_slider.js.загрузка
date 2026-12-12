@@ -1,0 +1,668 @@
+// requestAnimationFrame Polyfill  https://gist.github.com/paulirish/1579671
+(function() {
+    var lastTime = 0,
+        vendors = ['ms', 'moz', 'webkit', 'o'];
+
+    for (var x = 0; x < vendors.length && !window.requestAnimationFrame; ++x) {
+        window.requestAnimationFrame = window[vendors[x]+'RequestAnimationFrame'];
+        window.cancelAnimationFrame = window[vendors[x]+'CancelAnimationFrame'] || window[vendors[x]+'CancelRequestAnimationFrame'];
+    }
+
+    if (!window.requestAnimationFrame) {
+        window.requestAnimationFrame = function(callback, element) {
+            var currTime = (new Date()).getTime(),
+                timeToCall = Math.max(0, 16 - (currTime - lastTime)),
+                id = window.setTimeout(function() {
+                    callback(currTime + timeToCall);
+                }, timeToCall);
+
+            lastTime = currTime + timeToCall;
+            return id;
+        };
+    }
+
+    if (!window.cancelAnimationFrame) {
+        window.cancelAnimationFrame = function(id) {
+            clearTimeout(id);
+        };
+    }
+})();
+
+(function ($, _, Hammer, Modernizr, ResolutionManager, amplify, wgsdk) {
+    'use strict';
+
+    var SLIDE_VISIBLE_OVER_DRAG = 0.3,
+        SLIDE_VISIBLE_OVER_DRAG_KINETIC = 0.001,
+        MOVE_SLIDE_PERCENT = 10,
+        MAX_KINETIC_SPEED = 2,
+        AMPLITUDE_RATIO = 140, /* bigger number means longer slider movement after panend */
+        TIME_CONSTANT = 150, /* bigger number means longer time of slider movement until stop */
+        HAMMER_TOUCH_ACTION_VALUE = 'pan-y';
+
+    function isResolutionInRange(currentResolution, range) {
+        if (!range || (range.from === undefined && range.to === undefined)) {
+            return false;
+        } else {
+            return ((!range.from || range.from <= currentResolution) && (!range.to || currentResolution <= range.to));
+        }
+    }
+
+    function ContentSlider(options) {
+        this.options = $.extend(true, {}, this.defaults, options);
+
+        if (this.options.containerId) {
+            this.container = document.getElementById(this.options.containerId);
+        } else if (this.options.container) {
+            this.container = this.options.container;
+        }
+
+        if (!this.container) {
+            return;
+        }
+
+        this.resolutionIndex = ResolutionManager.getCurrentState();
+        this.$container = $(this.container);
+        this.$parentContainer = this.$container.parents(this.options.sliderParentContainer);
+        this.$sliderContainer = $(this.options.sliderContainer, this.$parentContainer);
+        this.$sliderImageHolder = $(this.options.imageHolderSelector, this.$parentContainer);
+        this.$slides = $(this.options.frameSelector, this.$parentContainer);
+        this.sliderTransitionClass = this.$container.data('sliderTransitionClass') || '';
+        this.sliderKineticClass = this.$container.data('sliderKineticClass') || '';
+        this.amountOfSlides = this.$slides.length;
+        this.slidesWidth = this.getSlidesWidth();
+        this.firstSlideWidth = this.$slides.eq(0).width();
+        this.areHammerEventsAdded = false;
+        this.currentIndex = 0;
+        this.sliderPositionRight = 0;
+        this.containerOffset = 0;
+        this.visibleSlidesMax = 0;
+        this.isTransformSupported = Modernizr.csstransforms;
+        this.isTransitionSupported = Modernizr.csstransitions;
+        this.windowInnerWidth = window.innerWidth;
+        this.isPanStarted = false;
+        this.currentBehaviour = this.getCurrentBehaviour();
+
+        this.init();
+    }
+
+    ContentSlider.BEHAVIOUR_SLIDER = 'slider';
+    ContentSlider.BEHAVIOUR_KINETIC = 'kinetic';
+    ContentSlider.BEHAVIOUR_NONE = 'none';
+
+    ContentSlider.prototype.defaults = {
+        sliderContainer: '.js-slider-container',
+        sliderParentContainer: '.js-related-component',
+        frameSelector: '.js-slider-frame',
+        frameLinkSelector: '.js-related-link',
+        sliderPickSelector: '.js-slider-element',
+        imageHolderSelector: '.js-related-image-holder',
+        alignment: 'left', /* 'left' - align slides on left. 'center' - align slides on center, but first slide will be aligned on left, last one - on right. */
+        leaveTransitionClass: false, // do not remove sliderTransitionClass
+        behaviours: [
+            {
+                to: ResolutionManager.RESOLUTION_MOBILE_WIDE,
+                behaviour: ContentSlider.BEHAVIOUR_SLIDER
+            },
+            {
+                from: ResolutionManager.RESOLUTION_TABLET,
+                behaviour: ContentSlider.BEHAVIOUR_NONE
+            }
+        ],
+        id: undefined,
+        canSlideMultipleSlides: false,
+        callbacks: {
+            onSwipeStart: _.noop,
+            onKineticSwipeEnd: _.noop,
+            onSlideChange: _.noop
+        }
+    };
+
+    ContentSlider.prototype.init = function() {
+        this.panHandler = _.bind(this.onPanEventHandler, this);
+        this.initHammer();
+
+        this.$container.toggleClass(this.sliderKineticClass, this.currentBehaviour === ContentSlider.BEHAVIOUR_KINETIC);
+        this.toggleHammerEvents();
+        this.initSliderPicks();
+
+        this.$sliderContainer.on('click.mediaslider', this.options.sliderPickSelector, _.bind(this.showSlideByIndex, this));
+        this.$sliderImageHolder.on('mousedown.mediaslider', _.bind(this.preventImageDefault, this));
+        $(this.options.frameLinkSelector, this.$parentContainer).on('dragstart.mediaslider', _.bind(this.preventDrag, this));
+
+        this.transformSlides(-this.getSlideOffsetInPercents(this.currentIndex));
+
+        this.bindedResolutionChanged = _.bind(this.resolutionChanged, this);
+
+        amplify.subscribe('resolution:statechanged', this.bindedResolutionChanged);
+    };
+
+    ContentSlider.prototype.resolutionChanged = function(index) {
+        this.resolutionIndex = index;
+        this.currentBehaviour = this.getCurrentBehaviour();
+
+        this.toggleHammerEvents();
+    };
+
+    ContentSlider.prototype.reInit = function() {
+        this.$slides = $(this.options.frameSelector, this.$parentContainer);
+        this.amountOfSlides = this.$slides.length;
+        this.slidesWidth = this.getSlidesWidth();
+        this.currentIndex = 0;
+        this.sliderPositionRight = 0;
+        this.containerOffset = 0;
+        this.visibleSlidesMax = 0;
+        this.firstSlideWidth = this.$slides.eq(0).width();
+
+        this.initHammer();
+        this.initSliderPicks();
+        this.transformSlides(-this.getSlideOffsetInPercents(this.currentIndex));
+    };
+
+    ContentSlider.prototype.initHammer = function() {
+        this.$slides.each(function() {
+            var $this = $(this),
+                hammerInstance = $(this).data('hammerInstance');
+
+            if (!hammerInstance) {
+                hammerInstance = new Hammer(this, {touchAction: HAMMER_TOUCH_ACTION_VALUE});
+
+                wgsdk.preventGhostClick(hammerInstance);
+                $(this).data('hammerInstance', hammerInstance);
+            }
+        });
+    };
+
+    ContentSlider.prototype.destroyHammer = function() {
+        this.$slides.each(function() {
+            var $this = $(this),
+                hammerInstance = $(this).data('hammerInstance');
+
+            if (hammerInstance) {
+                hammerInstance.destroy();
+                $(this).data('hammerInstance', null);
+            }
+        });
+    };
+
+    ContentSlider.prototype.destroy = function() {
+        this.destroyHammer();
+
+        if (this.bindedResolutionChanged) {
+            amplify.unsubscribe('resolution:statechanged', this.bindedResolutionChanged);
+        }
+    };
+
+    ContentSlider.prototype.getCurrentBehaviour = function() {
+        var resolutionIndex = this.resolutionIndex,
+            result = _.find(this.options.behaviours, function(behaviourOptions) {
+                if (isResolutionInRange(resolutionIndex, behaviourOptions)) {
+                    return true;
+                }
+            });
+
+        if (result) {
+            return result.behaviour;
+        } else {
+            return ContentSlider.BEHAVIOUR_NONE;
+        }
+    };
+
+    ContentSlider.prototype.isPanApplicable = function() {
+        if (this.amountOfSlides <= 1) {
+            return false;
+        }
+
+        return (this.slidesWidth > this.$container.width());
+    };
+
+    ContentSlider.prototype.toggleHammerEvents = function() {
+        this.currentIndex = 0;
+        this.slideOffset = 0;
+        this.moveToSlide(0);
+
+        switch (this.currentBehaviour) {
+            case ContentSlider.BEHAVIOUR_NONE:
+                this.disableHammerTouchAction();
+
+                if (this.areHammerEventsAdded) {
+                    this.removeHammerEvents();
+                    this.areHammerEventsAdded = false;
+                }
+
+                if (!this.options.leaveTransitionClass) {
+                    this.$container.removeClass(this.sliderTransitionClass);
+                }
+                break;
+
+            case ContentSlider.BEHAVIOUR_KINETIC:
+                this.enableHammerTouchAction();
+
+                if (!this.areHammerEventsAdded) {
+                    this.addHammerEvents();
+                    this.$container.addClass(this.sliderTransitionClass);
+                    this.areHammerEventsAdded = true;
+                }
+                break;
+
+            case ContentSlider.BEHAVIOUR_SLIDER:
+                this.enableHammerTouchAction();
+
+                if (!this.areHammerEventsAdded) {
+                    this.addHammerEvents();
+                    this.$container.addClass(this.sliderTransitionClass);
+                    this.areHammerEventsAdded = true;
+                }
+                break;
+        }
+    };
+
+    ContentSlider.prototype.addHammerEvents = function() {
+        /* Samsung mobile browser workaround */
+        $(document).off('.samsungfix').on('touchstart.samsungfix', _.noop);
+
+        this.$slides.each(_.bind(function(index, elem) {
+            if ($(elem).data('hammerInstance')) {
+                $(elem).data('hammerInstance').on('panstart panleft panright panend pancancel', this.panHandler);
+            }
+        }, this));
+    };
+
+    ContentSlider.prototype.removeHammerEvents = function() {
+        $(document).off('.samsungfix');
+
+        this.$slides.each(_.bind(function(index, elem) {
+            if ($(elem).data('hammerInstance')) {
+                $(elem).data('hammerInstance').off('panstart panleft panright panend', this.panHandler);
+            }
+        }, this));
+    };
+
+    ContentSlider.prototype.enableHammerTouchAction = function() {
+        this.initHammer();
+
+        this.$slides.each(_.bind(function(index, elem) {
+            if ($(elem).data('hammerInstance')) {
+                $(elem).data('hammerInstance').set({touchAction: HAMMER_TOUCH_ACTION_VALUE});
+            }
+        }, this));
+    };
+
+    ContentSlider.prototype.disableHammerTouchAction = function() {
+        this.$slides.each(_.bind(function(index, elem) {
+            if ($(elem).data('hammerInstance')) {
+                $(elem).data('hammerInstance').set({touchAction: 'auto'});
+            }
+        }, this));
+
+        this.destroyHammer();
+    };
+
+    ContentSlider.prototype.onPanEventHandler = function(e) {
+        if (this.currentBehaviour === ContentSlider.BEHAVIOUR_KINETIC) {
+            this.onPanKineticEvent(e);
+        } else {
+            this.onPanEvent(e);
+        }
+    };
+
+    ContentSlider.prototype.onPanEvent = function(e) {
+        var slideOffset, dragOffset;
+
+        e.srcEvent.preventDefault();
+        e.srcEvent.stopPropagation();
+        e.srcEvent.stopImmediatePropagation();
+
+        switch (e.type) {
+            case 'panstart':
+                if (this.isPanApplicable()) {
+                    if (this.isTransitionSupported) {
+                        this.$container.removeClass(this.sliderTransitionClass);
+                    }
+
+                    this.visibleSlidesMax = this.getVisibleSlides().length;
+                    this.isPanStarted = true;
+                    this.options.callbacks.onSwipeStart(this.options.id);
+                }
+                break;
+            case 'panleft':
+            case 'panright':
+                if (!this.isPanStarted) {
+                    break;
+                }
+
+                slideOffset = -this.getSlideOffsetInPercents(this.currentIndex);
+                dragOffset = (100 * e.deltaX / $(window).width());
+
+                if ((this.currentIndex === 0 && e.deltaX > 0) || (this.currentIndex === (this.amountOfSlides - 1) && e.deltaX < 0)) {
+                    dragOffset *= SLIDE_VISIBLE_OVER_DRAG;
+                }
+
+                this.transformSlides(dragOffset + slideOffset);
+                break;
+            case 'pancancel':
+            case 'panend':
+                if (!this.isPanStarted) {
+                    break;
+                }
+
+                if (this.isTransitionSupported) {
+                    this.$container.addClass(this.sliderTransitionClass);
+                }
+                if (Math.abs(e.deltaX) > $(window).width() / MOVE_SLIDE_PERCENT) {
+                    this.currentIndex = this.getNextSlideIndex(e);
+                }
+                this.moveToSlide(this.currentIndex);
+                this.isPanStarted = false;
+
+                return false; // for preventing ghost clicks
+        }
+    };
+
+    ContentSlider.prototype.onPanKineticEvent = function(e) {
+        var slideOffset, dragOffset;
+
+        e.srcEvent.preventDefault();
+        e.srcEvent.stopPropagation();
+        e.srcEvent.stopImmediatePropagation();
+
+        this.sliderPositionRight = this.slidesWidth - this.$container.width();
+
+        switch (e.type) {
+            case 'panstart':
+                this.slidesWidth = this.getSlidesWidth();
+                if (this.isPanApplicable()) {
+                    if (this.isTransitionSupported) {
+                        this.$container.removeClass(this.sliderTransitionClass);
+                        this.isPanStarted = true;
+                    }
+                    this.options.callbacks.onSwipeStart(this.options.id);
+                }
+                break;
+            case 'panleft':
+            case 'panright':
+                if (!this.isPanStarted) {
+                    break;
+                }
+
+                this.slideOffset = this.slideOffset || 0;
+                dragOffset = e.deltaX;
+
+                if ((this.slideOffset <= -this.sliderPositionRight && e.deltaX < 0) || (this.slideOffset >= 0 && e.deltaX > 0)) {
+                    dragOffset *= SLIDE_VISIBLE_OVER_DRAG_KINETIC;
+                }
+
+                this.containerOffset = (dragOffset + this.slideOffset);
+                this.transformSlidesInPixels(this.containerOffset);
+                break;
+            case 'pancancel':
+            case 'panend':
+                if (!this.isPanStarted) {
+                    break;
+                }
+
+                this.sliderVelocity = e.velocityX;
+
+                if (this.sliderVelocity > 0) {
+                    this.sliderVelocity = Math.min(MAX_KINETIC_SPEED, this.sliderVelocity);
+                } else {
+                    this.sliderVelocity = Math.max(-MAX_KINETIC_SPEED, this.sliderVelocity);
+                }
+
+                this.timestamp = (new Date()).getTime();
+                this.amplitude = AMPLITUDE_RATIO * this.sliderVelocity;
+                this.target = Math.round(this.containerOffset - this.amplitude);
+                this.target = (this.target > 0 ? 0 : (this.target < -this.sliderPositionRight ? -this.sliderPositionRight : this.target));
+
+                if (this.sliderVelocity > 0.5 || this.sliderVelocity < -0.5) {
+                    requestAnimationFrame(_.bind(this.scrollSlide, this));
+                } else {
+                    this.slideOffset = this.containerOffset;
+
+                    if (this.target === 0 || this.target === -this.sliderPositionRight) {
+                        if (this.isTransitionSupported) {
+                            this.$container.addClass(this.sliderTransitionClass);
+                        }
+                        this.transformSlidesInPixels(this.target);
+                        this.slideOffset = this.target;
+                        if (this.isTransitionSupported && this.sliderTransitionClass) {
+                            this.$container.one('transitionend', _.bind(function(e) {
+                                if (e.target === this.$container.get(0)) {
+                                    this.options.callbacks.onKineticSwipeEnd({id: this.options.id, slides: this.getVisibleSlides()});
+                                }
+                            }, this));
+                        } else {
+                            this.options.callbacks.onKineticSwipeEnd({id: this.options.id, slides: this.getVisibleSlides()});
+                        }
+                    } else {
+                        this.options.callbacks.onKineticSwipeEnd({id: this.options.id, slides: this.getVisibleSlides()});
+                    }
+
+                    this.isPanStarted = false;
+                }
+
+                return false; // for preventing ghost clicks
+        }
+    };
+
+    ContentSlider.prototype.scrollSlide = function() {
+        var elapsed, delta;
+
+        if (this.amplitude && this.sliderVelocity > 0.5 || this.sliderVelocity < -0.5) {
+            elapsed = (new Date()).getTime() - this.timestamp;
+            delta = -this.amplitude * Math.exp(-elapsed / TIME_CONSTANT);
+            if (delta > 1 || delta < -1) {
+                if (this.target === 0 || this.target === -this.sliderPositionRight) {
+                    delta = -(delta);
+                }
+                this.transformSlidesInPixels(this.target - delta);
+                requestAnimationFrame(_.bind(this.scrollSlide, this));
+            } else {
+                this.transformSlidesInPixels(this.target);
+                if (this.isTransitionSupported) {
+                    this.$container.addClass(this.sliderTransitionClass);
+                }
+                this.isPanStarted = false;
+                this.options.callbacks.onKineticSwipeEnd({id: this.options.id, slides: this.getVisibleSlides()});
+            }
+
+            this.slideOffset = this.target;
+        }
+    };
+
+    ContentSlider.prototype.moveToSlide = function(index) {
+        this.transformSlides(-this.getSlideOffsetInPercents(index));
+        if (this.isTransitionSupported && this.sliderTransitionClass) {
+            this.$container.one('transitionend', _.bind(function(e) {
+                if (e.target === this.$container.get(0)) {
+                    this.options.callbacks.onSlideChange({id: this.options.id, index: index});
+                }
+            }, this));
+        } else {
+            this.options.callbacks.onSlideChange({id: this.options.id, index: index});
+        }
+
+        this.updateSlidePicks(index);
+    };
+
+    ContentSlider.prototype.initSliderPicks = function() {
+        var $sliderPicks = [];
+
+        if (this.amountOfSlides > 1) {
+            this.$sliderElement = $(this.options.sliderPickSelector, this.$parentContainer).eq(0);
+            this.sliderElementActiveClass = this.$sliderElement.data('activeClass') || '';
+            this.$sliderElement.siblings().remove();
+
+            for (var i = 1, max = this.amountOfSlides; i < max; i++) {
+                $sliderPicks.push(this.$sliderElement.clone());
+            }
+
+            this.$sliderContainer.append($sliderPicks);
+            this.updateSlidePicks(this.currentIndex);
+        } else {
+            this.$sliderContainer.hide();
+        }
+    };
+
+    ContentSlider.prototype.showSlideByIndex = function(e) {
+        var $currentTarget = $(e.currentTarget),
+            slideIndex = $currentTarget.prevAll().length;
+
+        e.preventDefault();
+        this.currentIndex = slideIndex;
+        this.moveToSlide(this.currentIndex);
+    };
+
+    ContentSlider.prototype.preventImageDefault = function(e) {
+        if (e.preventDefault) {
+            e.preventDefault();
+        }
+    };
+
+    ContentSlider.prototype.preventDrag = function() {
+        return false;
+    };
+
+    ContentSlider.prototype.getSlideOffsetInPercents = function(index) {
+        var slidesWidths = this.$slides
+            .slice(0, index)
+            .map(function () {
+                return $(this).outerWidth(true);
+            })
+            .get();
+
+        var slideOffsetInPixels = _.reduce(slidesWidths, function (slideOffset, width) {
+            return (slideOffset + width);
+        }, 0);
+
+        return (100 * slideOffsetInPixels / this.$container.width());
+    };
+
+    ContentSlider.prototype.transformSlides = function(transform) {
+        var slidesTransform = transform,
+            transformMultiplier, transformDivider;
+
+        if (this.options.alignment === 'center') {
+            var currentSlideWidthInPixels = this.$slides.eq(this.currentIndex).outerWidth(true);
+            var currentSlideWidthInPercents = (100 * currentSlideWidthInPixels / this.$container.width());
+
+            transformMultiplier = (this.currentIndex ? 1 : 0);
+            transformDivider = ((this.currentIndex === (this.amountOfSlides - 1)) ? 1 : 2);
+            slidesTransform = transform + (transformMultiplier * (100 - currentSlideWidthInPercents) / transformDivider);
+        }
+
+        if (this.isTransformSupported) {
+            this.$container.css(Modernizr.prefixed('transform'), 'translateX(' + slidesTransform + '%)');
+        }
+    };
+
+    ContentSlider.prototype.transformSlidesInPixels = function(transform) {
+        if (this.isTransformSupported) {
+            this.$container.css(Modernizr.prefixed('transform'), 'translateX(' + transform + 'px)');
+        }
+    };
+
+    ContentSlider.prototype.updateSlidePicks = function(slideIndex) {
+        var $target = $(this.options.sliderPickSelector, this.$parentContainer).eq(slideIndex);
+
+        $target
+            .addClass(this.sliderElementActiveClass)
+                .siblings()
+                    .removeClass(this.sliderElementActiveClass);
+    };
+
+    ContentSlider.prototype.getVisibleSlides = function() {
+        var containerWidth = Math.round(this.$parentContainer.width()),
+            containerLeft = Math.round(this.$parentContainer.offset().left),
+            visibleSlides = [];
+
+        this.$slides.each(function(index) {
+            var $this = $(this),
+                positionLeft = Math.ceil($this.offset().left),
+                slideWidth = Math.round($this.width());
+
+            if (positionLeft >= containerLeft && (positionLeft + slideWidth) <= containerLeft + containerWidth) {
+                visibleSlides.push(index);
+            }
+        });
+
+        return visibleSlides;
+    };
+
+    ContentSlider.prototype.getNextSlideIndex = function(e) {
+        if (this.options.canSlideMultipleSlides) {
+            return this.getNextMultipleSlidesIndex(e);
+        } else {
+            return this.getNextSingleSlideIndex(e);
+        }
+    };
+
+    ContentSlider.prototype.getNextSingleSlideIndex = function(e) {
+        var index = this.currentIndex;
+
+        if (e.deltaX < 0) {
+            if (index < (this.amountOfSlides - 1)) {
+                index++;
+            }
+        } else {
+            if (index > 0) {
+                index--;
+            }
+        }
+
+        return index;
+    };
+
+    ContentSlider.prototype.getNextMultipleSlidesIndex = function(e) {
+        var index = this.currentIndex,
+            amountOfSlidesToScroll = Math.ceil(Math.abs(e.deltaX) / this.firstSlideWidth * SLIDE_VISIBLE_OVER_DRAG),
+            containerPosRight,
+            $lastSlide, lastSlidePosRight;
+
+        if (e.deltaX < 0) {
+            containerPosRight = Math.round(this.$parentContainer.width() + this.$parentContainer.offset().left);
+            $lastSlide = this.$slides.last();
+            lastSlidePosRight = Math.round($lastSlide.offset().left) + this.firstSlideWidth;
+
+            if (lastSlidePosRight > containerPosRight) {
+                index += amountOfSlidesToScroll;
+            } else {
+                index = this.amountOfSlides - this.visibleSlidesMax;
+            }
+        } else {
+            if (index > amountOfSlidesToScroll) {
+                index -= amountOfSlidesToScroll;
+            } else {
+                index = 0;
+            }
+        }
+
+        return index;
+    };
+
+    ContentSlider.prototype.getAmountOfSlides = function() {
+        return this.amountOfSlides;
+    };
+
+    ContentSlider.prototype.getSlidesWidth = function() {
+        return _.reduce(this.$slides, function(sum, item) {
+            return sum + $(item).outerWidth(true);
+        }, 0);
+    };
+
+    ContentSlider.prototype.scrollToPrevSlide = function() {
+        if (this.currentIndex > 0) {
+            this.currentIndex -= 1;
+            this.moveToSlide(this.currentIndex);
+        }
+    };
+
+    ContentSlider.prototype.scrollToNextSlide = function() {
+        if (this.currentIndex < this.amountOfSlides) {
+            this.currentIndex += 1;
+            this.moveToSlide(this.currentIndex);
+        }
+    };
+
+    window.ContentSlider = ContentSlider;
+
+})(jQuery, _, window.Hammer, Modernizr, ResolutionManager, amplify, wgsdk);

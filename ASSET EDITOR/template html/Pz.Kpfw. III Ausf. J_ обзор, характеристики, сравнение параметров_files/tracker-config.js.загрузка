@@ -1,0 +1,149 @@
+ReferTrackerCallbacks.callbackTrackerConfig({
+    "campaigns": {
+        // wiki has some dynamic realm definition
+        "ru_all_wiki": "u3dm0951",
+        "kr_all_wiki": "0me5jx0j",
+
+        "eu_all_pss": "d9eyu485",
+        "eu_all_papidev": "6w2ijo40",
+        "eu_all_spt": "zy469mtf",
+        "eu_all_wgcc": "13zu7s1n",
+        "eu_all_wiki": "ce4ahj7g",
+        "eu_all_wgnp": "3ytbjmk1",
+        "eu_all_wgni": "3ytbjmk1",
+        "eu_all_wgcwx": "vv4axd8i",
+        "eu_wot_frm": "g6mqvfdi",
+        "eu_wot_ptl": "7hbx4i30",
+        "eu_wowp_ptl": "e6dfo0r0",
+        "eu_wowp_frm": "2nkidc6t",
+        "eu_wows_ptl": "zp6wfnag",
+        "eu_wows_frm": "e06aqmcp",
+        "eu_wotb_ptl": "5uung0t8",
+        "eu_wotb_frm": "w76qdlro",
+
+        "us_all_spt": "dy8bxtyb",
+        "us_all_papidev": "1rby8vke",
+        "us_all_wgcc": "ph11405l",
+        "us_all_wgcwx": "jdl0k661",
+        "us_all_wgnp": "lv7keumo",
+        "us_all_wgni": "lv7keumo",
+        "us_all_wiki": "49h4p3uz",
+        "us_all_pss": "7vmqcnki",
+        "us_wotb_frm": "f52zs3pv",
+        "us_wotb_ptl": "7w380e9u",
+        "us_wows_frm": "h08cxaoe",
+        "us_wows_ptl": "553sawt3",
+        "us_wot_frm": "obw5fegm",
+        "us_wot_ptl": "r3fvksbt",
+        "us_wowp_ptl": "gvwpqpnw",
+        "us_wowp_frm": "zrv7fd1z",
+
+        "sg_all_wgnp": "vxoqs7yn",
+        "sg_all_wgni": "vxoqs7yn",
+        "sg_all_wgcwx": "e35kd6ma",
+        "sg_all_wgcc": "iih3ljwm",
+        "sg_all_papidev": "11o436cl",
+        "sg_all_spt": "5dpavct5",
+        "sg_all_pss": "co2dkfpr",
+        "sg_all_wiki": "0me5jx0j",
+        "sg_wotb_ptl": "83ta2u2s",
+        "sg_wotb_frm": "pbg27y3o",
+        "sg_wot_ptl": "bhkp7a63",
+        "sg_wot_frm": "gxwqmbzk",
+        "sg_wowp_ptl": "rqp9yect",
+        "sg_wowp_frm": "pxhakk88",
+        "sg_wows_ptl": "4bt620yh",
+        "sg_wows_frm": "657bjz7v",
+
+        "global_all_pss": "yyzzx72b",
+        "global_all_papidev": "8n16vcwv",
+        "global_all_support": "hl48yogu",
+        "global_all_wgcc": "6ny2585l",
+        "global_all_wiki": "stgsl0xx",
+        "global_all_wgnp": "xr2ubfeu",
+        "global_all_wgni": "xr2ubfeu",
+        "global_all_wgcwx": "nq8k5krc",
+        "global_wot_ptl": "6zmxvxc4",
+        "global_wot_wgcc": "qkbgr65u",
+        "global_wowp_ptl": "z9thhkud",
+        "global_wows_ptl": "bjosscs9",
+    },
+    "selectors": {
+        "wgnp_all_*": [{
+            "place": "cmenu",
+            "method": "replace",
+            "selector": ".js-cm-reg-link"
+        }, {
+            "place": "cta",
+            "method": "replace",
+            "selector": "#home-button > a[href*=\"/registration\"]"
+        }],
+        "*_*_*": [{
+            "place": "cmenu",
+            "method": "replace",
+            "selector": ".js-cm-reg-link"
+        }],
+        "ptl_wowp_us": [{
+            "place": "pff",
+            "method": "append",
+            "selector": ".js-cds-content-item > a.js-referer"
+        }, {
+            "place": "cmenu",
+            "method": "replace",
+            "selector": ".js-cm-reg-link"
+        }],
+        "ptl_wowp_ru": [{
+            "place": "pff",
+            "method": "append",
+            "selector": ".js-cds-content-item > a.js-referer"
+        }, {
+            "place": "cmenu",
+            "method": "replace",
+            "selector": ".js-cm-reg-link"
+        }],
+        "papidev_all_*": [{
+            "place": "cmenu",
+            "method": "replace",
+            "selector": "a[data-cm-event='registration']"
+        }, {
+            "place": "cta",
+            "method": "replace",
+            "selector": ".js-dr-registration-btn"
+        }],
+        "wgni_all_*": [{
+            "place": "cta",
+            "method": "replace",
+            "selector": ".login-info_link[href*=\"/registration\"]"
+        }, {
+            "place": "cmenu",
+            "method": "replace",
+            "selector": ".js-cm-reg-link"
+        }],
+        "ptl_wowp_eu": [{
+            "place": "pff",
+            "method": "append",
+            "selector": ".js-cds-content-item > a.js-referer"
+        }, {
+            "place": "cmenu",
+            "method": "replace",
+            "selector": ".js-cm-reg-link"
+        }],
+        "wiki_all_*": [{
+            "place": "pfftop",
+            "method": "replace",
+            "selector": "a#exp-cm-banner-cta"
+        }, {
+            "place": "pff",
+            "method": "replace",
+            "selector": ".js-cta-banner-link[href*=\"cpm.wargaming.net\"]"
+        }, {
+            "place": "cta",
+            "method": "replace",
+            "selector": ".js-main-banner-link[href*=\"cpm.wargaming.net\"]"
+        }, {
+            "place": "cmenu",
+            "method": "replace",
+            "selector": ".js-cm-reg-link"
+        }]
+    }
+});

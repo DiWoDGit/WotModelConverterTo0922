@@ -1,0 +1,233 @@
+System.config({
+  defaultJSExtensions: true,
+  transpiler: "babel",
+  babelOptions: {
+    "optional": [
+      "runtime",
+      "optimisation.modules.system"
+    ]
+  },
+  paths: {
+    "github:*": "static/wotp_static/js/github/*",
+    "npm:*": "static/wotp_static/js/npm/*"
+  },
+
+  meta: {
+    "amplify/store": {
+      "deps": [
+        "amplify"
+      ]
+    },
+    "wgsdk/time": {
+      "deps": [
+        "wgsdk"
+      ]
+    },
+    "wgsdk/forms": {
+      "deps": [
+        "wgsdk"
+      ]
+    },
+    "wgsdk/account_info": {
+      "deps": [
+        "wgsdk"
+      ]
+    },
+    "jquery/mousewheel": {
+      "deps": [
+        "jquery"
+      ]
+    },
+    "jquery/fancybox": {
+      "deps": [
+        "jquery"
+      ]
+    },
+    "jquery/position": {
+      "deps": [
+        "jquery"
+      ]
+    },
+    "jquery/mCustomScrollbar": {
+      "deps": [
+        "jquery"
+      ]
+    },
+    "jquery/cookie": {
+      "deps": [
+        "jquery"
+      ]
+    }
+  },
+
+  map: {
+    "URI": "common/adapters/URI.js",
+    "amplify": "common/adapters/amplify.js",
+    "amplify/store": "common/adapters/amplify.store.js",
+    "babel": "npm:babel-core@5.8.38",
+    "babel-runtime": "npm:babel-runtime@5.8.38",
+    "background_parallax": "common/adapters/background_parallax.js",
+    "comparison_manager": "common/adapters/comparison_manager.js",
+    "comparison_sidebar": "common/adapters/comparison_sidebar.js",
+    "content_slider": "common/adapters/content_slider.js",
+    "core-js": "npm:core-js@1.2.7",
+    "crop_manager": "common/adapters/crop_manager.js",
+    "ga_helper": "common/adapters/helper.js",
+    "hammer": "common/adapters/hammer.js",
+    "iscroll": "common/adapters/iscroll.js",
+    "jquery": "common/adapters/jquery.js",
+    "jquery/cookie": "common/adapters/jquery.cookie.js",
+    "jquery/fancybox": "common/adapters/jquery.fancybox.js",
+    "jquery/mCustomScrollbar": "common/adapters/jquery.mCustomScrollbar.js",
+    "jquery/mousewheel": "common/adapters/jquery.mousewheel.js",
+    "jquery/position": "common/adapters/jquery.position.js",
+    "knockout": "common/adapters/knockout.js",
+    "lodash": "common/adapters/lodash.js",
+    "modernizr": "common/adapters/modernizr.js",
+    "optanon_manager": "common/adapters/optanon_manager.js",
+    "page_wrapper_manager": "common/adapters/page_wrapper_manager.js",
+    "pager": "common/adapters/pager.js",
+    "resolution_manager": "common/adapters/resolution_manager.js",
+    "server_time_sync": "common/adapters/server_time_sync.js",
+    "spin2": "common/adapters/spin2.js",
+    "sticky_element": "common/adapters/sticky_element.js",
+    "videopopup": "common/adapters/videopopup.js",
+    "wg_bg_parallax": "common/adapters/wg_bg_parallax.js",
+    "wg_ko_bindings": "common/adapters/wg_ko_bindings.js",
+    "wg_media_helper": "common/adapters/wg_media_helper.js",
+    "wgsdk": "common/adapters/wgsdk.js",
+    "wgsdk/account_info": "common/adapters/wgsdk.account_info.js",
+    "wgsdk/forms": "common/adapters/wgsdk.forms.js",
+    "wgsdk/time": "common/adapters/wgsdk.time.js",
+    "wot_hl": "common/adapters/wot_hl.js",
+    "github:jspm/nodelibs-assert@0.1.0": {
+      "assert": "npm:assert@1.5.1"
+    },
+    "github:jspm/nodelibs-buffer@0.1.1": {
+      "buffer": "npm:buffer@5.7.1"
+    },
+    "github:jspm/nodelibs-path@0.1.0": {
+      "path-browserify": "npm:path-browserify@0.0.0"
+    },
+    "github:jspm/nodelibs-process@0.1.2": {
+      "process": "npm:process@0.11.10"
+    },
+    "github:jspm/nodelibs-util@0.1.0": {
+      "util": "npm:util@0.10.4"
+    },
+    "github:jspm/nodelibs-vm@0.1.0": {
+      "vm-browserify": "npm:vm-browserify@0.0.4"
+    },
+    "npm:assert@1.5.1": {
+      "assert": "github:jspm/nodelibs-assert@0.1.0",
+      "buffer": "github:jspm/nodelibs-buffer@0.1.1",
+      "object.assign": "npm:object.assign@4.1.7",
+      "process": "github:jspm/nodelibs-process@0.1.2",
+      "util": "npm:util@0.10.4"
+    },
+    "npm:babel-runtime@5.8.38": {
+      "process": "github:jspm/nodelibs-process@0.1.2"
+    },
+    "npm:buffer@5.7.1": {
+      "base64-js": "npm:base64-js@1.5.1",
+      "ieee754": "npm:ieee754@1.2.1"
+    },
+    "npm:call-bind-apply-helpers@1.0.2": {
+      "es-errors": "npm:es-errors@1.3.0",
+      "function-bind": "npm:function-bind@1.1.2"
+    },
+    "npm:call-bind@1.0.8": {
+      "call-bind-apply-helpers": "npm:call-bind-apply-helpers@1.0.2",
+      "es-define-property": "npm:es-define-property@1.0.1",
+      "get-intrinsic": "npm:get-intrinsic@1.3.1",
+      "set-function-length": "npm:set-function-length@1.2.2"
+    },
+    "npm:call-bound@1.0.4": {
+      "call-bind-apply-helpers": "npm:call-bind-apply-helpers@1.0.2",
+      "get-intrinsic": "npm:get-intrinsic@1.3.1"
+    },
+    "npm:core-js@1.2.7": {
+      "fs": "github:jspm/nodelibs-fs@0.1.2",
+      "path": "github:jspm/nodelibs-path@0.1.0",
+      "process": "github:jspm/nodelibs-process@0.1.2",
+      "systemjs-json": "github:systemjs/plugin-json@0.1.2"
+    },
+    "npm:define-data-property@1.1.4": {
+      "es-define-property": "npm:es-define-property@1.0.1",
+      "es-errors": "npm:es-errors@1.3.0",
+      "gopd": "npm:gopd@1.2.0"
+    },
+    "npm:define-properties@1.2.1": {
+      "define-data-property": "npm:define-data-property@1.1.4",
+      "has-property-descriptors": "npm:has-property-descriptors@1.0.2",
+      "object-keys": "npm:object-keys@1.1.1"
+    },
+    "npm:dunder-proto@1.0.1": {
+      "call-bind-apply-helpers": "npm:call-bind-apply-helpers@1.0.2",
+      "es-errors": "npm:es-errors@1.3.0",
+      "gopd": "npm:gopd@1.2.0"
+    },
+    "npm:es-object-atoms@1.1.1": {
+      "es-errors": "npm:es-errors@1.3.0"
+    },
+    "npm:get-intrinsic@1.3.1": {
+      "async-function": "npm:async-function@1.0.0",
+      "async-generator-function": "npm:async-generator-function@1.0.0",
+      "call-bind-apply-helpers": "npm:call-bind-apply-helpers@1.0.2",
+      "es-define-property": "npm:es-define-property@1.0.1",
+      "es-errors": "npm:es-errors@1.3.0",
+      "es-object-atoms": "npm:es-object-atoms@1.1.1",
+      "function-bind": "npm:function-bind@1.1.2",
+      "generator-function": "npm:generator-function@2.0.1",
+      "get-proto": "npm:get-proto@1.0.1",
+      "gopd": "npm:gopd@1.2.0",
+      "has-symbols": "npm:has-symbols@1.1.0",
+      "hasown": "npm:hasown@2.0.2",
+      "math-intrinsics": "npm:math-intrinsics@1.1.0"
+    },
+    "npm:get-proto@1.0.1": {
+      "dunder-proto": "npm:dunder-proto@1.0.1",
+      "es-object-atoms": "npm:es-object-atoms@1.1.1"
+    },
+    "npm:has-property-descriptors@1.0.2": {
+      "es-define-property": "npm:es-define-property@1.0.1"
+    },
+    "npm:hasown@2.0.2": {
+      "function-bind": "npm:function-bind@1.1.2"
+    },
+    "npm:inherits@2.0.3": {
+      "util": "github:jspm/nodelibs-util@0.1.0"
+    },
+    "npm:object.assign@4.1.7": {
+      "call-bind": "npm:call-bind@1.0.8",
+      "call-bound": "npm:call-bound@1.0.4",
+      "define-properties": "npm:define-properties@1.2.1",
+      "es-object-atoms": "npm:es-object-atoms@1.1.1",
+      "has-symbols": "npm:has-symbols@1.1.0",
+      "object-keys": "npm:object-keys@1.1.1"
+    },
+    "npm:path-browserify@0.0.0": {
+      "process": "github:jspm/nodelibs-process@0.1.2"
+    },
+    "npm:process@0.11.10": {
+      "assert": "github:jspm/nodelibs-assert@0.1.0",
+      "fs": "github:jspm/nodelibs-fs@0.1.2",
+      "vm": "github:jspm/nodelibs-vm@0.1.0"
+    },
+    "npm:set-function-length@1.2.2": {
+      "define-data-property": "npm:define-data-property@1.1.4",
+      "es-errors": "npm:es-errors@1.3.0",
+      "function-bind": "npm:function-bind@1.1.2",
+      "get-intrinsic": "npm:get-intrinsic@1.3.1",
+      "gopd": "npm:gopd@1.2.0",
+      "has-property-descriptors": "npm:has-property-descriptors@1.0.2"
+    },
+    "npm:util@0.10.4": {
+      "inherits": "npm:inherits@2.0.3",
+      "process": "github:jspm/nodelibs-process@0.1.2"
+    },
+    "npm:vm-browserify@0.0.4": {
+      "indexof": "npm:indexof@0.0.1"
+    }
+  }
+});

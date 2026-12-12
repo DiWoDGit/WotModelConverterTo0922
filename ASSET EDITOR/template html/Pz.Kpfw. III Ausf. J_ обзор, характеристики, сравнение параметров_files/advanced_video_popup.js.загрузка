@@ -1,0 +1,220 @@
+(function($, _, CropManager) {
+    'use strict';
+
+    var VIDEO_POPUP_MARGIN = 88,
+        OPEN_CLOSE_TIMEOUT = 500;
+
+    function VideoPopup(options) {
+        this.options = _.extend({}, this.options, options);
+        this.$body = $('body');
+        this.$videoPopup = $(this.options.videoPopupSelector);
+        this.$videoPopupWrapper = $(this.options.videoPopupWrapperSelector);
+        this.$videoPopupHolder = $(this.options.videoPopupHolderSelector);
+        this.$videoPopupVideo = $(this.options.videoPopupVideoSelector);
+        this.$videoPopupMediaTitle = $(this.options.videoPopupMediaTitleSelector);
+        this.$videoPopupMediaLink = $(this.options.videoPopupMediaLinkSelector);
+        this.$videoPopupMediaLinkText = $(this.options.videoPopupMediaLinkTextSelector);
+        this.$videoCloseSelector = $(this.options.videoCloseSelector);
+        this.$videoLink = null;
+        this.videoPopupActiveClass = this.$videoPopup.data('activeClass');
+        this.videoPopupWrapperWidthClass = this.$videoPopupWrapper.data('widthClass');
+        this.videoPopupHolderTitleClass = this.$videoPopupHolder.data('titleClass') || '';
+        this.videoPopupFrameClass = this.$videoPopupHolder.data('frameClass') || '';
+        this.videoPopupFrameTitleClass = this.$videoPopupHolder.data('frameTitleClass') || '';
+        this.videoPopupVideoTitleClass = this.$videoPopupHolder.data('nativeVideoTitleClass') || '';
+        this.videoPopupVideoClass = this.$videoPopupHolder.data('nativeVideoClass') || '';
+        this.openedAt = 0;
+
+        this.$videoPopupFrame = null;
+    }
+
+    VideoPopup.prototype.options = {
+        videoLinkSelector : '',
+        videoPopupSelector : '',
+        videoCloseSelector : '',
+        videoPopupWrapperSelector: '.js-videopopup-wrapper',
+        videoPopupHolderSelector: '.js-videopopup-holder',
+        videoPopupMediaTitleSelector: '.js-videopopup-title',
+        videoPopupMediaLinkSelector: '.js-videopopup-link',
+        videoPopupMediaLinkTextSelector: '.js-videopopup-link-text',
+        imageFileExtensions: ['png', 'jpg', 'jpeg', 'gif', 'svg'],
+        callbacks: {
+            onOpenPopup: _.noop,
+            onClosePopup: _.noop
+        }
+    };
+
+    VideoPopup.prototype.init = function() {
+        this.addEvents();
+    };
+
+    VideoPopup.prototype.addEvents = function() {
+        this.$body.on('click.videopopup', this.options.videoLinkSelector, _.bind(this.onOpenPopup, this));
+        this.$videoCloseSelector.on('click.videopopup', _.bind(this.onClosePopup, this));
+        this.$videoPopup.on('click.videopopup', _.bind(function(e) {
+            if ($(e.target).closest(`${this.options.videoPopupHolderSelector}, ${this.options.videoCloseSelector}`).length) {
+                return;
+            }
+            this.onClosePopup(e);
+        }, this));
+
+        $(window)
+            .on('resize.video', _.debounce(_.bind(function() {
+                this.$videoPopupWrapper.toggleClass(this.videoPopupWrapperWidthClass, this.isCalculatedWidth());
+            }, this), 100))
+            .trigger('resize.video');
+    };
+
+    VideoPopup.prototype.prepareVideoURL = function(url) {
+        var newURL;
+
+        if (url.endsWith('.webm') || url.endsWith('.mp4')) {
+            return url;
+        }
+
+        if (this.options.imageFileExtensions.find(ext => url.endsWith('.' + ext))) {
+            return url;
+        }
+
+        if (url.includes('youtu')) {
+            newURL = url.replace(new RegExp('^(http(s)?://)?(www\.|m\.)?youtu(\.?)be(\.com)?/(embed/?)?', 'i'), 'https://www.youtube.com/embed/');
+            return newURL.replace(new RegExp('(embed/)?(watch\\?v=)', 'i'), 'embed/') + '?rel=0&wmode=opaque&origin=' + window.location.origin;
+        }
+
+        return url;
+    };
+
+    VideoPopup.prototype.onOpenPopup = function(e) {
+        var $videoLink = $(e.target).closest(this.options.videoLinkSelector),
+            videoPageTitle = $videoLink.data('pageTitle') || '',
+            videoPageUrl = $videoLink.attr('href') || '',
+            videoUrl = $videoLink.data('videoUrl') || '',
+            videoMP4Url = $videoLink.data('mp4Url') || '',
+            source,
+            sourceMP4 = videoMP4Url || '',
+            isFileUrl, isYoutube, isVideo360, $newElement;
+
+        this.$videoLink = $videoLink;
+        this.isImageFileUrl = null;
+
+        this.openedAt = Date.now();
+        e.preventDefault();
+
+        if (videoUrl) {
+            source = this.prepareVideoURL(videoUrl);
+        } else {
+            source = this.prepareVideoURL(videoPageUrl);
+        }
+
+        if (this.$videoPopupFrame) {
+            this.$videoPopupFrame.remove();
+        }
+        this.$videoPopupFrame = $('<iframe allowfullscreen></iframe>');
+        this.$videoPopupFrame.addClass(this.videoPopupFrameClass);
+
+
+        if (videoPageTitle && videoPageUrl) {
+            this.$videoPopupMediaTitle
+                .show();
+            this.$videoPopupMediaLink
+                .attr('href', videoPageUrl);
+            this.$videoPopupMediaLinkText
+                .text(videoPageTitle);
+
+            this.$videoPopupHolder.addClass(this.videoPopupHolderTitleClass);
+            this.$videoPopupFrame.addClass(this.videoPopupFrameTitleClass);
+            this.$videoPopupVideo.addClass(this.videoPopupVideoTitleClass);
+        } else {
+            this.$videoPopupMediaTitle.hide();
+        }
+
+        this.$videoPopup.addClass(this.videoPopupActiveClass);
+
+        isYoutube = source.includes('youtu');
+        isVideo360 = source.includes('wg.360.cn');
+        this.isImageFileUrl = Boolean(this.options.imageFileExtensions.find(ext => source.endsWith('.' + ext)));
+        isFileUrl = this.isImageFileUrl || source.endsWith('.webm')|| source.endsWith('.mp4');
+
+        if ((isYoutube || isVideo360) && !isFileUrl) {
+            this.$videoPopupFrame.attr('src', source);
+            this.$videoPopupHolder.prepend(this.$videoPopupFrame);
+        } else if (this.isImageFileUrl) {
+            $newElement = $('<img/>').addClass(this.videoPopupVideoClass).attr({ draggable: false, src: source });
+            this.$videoPopupHolder.prepend($newElement);
+        } else {
+            $newElement = $('<video/>')
+                .addClass(this.videoPopupVideoClass)
+                .attr({
+                    controls: '',
+                    autoplay: '',
+                    disablePictureInPicture: '',
+                    controlsList: 'nodownload'
+                });
+
+            if (isFileUrl) {
+                $newElement.append(
+                    $('<source/>')
+                        .attr({
+                            src: source,
+                            type: source.endsWith('.webm') !== -1 ? 'video/webm' : 'video/mp4'
+                        })
+                )
+            }
+
+            if (sourceMP4) {
+                $newElement.append(
+                    $('<source/>')
+                        .attr({
+                            src: sourceMP4,
+                            type: 'video/mp4'
+                        })
+                );
+            }
+
+            this.$videoPopupHolder.prepend($newElement);
+        }
+
+        CropManager.requestFullCrop('videopopup');
+
+        if (this.options.callbacks && this.options.callbacks.onOpenPopup) {
+            this.options.callbacks.onOpenPopup(this);
+        }
+    };
+
+    VideoPopup.prototype.onClosePopup = function(e) {
+        if(Date.now() - this.openedAt <= OPEN_CLOSE_TIMEOUT) {
+            return;
+        }
+        e.preventDefault();
+
+        this.$videoPopup.removeClass(this.videoPopupActiveClass);
+
+        this.$videoPopup.find('video').remove();
+        this.$videoPopup.find('img').remove();
+        if (this.$videoPopupFrame) {
+            this.$videoPopupFrame.remove();
+            this.$videoPopupFrame = null;
+        }
+
+        this.$videoPopupHolder.removeClass(this.videoPopupHolderTitleClass);
+        this.$videoPopupVideo.removeClass(this.videoPopupVideoTitleClass);
+
+        CropManager.revoke('videopopup');
+
+        if (this.options.callbacks && this.options.callbacks.onClosePopup) {
+            this.options.callbacks.onClosePopup(this);
+        }
+
+        this.$videoLink = null;
+        this.isImageFileUrl = null;
+    };
+
+    VideoPopup.prototype.isCalculatedWidth = function() {
+        var windowHeight = Math.max(document.documentElement.clientHeight, window.innerHeight || 0),
+            windowWidth = Math.max(document.documentElement.clientWidth, window.innerWidth || 0);
+
+        return (windowWidth > windowHeight * 16 / 9 - VIDEO_POPUP_MARGIN);
+    };
+
+    window.VideoPopup = VideoPopup;
+})(jQuery, _, CropManager);

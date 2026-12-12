@@ -1,0 +1,355 @@
+(function($, Modernizr, amplify, _) {
+
+'use strict';
+
+var SMALL_TOOLTIP_TEMPLATE_TITLE_AND_TEXT = '<div class="small-tooltip small-tooltip__v2"><div class="small-tooltip_inner"><div class="small-tooltip_title">%title%</div><div class="small-tooltip_text">%text%</div></div></div>',
+    SMALL_TOOLTIP_TEMPLATE_TITLE_ONLY = '<div class="small-tooltip small-tooltip__v2"><div class="small-tooltip_inner"><div class="small-tooltip_title">%title%</div></div></div>',
+    SMALL_TOOLTIP_TEMPLATE_IMAGE_ONLY = '<div class="small-tooltip small-tooltip__v2"><div class="small-tooltip_inner"><img class="small-tooltip_image" src="%image%" /></div></div>';
+
+var TOOLTIP_Z_INDEX = 11000,
+    TOOLTIP_TIME_DELAY = 300,
+    TOOLTIP_FADE_TIME = 100,
+    TOOLTIP_OFFSET_X = 15,
+    TOOLTIP_OFFSET_Y = 20,
+    POPUP_OFFSET_X = 10,
+    POPUP_OFFSET_Y = 20;
+
+var hlCurrentTooltipId = '';
+
+var touchDevice = (Modernizr.pointermq && !Modernizr.hovermq) || (!Modernizr.pointermq && Modernizr.touchevents);
+
+window.tooltipReset = function() {
+    $('#js-tooltip-container').html('');
+};
+
+function getTooltipId(elem, prefix, id) {
+    var tooltipId = '',
+        cls = elem.prop('className'),
+        patt = /js-tooltip-id_([-\w]+)/,
+        result = patt.exec(cls);
+
+    if (result && result.length > 0) {
+        tooltipId = result[1];
+        return tooltipId;
+    }
+
+    if (id != null) {
+        tooltipId = id + prefix;
+    } else if (elem.prop('id') != '') {
+        tooltipId = elem.prop('id') + prefix;
+    }
+
+    return tooltipId;
+}
+
+$(function() {
+    $(document.body).toggleClass('tooltip-touch', touchDevice);
+
+    $(document).on('click.tooltip', '.js-tooltip-touch', function(e) {
+        if (!touchDevice) {
+            return;
+        }
+
+        e.stopPropagation();
+        e.preventDefault();
+
+        tooltip.call(this, e, $(this).hasClass('js-tooltip-touch-static') ? true : undefined);
+    });
+    $(document).on('mouseenter.tooltip', '.js-tooltip', function(e) {
+        if (touchDevice) {
+            return;
+        }
+
+        tooltip.call(this, e);
+    });
+
+    $(document).on('mouseenter.popup', '.js-popup', function(e) {
+        if (touchDevice) {
+            return;
+        }
+
+        popup.call(this, e);
+    });
+
+    if (!$('#js-tooltip-container').length) {
+        $('body').append('<div id="js-tooltip-container"></div>');
+    }
+});
+
+function tooltip(event, position) {
+    tooltipBasic(event, {
+        'popup': false,
+        'target': this,
+        'position': position
+    });
+}
+
+function popup(event) {
+    tooltipBasic(event, {
+        'popup': true,
+        'target': this
+    });
+}
+
+function tooltipBasic(event, param) {
+    var url = param.url,
+        id, strar,
+        tooltip, tooltipName, tooltipId, tooltipTemplate,
+        html, errorText;
+
+    // do not spam with selectors
+    var container = $('#js-tooltip-container'),
+        target = $(param.target);
+
+    if (url != null) {
+        id = '';
+        strar = url.substring(0, id.lastIndexOf('?')).split('/');
+
+        for (var idx in strar) {
+            if (strar[idx].length > 0)
+                id = id + strar[idx] + '_';
+        }
+
+        id = id.substring(0, id.lastIndexOf('_'));
+        param.id = id;
+    } else if (param.id != null) {
+        id = param.id;
+    } else {
+        id = target.prop('id');
+    }
+
+    if (param.popup == null) {
+        param.popup = false;
+    }
+
+    if (param.tooltip) {
+        tooltip = param.tooltip;
+    } else {
+        tooltipName = getTooltipId(target, param.popup ? '_popup' : '_tooltip', id);
+        tooltipId = '#' + tooltipName;
+        tooltip = $(tooltipId);
+        tooltipTemplate = target.find('template.js-tooltip-template').get(0);
+
+        if (tooltip.length) {
+            tooltip = tooltip.clone();
+        } else if (tooltipTemplate) {
+            const title = $(tooltipTemplate.content).find('title').text().trim();
+            const text = $(tooltipTemplate.content).find('text').text().trim();
+            if (title && text) {
+                tooltip = $(SMALL_TOOLTIP_TEMPLATE_TITLE_AND_TEXT.replace('%title%', title).replace('%text%', text));
+            } else if (title) {
+                tooltip = $(SMALL_TOOLTIP_TEMPLATE_TITLE_ONLY.replace('%title%', title));
+            } else {
+                tooltip = $('<div />').html($(tooltipTemplate.content).html());
+            }
+        } else if (target.data('tooltipTitle') !== undefined && target.data('tooltipText') !== undefined) {
+            tooltip = $(SMALL_TOOLTIP_TEMPLATE_TITLE_AND_TEXT.replace('%title%', target.data('tooltipTitle')).replace('%text%', target.data('tooltipText')));
+        } else if (target.data('tooltipTitle') !== undefined) {
+            tooltip = $(SMALL_TOOLTIP_TEMPLATE_TITLE_ONLY.replace('%title%', target.data('tooltipTitle')));
+        } else if (target.data('tooltipText') !== undefined) {
+            tooltip = $('<div />').addClass('b-tooltip-main').text(target.data('tooltipText'));
+        } else if (target.data('tooltipImage') !== undefined) {
+            tooltip = $(SMALL_TOOLTIP_TEMPLATE_IMAGE_ONLY.replace('%image%', target.data('tooltipImage')));
+        } else if (target.hasClass('js-tooltip-only-overflow')) {
+            tooltip = $('<div />').addClass('b-tooltip-main').html(target.html());
+        }
+    }
+
+    container.html(tooltip.detach());
+
+    tooltip
+        .hide()
+        .css({'position': param.position || 'absolute',
+              'z-index': TOOLTIP_Z_INDEX});
+
+    if (typeof id == 'string') {
+        if (url == null) {
+            url = '';
+            strar = id.split('_');
+
+            for (id in strar) {
+                url = url + '/' + strar[id];
+            }
+
+            if (param.popup) {
+                url = url + '/?info=popup';
+            } else {
+                url = url + '/?info=tooltip';
+            }
+        }
+    } else {
+        return;
+    }
+
+    var showTooltip = function(isLoaded) {
+        var popupTimeout,
+            savedMouseMove,
+            fadeInCb = function($source) {
+                tooltip.css('opacity', 1);
+                amplify.publish('tooltip:show', {namespace: ($source ? $source.data('tooltipNamespace') : undefined)});
+            };
+
+        if (hlCurrentTooltipId != '' && hlCurrentTooltipId != tooltipId) {
+            clearTimeout(popupTimeout);
+            $(hlCurrentTooltipId).fadeOut(0);
+        }
+
+        if (param.popup && hlCurrentTooltipId == tooltipId) {
+            $(tooltipId).hide();
+        }
+
+        if ($(target).hasClass('js-tooltip-only-overflow') && target.get(0).offsetWidth >= target.get(0).scrollWidth) {
+            return;
+        }
+
+        hlCurrentTooltipId = tooltipId;
+
+        if (isLoaded) {
+            tooltip.fadeIn(0, _.bind(fadeInCb, this, target));
+        } else {
+            tooltip
+                .delay(TOOLTIP_TIME_DELAY)
+                .queue(function(next) {
+                    if (savedMouseMove && param.popup) {
+                        setPosition(savedMouseMove);
+                    }
+
+                    next();
+                })
+                .fadeIn(TOOLTIP_FADE_TIME, _.bind(fadeInCb, this, target));
+        }
+
+        var tipSize = { x: tooltip.width(), y: tooltip.height() + 15 };
+
+        var setPosition = function(event) {
+            var $window  = $(window),
+                offset   = { x: 0, y: 0 },
+                mouse    = { x: event.pageX, y: event.pageY },
+                coord    = { x: 0, y: 0 },
+                scroll   = { x: $window.scrollLeft(), y: $window.scrollTop() },
+                winSize = { x: $window.width(), y: $window.height() };
+
+            if (param.popup) {
+                offset = { x: POPUP_OFFSET_X, y: POPUP_OFFSET_Y };
+            } else {
+                offset = { x: TOOLTIP_OFFSET_X, y: TOOLTIP_OFFSET_Y };
+            }
+
+            if (mouse.x + tipSize.x + (offset.x * 3) > winSize.x + scroll.x) {
+                coord.x = mouse.x  - tipSize.x - (offset.x * 2);
+            } else {
+                coord.x = mouse.x + offset.x;
+            }
+
+            if (mouse.y + tipSize.y + offset.y > winSize.y + scroll.y) {
+                coord.y = Math.max(mouse.y - offset.y - tipSize.y, scroll.y + offset.y);
+            } else {
+                coord.y = mouse.y + offset.y;
+            }
+
+            tooltip.css({'left': Math.max(0, coord.x), 'top': coord.y});
+        };
+
+        setPosition(event);
+
+        target
+            .trigger('tooltipshow', [tooltip])
+            .on('mousemove', function(event){
+                if (param.popup) {
+                    savedMouseMove = event;
+                } else {
+                    setPosition(event);
+                }
+            });
+
+        var leave = function(event) {
+            tooltip.clearQueue();
+
+            if (param.popup) {
+                clearTimeout(popupTimeout);
+
+                popupTimeout = setTimeout(function() {
+                    tooltip.delay(200).fadeOut(0);
+                    target.off('mousemove');
+                });
+
+                tooltip.on('mouseenter', function() {
+                    clearTimeout(popupTimeout);
+                    tooltip.clearQueue();
+                });
+
+                tooltip.on('mouseleave', function(e) {
+                    if (!$(e.target).hasClass('js-tooltip-no-leave')) {
+                        clearTimeout(popupTimeout);
+
+                        popupTimeout = setTimeout(function() {
+                            tooltip
+                                .fadeOut(0)
+                                .off('mouseleave mouseenter');
+
+                            target.off('mousemove');
+                        }, 1000);
+                    }
+                });
+            } else {
+                if (hlCurrentTooltipId == tooltipId) {
+                    hlCurrentTooltipId = '';
+                }
+
+                tooltip.fadeOut(0);
+                target.off('mousemove');
+                tooltip.off('click');
+            }
+
+        };
+
+        if (touchDevice) {
+            tooltip.on('click', function(event) {
+                event.stopPropagation();
+            });
+            tooltip.on('click', '.js-tooltip-no-close', function(event) {
+                event.stopPropagation();
+            });
+            tooltip.one('click', '.js-tooltip-close', leave);
+            $(window).one('click', leave);
+        } else {
+            target.one('mouseleave', leave);
+        }
+        $(window).one('unload', leave);
+    };
+
+    if (tooltip.length == 0) {
+        html = '<div class="b-tooltip-main" id="' + tooltipName + '" style="position:absolute; z-index:' + TOOLTIP_Z_INDEX + ';"></div>';
+        errorText = "<span style='color:#cd5c5c;font-weight:bold;'>" + translate('TOOLTIP_DOES_NOT_FOUND') + '</span>';
+
+        $().add(html).appendTo(container).hide();
+        tooltip.text(translate('TOOLTIP_LOADING'));
+
+        try {
+            $.ajax({
+                'type': 'get',
+                'url': url,
+                'success': function(data) {
+                    if (data && data != '')
+                        tooltip.html(data);
+                    else
+                        tooltip.html(errorText);
+
+                    showTooltip(true);
+                },
+                'error': function() {
+                    tooltip.html(errorText);
+                    showTooltip(true);
+                }
+            });
+        }
+        catch(er) {
+            tooltip.html(errorText);
+            showTooltip(true);
+        }
+    } else {
+        showTooltip(false);
+    }
+}
+
+})(jQuery, Modernizr, amplify, _);

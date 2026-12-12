@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<!-- saved from url=(0116)https://cm-eu.wargaming.net/public/shared-frame.html?ts=1797036791353&origin=%2F%2Fworldoftanks.eu&user_id=694525793 -->
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1252">
+</head>
+<body>
+
+<script>
+    (function(window, document) {
+
+        if (typeof(Object) !== 'undefined') {
+            frameInit();
+        }
+
+        function frameInit() {
+            var i, modelKey = 'test', modelValue = '1', realValue,
+                hasOwnProp = [].hasOwnProperty,
+                decode = decodeURIComponent,
+                encode = encodeURIComponent,
+                frameId = Math.random().toString(36).substring(7),
+                userId = getQueryParam('user_id'),
+                anonymousKey = '-',
+                inArray = function(array, obj) {
+                    var length = array.length,
+                        i;
+
+                    if (!array || !obj) {
+                        return false;
+                    }
+
+                    for (i = 0; i < length; i++) {
+                        if (array[i] === obj) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                },
+                getStorageKey = function(key) {
+                    var keyWithPrefix = userId ? userId + ':' + key : key;
+                    if (inArray(userAgnosticFields, key)) {
+                        keyWithPrefix = anonymousKey + ':' + key;
+                    }
+                    return keyWithPrefix;
+                },
+                localStorageEnabled = (function() {
+                    try {
+                        if (typeof window.localStorage !== 'undefined') {
+                            window.localStorage.setItem(modelKey, modelValue);
+                            realValue = window.localStorage.getItem(modelKey);
+                            window.localStorage.removeItem(modelKey);
+                            if (modelValue === realValue) {
+                                return true;
+                            }
+                        }
+                    } catch (e) {
+                        return false;
+                    }
+                    return false;
+                })(),
+
+                userAgnosticFields = [
+                    'outdated_browser_refused',
+                    'tooltip_games_shown',
+                    'tooltip_services_shown'
+                ];
+
+            function getQueryParam(paramName) {
+                var query = window.location.search.substring(1),
+                    vars = query.split('&'),
+                    pair, i;
+
+                for (i = 0; i < vars.length; i++) {
+                    pair = vars[i].split('=');
+                    if (pair[0] === paramName) {
+                        return decode(pair[1]);
+                    }
+                }
+                return null;
+            }
+
+            function getSharedOptions() {
+                var options = {},
+                    now = (new Date()).getTime(),
+                    option,
+                    cookies,
+                    length,
+                    cookieParts,
+                    expiresAt,
+                    key,
+                    keyParts,
+                    keyPrefix,
+                    localStorage;
+
+            if (localStorageEnabled) {
+                localStorage = window.localStorage;
+
+                for (key in localStorage) {
+                    if (hasOwnProp.call(localStorage, key)) {
+                        option = JSON.parse(localStorage[key]);
+                        expiresAt = (Date.parse(option.expires) || 0);
+
+                        if (expiresAt < now) {
+                            localStorage.removeItem(key);
+                            continue;
+                        }
+
+                        keyParts = key.split(':');
+                        keyPrefix = keyParts[0];
+                        key = keyParts[1];
+
+                        if (keyPrefix === userId || (inArray(userAgnosticFields, key)) && keyPrefix === anonymousKey) {
+                             options[key] = option.value;
+                        }
+                    }
+                }
+            } else {
+                cookies = document.cookie ? document.cookie.split('; ') : [];
+                for (i = 0, length = cookies.length; i < length; i++) {
+                    cookieParts = cookies[i].split('=');
+
+                        keyParts = decode(cookieParts[0]).split(':');
+                        keyPrefix = keyParts[0];
+                        key = keyParts[1];
+
+                        if (keyPrefix === userId || (inArray(userAgnosticFields, key)) && keyPrefix === anonymousKey) {
+                            options[key] = decode(cookieParts[1]);
+                        }
+                    }
+                }
+                    
+                return options;
+            }
+
+            function setSharedOption(key, value, ttl) {
+                var now = new Date(),
+                    expiresAt = now,
+                    keyWithPrefix = getStorageKey(key);
+
+                ttl = parseInt((ttl || 0), 10);
+
+                if (ttl) {
+                    expiresAt.setDate(now.getDate() + ttl);
+                } else {
+                    expiresAt.setFullYear(now.getFullYear() + 10, now.getMonth(), now.getDate());
+                }
+
+                if (localStorageEnabled) {
+                    try {
+                        window.localStorage.setItem(keyWithPrefix, JSON.stringify({
+                            expires: expiresAt.toUTCString(),
+                            value : value
+                        }));
+                    } catch (e) {}
+                } else {
+                    document.cookie = (encode(keyWithPrefix) + '=' + encode(value) + '; path=/; expires=' + expiresAt.toUTCString());
+                }
+            }
+
+            function showDesktopNotification(options, onClickCallback) {
+
+                var sharedOptions = getSharedOptions(),
+                    MANIFEST_NAME = 'desktop-notification',
+                    MANIFEST_SEPARATOR = ':',
+                    JS_EXECUTING_DELAY = 5,
+                    now = (new Date()).getTime(),
+                    manifest = MANIFEST_NAME in sharedOptions ? sharedOptions[MANIFEST_NAME].split(MANIFEST_SEPARATOR) : null,
+                    lastShowedBy = manifest ? manifest[0] : null,
+                    lastShowedAt = manifest ? manifest[1] : null,
+                    hasToBeShowedAt = now - (options.interval + JS_EXECUTING_DELAY) * 1000;
+
+                if (window.parent !== window.top) {
+                    // for security: don't allow frame in frame
+                    return;
+                }
+
+                if (manifest) {
+                    if (lastShowedBy === 'tab' && lastShowedAt === 'now') {
+                        // another tab is active
+                        return;
+                    }
+                    if (lastShowedBy !== frameId && lastShowedAt > hasToBeShowedAt) {
+                        // another frame is showing now
+                        return;
+                    }
+                }
+
+                setSharedOption(MANIFEST_NAME, [frameId, now].join(MANIFEST_SEPARATOR));
+
+                Notification.requestPermission(function() {
+                    var notification = new Notification(options.title, options.params);
+                    notification.onclick = onClickCallback;
+                });
+            }
+
+            function sendMessage(evt, data) {
+                evt.source.postMessage(JSON.stringify(data), evt.origin);
+            }
+
+            function onMessage(evt) {
+                var data = {};
+
+                try {
+                    data = JSON.parse(evt.data);
+                } catch (e) {}
+
+                if (getQueryParam('origin') !== evt.origin.replace(/https?:/g, '') &&
+                    getQueryParam('origin') !== evt.origin) {
+                    // listen only to creator
+                    return;
+                }
+
+                switch (data.method) {
+                    case 'getSharedOptions':
+                        sendMessage(evt, {
+                            method: 'applySharedOptions',
+                            options: getSharedOptions()
+                        });
+                    break;
+
+                    case 'setSharedOption':
+                        data = data.options.split(';');
+
+                        setSharedOption(data[0], data[1], data[2]);
+                    break;
+
+                    case 'showDesktopNotification':
+                        showDesktopNotification(data.options, function(){
+                            sendMessage(evt, {
+                                method: 'triggerOnDesktopNotificationClick'
+                            });
+                        });
+                    break;
+                }
+            }
+
+            if (window.addEventListener) {
+                window.addEventListener('message', onMessage, false);
+            } else if (window.attachEvent) {
+                window.attachEvent('onmessage', onMessage);
+            }
+        }
+
+    }(window, document));
+</script>
+
+
+
+</body></html>

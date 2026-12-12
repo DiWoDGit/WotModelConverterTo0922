@@ -1,7 +1,5 @@
 .idea/
 .venv/
 __pycache__/
-Output/*
-!Output/Extracted/
-!Output/Extracted/**
+Output/
 /SPECIAL/res_mods/

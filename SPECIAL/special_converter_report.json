@@ -1,0 +1,2263 @@
+{
+  "client_dir": "C:\\Tanki0922\\Client",
+  "special_dir": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\SPECIAL",
+  "target_dir": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\SPECIAL\\res_mods",
+  "shared_target_dir": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\SPECIAL\\res_mods\\_shared\\0.9.22.0.1",
+  "vehicle_bundles_dir": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\SPECIAL\\res_mods\\_special_data",
+  "source_package_dirs": [
+    "C:\\Tanki0922\\Client\\res\\packages0950",
+    "C:\\Tanki0922\\Client\\res\\packages0900"
+  ],
+  "source_localization_dirs": [
+    "C:\\Tanki0922\\Client\\res\\lc_messages0950",
+    "C:\\Tanki0922\\Client\\res\\lc_messages0900"
+  ],
+  "target_package_dir": "C:\\Tanki0922\\Client\\res\\packages",
+  "icon_report": {
+    "count": 9,
+    "vehicles": {
+      "A00_T110E5": [
+        {
+          "resource": "gui/maps/icons/vehicle/contour/usa-A00_T110E5.png",
+          "kind": "contour",
+          "source": "gui.pkg::gui/maps/icons/vehicle/contour/usa-A00_T110E5.png",
+          "bytes": 3038,
+          "sha256": "d29f3093f40346341fdbcb0aaf1d7632976d21bd4f745ad612a6bfe1766ef024",
+          "status": "created"
+        },
+        {
+          "resource": "gui/maps/icons/vehicle/small/usa-A00_T110E5.png",
+          "kind": "small",
+          "source": "gui.pkg::gui/maps/icons/vehicle/small/usa-A00_T110E5.png",
+          "bytes": 8073,
+          "sha256": "1f5860e9c6d7a83677ce1ca0b9ba34c0748aa2affe0931d40187c5170872ef30",
+          "status": "created"
+        },
+        {
+          "resource": "gui/maps/icons/vehicle/usa-A00_T110E5.png",
+          "kind": "interface",
+          "source": "gui.pkg::gui/maps/icons/vehicle/usa-A00_T110E5.png",
+          "bytes": 32438,
+          "sha256": "0a941f7d3172a3b78588df896090dd653b2a881225eb3958a64f6b3af891a3b6",
+          "status": "created"
+        }
+      ],
+      "F00_AMX_50Foch_155": [
+        {
+          "resource": "gui/maps/icons/vehicle/contour/france-F00_AMX_50Foch_155.png",
+          "kind": "contour",
+          "source": "gui.pkg::gui/maps/icons/vehicle/contour/france-F00_AMX_50Foch_155.png",
+          "bytes": 3429,
+          "sha256": "18c04ba2834df6377c9ffab78e4f14c592d889877966bf0d60e6a492a0767d9e",
+          "status": "created"
+        },
+        {
+          "resource": "gui/maps/icons/vehicle/france-F00_AMX_50Foch_155.png",
+          "kind": "interface",
+          "source": "gui.pkg::gui/maps/icons/vehicle/france-F00_AMX_50Foch_155.png",
+          "bytes": 26467,
+          "sha256": "6d299cd6fc35c19da41bfeef40c143035f05168091b4c86efd79ab0820458cbf",
+          "status": "created"
+        },
+        {
+          "resource": "gui/maps/icons/vehicle/small/france-F00_AMX_50Foch_155.png",
+          "kind": "small",
+          "source": "gui.pkg::gui/maps/icons/vehicle/small/france-F00_AMX_50Foch_155.png",
+          "bytes": 6968,
+          "sha256": "7ff2e65cdc3a824dc12ca89eef6082201c0c058bb9b6297887b90a43850e2311",
+          "status": "created"
+        }
+      ],
+      "G00_Karl": [],
+      "R00_T_50_2": [
+        {
+          "resource": "gui/maps/icons/vehicle/contour/ussr-R00_T_50_2.png",
+          "kind": "contour",
+          "source": "gui.pkg::gui/maps/icons/vehicle/contour/ussr-R00_T_50_2.png",
+          "bytes": 2663,
+          "sha256": "a8399ba3815ecb17e2bb593777a8fe5321427d6ca4b508557cf55e3f373c0a8f",
+          "status": "created"
+        },
+        {
+          "resource": "gui/maps/icons/vehicle/small/ussr-R00_T_50_2.png",
+          "kind": "small",
+          "source": "gui.pkg::gui/maps/icons/vehicle/small/ussr-R00_T_50_2.png",
+          "bytes": 6838,
+          "sha256": "5c7c9497c583ac33ae613ae58fbe83a7253bd97fac92af00f9a4448f05def084",
+          "status": "created"
+        },
+        {
+          "resource": "gui/maps/icons/vehicle/ussr-R00_T_50_2.png",
+          "kind": "interface",
+          "source": "gui.pkg::gui/maps/icons/vehicle/ussr-R00_T_50_2.png",
+          "bytes": 25609,
+          "sha256": "caccdcf2af42ac766c2c52bac30b0e1796a439a19735e128b4fd7a20619d4d63",
+          "status": "created"
+        }
+      ]
+    }
+  },
+  "pixel_localization": {
+    "target": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\SPECIAL\\res_mods\\_shared\\0.9.22.0.1\\text\\lc_messages\\pixel.mo",
+    "source_directories": [
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900"
+    ],
+    "source_files": [
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\achievements.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\aogas.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\arenas.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\artefacts.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\ban_reason.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\battle_results.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\battle_tutorial.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\captcha.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\chat.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\china_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\china_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\controls.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\crew_operations.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\cybersport.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\development.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\dialogs.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\faq.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\france_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\france_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\gb_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\gb_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\germany_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\germany_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\historical_battles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\ingame_gui.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\ingame_help.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\invites.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\item_types.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\japan_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\japan_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\kong_captcha.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\lobby_help.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\menu.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\messenger.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\nations.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\prebattle.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\profile.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\quests.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\recaptcha.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\retrain_crew.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\settings.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\system_messages.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\tips.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\tooltips.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\tutorial.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\usa_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\usa_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\ussr_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\ussr_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\vehicle_customization.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\vehicle_customization_cn.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0900\\waiting.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\achievements.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\aogas.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\arenas.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\artefacts.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\ban_reason.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\battle_results.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\battle_tutorial.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\captcha.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\chat.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\china_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\china_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\controls.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\crew_operations.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\cybersport.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\development.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\dialogs.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\faq.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\fortifications.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\france_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\france_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\gb_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\gb_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\germany_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\germany_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\historical_battles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\igr_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\ingame_gui.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\ingame_help.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\invites.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\item_types.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\japan_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\japan_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\kong_captcha.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\lobby_help.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\menu.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\messenger.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\nations.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\potapov_quests.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\prebattle.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\profile.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\quests.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\recaptcha.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\retrain_crew.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\settings.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\system_messages.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\tips.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\tooltips.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\tutorial.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\usa_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\usa_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\ussr_tankmen.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\ussr_vehicles.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\vehicle_customization.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\vehicle_customization_cn.mo",
+      "C:\\Tanki0922\\Client\\res\\lc_messages0950\\waiting.mo"
+    ],
+    "source_file_count": 107,
+    "messages": 24621,
+    "overwritten": 8935,
+    "existing_messages": 24622,
+    "unreadable_files": [],
+    "written": true
+  },
+  "legacy_audio_sources": {
+    "output": "C:/Users/DiWoD/PycharmProjects/OldModelConverter/SPECIAL/res_mods/_special_sources/audio",
+    "count": 11,
+    "sample_extractor": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\SPECIAL\\audscan.exe",
+    "sample_extractor_note": "audscan.exe extracts FSB4/FSB5 tracks; fsbext.exe is used as a fallback for older FSB versions.",
+    "files": [
+      {
+        "source_directory": "packages0950",
+        "package": "(loose file)",
+        "member": "audio/ambient_birds_eagle.fsb",
+        "path": "_special_sources/audio/packages0950/audio/ambient_birds_eagle.fsb",
+        "format": "fsb",
+        "bytes": 79872,
+        "sample_count": 3,
+        "sample_extract_status": "complete:audscan"
+      },
+      {
+        "source_directory": "packages0950",
+        "package": "(loose file)",
+        "member": "audio/ambient_birds_forest_birds.fsb",
+        "path": "_special_sources/audio/packages0950/audio/ambient_birds_forest_birds.fsb",
+        "format": "fsb",
+        "bytes": 6375616,
+        "sample_count": 5,
+        "sample_extract_status": "complete:audscan"
+      },
+      {
+        "source_directory": "packages0950",
+        "package": "(loose file)",
+        "member": "audio/ambient_birds_seagulls.fsb",
+        "path": "_special_sources/audio/packages0950/audio/ambient_birds_seagulls.fsb",
+        "format": "fsb",
+        "bytes": 370176,
+        "sample_count": 8,
+        "sample_extract_status": "complete:audscan"
+      },
+      {
+        "source_directory": "packages0900",
+        "package": "(loose file)",
+        "member": "audio/explosions.fev",
+        "path": "_special_sources/audio/packages0900/audio/explosions.fev",
+        "format": "fev",
+        "bytes": 9654,
+        "sample_count": 0,
+        "sample_extract_status": "not-applicable"
+      },
+      {
+        "source_directory": "packages0900",
+        "package": "(loose file)",
+        "member": "audio/explosions_ammo.fsb",
+        "path": "_special_sources/audio/packages0900/audio/explosions_ammo.fsb",
+        "format": "fsb",
+        "bytes": 9728224,
+        "sample_count": 23,
+        "sample_extract_status": "complete:audscan"
+      },
+      {
+        "source_directory": "packages0900",
+        "package": "(loose file)",
+        "member": "audio/explosions_standard.fsb",
+        "path": "_special_sources/audio/packages0900/audio/explosions_standard.fsb",
+        "format": "fsb",
+        "bytes": 9458624,
+        "sample_count": 22,
+        "sample_extract_status": "complete:audscan"
+      },
+      {
+        "source_directory": "packages0900",
+        "package": "(loose file)",
+        "member": "audio/friction.fsb",
+        "path": "_special_sources/audio/packages0900/audio/friction.fsb",
+        "format": "fsb",
+        "bytes": 1606400,
+        "sample_count": 6,
+        "sample_extract_status": "complete:audscan"
+      },
+      {
+        "source_directory": "packages0900",
+        "package": "(loose file)",
+        "member": "audio/gui.fev",
+        "path": "_special_sources/audio/packages0900/audio/gui.fev",
+        "format": "fev",
+        "bytes": 11758,
+        "sample_count": 0,
+        "sample_extract_status": "not-applicable"
+      },
+      {
+        "source_directory": "packages0900",
+        "package": "(loose file)",
+        "member": "audio/gui_button_arrows.fsb",
+        "path": "_special_sources/audio/packages0900/audio/gui_button_arrows.fsb",
+        "format": "fsb",
+        "bytes": 768,
+        "sample_count": 2,
+        "sample_extract_status": "complete:audscan"
+      },
+      {
+        "source_directory": "packages0900",
+        "package": "(loose file)",
+        "member": "audio/gui_button_coins.fsb",
+        "path": "_special_sources/audio/packages0900/audio/gui_button_coins.fsb",
+        "format": "fsb",
+        "bytes": 16448,
+        "sample_count": 2,
+        "sample_extract_status": "complete:audscan"
+      },
+      {
+        "source_directory": "packages0900",
+        "package": "(loose file)",
+        "member": "audio/gui_button_grey_button.fsb",
+        "path": "_special_sources/audio/packages0900/audio/gui_button_grey_button.fsb",
+        "format": "fsb",
+        "bytes": 2816,
+        "sample_count": 2,
+        "sample_extract_status": "complete:audscan"
+      }
+    ],
+    "not_for_runtime": true
+  },
+  "target_wwise_inventory": {
+    "package": "C:\\Tanki0922\\Client\\res\\packages\\audioww.pkg",
+    "output": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\SPECIAL\\res_mods\\_special_sources\\audio\\0.9.22",
+    "bnk_count": 52,
+    "pck_count": 21,
+    "wem_count": 10293,
+    "extractor": "C:\\Users\\DiWoD\\PycharmProjects\\OldModelConverter\\SPECIAL\\audscan.exe",
+    "extractor_note": "audscan.exe unpacks BNK/PCK files and splits their embedded WEMs.",
+    "files": [
+      {
+        "path": "audioww/ambient.bnk",
+        "bytes": 903587,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 6,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/ambient.pck",
+        "bytes": 50409542,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 285,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/bootcamp.pck",
+        "bytes": 21879372,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 38,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/bootcamp_gui.bnk",
+        "bytes": 2683384,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 25,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/bootcamp_hangar.bnk",
+        "bytes": 6387824,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 36,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/bootcamp_result_screen.bnk",
+        "bytes": 3490,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 0,
+        "extract_status": "failed: audscan exit 1: error: no audio to extract",
+        "extract_error": "audscan exit 1: error: no audio to extract"
+      },
+      {
+        "path": "audioww/china/voiceover.bnk",
+        "bytes": 10780984,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/combat_atmosphere.bnk",
+        "bytes": 2181088,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 22,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/combat_atmosphere.pck",
+        "bytes": 25848517,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 180,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/customization.bnk",
+        "bytes": 3002664,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 49,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/czech/voiceover.bnk",
+        "bytes": 12970751,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/damage.bnk",
+        "bytes": 212070,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 2,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/damage.pck",
+        "bytes": 1326047,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 17,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/damaged_modules.bnk",
+        "bytes": 210456,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 3,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_continental_R975.bnk",
+        "bytes": 3610334,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 29,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_continental_R975.pck",
+        "bytes": 10263390,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 89,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_continentalR.bnk",
+        "bytes": 3678542,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 33,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_continentalR.pck",
+        "bytes": 7047468,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 69,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_ford.bnk",
+        "bytes": 3309728,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 36,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_ford.pck",
+        "bytes": 9351166,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 81,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_gaz_aa.bnk",
+        "bytes": 3682620,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 26,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_gaz_aa.pck",
+        "bytes": 11174268,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 76,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_hetzer.bnk",
+        "bytes": 3008408,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 27,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_hetzer.pck",
+        "bytes": 5622188,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 62,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_v55.bnk",
+        "bytes": 3155249,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 44,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/eng_v55.pck",
+        "bytes": 6252673,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 86,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/env_Forest.bnk",
+        "bytes": 978220,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 0,
+        "extract_status": "failed: audscan exit 1: error: no audio to extract",
+        "extract_error": "audscan exit 1: error: no audio to extract"
+      },
+      {
+        "path": "audioww/env_Mountain.bnk",
+        "bytes": 363861,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 0,
+        "extract_status": "failed: audscan exit 1: error: no audio to extract",
+        "extract_error": "audscan exit 1: error: no audio to extract"
+      },
+      {
+        "path": "audioww/expl.bnk",
+        "bytes": 2090158,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 20,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/explosive_objects.bnk",
+        "bytes": 768325,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 4,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/explosive_objects.pck",
+        "bytes": 4231609,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 42,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/ExternalMusicSources.bnk",
+        "bytes": 47757,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 0,
+        "extract_status": "failed: audscan exit 1: error: no audio to extract",
+        "extract_error": "audscan exit 1: error: no audio to extract"
+      },
+      {
+        "path": "audioww/ExternalMusicSources.pck",
+        "bytes": 163290692,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 104,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/fort_area.bnk",
+        "bytes": 1421573,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 17,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/france/voiceover.bnk",
+        "bytes": 10916115,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/germany/voiceover.bnk",
+        "bytes": 12512005,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/gui.bnk",
+        "bytes": 8674438,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 103,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/gui_ranked_battles.bnk",
+        "bytes": 1102400,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 10,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/gui_ranked_battles.pck",
+        "bytes": 16169177,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 55,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/gun_reload.bnk",
+        "bytes": 1571669,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 27,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/gun_reload.pck",
+        "bytes": 4942688,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 95,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/hangar_NY_CN.bnk",
+        "bytes": 9760490,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 44,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/hangar_prem_v3.bnk",
+        "bytes": 9557806,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 51,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/hangar_premium_23feb_v3.bnk",
+        "bytes": 6901197,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 23,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/hangar_v2.bnk",
+        "bytes": 7907694,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 40,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/impacts_full.bnk",
+        "bytes": 33296379,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 330,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/Init.bnk",
+        "bytes": 42149,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 0,
+        "extract_status": "failed: audscan exit 1: error: no audio to extract",
+        "extract_error": "audscan exit 1: error: no audio to extract"
+      },
+      {
+        "path": "audioww/japan/voiceover.bnk",
+        "bytes": 11853760,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/mechanisms.bnk",
+        "bytes": 500352,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 10,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/objects.bnk",
+        "bytes": 4620913,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 57,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/objects.pck",
+        "bytes": 14055433,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 215,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/Personal_missions.bnk",
+        "bytes": 28789598,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 102,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/phys_coll.bnk",
+        "bytes": 4246624,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 76,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/plane.bnk",
+        "bytes": 936637,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 6,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/plane.pck",
+        "bytes": 11720030,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 44,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/plugin_media.bnk",
+        "bytes": 3062580,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 0,
+        "extract_status": "failed: audscan exit 1: error: no audio to extract",
+        "extract_error": "audscan exit 1: error: no audio to extract"
+      },
+      {
+        "path": "audioww/poland/voiceover.bnk",
+        "bytes": 12597971,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/psb.bnk",
+        "bytes": 366095,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 36,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/sabaton/voiceover.bnk",
+        "bytes": 3988339,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/streams.pck",
+        "bytes": 50601993,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 392,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/sweden/voiceover.bnk",
+        "bytes": 11363566,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/treads_npc.bnk",
+        "bytes": 1715478,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 62,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/treads_npc.pck",
+        "bytes": 370260,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 4,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/treads_pc.bnk",
+        "bytes": 2811060,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 62,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/treads_pc.pck",
+        "bytes": 3141288,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 25,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/turret.bnk",
+        "bytes": 332490,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 2,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/turret.pck",
+        "bytes": 3492068,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 39,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/uk/voiceover.bnk",
+        "bytes": 10856445,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/usa/voiceover.bnk",
+        "bytes": 10505433,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/ussr/voiceover.bnk",
+        "bytes": 10011932,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 559,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/utility.bnk",
+        "bytes": 3824,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 0,
+        "extract_status": "failed: audscan exit 1: error: no audio to extract",
+        "extract_error": "audscan exit 1: error: no audio to extract"
+      },
+      {
+        "path": "audioww/wpn.bnk",
+        "bytes": 5503832,
+        "signature": "BKHD",
+        "format": "bnk",
+        "wem_count": 90,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      },
+      {
+        "path": "audioww/wpn.pck",
+        "bytes": 38634972,
+        "signature": "AKPK",
+        "format": "pck",
+        "wem_count": 636,
+        "extract_status": "complete:audscan",
+        "extract_error": ""
+      }
+    ]
+  },
+  "dry_run": false,
+  "vehicles": 4,
+  "resource_errors": 0,
+  "vehicle_xml_errors": 0,
+  "vehicle_xml_partial": 4,
+  "resources_written": 159,
+  "icons_extracted": 9,
+  "pixel_mo_messages": 24621,
+  "legacy_audio_archives": 11,
+  "target_wwise_banks": 73,
+  "target_wwise_wems": 10293,
+  "vehicle_reports": [
+    {
+      "resources": {
+        "vehicle_id": "A00_T110E5",
+        "resource_root": "vehicles/american/A00_T110E5",
+        "source_resources": 39,
+        "written_resources": [
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 213,
+            "sha256": "0de76e024c7584c4979745df8ea6656351658c6b0246f55a62c02c6f47a32749"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 16140,
+            "sha256": "322ab37127f146edec43e135a3e8b220f6b8989a88a56948763de12c7190c231"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 714,
+            "sha256": "003462a23748fad2751d2890495ebcb91c57838518ecd5065898f386ea89e253"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 221,
+            "sha256": "bbc233a20f6cd70feeb96834e5f5508c4589c62ab3bac38f43bb6a2a2ed2ae2d"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 4892,
+            "sha256": "0c6e29d09624c0276ee4a698293852c54c4da8240bc1be9b1e335da1227c7ebe"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 540,
+            "sha256": "770a7f6bcc9dc11dc22ace0745cf7f57b64470288a19705b4d8aedb2275bb8bf"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 222,
+            "sha256": "0c14eaf4e0ad591e8cb404d16154e82ad9a092171f3d5cdfa400426bfc6aa49f"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 8808,
+            "sha256": "8d8774bb77bcd8ad980f933583b47cca21671ad7b5c1d34f522ff0d323cabf7c"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 2259,
+            "sha256": "1a96c7e878de5a3ee37a3f6fb5e3df5698285f5665f0c4031a043724201e6ee6"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 231,
+            "sha256": "6b9cd249f2cc7ffac61f7021993b753cebd9fa36ba10ea6f8add6b4e59915fc6"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 23096,
+            "sha256": "3ce1d4c7a6fc7f846c8652a89a175a50c4f893eb0858e195c06679b777bd8ae5"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/collision_client/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 2447,
+            "sha256": "3e947693152e9141bcb0efdb7fceb0d89d6bfc129e8d4d3fafe87f033f53ea6e"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 200,
+            "sha256": "663b4b43c0dfb706e06f8bb04128eaceb6cbdcc74db09922be9f759f1b15b35c"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 856,
+            "sha256": "4f2935c80bb80fe85cdb4eba73a69893e04c77a90aa0c4dadb25c96ffc7dbd48"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 2212,
+            "sha256": "1ec1048ba07f8dabd141cc9bfffb37858c1ea05f253756855d2425333faa63b2"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 194,
+            "sha256": "7141b55739063fdeeb0c5b16cd359defcd9b7273652da5e30d4163d889c756ab"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 11972,
+            "sha256": "0cf6595b37eda97620b1cf3fe0e43c1ea2c4a83336f3184d91144b5e30a47d14"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 673,
+            "sha256": "ff361f60f5dfdfd7b9f14867f3b1a3b36eb5a08766233dbdf320322c42f239d5"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 205,
+            "sha256": "55f813b2669523c548292454cd0c269b36d992dfe3bf3884822940f1b9e906a5"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 301556,
+            "sha256": "1d9792c8e50d811a118eaf274b912908ce796bdd148474feb50d61e2687dc2ed"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 1071,
+            "sha256": "c8e75a5eace25008332338b47d6627144b9dc649a831c93db9f09cc6fbd60d48"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 209,
+            "sha256": "4b1960af24ca9f7c89280760b48e644073f972ffa41d8209b95aa7972d6c01ee"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 92636,
+            "sha256": "cbf9dc85da47415fbe235ceece7fbd67f8f78f539a1bcad36c112f4b5edf4bfc"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/crash/lod0/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 912,
+            "sha256": "aa0a56228dd5aa1868898d7fef78e4c03c9b5ad3edf6a36286bf1dae705c32c7"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 211,
+            "sha256": "160f0766e57215715369798754011a80c1abe11d1d2adaa17d5069c654aace39"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 91344,
+            "sha256": "68ad64635bb5ece18d00e19d6facd47c959417b9df9d3eb3d009935a78dc8d2b"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 3640,
+            "sha256": "5b1d634b15c6da333fd0b18a525be8e9a5271ac3bb4c84342e8567db03b9c2b5"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 196,
+            "sha256": "14a981a53f2ec74a118637c55496214d1e24624843d833615d734b2817d3a232"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 6716,
+            "sha256": "59b937519e8e432d2eb9040e075d7c553f91c929f4eed064f4c8d6c4f5d620ad"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 1083,
+            "sha256": "4227c435b889a1922668fc732e09c86d054b2a0a9f9ce9615c699bf6352723b1"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 207,
+            "sha256": "97a57c9b283a88fceccc73b34596470d3362579b7e2cbf4a898dd8a9faa2aa0c"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 98356,
+            "sha256": "4ef78e3b37586a37cf7990c37430d7ef68ac3c13455d6d8c524e32351c14ef81"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 1553,
+            "sha256": "981fc75553a775a445dd426877230ddd7ad88d055c40b6925a4b07c896be5255"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 210,
+            "sha256": "cf3db637de991b475e8d42f68afa99aacfc7dd9c44bc87dcdd54895c7bf81bf7"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 86956,
+            "sha256": "b8036b81ada0ae490dd0e4710f2af53c7b319fa85efd830f56af4ca0202304c8"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/normal/lod0/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 862,
+            "sha256": "5e4aabb42de6e3485735871f1416a26fda044f10389c9ae98beef1d1f4dd1c18"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/T110E5_AM.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "75c9d7ec6ad66a1f68329d7311e1af9ee427af25cd6c4209c315a1da0b75edf6"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/T110E5_AM_crash.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "ec18fc5048edbd6c8be5cbd3e9fd56e15d270155491533b3e3e92aa19b805624"
+          },
+          {
+            "path": "vehicles/american/A00_T110E5/T110E5_NM.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "87dcf9fcfb7eb0cc9d25538e6c026126887bb61a28338913d9590a422bfcd6a1"
+          }
+        ],
+        "errors": [],
+        "warnings": [],
+        "status": "complete"
+      },
+      "vehicle_xml": {
+        "vehicle_id": "A00_T110E5",
+        "nation": "usa",
+        "source_version": "vehicles0950",
+        "config": "source-only",
+        "list": "stored:A00_T110E5",
+        "components": {
+          "nation": "usa",
+          "source_version": "vehicles0950",
+          "bundle_dir": "_special_data/A00_T110E5",
+          "catalogues": {
+            "chassis": {
+              "path": "components/chassis.xml",
+              "modules": [
+                "chassis_t110_ny_1"
+              ]
+            },
+            "engines": {
+              "path": "components/engines.xml",
+              "modules": [
+                "aoi-1490_ny"
+              ]
+            },
+            "fueltanks": {
+              "path": "components/fueltanks.xml",
+              "modules": [
+                "large"
+              ]
+            },
+            "guns": {
+              "path": "components/guns.xml",
+              "modules": [
+                "_120mm_gun_m58_ny_1"
+              ]
+            },
+            "radios": {
+              "path": "components/radios.xml",
+              "modules": [
+                "an_vrc-3_ny"
+              ]
+            },
+            "shells": {
+              "path": "components/shells.xml",
+              "modules": [
+                "_120mm_ap-t_m358_ny",
+                "_120mm_heat-t_m469_ny"
+              ]
+            },
+            "turrets": {
+              "path": "components/turrets.xml",
+              "modules": [
+                "turret_2_t110_ny_1"
+              ]
+            }
+          },
+          "errors": [],
+          "warnings": []
+        },
+        "status": "partial"
+      }
+    },
+    {
+      "resources": {
+        "vehicle_id": "F00_AMX_50Foch_155",
+        "resource_root": "vehicles/french/F00_AMX_50Foch_155",
+        "source_resources": 39,
+        "written_resources": [
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/AMX_50Foch_155_AM.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "ef450442af17f777c0dcd82c64bd429f7937df7b8b731b95fcbf29607814214a"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/AMX_50Foch_155_AM_crash.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "494071264400a4665969b907e4c50995a4a299ba655171f98c5641607ed03434"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/AMX_50Foch_155_NM.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "87dcf9fcfb7eb0cc9d25538e6c026126887bb61a28338913d9590a422bfcd6a1"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 235,
+            "sha256": "0d6b366262110d457bce420c378b15286d1f622b4f311eefd8f35ec68dd284d2"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 26604,
+            "sha256": "f6ff2015349e1ce89386ef9ad43cad106644a01ea077f8d4c48c1564c810607d"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 714,
+            "sha256": "64645f4011233194065599dc9c896f6f00d2fe831d45668690dddac473d541e7"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 235,
+            "sha256": "9531ee0e4635e117a0223b923fd46c9c184bd39246e3dc09b4fc4e05efbfc894"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 1564,
+            "sha256": "9345bd44dda5046135f05efcfb11dbe5d9a65ed899d704fb233077522fed37b2"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 540,
+            "sha256": "61f571a8a3a9175210e739af14fd24875b876447695649d80f5a0178db0bfc8a"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 228,
+            "sha256": "c0093009d8e811cfb925049ab1e65a23ea5bc56d028323ca7954add65e927b48"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 73248,
+            "sha256": "04244e00cc7dbd3362a68cc7f45f02287a3e87a40011315a0896e0cfa39ebe6b"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 2447,
+            "sha256": "5fed2898aa92892d459bcccce4d512894269bd5dbd827e57b0b4a035ba95a81a"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 239,
+            "sha256": "f63b739d523b6df9baf1a4d72fbb1b38ad1918d63ce8012c22c956675d0a1075"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 688,
+            "sha256": "8b65810faac86024389459f1a17504aaee18d70a9ad8e145639c158f82f81907"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/collision_client/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 583,
+            "sha256": "17ca7903b107577f2535fa32bf0743b601b98de53f4cf0390b1b7c646ab12da5"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 214,
+            "sha256": "5b39e40562bd387fc1ab9116e625689ab3da7d904a91bddc875ad8e37b54f82a"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 856,
+            "sha256": "c5e36568ea5dfbb9876e3f64bb627a5a4783a2347ee88a4ad8de3f4274ea113e"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 2414,
+            "sha256": "807a8360fb9b8483073bee5e8986bc0c730a39a898d326e11cfd750d7a2fe5c5"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 200,
+            "sha256": "e97a94114d626b9d94941f637d968eaf20b0324bc4daebc2f0d8adbd85bc577d"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 11308,
+            "sha256": "4ddef4439efb6ae207449466b3467586ff5e237ca493236a8f314cf8526faa66"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 701,
+            "sha256": "108535e66a19df70a0960e2d69606be34668220389b1b7db4ec3b81427eeadb4"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 211,
+            "sha256": "8be3865ae970c7b57dbc35c1ec0373e3f6d2553f5c33248c719300b938f429ab"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 321816,
+            "sha256": "adcd39a315add579e886df73e334f27e9a64c6978825f93ea40a28f165a706f1"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 1099,
+            "sha256": "efb303d4f6e353d6490170e8a8bf68af12a018a21ad0fb64e20689bae7a21cd2"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 223,
+            "sha256": "242cd58d891263c7959606ca2179b03d0a7d7581e3a6f5df6c6aeca0ba4b8c31"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 688,
+            "sha256": "ecb0ba3ee6d25868b2da8817a04ceba1fdc79e537a74c5be9a8c4821a64c9ac0"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/crash/lod0/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 940,
+            "sha256": "629f04d0c295fd952d468c82861575deac07decbcb29622271e636580a44fd73"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 217,
+            "sha256": "fbcb2e2be2fbfdc3446d4857a6833988e7f96d6db4e8356f9d6729dd9d5d1913"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 53820,
+            "sha256": "656e716eb3f4fb27bd5adaa6ab2e7503ae64c00cfced9d8bd9cee3b589f9da2a"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 3640,
+            "sha256": "12bf5399ebbea2cd3619f430d45e08641df724d783a46d9d564a2fb0fb1d5765"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 202,
+            "sha256": "78d6d38369c63ef678cd824eef4adb1a6a012c6451e366ccc3f463faaa491411"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 6372,
+            "sha256": "7f84c0a958ebe8d46830d144adc755e5fa5845d70cf8e81b75e2e6c63ea978d1"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 1111,
+            "sha256": "229439cdfa534587e4d0cc7407e7e5a1ec512d6222b5f2550456e10dd3b81338"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 212,
+            "sha256": "ad8e98921cc7789aef6b08f07c3165f9c271828bf86e1a4b9a21682eeedb0a61"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 218392,
+            "sha256": "57ebdfba68ea7a8184dea34ec7ab66a51669e31a8389d6610a0b25dce92802c3"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 1581,
+            "sha256": "9789876ed55d2d6d4286d25b62e5e7895352b8227e125076483ad79e055f7ec7"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 224,
+            "sha256": "1d0ad478190e8a3b1084ccd1849b243ea2ee37b461cfd87b791e0de7fd25e3fe"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 688,
+            "sha256": "72935ed43d731c9dcbdcf2b79adbfb1f18899caa5b69933eb8ebe5b0fef0f9a5"
+          },
+          {
+            "path": "vehicles/french/F00_AMX_50Foch_155/normal/lod0/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 890,
+            "sha256": "f25c64557a06902950da54e270b842bffa4352a213db51a2aca095eeeb09ecc9"
+          }
+        ],
+        "errors": [],
+        "warnings": [],
+        "status": "complete"
+      },
+      "vehicle_xml": {
+        "vehicle_id": "F00_AMX_50Foch_155",
+        "nation": "france",
+        "source_version": "vehicles0950",
+        "config": "source-only",
+        "list": "stored:F00_AMX_50Foch_155",
+        "components": {
+          "nation": "france",
+          "source_version": "vehicles0950",
+          "bundle_dir": "_special_data/F00_AMX_50Foch_155",
+          "catalogues": {
+            "chassis": {
+              "path": "components/chassis.xml",
+              "modules": [
+                "chassis_amx_50fosh_155_2_ny_1"
+              ]
+            },
+            "engines": {
+              "path": "components/engines.xml",
+              "modules": [
+                "saurer_ny"
+              ]
+            },
+            "fueltanks": {
+              "path": "components/fueltanks.xml",
+              "modules": [
+                "large"
+              ]
+            },
+            "guns": {
+              "path": "components/guns.xml",
+              "modules": [
+                "_155mm_sa_58_ac_ny"
+              ]
+            },
+            "radios": {
+              "path": "components/radios.xml",
+              "modules": [
+                "scr_619_ny"
+              ]
+            },
+            "shells": {
+              "path": "components/shells.xml",
+              "modules": [
+                "_155mm_ap-t_t368_ny",
+                "_155mm_heat_t267_ny"
+              ]
+            },
+            "turrets": {
+              "path": "components/turrets.xml",
+              "modules": [
+                "turret_1_amx_50fosh_155_ny_1"
+              ]
+            }
+          },
+          "errors": [],
+          "warnings": []
+        },
+        "status": "partial"
+      }
+    },
+    {
+      "resources": {
+        "vehicle_id": "G00_Karl",
+        "resource_root": "vehicles/german/G00_Karl",
+        "source_resources": 42,
+        "written_resources": [
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 221,
+            "sha256": "89993e8a3b6cbf559bc556049ad128e511dcdf807d0b61987668dc48866efee2"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 13804,
+            "sha256": "31829a6b611fee0d2d5f8172346bbb4f6c07a99a65cb0a87d3a15e241f425a89"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 714,
+            "sha256": "52fad122f16bec710dcdecda2d2eaea80a4fdb2175ccd917bbb99f6e872296e9"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 219,
+            "sha256": "a0c4426ef5b40d7919bd9183ecae5085c95b284730c251b37657f9ecffd6cd58"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 16088,
+            "sha256": "87f3664aab70336759072614d9e32542f5a3b716faab8e8fe8d272c17bde595c"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 1635,
+            "sha256": "52b4bfcf49ed967b7fea522a36bed92966e5c5a3f26604b94b75a263a93010bb"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 218,
+            "sha256": "0b5c711507b3b828da47bb76f9da94cdc5bb8c4341034d701cd07722dfaf87ed"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 36624,
+            "sha256": "b94cb2366f4d4ab4107b6da6c5e7067c442a94458e2453542a04d958bd77bb89"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 2261,
+            "sha256": "0febee33de0158065b4a0104bfe5c40a00eb269e8d9efc600986f9afab8a33fb"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 236,
+            "sha256": "f332c2091d2f5059795640ea6418c853ab3ef29c226326570c0cb672b2b2aa76"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 612,
+            "sha256": "d156c7dda6a3a3002c802ca6db1aaded65f2e179ae86a0fd6d892e023a5a735d"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/collision_client/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 583,
+            "sha256": "d0d679b61a5c80d5b2dd3e27846fb0b72e940a4ac8a8c27f371176a83ecb423c"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 208,
+            "sha256": "c8e7c7f245efe8d5c6393af03130de9c6402c4aadd170dda432253bdbf30bc01"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 856,
+            "sha256": "773c80b444d5ed62c705fd8fefea0e5173f2af5129f12e585ec5f4f64b39f339"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 1632,
+            "sha256": "be152971ac4148df4f6d2a2833a0e34418b51a4aec848fc62b1e3af07fee480e"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 202,
+            "sha256": "c6cd9c66ca6f8bea12dc1ffa8cfd43b50be68e41e41f9d045dad89cfa687511f"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 152864,
+            "sha256": "f5a6c23cc9591ae88427ae79567bc1993d17548ccafcfcde99dd81905c945ff6"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 854,
+            "sha256": "c2afcc5bd9ab32046071c6c6b5ec6f9a3ef33c2c4d924a5787e3ef4af25a15e3"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 198,
+            "sha256": "9eb1c9533e9b2936f716d1f8aa73bcdecf6f2e859af20fadb639e472e19e87c2"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 610856,
+            "sha256": "5c5038e35768fcad16966744a1b81f0cc83f7209399e3878432005d1bf5dc5a7"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 1082,
+            "sha256": "99c93da41207951f01d08e527189cd0ad37e73378e3b349024d1e2f210c00067"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 213,
+            "sha256": "cdd5de8d4b135d224fb8909531b81a63aca223698ca5dff9b0a15e810404e99f"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 656,
+            "sha256": "74c3517aabc6146b434cf63d0da3b7b787d5db7d110d46dd5f21891afdef7b43"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/crash/lod0/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 800,
+            "sha256": "6719cbe5da5987254673fc80240c87f7ac4b1536d8fad55482664e95d51d277d"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/Karl.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "a06e0c1705018492e23e5206a5197275cbd41fa3540b3461f675c0d56a89a997"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/Karl_CM.dds",
+            "method": "dds-preserved",
+            "bytes": 174904,
+            "sha256": "ca45b4221faaf4132c328718670e096cd085a6f1a395e74b23d9faf212171b1f"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/Karl_crash.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "1350c7dae5878c6091b096f78e06815f6a08b12b09c285ffe7a28fef3a86afb7"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/Karl_HangarShadowMap.dds",
+            "method": "dds-preserved",
+            "bytes": 174928,
+            "sha256": "99f7fd2bef11fef3fa0afe16838e17870d4f4acfc3eb554a2109c89ffeb6bf4f"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/Karl_NM.dds",
+            "method": "dds-preserved",
+            "bytes": 2872,
+            "sha256": "91b210228c2bf27592450e71eebaa944be9ec75f066fc65083dd27cb707c089b"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/Karl_SM.dds",
+            "method": "dds-preserved",
+            "bytes": 699192,
+            "sha256": "f17fb8b481c82376a52996d43020cf0699e2dc84c8bb350fca563e2ae5dc9e7d"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 206,
+            "sha256": "5dfe63fc5dadb455d66f7213ea6c304b84ae130ca993dc84f39b709368015749"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 128888,
+            "sha256": "df7a92ab742c6491bdc902486c0731279220d39574dddbc63b042e7536bdb09e"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 3826,
+            "sha256": "9f23aa090f5c5f2b709abb71324871dc935afd79b6d190fa529c9defdeb4f6b1"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 203,
+            "sha256": "6a546c016ec06c7a2ef4a32d07509f4b1a399878ee9c9dccc0d1885b76f6f897"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 163148,
+            "sha256": "1ff26c836bba4b35f1fe313fae81ce5834bb2df4763a23fa73b0fc2825d92862"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 1157,
+            "sha256": "b73bd47abe6d5a814b545de31db19138a22613e496698153710c7a021ac7b201"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 201,
+            "sha256": "2ecc28173b846e4e01c01760e98c5c741333a3e5e664b43054b7830b3c7ef99f"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 337820,
+            "sha256": "582cb31a521762fe4d9ca1f1b1fdc8e738f82567f736ffd02bc97da407889c6a"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 1608,
+            "sha256": "12d8688a6b2b1f32a9b03b661754ba60ca3a43532ad15cfd5e43a9ce09490cd1"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 214,
+            "sha256": "e3d727d492dcb0ce10803d4cc8ea8d66c9d6b8c833f6a444e51b1327d9b482e1"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 656,
+            "sha256": "f2fe8c5caf8d0f34fbd5f6fbb49f63621ce55dbb3c1aeb9a790a5ee76cb55791"
+          },
+          {
+            "path": "vehicles/german/G00_Karl/normal/lod0/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 800,
+            "sha256": "0d93e21e2a38d232c3230d08883388524d34b6407b1ce06d0ae68f986ba62b28"
+          }
+        ],
+        "errors": [],
+        "warnings": [],
+        "status": "complete"
+      },
+      "vehicle_xml": {
+        "vehicle_id": "G00_Karl",
+        "nation": "germany",
+        "source_version": "vehicles0900",
+        "config": "source-only",
+        "list": "stored:Karl",
+        "components": {
+          "nation": "germany",
+          "source_version": "vehicles0900",
+          "bundle_dir": "_special_data/G00_Karl",
+          "catalogues": {
+            "chassis": {
+              "path": "components/chassis.xml",
+              "modules": [
+                "chassis_karl"
+              ]
+            },
+            "engines": {
+              "path": "components/engines.xml",
+              "modules": [
+                "karlengine"
+              ]
+            },
+            "fueltanks": {
+              "path": "components/fueltanks.xml",
+              "modules": [
+                "small"
+              ]
+            },
+            "guns": {
+              "path": "components/guns.xml",
+              "modules": [
+                "_600mm_karl"
+              ]
+            },
+            "radios": {
+              "path": "components/radios.xml",
+              "modules": [
+                "karlradio"
+              ]
+            },
+            "shells": {
+              "path": "components/shells.xml",
+              "modules": [
+                "_600mm_sprg40"
+              ]
+            },
+            "turrets": {
+              "path": "components/turrets.xml",
+              "modules": [
+                "turret_1_karl"
+              ]
+            }
+          },
+          "errors": [],
+          "warnings": []
+        },
+        "status": "partial"
+      }
+    },
+    {
+      "resources": {
+        "vehicle_id": "R00_T_50_2",
+        "resource_root": "vehicles/russian/R00_T_50_2",
+        "source_resources": 39,
+        "written_resources": [
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 225,
+            "sha256": "dfae22f4deb47c3cc73f2f6c26d3a7a61dfa71a2dace26f8fa68d7e296b24860"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 16596,
+            "sha256": "e7abeb20d9251524f47e064f3cd5b9e2a9fc0ec92fc3addd9261a83f6298f506"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 714,
+            "sha256": "be2c50f61a7e4257d35d392d80ebd4193e11917956ef4479b4e570c75ebb98cf"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 227,
+            "sha256": "57a1a246eb5c24a000a128124a9ef1df9c8eaccf5e9a3f13cd686bf0986933d7"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 3664,
+            "sha256": "fd6410d26e1c77d205691865951871b97fe842490e6431d2cb804271e1681515"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 540,
+            "sha256": "753fd8770aeef5635f2737dfdd36d442c27e7f6c9a599fa9a8cfefbe47d11f1d"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 225,
+            "sha256": "3c023c8e481f8e49e06b5e08ce5463f671f915b04992da927b5def2f8ae77a9a"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 5776,
+            "sha256": "da916ad25792db5e5697892f7b62c5624ba4f87b4fcddeead0b1850e0a18eda7"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 1885,
+            "sha256": "e33449322da4428d84a01b2a3ea764c15593d1495fda89af95d31c06061b3a0c"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 233,
+            "sha256": "2c4a98715f0fb573624b3581b7628eb3ac953df5cdea7616a67eba873bb489d4"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 9752,
+            "sha256": "7d456333079713ab99e39a67d4a30cf290a92172df307312f7a6696d3d9a160f"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/collision_client/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 1885,
+            "sha256": "7d7115e23db6d402e516a47e3bb0c8dfc7579fbf490a043eefe0834313663595"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 214,
+            "sha256": "52145dffba4165f398832413dabb6ef5c0826ecd44b305c7ae78917bcc4b7923"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 73040,
+            "sha256": "6c03087e6c32686a7ad0d3ebf12874caae078c18da7d257816ef3eb7f0eb60b6"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 1355,
+            "sha256": "b392f9bdb9b80fbc002bf9be25a4f56aa0299a33199b33924962405c7b64ef8d"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 214,
+            "sha256": "211c772e6b971126073f8bc91d024166774a850769166e190972f613282e8724"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 5068,
+            "sha256": "c364587eb965b869dfd919105e34ae9987135da183151961e8f036587ea4fc2d"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 671,
+            "sha256": "87a832f47c165c3d8feb7fd3a7797bc714b787c42844d932fbcfd2e421504075"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 200,
+            "sha256": "b7179791ea4a97dec7fd799b581399d927ab8cb84d4358c3a43b8cae5bdd02fa"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 118820,
+            "sha256": "8e7d6af33c6d9a953bb57f1d99926e676a65c2cd8db4b8b8cbff1d06813a065b"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 1069,
+            "sha256": "bdd5d90649617a174c0aec4eb585215526ccc0b50920a96aaf2787aad591c523"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 211,
+            "sha256": "18ae7c4fa49275429d663c4610ac74addaa6f2319f31af54bd665f6b73ba8aa1"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 34532,
+            "sha256": "8fb952faee62ca0272edc10aab6de2e819ab60e088bdab54aedcb3d576f775c4"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/crash/lod0/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 910,
+            "sha256": "c05f416c1df5b590612a89e04f4507feb0623ced4e9c516bf0710c41ce3e7e9a"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Chassis.model",
+            "method": "datasection-repacked",
+            "bytes": 208,
+            "sha256": "aaaad67448089988257ef58bd6bc9e660e50452cfb44074a2966699474ca0ded"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Chassis.primitives",
+            "method": "primitives-repacked",
+            "bytes": 74412,
+            "sha256": "3c8b4b5a9fde8fd02e57d0d7215f2749e13757520c34ad3ef6f5686eec1cca28"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Chassis.visual",
+            "method": "datasection-repacked",
+            "bytes": 3495,
+            "sha256": "81be3808cfbc8df127de7fbed121fdef24a352a3897559bb8f405dc81a4c788a"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Gun_01.model",
+            "method": "datasection-repacked",
+            "bytes": 195,
+            "sha256": "a5b87e0d15cc43959ac3c863f4670b8fb97edf10ba29836b83c082c83c101254"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Gun_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 2932,
+            "sha256": "0c30eb1ee82b4055380573e7762086de049b8deef509b13c302916e831a0c5bf"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Gun_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 1006,
+            "sha256": "4801b12695533ce1a60fca070599e61158c43fd6cab96b5d1d820d8ae49a3c6b"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Hull.model",
+            "method": "datasection-repacked",
+            "bytes": 203,
+            "sha256": "0270de7793e2ee01566155359d4ccf7f999627ccf68fc263e6d95116c854cad2"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Hull.primitives",
+            "method": "primitives-repacked",
+            "bytes": 78600,
+            "sha256": "5429fb53709a16fb1011e7a894f6887af8c8746ecdab7687cf3a1846f0ce8a1e"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Hull.visual",
+            "method": "datasection-repacked",
+            "bytes": 1322,
+            "sha256": "4385875a03a121c690e3ec0debfc97bf0b7636fa9376e835375d1123cb3fec41"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Turret_01.model",
+            "method": "datasection-repacked",
+            "bytes": 212,
+            "sha256": "7b98e8d8a54154e920dcf9d36dfd5c43cc15dd1680f49ec4a500627b41a54c81"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Turret_01.primitives",
+            "method": "primitives-repacked",
+            "bytes": 33696,
+            "sha256": "c1e5b556ecc53af72f7c279d27a968237835ad1b694d721ee925bc4978fed976"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/normal/lod0/Turret_01.visual",
+            "method": "datasection-repacked",
+            "bytes": 714,
+            "sha256": "971900b383d7f87ee1ee0a8697b8589b53874f7f6b38eb0d82d2de14ce42ceee"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/T_50_2_AM.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "fc40fe139a6e7c87ca4cd0a93531009f1d9b4d30a175c0dfd1a103208eb019da"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/T_50_2_crash_AM.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "c430764665dfa6f8cd3957b4413d413e87188f60b52d808343f2cc5f28ed4477"
+          },
+          {
+            "path": "vehicles/russian/R00_T_50_2/T_50_2_NM.dds",
+            "method": "dds-preserved",
+            "bytes": 2796344,
+            "sha256": "87dcf9fcfb7eb0cc9d25538e6c026126887bb61a28338913d9590a422bfcd6a1"
+          }
+        ],
+        "errors": [],
+        "warnings": [],
+        "status": "complete"
+      },
+      "vehicle_xml": {
+        "vehicle_id": "R00_T_50_2",
+        "nation": "ussr",
+        "source_version": "vehicles0950",
+        "config": "source-only",
+        "list": "stored:R00_T_50_2",
+        "components": {
+          "nation": "ussr",
+          "source_version": "vehicles0950",
+          "bundle_dir": "_special_data/R00_T_50_2",
+          "catalogues": {
+            "chassis": {
+              "path": "components/chassis.xml",
+              "modules": [
+                "chassis_t_50_2_3"
+              ]
+            },
+            "engines": {
+              "path": "components/engines.xml",
+              "modules": [
+                "v-16m_ny"
+              ]
+            },
+            "fueltanks": {
+              "path": "components/fueltanks.xml",
+              "modules": [
+                "average"
+              ]
+            },
+            "guns": {
+              "path": "components/guns.xml",
+              "modules": [
+                "_85mm_d10_85_ny"
+              ]
+            },
+            "radios": {
+              "path": "components/radios.xml",
+              "modules": [
+                "r113_ny"
+              ]
+            },
+            "shells": {
+              "path": "components/shells.xml",
+              "modules": [
+                "_85mm_ubr-365kbm100_ny",
+                "_85mm_ubr-365pbm100_ny"
+              ]
+            },
+            "turrets": {
+              "path": "components/turrets.xml",
+              "modules": [
+                "turret_1_r00_t_50_2"
+              ]
+            }
+          },
+          "errors": [],
+          "warnings": []
+        },
+        "status": "partial"
+      }
+    }
+  ]
+}

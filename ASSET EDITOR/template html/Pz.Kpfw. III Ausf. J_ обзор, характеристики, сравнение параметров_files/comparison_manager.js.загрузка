@@ -1,0 +1,120 @@
+(function($, window, document, wot_hl, amplify, _, wgsdk, undefined) {
+
+'use strict';
+
+var STORAGE_KEY_TANK = 'tcompare',
+    STORAGE_CHECK_INTERVAL = 1000,
+    STORAGE_EXPIRE_MS = 24 * 60 * 60 * 1000; /* 24 hours */
+
+function ComparisonManager() {
+    var tankValue, savedTankValue;
+
+    if (ComparisonManager.prototype._singletonInstance) {
+        return ComparisonManager.prototype._singletonInstance;
+    }
+    ComparisonManager.prototype._singletonInstance = this;
+
+    tankValue = amplify.store(STORAGE_KEY_TANK);
+    if (tankValue === undefined) {
+        tankValue = [];
+    }
+    savedTankValue = tankValue;
+
+    this.tanks = savedTankValue;
+
+    this.getTanksCount = function() {
+        return this.tanks.length;
+    };
+
+    this._saveTanks = function() {
+        var tankValue = this.tanks;
+        amplify.store(STORAGE_KEY_TANK, tankValue, { expires: STORAGE_EXPIRE_MS});
+        savedTankValue = tankValue;
+        amplify.publish('tankscomparison:tank-list', { tanks : tankValue });
+    };
+
+    this._checkStorage = function() {
+        var tankValue = amplify.store(STORAGE_KEY_TANK) || [],
+            currentTanks,
+            storageTanks;
+
+        if (JSON.stringify(tankValue) !== JSON.stringify(savedTankValue)) {
+            currentTanks = savedTankValue;
+            storageTanks = tankValue;
+
+            _.each(this._getDifferentItems(currentTanks, storageTanks), function(tank) {
+                amplify.publish('tankscomparison:tank-removed', { tank: tank, from: 'storagecheck' });
+            });
+            _.each(this._getDifferentItems(storageTanks, currentTanks), function(tank) {
+                amplify.publish('tankscomparison:tank-added', { tank: tank, from: 'storagecheck' });
+            });
+
+            this._saveTanks();
+        }
+    };
+
+    this._getTankId = function(tank) {
+        return tank.cd + '-' + tank.config + '-' + tank.applied_modified_ttc;
+    };
+
+    this._checkTankForReject = function(firstItem, secondItem) {
+        return this._getTankId(firstItem) === this._getTankId(secondItem);
+    };
+
+    this._getDifferentItems = function(fromArray, toArray) {
+        _.each(toArray, _.bind(function(item) {
+            fromArray = _.reject(fromArray, _.bind(function(tank) {
+                return this._checkTankForReject(item, tank);
+            }, this));
+        }, this));
+
+        return fromArray;
+    };
+
+    setInterval(_.bind(this._checkStorage, this), STORAGE_CHECK_INTERVAL);
+
+    amplify.subscribe('tankscomparison:tank-added', _.bind(function(data) {
+
+        if (data.tank !== undefined) {
+
+            if (!_.includes(this.tanks, data.tank)) {
+                this.tanks.push(data.tank);
+            }
+
+            this._saveTanks();
+        }
+    }, this));
+
+    amplify.subscribe('tankscomparison:tank-removed', _.bind(function(data) {
+        var tanksAfterRemove = _.reject(this.tanks, _.bind(function(item) {
+                return this._checkTankForReject(item, data.tank);
+            }, this));
+
+        if (data.tank !== undefined && tanksAfterRemove.length < this.tanks.length) {
+            this.tanks = tanksAfterRemove;
+
+            if (data.from !== 'storagecheck') {
+                this._saveTanks();
+            }
+        }
+    }, this));
+
+    amplify.subscribe('tankscomparison:tank-updated', _.bind(function(data) {
+        var currentTank = data.currentTank, updatedTank = data.updatedTank, self = this;
+        var tankIndex = _.findIndex(this.tanks, function (tank) {
+            return self._getTankId(tank) === self._getTankId(currentTank);
+        });
+        if (tankIndex !== -1) {
+            this.tanks[tankIndex] = _.assign({}, this.tanks[tankIndex], updatedTank);
+            this._saveTanks();
+        }
+    }, this));
+
+    amplify.subscribe('tankscomparison:get-list', _.bind(function() {
+        amplify.publish('tankscomparison:tank-list', { tanks : this.tanks });
+    }, this));
+}
+
+window.ComparisonManager = ComparisonManager;
+
+})(jQuery, window, document, wot_hl, amplify, _, wgsdk);
