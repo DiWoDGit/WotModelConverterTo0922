@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+from contextlib import ExitStack
 import json
 import os
 import re
@@ -900,6 +901,547 @@ def rebuild_shared_textures(extracted_dir: Path) -> dict:
     }
 
 
+def _read_incremental_shared_state(extracted_dir: Path) -> dict | None:
+    """Load a usable shared-texture index without scanning vehicle archives."""
+    index_path = Path(extracted_dir) / SHARED_TEXTURES_INDEX
+    archive_path = Path(extracted_dir) / SHARED_TEXTURES_ARCHIVE
+    try:
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        if (
+            not isinstance(index, dict)
+            or index.get("version") != 1
+            or index.get("archive") != SHARED_TEXTURES_ARCHIVE
+            or not isinstance(index.get("textures"), list)
+            or not archive_path.is_file()
+        ):
+            return None
+
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            shared_members = {
+                info.filename.casefold()
+                for info in archive.infolist()
+                if not info.is_dir()
+            }
+
+        for record in index["textures"]:
+            if not isinstance(record, dict):
+                return None
+            member = record.get("path")
+            digest = record.get("sha256")
+            vehicles = record.get("vehicles")
+            if (
+                not isinstance(member, str)
+                or not member
+                or PurePosixPath(member).is_absolute()
+                or ".." in PurePosixPath(member).parts
+                or not isinstance(digest, str)
+                or len(digest) != 64
+                or any(char not in "0123456789abcdefABCDEF" for char in digest)
+                or not isinstance(vehicles, list)
+                or any(not isinstance(vehicle, str) or not vehicle for vehicle in vehicles)
+                or not isinstance(record.get("shared"), bool)
+            ):
+                return None
+            if record["shared"] and member.casefold() not in shared_members:
+                return None
+        return {"index": index, "archive": archive_path}
+    except (
+        OSError, UnicodeDecodeError, json.JSONDecodeError, zipfile.BadZipFile,
+        RuntimeError,
+    ):
+        return None
+
+
+def _serialise_shared_texture_records(groups: dict, shared_keys: set) -> list[dict]:
+    records = []
+    for key, group in groups.items():
+        vehicles = sorted(group["vehicles"], key=str.casefold)
+        if not vehicles:
+            continue
+        records.append({
+            "path": group["path"],
+            "sha256": group["sha256"],
+            "vehicles": vehicles,
+            "shared": key in shared_keys,
+        })
+    return sorted(
+        records,
+        key=lambda item: (item["path"].casefold(), item["sha256"]),
+    )
+
+
+def _shared_texture_keys(groups: dict) -> set:
+    path_hashes: dict[str, set[str]] = {}
+    for key, group in groups.items():
+        if not group["vehicles"]:
+            continue
+        path_hashes.setdefault(key[0], set()).add(key[1])
+    return {
+        key for key, group in groups.items()
+        if len(group["vehicles"]) > 1 and len(path_hashes.get(key[0], ())) == 1
+    }
+
+
+def _copy_zip_member(
+    source: zipfile.ZipFile,
+    source_member: str,
+    destination: zipfile.ZipFile,
+    destination_member: str,
+    expected_sha256: str | None = None,
+) -> None:
+    """Stream one member between ZIPs and optionally validate its digest."""
+    info = source.getinfo(source_member)
+    digest = hashlib.sha256()
+    with source.open(info, "r") as source_stream:
+        with destination.open(destination_member, "w") as destination_stream:
+            while True:
+                chunk = source_stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                destination_stream.write(chunk)
+                digest.update(chunk)
+    if expected_sha256 and digest.hexdigest() != expected_sha256:
+        raise ValueError(
+            f"Shared texture hash mismatch while copying {source_member}"
+        )
+
+
+def _rewrite_vehicle_shared_state(
+    source_path: Path,
+    target_path: Path,
+    shared_refs: dict[str, str],
+    restore_refs: dict[str, str],
+    previous_shared_archive: Path,
+) -> None:
+    """Stream-rewrite one affected vehicle archive and its manifest."""
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target_path.stem}.shared.",
+        suffix=".tmp",
+        dir=target_path.parent,
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+
+    try:
+        with zipfile.ZipFile(source_path, "r") as source:
+            try:
+                manifest = json.loads(
+                    source.read(config.EXTRACTED_SHA_NAME).decode("utf-8")
+                )
+            except (
+                KeyError, UnicodeDecodeError, json.JSONDecodeError,
+            ) as exc:
+                raise ValueError(
+                    f"{source_path.name}: missing or invalid "
+                    f"{config.EXTRACTED_SHA_NAME}"
+                ) from exc
+            if not isinstance(manifest, dict):
+                raise ValueError(f"{source_path.name}: invalid extraction manifest")
+
+            files = manifest.get("files", {})
+            if not isinstance(files, dict):
+                files = {}
+            files = {str(member): str(digest) for member, digest in files.items()}
+
+            old_refs = manifest.get("shared_textures", {})
+            if not isinstance(old_refs, dict):
+                old_refs = {}
+            restore = dict(old_refs)
+            restore.update(restore_refs)
+
+            shared_by_key = {
+                member.casefold(): digest
+                for member, digest in shared_refs.items()
+            }
+            current_members = {}
+            for info in source.infolist():
+                if info.is_dir() or info.filename == config.EXTRACTED_SHA_NAME:
+                    continue
+                current_members.setdefault(info.filename.casefold(), info.filename)
+
+            files = {
+                member: digest
+                for member, digest in files.items()
+                if member.casefold() not in shared_by_key
+            }
+
+            with zipfile.ZipFile(
+                temporary, "w",
+                compression=zipfile.ZIP_DEFLATED,
+                compresslevel=6,
+            ) as destination:
+                for info in source.infolist():
+                    if info.is_dir() or info.filename == config.EXTRACTED_SHA_NAME:
+                        continue
+                    if info.filename.casefold() in shared_by_key:
+                        continue
+                    with source.open(info, "r") as source_stream:
+                        with destination.open(info.filename, "w") as destination_stream:
+                            shutil.copyfileobj(
+                                source_stream, destination_stream, length=1024 * 1024
+                            )
+
+                pending_restore = [
+                    (member, digest)
+                    for member, digest in restore.items()
+                    if (
+                        isinstance(member, str)
+                        and isinstance(digest, str)
+                        and member.casefold() not in shared_by_key
+                        and member.casefold() not in current_members
+                    )
+                ]
+                if pending_restore:
+                    if not previous_shared_archive.is_file():
+                        raise FileNotFoundError(
+                            "Cannot restore a demoted texture: _shared.zip is missing"
+                        )
+                    with zipfile.ZipFile(previous_shared_archive, "r") as shared:
+                        shared_names = {
+                            info.filename.casefold(): info.filename
+                            for info in shared.infolist()
+                            if not info.is_dir()
+                        }
+                        for member, digest in pending_restore:
+                            source_member = shared_names.get(member.casefold())
+                            if source_member is None:
+                                raise FileNotFoundError(
+                                    f"Shared texture is missing during restore: {member}"
+                                )
+                            _copy_zip_member(
+                                shared,
+                                source_member,
+                                destination,
+                                member,
+                                expected_sha256=digest,
+                            )
+                            files = {
+                                name: value
+                                for name, value in files.items()
+                                if name.casefold() != member.casefold()
+                            }
+                            files[member] = digest
+
+                manifest["files"] = files
+                manifest["shared_textures"] = dict(sorted(
+                    shared_refs.items(), key=lambda item: item[0].casefold()
+                ))
+                destination.writestr(
+                    config.EXTRACTED_SHA_NAME,
+                    json.dumps(
+                        manifest,
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        indent=2,
+                    ).encode("utf-8"),
+                    compress_type=zipfile.ZIP_DEFLATED,
+                    compresslevel=6,
+                )
+
+        temporary.replace(target_path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+class IncrementalSharedTextureBuilder:
+    """Maintain shared DDS membership from per-vehicle hashes during extraction."""
+
+    def __init__(self, extracted_dir: Path):
+        self.extracted_dir = Path(extracted_dir)
+        self.recovered_index = False
+        state = _read_incremental_shared_state(self.extracted_dir)
+        if state is None:
+            print("[INFO] Shared texture index is missing or invalid; rebuilding it once.")
+            rebuild_shared_textures(self.extracted_dir)
+            state = _read_incremental_shared_state(self.extracted_dir)
+            self.recovered_index = True
+        if state is None:
+            raise RuntimeError("Unable to create a valid shared texture index")
+
+        self.shared_archive_path = state["archive"]
+        self.groups: dict[tuple[str, str], dict] = {}
+        self.old_shared_keys = set()
+        self.old_shared_paths: dict[tuple[str, str], str] = {}
+        for record in state["index"]["textures"]:
+            key = (record["path"].casefold(), record["sha256"])
+            group = self.groups.setdefault(key, {
+                "path": record["path"],
+                "sha256": record["sha256"],
+                "vehicles": set(),
+            })
+            group["vehicles"].update(record["vehicles"])
+            if record["shared"]:
+                self.old_shared_keys.add(key)
+                self.old_shared_paths[key] = record["path"]
+
+        self.vehicle_names = {
+            path.stem.casefold(): path.stem
+            for path in self.extracted_dir.glob("*.zip")
+            if path.name.casefold() not in {
+                SHARED_TEXTURES_ARCHIVE.casefold(),
+                LEGACY_SHARED_TEXTURES_ARCHIVE.casefold(),
+            }
+        }
+        existing_ids = set(self.vehicle_names)
+        for key in list(self.groups):
+            group = self.groups[key]
+            group["vehicles"] = {
+                vehicle for vehicle in group["vehicles"]
+                if vehicle.casefold() in existing_ids
+            }
+            if not group["vehicles"]:
+                del self.groups[key]
+
+        self.old_groups = {
+            key: {
+                "path": group["path"],
+                "sha256": group["sha256"],
+                "vehicles": set(group["vehicles"]),
+            }
+            for key, group in self.groups.items()
+        }
+        self.initial_records = _serialise_shared_texture_records(
+            self.groups, self.old_shared_keys
+        )
+        self.stage_dir = Path(tempfile.mkdtemp(
+            prefix=".extract-stage-", dir=self.extracted_dir
+        ))
+        self.staged_archives: dict[str, Path] = {}
+
+    def stage_vehicle(
+        self,
+        model_id: str,
+        payloads: dict[str, bytes],
+        metadata: dict,
+        hashes: dict[str, str],
+    ) -> Path:
+        """Write changed vehicle data to a temporary ZIP until sharing is final."""
+        stage_path = self.stage_dir / f"{model_id}.zip"
+        _write_extracted_archive(stage_path, payloads, metadata, hashes)
+        key_id = model_id.casefold()
+        self.vehicle_names[key_id] = model_id
+
+        for key in list(self.groups):
+            group = self.groups[key]
+            group["vehicles"] = {
+                vehicle for vehicle in group["vehicles"]
+                if vehicle.casefold() != key_id
+            }
+            if not group["vehicles"]:
+                del self.groups[key]
+
+        for member, digest in hashes.items():
+            if PurePosixPath(member).suffix.casefold() != ".dds":
+                continue
+            key = (member.casefold(), digest)
+            group = self.groups.setdefault(key, {
+                "path": member,
+                "sha256": digest,
+                "vehicles": set(),
+            })
+            group["vehicles"].add(model_id)
+
+        self.staged_archives[key_id] = stage_path
+        return stage_path
+
+    def _build_shared_archive(self, shared_keys: set) -> Path:
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix="._shared.",
+            suffix=".tmp",
+            dir=self.extracted_dir,
+        )
+        os.close(descriptor)
+        temporary = Path(temporary_name)
+
+        try:
+            with ExitStack() as stack:
+                archive_cache = {}
+                member_cache = {}
+
+                def read_archive(path: Path):
+                    path = Path(path)
+                    if path not in archive_cache:
+                        archive = stack.enter_context(zipfile.ZipFile(path, "r"))
+                        archive_cache[path] = archive
+                        member_cache[path] = {
+                            info.filename.casefold(): info.filename
+                            for info in archive.infolist()
+                            if not info.is_dir()
+                        }
+                    return archive_cache[path], member_cache[path]
+
+                with zipfile.ZipFile(
+                    temporary, "w", compression=zipfile.ZIP_STORED
+                ) as destination:
+                    ordered_keys = sorted(
+                        shared_keys,
+                        key=lambda key: (
+                            self.groups[key]["path"].casefold(),
+                            self.groups[key]["sha256"],
+                        ),
+                    )
+                    for key in ordered_keys:
+                        group = self.groups[key]
+                        if key in self.old_shared_keys:
+                            source, source_members = read_archive(
+                                self.shared_archive_path
+                            )
+                            source_member = source_members.get(
+                                self.old_shared_paths[key].casefold()
+                            )
+                            if source_member is None:
+                                raise FileNotFoundError(
+                                    "Previous shared texture is missing: "
+                                    f"{self.old_shared_paths[key]}"
+                                )
+                        else:
+                            source = None
+                            source_member = None
+                            for vehicle in sorted(group["vehicles"], key=str.casefold):
+                                source_path = self.staged_archives.get(
+                                    vehicle.casefold(),
+                                    self.extracted_dir / f"{self.vehicle_names.get(vehicle.casefold(), vehicle)}.zip",
+                                )
+                                if not source_path.is_file():
+                                    continue
+                                try:
+                                    candidate, candidate_members = read_archive(source_path)
+                                except (OSError, zipfile.BadZipFile, RuntimeError):
+                                    continue
+                                source_member = candidate_members.get(
+                                    group["path"].casefold()
+                                )
+                                if source_member is not None:
+                                    source = candidate
+                                    break
+                            if source is None or source_member is None:
+                                raise FileNotFoundError(
+                                    f"Cannot locate source for shared texture: {group['path']}"
+                                )
+
+                        _copy_zip_member(
+                            source,
+                            source_member,
+                            destination,
+                            group["path"],
+                            expected_sha256=group["sha256"],
+                        )
+            return temporary
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+
+    def finalize(self) -> dict:
+        shared_keys = _shared_texture_keys(self.groups)
+        records = _serialise_shared_texture_records(self.groups, shared_keys)
+        shared_refs: dict[str, dict[str, str]] = {}
+        for key in shared_keys:
+            group = self.groups[key]
+            for vehicle in group["vehicles"]:
+                shared_refs.setdefault(vehicle.casefold(), {})[
+                    group["path"]
+                ] = group["sha256"]
+
+        changed_shared_keys = {
+            key for key in self.old_shared_keys | shared_keys
+            if (key in self.old_shared_keys) != (key in shared_keys)
+        }
+        affected_ids = set(self.staged_archives)
+        for key in changed_shared_keys:
+            old_group = self.old_groups.get(key)
+            new_group = self.groups.get(key)
+            if old_group:
+                affected_ids.update(
+                    vehicle.casefold() for vehicle in old_group["vehicles"]
+                )
+            if new_group:
+                affected_ids.update(
+                    vehicle.casefold() for vehicle in new_group["vehicles"]
+                )
+
+        index_changed = records != self.initial_records
+        shared_changed = self.old_shared_keys != shared_keys
+        shared_temporary = None
+        rewritten = 0
+
+        try:
+            if shared_changed:
+                shared_temporary = self._build_shared_archive(shared_keys)
+
+            for vehicle_key in sorted(affected_ids):
+                model_id = self.vehicle_names.get(vehicle_key, vehicle_key)
+                target_path = self.extracted_dir / f"{model_id}.zip"
+                source_path = self.staged_archives.get(vehicle_key, target_path)
+                if not source_path.is_file():
+                    continue
+
+                restore_refs = {}
+                if vehicle_key not in self.staged_archives:
+                    for key in self.old_shared_keys:
+                        old_group = self.old_groups.get(key)
+                        if (
+                            old_group
+                            and any(
+                                user.casefold() == vehicle_key
+                                for user in old_group["vehicles"]
+                            )
+                            and key not in shared_keys
+                        ):
+                            restore_refs[old_group["path"]] = old_group["sha256"]
+
+                _rewrite_vehicle_shared_state(
+                    source_path,
+                    target_path,
+                    shared_refs.get(vehicle_key, {}),
+                    restore_refs,
+                    self.shared_archive_path,
+                )
+                rewritten += 1
+
+            if shared_temporary is not None:
+                shared_temporary.replace(self.shared_archive_path)
+                shared_temporary = None
+
+            if index_changed:
+                write_json_atomic(
+                    self.extracted_dir / SHARED_TEXTURES_INDEX,
+                    {
+                        "version": 1,
+                        "archive": SHARED_TEXTURES_ARCHIVE,
+                        "textures": records,
+                    },
+                )
+
+            for legacy_name in (
+                LEGACY_SHARED_TEXTURES_ARCHIVE,
+                LEGACY_SHARED_TEXTURES_INDEX,
+            ):
+                (self.extracted_dir / legacy_name).unlink(missing_ok=True)
+
+            vehicle_count = sum(
+                1 for path in self.extracted_dir.glob("*.zip")
+                if path.name.casefold() not in {
+                    SHARED_TEXTURES_ARCHIVE.casefold(),
+                    LEGACY_SHARED_TEXTURES_ARCHIVE.casefold(),
+                }
+            )
+            return {
+                "textures": len(records),
+                "shared": len(shared_keys),
+                "vehicles": vehicle_count,
+                "rewritten": rewritten,
+                "archive": str(self.shared_archive_path),
+                "index": str(self.extracted_dir / SHARED_TEXTURES_INDEX),
+                "incremental": True,
+                "recovered_index": self.recovered_index,
+            }
+        finally:
+            if shared_temporary is not None:
+                shared_temporary.unlink(missing_ok=True)
+            shutil.rmtree(self.stage_dir, ignore_errors=True)
+
+
 def extract_all(
     extracted_dir: Path | None = None,
     client_paths: dict[str, Path] | None = None,
@@ -933,6 +1475,7 @@ def extract_all(
         for name in order if name in requested_by_client
     }
     extracted_dir.mkdir(parents=True, exist_ok=True)
+    shared_builder = IncrementalSharedTextureBuilder(extracted_dir)
     summary = {
         "requested": len(requested),
         "found": 0,
@@ -1076,18 +1619,12 @@ def extract_all(
                         f"metadata_changed={existing.get('metadata') != metadata}. "
                         "Replacing extracted archive with current source data."
                     )
-                    _write_extracted_archive(target, payloads, metadata, hashes)
+                    shared_builder.stage_vehicle(model_id, payloads, metadata, hashes)
                     summary.setdefault("updated", []).append(model_id)
                     summary["extracted"] += 1
-                    legacy_target = extracted_dir / model_id
-                    if legacy_target.is_dir() and not legacy_target.is_symlink():
-                        shutil.rmtree(legacy_target)
                     continue
 
-                _write_extracted_archive(target, payloads, metadata, hashes)
-                legacy_target = extracted_dir / model_id
-                if legacy_target.is_dir() and not legacy_target.is_symlink():
-                    shutil.rmtree(legacy_target)
+                shared_builder.stage_vehicle(model_id, payloads, metadata, hashes)
                 summary["extracted"] += 1
                 print(f"[{client_name}] {model_id}: saved {target.name}")
             except Exception as exc:
@@ -1103,8 +1640,14 @@ def extract_all(
 
         summary["clients"][client_name] = len(selected_ids)
 
-    shared_summary = rebuild_shared_textures(extracted_dir)
+    shared_summary = shared_builder.finalize()
     summary["shared_textures"] = shared_summary
+
+    for vehicle_key in shared_builder.staged_archives:
+        model_id = shared_builder.vehicle_names.get(vehicle_key, vehicle_key)
+        legacy_target = extracted_dir / model_id
+        if legacy_target.is_dir() and not legacy_target.is_symlink():
+            shutil.rmtree(legacy_target)
 
     print(
         f"Extraction finished: extracted={summary['extracted']}, "

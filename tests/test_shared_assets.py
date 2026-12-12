@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -133,6 +134,118 @@ class SharedTextureTests(unittest.TestCase):
 
             with zipfile.ZipFile(root / extractor.SHARED_TEXTURES_ARCHIVE, "r") as shared:
                 self.assertEqual(shared.namelist(), [])
+
+
+    def test_incremental_builder_promotes_texture_without_full_rebuild(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = self._write_vehicle(root, "A01_First", b"identical DDS bytes")
+            extractor.rebuild_shared_textures(root)
+
+            builder = extractor.IncrementalSharedTextureBuilder(root)
+            second_payloads = {
+                "model/textures/common.dds": b"identical DDS bytes",
+                "model/normal/A02_Second.model": b"A02_Second",
+            }
+            second_hashes = {
+                name: sha256_bytes(payload)
+                for name, payload in second_payloads.items()
+            }
+
+            with mock.patch.object(
+                extractor,
+                "rebuild_shared_textures",
+                side_effect=AssertionError("incremental run must not rebuild all archives"),
+            ):
+                builder.stage_vehicle(
+                    "A02_Second",
+                    second_payloads,
+                    {"model_id": "A02_Second", "client": "RU"},
+                    second_hashes,
+                )
+                report = builder.finalize()
+
+            self.assertTrue(report["incremental"])
+            self.assertEqual(report["shared"], 1)
+            self.assertEqual(report["rewritten"], 2)
+
+            for vehicle_path in (first, root / "A02_Second.zip"):
+                with zipfile.ZipFile(vehicle_path, "r") as archive:
+                    self.assertNotIn(
+                        "model/textures/common.dds", archive.namelist()
+                    )
+                    manifest = json.loads(archive.read("sha.json"))
+                    self.assertEqual(
+                        manifest["shared_textures"]["model/textures/common.dds"],
+                        sha256_bytes(b"identical DDS bytes"),
+                    )
+
+            with zipfile.ZipFile(root / "_shared.zip", "r") as shared:
+                self.assertEqual(
+                    shared.read("model/textures/common.dds"),
+                    b"identical DDS bytes",
+                )
+
+    def test_incremental_builder_demotes_texture_and_restores_remaining_owner(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = self._write_vehicle(root, "A01_First", b"old shared bytes")
+            second = self._write_vehicle(root, "A02_Second", b"old shared bytes")
+            extractor.rebuild_shared_textures(root)
+
+            builder = extractor.IncrementalSharedTextureBuilder(root)
+            updated_payloads = {
+                "model/textures/common.dds": b"new texture bytes",
+                "model/normal/A01_First.model": b"A01_First",
+            }
+            updated_hashes = {
+                name: sha256_bytes(payload)
+                for name, payload in updated_payloads.items()
+            }
+            builder.stage_vehicle(
+                "A01_First",
+                updated_payloads,
+                {"model_id": "A01_First", "client": "RU"},
+                updated_hashes,
+            )
+            report = builder.finalize()
+
+            self.assertEqual(report["shared"], 0)
+            with zipfile.ZipFile(first, "r") as archive:
+                self.assertEqual(
+                    archive.read("model/textures/common.dds"),
+                    b"new texture bytes",
+                )
+                manifest = json.loads(archive.read("sha.json"))
+                self.assertEqual(manifest.get("shared_textures", {}), {})
+
+            with zipfile.ZipFile(second, "r") as archive:
+                self.assertEqual(
+                    archive.read("model/textures/common.dds"),
+                    b"old shared bytes",
+                )
+                manifest = json.loads(archive.read("sha.json"))
+                self.assertEqual(manifest.get("shared_textures", {}), {})
+
+            with zipfile.ZipFile(root / "_shared.zip", "r") as shared:
+                self.assertEqual(shared.namelist(), [])
+
+    def test_incremental_builder_recovers_missing_index_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._write_vehicle(root, "A01_First", b"single DDS bytes")
+
+            with mock.patch.object(
+                extractor,
+                "rebuild_shared_textures",
+                wraps=extractor.rebuild_shared_textures,
+            ) as rebuild:
+                builder = extractor.IncrementalSharedTextureBuilder(root)
+                self.assertTrue(builder.recovered_index)
+                report = builder.finalize()
+
+            self.assertEqual(rebuild.call_count, 1)
+            self.assertFalse(report["shared"])
 
 
 class SharedModuleTests(unittest.TestCase):
