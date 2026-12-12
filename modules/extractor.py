@@ -671,6 +671,7 @@ def _write_extracted_archive(
     payloads: dict[str, bytes],
     metadata: dict,
     hashes: dict[str, str],
+    shared_textures: dict[str, str] | None = None,
 ) -> None:
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{target.stem}.", suffix=".tmp", dir=target.parent
@@ -689,7 +690,11 @@ def _write_extracted_archive(
                     compress_type=zipfile.ZIP_DEFLATED, compresslevel=6,
                 )
             manifest = json.dumps(
-                {"metadata": metadata, "files": hashes},
+                {
+                    "metadata": metadata,
+                    "files": hashes,
+                    "shared_textures": shared_textures or {},
+                },
                 ensure_ascii=False, sort_keys=True, indent=2,
             ).encode("utf-8")
             archive.writestr(
@@ -699,6 +704,174 @@ def _write_extracted_archive(
         temporary.replace(target)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+SHARED_TEXTURES_ARCHIVE = "_shared.dds.zip"
+SHARED_TEXTURES_INDEX = "_sha.dss.json"
+
+
+def rebuild_shared_textures(extracted_dir: Path) -> dict:
+    """Move DDS files used by multiple vehicles into one shared archive.
+
+    The per-vehicle manifest keeps shared texture hashes separately so the
+    converter can materialize those files again when building a vehicle.
+    Re-running this function also restores a formerly shared texture to the
+    sole remaining vehicle after another vehicle is deleted.
+    """
+    extracted_dir = Path(extracted_dir)
+    extracted_dir.mkdir(parents=True, exist_ok=True)
+    shared_archive_path = extracted_dir / SHARED_TEXTURES_ARCHIVE
+    index_path = extracted_dir / SHARED_TEXTURES_INDEX
+
+    previous_index = {}
+    try:
+        previous_index = json.loads(index_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        pass
+
+    previous_shared = {}
+    if shared_archive_path.is_file():
+        try:
+            with zipfile.ZipFile(shared_archive_path, "r") as archive:
+                previous_shared = {
+                    info.filename: archive.read(info)
+                    for info in archive.infolist()
+                    if not info.is_dir()
+                }
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"[WARN] Cannot read {SHARED_TEXTURES_ARCHIVE}: {exc}")
+
+    vehicles = {}
+    archive_paths = sorted(
+        (
+            path for path in extracted_dir.glob("*.zip")
+            if path.name.casefold() != SHARED_TEXTURES_ARCHIVE.casefold()
+        ),
+        key=lambda item: item.name.casefold(),
+    )
+    for archive_path in archive_paths:
+        model_id = archive_path.stem
+        try:
+            with zipfile.ZipFile(archive_path, "r") as archive:
+                manifest = _read_archive_json(archive_path, config.EXTRACTED_SHA_NAME)
+                payloads = {
+                    info.filename: archive.read(info)
+                    for info in archive.infolist()
+                    if not info.is_dir() and info.filename != config.EXTRACTED_SHA_NAME
+                }
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            print(f"[WARN] Cannot scan extracted archive {archive_path.name}: {exc}")
+            continue
+
+        shared_refs = manifest.get("shared_textures", {})
+        if isinstance(shared_refs, dict):
+            for member in shared_refs:
+                if member in previous_shared:
+                    payloads.setdefault(member, previous_shared[member])
+
+        # Older manifests may predate the per-vehicle shared_textures field.
+        for record in previous_index.get("textures", []):
+            if not isinstance(record, dict):
+                continue
+            users = record.get("vehicles", [])
+            member = str(record.get("path") or "")
+            if model_id in users and member in previous_shared:
+                payloads.setdefault(member, previous_shared[member])
+
+        vehicles[model_id] = {
+            "archive": archive_path,
+            "metadata": manifest.get("metadata", {}),
+            "manifest": manifest,
+            "payloads": payloads,
+        }
+
+    groups = {}
+    path_hashes = {}
+    for model_id, vehicle in vehicles.items():
+        for member, payload in vehicle["payloads"].items():
+            pure = PurePosixPath(member)
+            if pure.suffix.casefold() != ".dds" or not member.casefold().startswith("model/"):
+                continue
+            digest = sha256_bytes(payload)
+            path_key = member.casefold()
+            key = (path_key, digest)
+            group = groups.setdefault(key, {
+                "path": member, "sha256": digest, "payload": payload, "vehicles": set()
+            })
+            group["vehicles"].add(model_id)
+            path_hashes.setdefault(path_key, set()).add(digest)
+
+    shared_keys = {
+        key for key, group in groups.items()
+        if len(group["vehicles"]) > 1 and len(path_hashes.get(key[0], ())) == 1
+    }
+    shared_payloads = {}
+    index_records = []
+    references = {model_id: {} for model_id in vehicles}
+
+    for key, group in sorted(groups.items(), key=lambda item: (item[1]["path"].casefold(), item[1]["sha256"])):
+        is_shared = key in shared_keys
+        if is_shared:
+            shared_payloads[group["path"]] = group["payload"]
+            for model_id in group["vehicles"]:
+                references[model_id][group["path"]] = group["sha256"]
+        index_records.append({
+            "path": group["path"],
+            "sha256": group["sha256"],
+            "vehicles": sorted(group["vehicles"], key=str.casefold),
+            "shared": is_shared,
+        })
+
+    rewritten = 0
+    for model_id, vehicle in vehicles.items():
+        payloads = {
+            member: payload for member, payload in vehicle["payloads"].items()
+            if (member.casefold(), sha256_bytes(payload)) not in shared_keys
+        }
+        hashes = {
+            member: sha256_bytes(payload)
+            for member, payload in payloads.items()
+        }
+        shared_refs = references[model_id]
+        old_manifest = vehicle["manifest"]
+        if (
+            old_manifest.get("files") == hashes
+            and old_manifest.get("shared_textures", {}) == shared_refs
+            and old_manifest.get("metadata", {}) == vehicle["metadata"]
+        ):
+            continue
+        _write_extracted_archive(
+            vehicle["archive"], payloads, vehicle["metadata"], hashes, shared_refs
+        )
+        rewritten += 1
+
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix="._shared.dds.", suffix=".tmp", dir=extracted_dir
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as archive:
+            for member, payload in sorted(shared_payloads.items(), key=lambda item: item[0].casefold()):
+                archive.writestr(member, payload, compress_type=zipfile.ZIP_STORED)
+        temporary.replace(shared_archive_path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+    index = {
+        "version": 1,
+        "archive": SHARED_TEXTURES_ARCHIVE,
+        "textures": index_records,
+    }
+    write_json_atomic(index_path, index)
+    return {
+        "textures": len(index_records),
+        "shared": len(shared_payloads),
+        "vehicles": len(vehicles),
+        "rewritten": rewritten,
+        "archive": str(shared_archive_path),
+        "index": str(index_path),
+    }
 
 
 def extract_all(
@@ -851,6 +1024,11 @@ def extract_all(
                     previous_hashes = existing.get("files", {})
                     if not isinstance(previous_hashes, dict):
                         previous_hashes = {}
+                    else:
+                        previous_hashes = dict(previous_hashes)
+                    shared_hashes = existing.get("shared_textures", {})
+                    if isinstance(shared_hashes, dict):
+                        previous_hashes.update(shared_hashes)
 
                     if previous_hashes == hashes and existing.get("metadata") == metadata:
                         summary["unchanged"] += 1
@@ -900,6 +1078,9 @@ def extract_all(
                 payloads = None
 
         summary["clients"][client_name] = len(selected_ids)
+
+    shared_summary = rebuild_shared_textures(extracted_dir)
+    summary["shared_textures"] = shared_summary
 
     print(
         f"Extraction finished: extracted={summary['extracted']}, "
