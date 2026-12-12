@@ -6,6 +6,7 @@
   const state = {
     tab: "sources", ids: [], marked: new Set(), selectedSource: null,
     sourceDetail: null, converted: [], validated: [], selectedValidated: null,
+    pendingConvertIds: [],
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
     moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [],
     collision: null, model: null, copyId: null, jobKey: "", refreshTimer: null
@@ -128,6 +129,14 @@
     if (name === "extract") await loadIds();
     if (name === "convert") {
       await loadIds();
+      const completed = new Set(
+        state.ids.filter(row => row.converted).map(row => row.id)
+      );
+      state.pendingConvertIds.forEach(id => {
+        if (completed.has(id)) state.marked.delete(id);
+      });
+      state.pendingConvertIds = [];
+      renderIds();
       if (state.tab === "converted") await loadConverted();
     }
     if (name === "pack") await loadPacking();
@@ -238,9 +247,8 @@
     if (!window.confirm("Конвертировать отмеченные машины (" + ids.length + ")?")) return;
     try {
       await post("/api/run/convert", { ids: ids });
+      state.pendingConvertIds = ids.slice();
       toast("Пакетная конвертация запущена.", "success");
-      state.marked.clear();
-      renderIds();
       await refreshStatus();
     } catch (error) {
       toast(error.message, "error");
