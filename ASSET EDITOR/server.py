@@ -858,10 +858,11 @@ def _id_rows() -> list[dict]:
     for model_id in sorted(set(ids), key=str.casefold):
         extracted = (config.EXTRACTED_DIR / f"{model_id}.zip").is_file()
         converted = (config.CONVERTED_DIR / f"{model_id}.zip").is_file()
-        validated = (VALIDATED_DIR / f"{model_id}.zip").is_file()
+        vehicle_res = (VALIDATED_DIR / f"{model_id}.zip").is_file()
         result.append({
             "id": model_id, "extracted": extracted,
-            "converted": converted, "validated": validated,
+            "converted": converted, "vehicleRes": vehicle_res,
+            "validated": vehicle_res,
             "convert": extracted,
         })
     return result
@@ -1862,11 +1863,91 @@ def _tree_xml_nodes(nation: str) -> dict[str, dict]:
     return result
 
 
+def _tree_archive_summary(stage: str, archive_path: Path, nation: str) -> dict | None:
+    """Read only the manifest, editor metadata and display XML needed for one tree node."""
+    model_id = archive_path.stem
+    try:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            manifest = _read_manifest(archive)
+            editor = _read_editor(archive)
+            metadata = manifest.get("metadata", {}) if isinstance(manifest, dict) else {}
+            actual_nation = str(
+                editor.get("nation") or metadata.get("nation") or "ussr"
+            ).casefold()
+            if actual_nation != nation.casefold():
+                return None
+
+            # Converted archives do not yet have editor.json. Extract only the
+            # two small definition XMLs and PO file rather than loading all modules.
+            if not editor.get("name") or not editor.get("description"):
+                names = set(archive.namelist())
+                list_member = _list_member(names, model_id)
+                list_root = _xml_root(archive.read(list_member)) if list_member else None
+                vehicle_root = _xml_root(archive.read("vehicle.xml")) if "vehicle.xml" in names else None
+                translations = {}
+                if "text.po" in names:
+                    try:
+                        translations = read_po(archive.read("text.po"))
+                    except Exception:
+                        translations = {}
+                defaults = _default_editor(
+                    model_id, manifest, list_root, vehicle_root, translations
+                )
+                for key, value in defaults.items():
+                    if editor.get(key) in (None, ""):
+                        editor[key] = value
+
+            editor.setdefault("technicalId", model_id)
+            editor.setdefault("name", model_id)
+            editor.setdefault("shortName", "")
+            editor.setdefault("description", "")
+            editor.setdefault("tier", 1)
+            editor.setdefault("gridRow", editor.get("tier") or 1)
+            editor.setdefault("gridColumn", 1)
+            editor.setdefault("purchasePrice", 0)
+            editor.setdefault("researchExperience", 0)
+            editor.setdefault("nextVehicleId", "")
+            editor["nation"] = actual_nation
+            return {
+                "id": model_id,
+                "name": editor.get("name") or model_id,
+                "shortName": editor.get("shortName") or "",
+                "description": editor.get("description") or "",
+                "technicalId": editor.get("technicalId") or model_id,
+                "nation": actual_nation,
+                "tier": editor.get("tier") or 1,
+                "gridRow": editor.get("gridRow") or editor.get("tier") or 1,
+                "gridColumn": editor.get("gridColumn") or 1,
+                "purchasePrice": editor.get("purchasePrice") or 0,
+                "researchExperience": editor.get("researchExperience") or 0,
+                "nextVehicleId": editor.get("nextVehicleId") or "",
+                "stage": stage,
+            }
+    except (OSError, zipfile.BadZipFile, RuntimeError, KeyError, ValueError):
+        return None
+
+
 def _stage_index(stage: str, nation: str) -> tuple[dict[str, dict], dict[str, dict]]:
     by_technical_id: dict[str, dict] = {}
     by_archive_id: dict[str, dict] = {}
-    for summary in _stage_rows(stage):
-        if str(summary.get("nation") or "ussr").casefold() != nation.casefold():
+    if stage == "extracted":
+        directory = config.EXTRACTED_DIR
+    elif stage == "converted":
+        directory = config.CONVERTED_DIR
+    elif stage in {"vehicle-res", "vehicle_res", "validated"}:
+        _migrate_legacy_validated_archives()
+        directory = VALIDATED_DIR
+        stage = "vehicle-res"
+    else:
+        raise ValueError(f"Unknown tree archive stage: {stage}")
+
+    if not directory.is_dir():
+        return by_technical_id, by_archive_id
+    for archive_path in sorted(directory.glob("*.zip"), key=lambda item: item.name.casefold()):
+        if not SAFE_ID.fullmatch(archive_path.stem):
+            continue
+        summary = _tree_archive_summary(stage, archive_path, nation)
+        if summary is None:
             continue
         by_archive_id[summary["id"].casefold()] = summary
         technical_id = str(summary.get("technicalId") or summary["id"]).casefold()
@@ -1875,14 +1956,17 @@ def _stage_index(stage: str, nation: str) -> tuple[dict[str, dict], dict[str, di
 
 
 def _nation_archives(nation: str) -> dict:
-    stages = {stage: _stage_index(stage, nation) for stage in ("extracted", "converted", "validated")}
+    stages = {
+        stage: _stage_index(stage, nation)
+        for stage in ("extracted", "converted", "vehicle-res")
+    }
     extracted_by_tech, extracted_by_archive = stages["extracted"]
     converted_by_tech, converted_by_archive = stages["converted"]
-    validated_by_tech, validated_by_archive = stages["validated"]
+    vehicle_res_by_tech, vehicle_res_by_archive = stages["vehicle-res"]
     return {
         "extracted_by_tech": extracted_by_tech, "extracted_by_archive": extracted_by_archive,
         "converted_by_tech": converted_by_tech, "converted_by_archive": converted_by_archive,
-        "validated_by_tech": validated_by_tech, "validated_by_archive": validated_by_archive,
+        "vehicle_res_by_tech": vehicle_res_by_tech, "vehicle_res_by_archive": vehicle_res_by_archive,
     }
 
 
@@ -1955,36 +2039,34 @@ def _tree_data(nation: str | None = None) -> list[dict]:
         seen.add(key)
         extracted = archives["extracted_by_tech"].get(key) or archives["extracted_by_archive"].get(key)
         converted = archives["converted_by_tech"].get(key) or archives["converted_by_archive"].get(key)
-        validated = archives["validated_by_tech"].get(key) or archives["validated_by_archive"].get(key)
-        archive = validated or converted or extracted or archive_item or {}
+        vehicle_res = archives["vehicle_res_by_tech"].get(key) or archives["vehicle_res_by_archive"].get(key)
+        archive = vehicle_res or converted or extracted or archive_item or {}
         archive_id = str(archive.get("id") or "")
         if not archive_id:
-            archive_id = str((converted or validated or extracted or archive_item or {}).get("id") or "")
+            archive_id = str((vehicle_res or converted or extracted or archive_item or {}).get("id") or "")
         stock = stock or {
-            "gridRow": (validated or archive_item or {}).get("gridRow", 1),
-            "gridColumn": (validated or archive_item or {}).get("gridColumn", 1),
+            "gridRow": (vehicle_res or converted or archive_item or {}).get("gridRow", 1),
+            "gridColumn": (vehicle_res or converted or archive_item or {}).get("gridColumn", 1),
             "treeChildren": [], "treeParents": [],
         }
-        row_num = max(1, int((validated or {}).get("gridRow") or stock.get("gridRow") or 1))
-        column_num = max(1, int((validated or {}).get("gridColumn") or stock.get("gridColumn") or 1))
+        row_num = max(1, int((vehicle_res or converted or {}).get("gridRow") or stock.get("gridRow") or 1))
+        column_num = max(1, int((vehicle_res or converted or {}).get("gridColumn") or stock.get("gridColumn") or 1))
         children = stock.get("treeChildren", [])
         parents = stock.get("treeParents", [])
         has_slot = bool(archive_id and archive_id.casefold() in assigned_archives)
-        is_converted = bool(converted or validated)
-        is_validated = bool(validated)
+        is_converted = bool(converted or vehicle_res)
         if not is_converted:
             status = "missing"
+        elif has_slot:
+            status = "ready"
         elif not parents and (row_num != 1 or column_num != 1):
             status = "orphan"
-        elif has_slot and is_validated:
-            status = "ready"
-        elif has_slot:
-            status = "assigned"
         elif children:
             status = "module"
         else:
-            status = "assigned"
-        main = validated or converted or extracted or archive_item or {}
+            status = "building"
+        main = vehicle_res or converted or extracted or archive_item or {}
+        source_stage = "vehicle-res" if vehicle_res else ("converted" if converted else ("extracted" if extracted else ""))
         rows.append({
             "id": archive_id or technical_id, "archiveId": archive_id,
             "extractId": (extracted or {}).get("id", ""),
@@ -1993,17 +2075,18 @@ def _tree_data(nation: str | None = None) -> list[dict]:
             "nation": nation_id, "tier": main.get("tier", 1),
             "purchasePrice": main.get("purchasePrice", 0),
             "researchExperience": main.get("researchExperience", 0),
-            "nextVehicleId": (validated or {}).get("nextVehicleId", ""),
+            "nextVehicleId": main.get("nextVehicleId", ""),
             "gridRow": row_num, "gridColumn": column_num,
             "treeChildren": children, "treeParents": parents,
-            "converted": is_converted, "validated": is_validated,
+            "converted": is_converted, "validated": has_slot,
+            "vehicleRes": bool(vehicle_res), "sourceStage": source_stage,
             "hasIdSlot": has_slot, "status": status, "image": main.get("image", ""),
         })
 
     for key, stock in stock_nodes.items():
         add_row(stock["technicalId"], stock, None)
     # Include custom converted IDs that do not have a node in the original stock tree.
-    for stage_name in ("validated", "converted", "extracted"):
+    for stage_name in ("vehicle_res", "converted", "extracted"):
         for item in archives[f"{stage_name}_by_archive"].values():
             technical_id = str(item.get("technicalId") or item["id"])
             add_row(technical_id, stock_nodes.get(technical_id.casefold()), item)
@@ -2038,6 +2121,8 @@ def _id_grid_data(nation: str) -> dict:
             "name": row["name"], "nation": row["nation"],
             "converted": row["converted"], "validated": row["validated"],
             "orphan": row["status"] == "orphan",
+            "sourceStage": row["sourceStage"], "vehicleRes": row["vehicleRes"],
+            "assigned": row["hasIdSlot"],
             "gridRow": row["gridRow"], "gridColumn": row["gridColumn"],
         }
         for row in _tree_data(nation_id) if row.get("archiveId") and row.get("converted")
