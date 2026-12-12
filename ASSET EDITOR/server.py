@@ -623,7 +623,7 @@ def _vehicle_summary(stage: str, model_id: str) -> dict:
             "stage": stage,
         }
     except Exception:
-        return {"id": model_id, "name": model_id, "shortName": "", "description": "", "stage": stage}
+        return {"id": model_id, "name": "", "shortName": "", "description": "", "stage": stage}
 
 
 def _id_rows() -> list[dict]:
