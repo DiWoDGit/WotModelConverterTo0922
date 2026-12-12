@@ -1254,16 +1254,10 @@ def _apply_shared_modules(files: dict[str, bytes], editor: dict, original_id: st
             )
         else:
             _write_shared_component(files, category, source_id, source)
-            if category == "turrets":
-                _replace_vehicle_module_reference(
-                    vehicle_root, category, target_id, source_id, source,
-                    inline_definition=False,
-                )
-            else:
-                _replace_vehicle_module_reference(
-                    vehicle_root, category, target_id, source_id, source,
-                    inline_definition=False,
-                )
+            _replace_vehicle_module_reference(
+                vehicle_root, category, target_id, source_id, source,
+                inline_definition=False,
+            )
         editor.setdefault("moduleSelection", {})[category] = source_id
 
     ET.indent(vehicle_root, space="  ")
