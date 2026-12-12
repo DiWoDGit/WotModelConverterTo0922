@@ -65,7 +65,9 @@ ROLE_NAMES = {
     "heavyTank": "Тяжёлый танк", "AT-SPG": "ПТ-САУ", "SPG": "САУ",
 }
 LOCK = threading.RLock()
-JOB = {
+SOURCE_ICON_LOCK = threading.RLock()
+SOURCE_ICON_CACHE: dict[tuple[str, str], dict] = {}
+JOB = {}
     "running": False, "name": "", "state": "idle", "started": None,
     "finished": None, "result": None, "error": None, "log": [],
 }
@@ -116,6 +118,63 @@ def _apply_settings() -> None:
     )
 
 
+def _clear_source_icon_cache() -> None:
+    with SOURCE_ICON_LOCK:
+        SOURCE_ICON_CACHE.clear()
+
+
+def _source_icon_index(client_name: str) -> dict:
+    client_name = str(client_name or "").upper()
+    if client_name not in {"RU", "EU"}:
+        raise FileNotFoundError("Не удалось определить клиент-источник машины")
+    client_path = config.RU_CLIENT_PATH if client_name == "RU" else config.EU_CLIENT_PATH
+    cache_key = (client_name, str(client_path))
+    with SOURCE_ICON_LOCK:
+        cached = SOURCE_ICON_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        assignments = extractor.read_extract_sources(config.EXTRACT_CSV)
+        model_ids = [
+            model_id for model_id, assigned_client in assignments.values()
+            if assigned_client == client_name
+        ]
+        packages = extractor._packages(client_path)
+        if not packages:
+            raise FileNotFoundError(
+                f"Не найдены пакеты клиента {client_name}: {client_path}"
+            )
+        index = model_converter.build_vehicle_icon_index(packages, model_ids)
+        SOURCE_ICON_CACHE[cache_key] = index
+        return index
+
+
+def _source_icon_payload(model_id: str) -> tuple[bytes, str]:
+    assignments = extractor.read_extract_sources(config.EXTRACT_CSV)
+    assignment = assignments.get(str(model_id).casefold())
+    if not assignment:
+        raise FileNotFoundError(f"{model_id}: отсутствует в extract.csv")
+    canonical_id, client_name = assignment
+    records = _source_icon_index(client_name).get(canonical_id.casefold(), [])
+    kind_order = {"interface": 0, "small": 1, "contour": 2}
+    records = sorted(
+        records,
+        key=lambda item: (
+            kind_order.get(item[2], 3),
+            len(item[1]),
+            item[1].casefold(),
+        ),
+    )
+    for package, member, _kind in records:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                return archive.read(member), member
+        except (OSError, KeyError, RuntimeError, zipfile.BadZipFile):
+            continue
+    raise FileNotFoundError(
+        f"В пакетах клиента {client_name} не найдена иконка {canonical_id}"
+    )
+
+
 def _save_settings(data: dict) -> dict:
     allowed = {"ru_client", "eu_client", "legacy_client", "priority"}
     for key in allowed:
@@ -124,6 +183,7 @@ def _save_settings(data: dict) -> dict:
     if SETTINGS["priority"] not in {"RU", "EU"}:
         raise ValueError("Приоритет клиента должен быть RU или EU")
     _apply_settings()
+    _clear_source_icon_cache()
     SETTINGS_FILE.write_text(
         json.dumps(SETTINGS, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -1856,6 +1916,7 @@ def _build_techtrees() -> dict:
 
 def _run_extract():
     generated = extractor.generate_extract_csv()
+    _clear_source_icon_cache()
     extracted = extractor.extract_all()
     return {"ids": generated, "extraction": extracted}
 
@@ -2172,26 +2233,37 @@ class EditorHandler(BaseHTTPRequestHandler):
                 model_id = _safe_id(query.get("id", [""])[0])
                 stage = query.get("stage", ["converted"])[0]
                 path = _vehicle_archive(stage, model_id)
-                with zipfile.ZipFile(path, "r") as archive:
-                    names = set(archive.namelist())
-                    candidates = [
-                        name for name in names
-                        if PurePosixPath(name).suffix.casefold() in {".png", ".jpg", ".jpeg", ".webp"}
-                    ]
-                    candidates.sort(key=lambda name: (
-                        0 if model_id.casefold() in name.casefold() else 1,
-                        0 if any(word in name.casefold() for word in ("hangar", "icon", "big", "preview")) else 1,
-                        len(name),
-                    ))
-                    if not candidates:
-                        self._json({"error": "image not found"}, 404)
-                        return
-                    member = query.get("member", [candidates[0]])[0]
-                    if member not in names or member not in candidates:
-                        self._json({"error": "image member not found"}, 404)
-                        return
-                    payload = archive.read(member)
-                self._file(payload, mimetypes.guess_type(member)[0] or "application/octet-stream")
+                requested_member = query.get("member", [""])[0]
+                payload = None
+                member = ""
+                if path.is_file():
+                    with zipfile.ZipFile(path, "r") as archive:
+                        names = set(archive.namelist())
+                        candidates = [
+                            name for name in names
+                            if PurePosixPath(name).suffix.casefold() in {".png", ".jpg", ".jpeg", ".webp"}
+                        ]
+                        candidates.sort(key=lambda name: (
+                            0 if model_id.casefold() in name.casefold() else 1,
+                            0 if any(word in name.casefold() for word in ("hangar", "icon", "big", "preview")) else 1,
+                            len(name),
+                        ))
+                        if requested_member:
+                            if requested_member not in names or requested_member not in candidates:
+                                self._json({"error": "image member not found"}, 404)
+                                return
+                            member = requested_member
+                        elif candidates:
+                            member = candidates[0]
+                        if member:
+                            payload = archive.read(member)
+                if payload is None:
+                    # Decompress only the selected vehicle's image from its source package.
+                    payload, member = _source_icon_payload(model_id)
+                self._file(
+                    payload,
+                    mimetypes.guess_type(member)[0] or "application/octet-stream",
+                )
             elif route == "/api/collision":
                 model_id = _safe_id(query.get("id", [""])[0])
                 self._json(_collision_mesh(VALIDATED_DIR / f"{model_id}.zip"))

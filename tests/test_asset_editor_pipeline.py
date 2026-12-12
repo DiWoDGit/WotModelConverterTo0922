@@ -233,6 +233,46 @@ class AssetEditorArchiveTests(unittest.TestCase):
 
 
 class AssetEditorFeatureTests(unittest.TestCase):
+    def test_extract_group_does_not_export_vehicle_icons_without_lazy_preview_request(self):
+        group = {
+            "model_id": "R45_IS-7",
+            "raw_root": "vehicles/ussr/R45_IS-7",
+            "config_resources": {},
+            "list_entry": None,
+            "resources": {},
+        }
+        with patch.object(asset_server.extractor, "_component_nodes", return_value={}), patch.object(
+            asset_server.extractor, "_raw_external_resources", return_value={}
+        ), patch.object(
+            asset_server.extractor, "_referenced_localization", return_value=set()
+        ), patch.object(asset_server.extractor.models, "write_vehicle_icons") as write_icons:
+            files, _metadata = asset_server.extractor._extract_group(
+                group, "RU", Path("."), [], {}, {}, {}, {}, {}, Path(".")
+            )
+        self.assertFalse(any(Path(name).suffix.casefold() == ".png" for name in files))
+        write_icons.assert_not_called()
+
+    def test_source_preview_loads_one_icon_from_client_package_on_demand(self):
+        model_id = "R45_IS-7"
+        member = "res/gui/maps/icons/vehicle/germany-R45_IS-7.png"
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary) / "icons.pkg"
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr(member, b"single selected preview")
+            source_map = {model_id.casefold(): (model_id, "RU")}
+            with patch.object(asset_server.extractor, "read_extract_sources", return_value=source_map), patch.object(
+                asset_server.extractor, "_packages", return_value=[package]
+            ):
+                asset_server._clear_source_icon_cache()
+                payload, selected_member = asset_server._source_icon_payload(model_id)
+        self.assertEqual(payload, b"single selected preview")
+        self.assertEqual(selected_member, member)
+
+    def test_asset_editor_javascript_does_not_reference_undefined_triple_dollar(self):
+        source = (asset_server.ASSET_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("$$(", source)
+        self.assertIn("const $ = (selector, root = document)", source)
+
     def test_per_vehicle_list_and_localized_fields_are_loaded(self):
         list_root = asset_server.ET.fromstring(
             """<root><Target>

@@ -97,8 +97,8 @@
   function setTab(name) {
     if (!pageTitles[name]) return;
     state.tab = name;
-    $$$(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === name));
-    $$$(".view").forEach(view => view.classList.toggle("active", view.id === "view-" + name));
+    $(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === name));
+    $(".view").forEach(view => view.classList.toggle("active", view.id === "view-" + name));
     $("#page-title").textContent = pageTitles[name];
     if (name === "converted") loadConverted();
     if (name === "validated") loadValidatedList();
@@ -249,15 +249,12 @@
       $("#source-detail-state").textContent = "Архив загружен";
       const imageFrame = $("#source-image-frame");
       imageFrame.innerHTML = "";
-      if (detail.image) {
-        const image = new Image();
-        image.alt = editor.name || id;
-        image.src = "/api/image?stage=extracted&id=" + encodeURIComponent(id) + "&member=" + encodeURIComponent(detail.image);
-        image.onerror = () => { imageFrame.innerHTML = '<div class="image-placeholder">PREVIEW<br>NOT FOUND</div>'; };
-        imageFrame.appendChild(image);
-      } else {
-        imageFrame.innerHTML = '<div class="image-placeholder">NO PREVIEW</div>';
-      }
+      const image = new Image();
+      image.alt = editor.name || id;
+      image.src = "/api/image?stage=extracted&id=" + encodeURIComponent(id) +
+        (detail.image ? "&member=" + encodeURIComponent(detail.image) : "");
+      image.onerror = () => { imageFrame.innerHTML = '<div class="image-placeholder">PREVIEW<br>NOT FOUND</div>'; };
+      imageFrame.appendChild(image);
     } catch (error) {
       $("#source-name").textContent = id;
       $("#source-description").textContent = error.message;
@@ -717,12 +714,6 @@
         '<input type="text" data-module-path="' + esc(field.path) + '" value="' + esc(getModuleValue(state.moduleCategory, field.path, field.value)) + '"></div>'
       ).join("") : '<div class="empty-state">Параметры модуля не распознаны.</div>';
     }
-    const image = stockImages[state.moduleCategory];
-    if (image && !$("#module-icon")) {
-      const img = new Image();
-      img.id = "module-icon";
-      img.src = image;
-    }
     $("#module-appearance").value = ((state.editor || {}).appearanceOverrides || {})[state.moduleCategory] || "";
   }
 
@@ -736,7 +727,7 @@
     const category = state.moduleCategory;
     state.editor.moduleValues = state.editor.moduleValues || {};
     state.editor.moduleValues[category] = state.editor.moduleValues[category] || {};
-    $$$("[data-module-path]").forEach(input => {
+    $("[data-module-path]").forEach(input => {
       state.editor.moduleValues[category][input.dataset.modulePath] = input.value;
     });
   }
@@ -1189,7 +1180,7 @@
   }
 
   function bindEvents() {
-    $$$(".tab").forEach(button => button.addEventListener("click", () => setTab(button.dataset.tab)));
+    $(".tab").forEach(button => button.addEventListener("click", () => setTab(button.dataset.tab)));
     $("#run-extract").addEventListener("click", startExtract);
     $("#run-convert").addEventListener("click", runConvert);
     $("#source-search").addEventListener("input", renderIds);

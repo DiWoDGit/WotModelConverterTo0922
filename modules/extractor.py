@@ -967,10 +967,8 @@ def extract_all(
 
         print(f"[{client_name}] extraction IDs: {len(selected_ids)}")
         component_index = xml.build_component_definition_index(packages)
-        selected_model_ids = [
-            model_id for key, model_id in client_requested if key in selected_ids
-        ]
-        icon_index = models.build_vehicle_icon_index(packages, selected_model_ids)
+        # Vehicle icons are loaded lazily when a user opens an individual preview.
+        icon_index = {}
         external_index = models.build_external_resource_index(packages)
         localization_index = _build_source_mo_index(
             Path(client_paths[client_name]), packages
