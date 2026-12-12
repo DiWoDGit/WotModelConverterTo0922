@@ -232,5 +232,129 @@ class AssetEditorArchiveTests(unittest.TestCase):
             self.assertTrue(res_mods_version.is_dir())
 
 
+class AssetEditorFeatureTests(unittest.TestCase):
+    def test_per_vehicle_list_and_localized_fields_are_loaded(self):
+        list_root = asset_server.ET.fromstring(
+            """<root><Target>
+                <userString>#Target:name</userString>
+                <shortUserString>#Target:short</shortUserString>
+                <description>#Target:description</description>
+                <level>3</level>
+            </Target></root>"""
+        )
+        translations = {
+            ("Target", "name"): "Target name",
+            ("Target", "short"): "Target short",
+            ("Target", "description"): "Target description",
+        }
+        editor = asset_server._default_editor(
+            "Target", {"metadata": {"nation": "ussr"}},
+            list_root, None, translations,
+        )
+        self.assertEqual(editor["name"], "Target name")
+        self.assertEqual(editor["shortName"], "Target short")
+        self.assertEqual(editor["description"], "Target description")
+        self.assertEqual(editor["tier"], 3)
+        self.assertEqual(
+            asset_server._list_member(
+                {"vehicle.xml", "_lists/Target.xml", "text.po"}, "Target"
+            ),
+            "_lists/Target.xml",
+        )
+
+    def test_editor_updates_per_vehicle_list_and_currency_marker(self):
+        files = {
+            "_lists/Target.xml": b"""<root>
+              <Other><price>100</price></Other>
+              <Target>
+                <userString>#Target:name</userString>
+                <shortUserString>#Target:short</shortUserString>
+                <description>#Target:description</description>
+                <price>3000</price><level>2</level>
+              </Target>
+            </root>""",
+            "vehicle.xml": b"<root><level>2</level></root>",
+            "text.po": asset_server.write_po({
+                ("Target", "name"): "Old name",
+                ("Target", "short"): "Old short",
+                ("Target", "description"): "Old description",
+            }),
+        }
+        editor = {
+            "name": "New name", "shortName": "New short",
+            "description": "New description", "tier": 3,
+            "purchaseCurrency": "crystal",
+            "prices": {"credits": 12000, "gold": 3000, "crystal": 2000},
+            "purchasePrice": 2000, "researchExperience": 120,
+            "role": "heavyTank",
+        }
+        asset_server._apply_editor_to_files(files, editor, "Target")
+        root = asset_server._xml_root(files["_lists/Target.xml"])
+        target = root.find("Target")
+        price = target.find("price")
+        self.assertEqual(price.text, "2000")
+        self.assertIsNotNone(price.find("crystal"))
+        self.assertIsNone(price.find("gold"))
+        self.assertEqual(target.findtext("level"), "3")
+        self.assertEqual(root.findtext("Other/price"), "100")
+        self.assertEqual(
+            asset_server.read_po(files["text.po"])[("Target", "description")],
+            "New description",
+        )
+
+    def test_hull_tab_includes_vehicle_parameters_and_preserves_module_tabs(self):
+        vehicle_root = asset_server.ET.fromstring(
+            """<root><maxSpeed>60</maxSpeed><armor><front>50</front></armor>
+              <chassis><Chassis_A><rotationSpeed>30</rotationSpeed></Chassis_A></chassis>
+            </root>"""
+        )
+        docs = asset_server._inline_vehicle_documents(vehicle_root, {})
+        values = {x["name"]: x["value"] for x in docs["hull"][0]["fields"]}
+        self.assertEqual(values["maxspeed"], "60")
+        self.assertEqual(values["front"], "50")
+        self.assertNotIn("rotationspeed", values)
+        self.assertIn("chassis", docs)
+
+    def test_tier_prices_match_the_configured_schedule(self):
+        expected = {
+            1: (0, 2000, 1000), 2: (3000, 2500, 1500),
+            3: (12000, 3000, 2000), 4: (60000, 3500, 2500),
+            5: (300000, 4500, 3000), 6: (560000, 6000, 4500),
+            7: (1050000, 8000, 6000), 8: (2100000, 11000, 8000),
+            9: (3050000, 17500, 12000), 10: (6100000, 25000, 15000),
+        }
+        for tier, values in expected.items():
+            prices = asset_server._prices_for_tier(tier)
+            self.assertEqual(
+                (prices["credits"], prices["gold"], prices["crystal"]), values
+            )
+        editor = {"tier": 8, "prices": {"credits": 1}, "purchaseCurrency": "crystal"}
+        asset_server._normalise_editor_economy(editor)
+        self.assertEqual(editor["prices"], {
+            "credits": 1, "gold": 11000, "crystal": 8000
+        })
+        self.assertEqual(editor["purchasePrice"], 8000)
+
+    def test_model_preview_finds_unprocessed_visual_pair(self):
+        self.assertEqual(
+            asset_server._model_visual_primitive_pairs({
+                "vehicles/ussr/Tank/normal/hull.visual",
+                "vehicles/ussr/Tank/normal/hull.primitives",
+            }),
+            [("vehicles/ussr/Tank/normal/hull.visual",
+              "vehicles/ussr/Tank/normal/hull.primitives")],
+        )
+
+    def test_asset_log_can_be_cleared_and_appended(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log_path = Path(temporary) / "asset_editor.log"
+            with patch.object(asset_server, "LOG_FILE", log_path):
+                log_path.write_text("stale", encoding="utf-8")
+                asset_server._clear_asset_log()
+                self.assertEqual(log_path.read_text(encoding="utf-8"), "")
+                asset_server._append_log("model load failed")
+                self.assertIn("model load failed", log_path.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

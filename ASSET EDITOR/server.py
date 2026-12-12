@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import webbrowser
 import zipfile
 import xml.etree.ElementTree as ET
@@ -32,7 +33,20 @@ from modules.localization import read_po, write_po
 
 VALIDATED_DIR = config.OUTPUT_DIR / "Validated"
 SETTINGS_FILE = ASSET_DIR / "settings.json"
+LOG_FILE = ASSET_DIR / "asset_editor.log"
 EDITOR_MEMBER = "editor.json"
+TIER_PRICE_DEFAULTS = {
+    1: {"credits": 0, "gold": 2000, "crystal": 1000},
+    2: {"credits": 3000, "gold": 2500, "crystal": 1500},
+    3: {"credits": 12000, "gold": 3000, "crystal": 2000},
+    4: {"credits": 60000, "gold": 3500, "crystal": 2500},
+    5: {"credits": 300000, "gold": 4500, "crystal": 3000},
+    6: {"credits": 560000, "gold": 6000, "crystal": 4500},
+    7: {"credits": 1050000, "gold": 8000, "crystal": 6000},
+    8: {"credits": 2100000, "gold": 11000, "crystal": 8000},
+    9: {"credits": 3050000, "gold": 17500, "crystal": 12000},
+    10: {"credits": 6100000, "gold": 25000, "crystal": 15000},
+}
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,100}$")
 LOCAL_REF = re.compile(r"#([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+)")
 NATIONS = [
@@ -42,9 +56,9 @@ NATIONS = [
     ("poland", "Польша"), ("italy", "Италия"),
 ]
 MODULE_CATEGORIES = {
-    "chassis": "Шасси", "engines": "Двигатели", "fueltanks": "Топливные баки",
-    "guns": "Орудия", "radios": "Радиостанции", "shells": "Снаряды",
-    "turrets": "Башни",
+    "hull": "Корпус", "chassis": "Шасси", "engines": "Двигатели",
+    "fueltanks": "Топливные баки", "guns": "Орудия", "radios": "Радиостанции",
+    "shells": "Снаряды", "turrets": "Башни",
 }
 ROLE_NAMES = {
     "lightTank": "Лёгкий танк", "mediumTank": "Средний танк",
@@ -114,6 +128,83 @@ def _save_settings(data: dict) -> dict:
         json.dumps(SETTINGS, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     return SETTINGS.copy()
+
+
+def _prices_for_tier(tier) -> dict:
+    try:
+        level = max(1, min(10, int(float(tier or 1))))
+    except (TypeError, ValueError):
+        level = 1
+    return dict(TIER_PRICE_DEFAULTS[level])
+
+
+def _normalise_editor_economy(editor: dict) -> dict:
+    prices = _prices_for_tier(editor.get("tier"))
+    stored = editor.get("prices")
+    if isinstance(stored, dict):
+        for currency in prices:
+            try:
+                prices[currency] = max(0, int(float(stored.get(currency, prices[currency]))))
+            except (TypeError, ValueError):
+                pass
+    currency = str(editor.get("purchaseCurrency") or "credits").casefold()
+    if currency not in prices:
+        currency = "credits"
+    editor["prices"] = prices
+    editor["purchaseCurrency"] = currency
+    editor["purchasePrice"] = prices[currency]
+    return editor
+
+
+def _list_member(names, model_id: str) -> str:
+    available = {str(name).casefold(): str(name) for name in names}
+    preferred = f"_lists/{model_id}.xml".casefold()
+    if preferred in available:
+        return available[preferred]
+    for name in names:
+        path = PurePosixPath(str(name))
+        if (len(path.parts) >= 2 and path.parent.name.casefold() == "_lists"
+                and path.stem.casefold() == str(model_id).casefold()):
+            return str(name)
+    return available.get("list.xml", "")
+
+
+def _vehicle_list_entry(root: ET.Element | None, model_id: str) -> ET.Element | None:
+    if root is None:
+        return None
+    if _module_id(root).casefold() == str(model_id).casefold():
+        return root
+    for node in list(root):
+        if _module_id(node).casefold() == str(model_id).casefold():
+            return node
+    children = list(root)
+    if len(children) == 1 and _local_name(children[0].tag) != "nodes":
+        return children[0]
+    return root
+
+
+def _set_purchase_price(entry: ET.Element | None, editor: dict) -> bool:
+    if entry is None:
+        return False
+    currency = str(editor.get("purchaseCurrency") or "credits").casefold()
+    if currency not in {"credits", "gold", "crystal"}:
+        currency = "credits"
+    prices = editor.get("prices")
+    value = prices.get(currency) if isinstance(prices, dict) else editor.get("purchasePrice", 0)
+    try:
+        value = max(0, int(float(value or 0)))
+    except (TypeError, ValueError):
+        value = 0
+    node = next((x for x in entry.iter() if _local_name(x.tag) == "price"), None)
+    if node is None:
+        node = ET.SubElement(entry, "price")
+    node.text = str(value)
+    for child in list(node):
+        if _local_name(child.tag) in {"gold", "crystal"}:
+            node.remove(child)
+    if currency in {"gold", "crystal"}:
+        ET.SubElement(node, currency)
+    return True
 
 
 def _read_manifest(archive: zipfile.ZipFile, member: str = "sha.json") -> dict:
@@ -251,6 +342,18 @@ def _inline_vehicle_documents(vehicle_root: ET.Element | None, translations: dic
     result: dict[str, list[dict]] = {}
     if vehicle_root is None:
         return result
+    module_sections = {
+        "chassis", "engines", "radios", "fueltanks",
+        "turrets0", "turrets1", "turrets2", "turrets3",
+    }
+    hull_fields = [
+        dict(field, path=f"vehicle/{field['path']}")
+        for field in _flatten_fields(vehicle_root, skip_root_children=module_sections)
+    ]
+    result["hull"] = [{
+        "id": "hull", "name": "Параметры машины",
+        "source": "vehicle", "fields": hull_fields,
+    }]
     for category, node in pack_engine._config_module_nodes(vehicle_root):
         category = str(category).casefold()
         prefix = _element_path(vehicle_root, node)
@@ -261,13 +364,10 @@ def _inline_vehicle_documents(vehicle_root: ET.Element | None, translations: dic
             for field in _flatten_fields(node, prefix)
         ]
         result.setdefault(category, []).append({
-            "id": _module_id(node),
-            "name": _module_name(node, translations),
-            "source": "vehicle",
-            "fields": fields,
+            "id": _module_id(node), "name": _module_name(node, translations),
+            "source": "vehicle", "fields": fields,
         })
     return result
-
 
 def _component_definition(
     component_files: dict[str, bytes] | None, category: str, module_id: str
@@ -355,34 +455,33 @@ def _vehicle_module_selections(
     return selections
 
 
-def _flatten_fields(root: ET.Element, parent: str = "") -> list[dict]:
+def _flatten_fields(
+    root: ET.Element,
+    parent: str = "",
+    skip_root_children: set[str] | None = None,
+) -> list[dict]:
     result = []
-
+    skipped = {str(value).casefold() for value in (skip_root_children or set())}
     for attribute, value in root.attrib.items():
         path = f"{parent}/@attr:{attribute}" if parent else f"@attr:{attribute}"
-        result.append({
-            "path": path, "name": attribute, "value": str(value),
-            "label": f"@{attribute}",
-        })
-
+        result.append({"path": path, "name": attribute, "value": str(value), "label": f"@{attribute}"})
     for index, node in enumerate(list(root)):
+        if not parent and _local_name(node.tag) in skipped:
+            continue
         path = f"{parent}/{index}" if parent else str(index)
         for attribute, value in node.attrib.items():
             result.append({
-                "path": f"{path}/@attr:{attribute}",
-                "name": attribute, "value": str(value),
-                "label": f"{node.tag.rsplit('}', 1)[-1]} · @{attribute}",
+                "path": f"{path}/@attr:{attribute}", "name": attribute,
+                "value": str(value), "label": f"{node.tag.rsplit('}', 1)[-1]} · @{attribute}",
             })
         if list(node):
             result.extend(_flatten_fields(node, path))
         elif node.text and node.text.strip():
             result.append({
                 "path": path, "name": _local_name(node.tag),
-                "value": node.text.strip(),
-                "label": node.tag.rsplit("}", 1)[-1],
+                "value": node.text.strip(), "label": node.tag.rsplit("}", 1)[-1],
             })
     return result
-
 
 def _set_index_path(root: ET.Element, path: str, value) -> bool:
     try:
@@ -490,23 +589,20 @@ def _combine_module_documents(component_docs: dict, inline_docs: dict) -> dict:
 
 
 def _default_editor(model_id: str, manifest: dict, list_root, vehicle_root, translations: dict) -> dict:
-    name = _find_text(
-        (list_root, vehicle_root),
-        {"userstring", "name", "vehiclename", "shortname"},
-        translations,
-    )
+    entry = _vehicle_list_entry(list_root, model_id)
+    name = _find_text((entry, vehicle_root), {"userstring", "name", "vehiclename"}, translations)
     short_name = _find_text(
-        (list_root, vehicle_root),
-        {"userstringshort", "shortname", "short_name"},
+        (entry, vehicle_root),
+        {"shortuserstring", "userstringshort", "shortname", "short_name"},
         translations,
     )
     description = _find_text(
-        (list_root, vehicle_root),
+        (entry, vehicle_root),
         {"description", "userstringlong", "longdescription", "shortdescription"},
         translations,
     )
-    level = _find_text((list_root, vehicle_root), {"level", "tier"}, translations)
-    tags = _find_text((list_root, vehicle_root), {"tags"}, translations)
+    level = _find_text((entry, vehicle_root), {"level", "tier"}, translations)
+    tags = _find_text((entry, vehicle_root), {"tags"}, translations)
     role = next((tag for tag in ROLE_NAMES if tag.casefold() in tags.casefold()), "")
     metadata = manifest.get("metadata", {}) if isinstance(manifest, dict) else {}
     nation = str(metadata.get("nation") or "ussr").casefold()
@@ -514,27 +610,18 @@ def _default_editor(model_id: str, manifest: dict, list_root, vehicle_root, tran
         tier = int(float(level))
     except (TypeError, ValueError):
         tier = 1
+    prices = _prices_for_tier(tier)
     return {
-        "textId": model_id,
-        "technicalId": model_id,
-        "name": name,
-        "shortName": short_name or name,
-        "description": description,
-        "role": role or "mediumTank",
-        "tier": tier,
-        "nation": nation,
-        "purchasePrice": 0,
-        "researchExperience": 0,
-        "nextVehicleId": "",
-        "gridRow": tier,
-        "gridColumn": 1,
-        "sharedModules": {},
-        "moduleValues": {},
-        "appearanceOverrides": {},
+        "textId": model_id, "technicalId": model_id,
+        "name": name, "shortName": short_name or name, "description": description,
+        "role": role or "mediumTank", "tier": tier, "nation": nation,
+        "purchaseCurrency": "credits", "purchasePrice": prices["credits"], "prices": prices,
+        "researchExperience": 0, "nextVehicleId": "",
+        "gridRow": tier, "gridColumn": 1,
+        "sharedModules": {}, "moduleValues": {}, "appearanceOverrides": {},
         "gunSettings": {"minElevation": -5, "maxElevation": 20, "curve": []},
         "armorValues": {},
     }
-
 
 def _vehicle_archive(stage: str, model_id: str) -> Path:
     model_id = _safe_id(model_id)
@@ -557,7 +644,8 @@ def _read_vehicle_data(stage: str, model_id: str, include_collision: bool = Fals
         editor = _read_editor(archive)
         names = set(archive.namelist())
         vehicle_payload = archive.read("vehicle.xml") if "vehicle.xml" in names else b""
-        list_payload = archive.read("list.xml") if "list.xml" in names else b""
+        list_member = _list_member(names, model_id)
+        list_payload = archive.read(list_member) if list_member else b"""
         po_payload = archive.read("text.po") if "text.po" in names else b""
         translations = {}
         if po_payload:
@@ -582,6 +670,7 @@ def _read_vehicle_data(stage: str, model_id: str, include_collision: bool = Fals
             ):
                 defaults[key] = source_value
         editor = defaults
+        _normalise_editor_economy(editor)
         component_files = {
             name: archive.read(name)
             for name in names
@@ -629,6 +718,7 @@ def _read_vehicle_data(stage: str, model_id: str, include_collision: bool = Fals
             "editor": editor,
             "metadata": manifest.get("metadata", {}),
             "files": sorted(names),
+            "listMember": list_member,
             "image": image,
             "components": module_info,
             "armor": armor_fields,
@@ -871,7 +961,9 @@ def _apply_appearance_overrides(files: dict[str, bytes], editor: dict) -> None:
 
 def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: str) -> None:
     vehicle_root = _xml_root(files.get("vehicle.xml"))
-    list_root = _xml_root(files.get("list.xml"))
+    list_member = _list_member(files, original_id)
+    list_root = _xml_root(files.get(list_member, b"")) if list_member else None
+    list_entry = _vehicle_list_entry(list_root, original_id)
     translations = {}
     if "text.po" in files:
         try:
@@ -883,21 +975,24 @@ def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: s
     short_name = str(editor.get("shortName") or "")
     description = str(editor.get("description") or "")
     _replace_text_field(vehicle_root, {"userstring", "name", "vehiclename"}, name, translations)
-    _replace_text_field(list_root, {"userstring", "name", "vehiclename"}, name, translations)
-    _replace_text_field(vehicle_root, {"userstringshort", "shortname"}, short_name, translations)
-    _replace_text_field(list_root, {"userstringshort", "shortname"}, short_name, translations)
+    _replace_text_field(list_entry, {"userstring", "name", "vehiclename"}, name, translations)
+    _replace_text_field(vehicle_root, {"userstringshort", "shortuserstring", "shortname"}, short_name, translations)
+    _replace_text_field(list_entry, {"userstringshort", "shortuserstring", "shortname"}, short_name, translations)
     _replace_text_field(vehicle_root, {"description", "userstringlong", "longdescription"}, description, translations)
-    _replace_text_field(list_root, {"description", "userstringlong", "longdescription"}, description, translations)
+    _replace_text_field(list_entry, {"description", "userstringlong", "longdescription"}, description, translations)
 
     tier = editor.get("tier")
     _replace_numeric_field(vehicle_root, {"level", "tier"}, tier)
-    _replace_numeric_field(list_root, {"level", "tier"}, tier)
-    _replace_numeric_field(list_root, {"price", "purchaseprice"}, editor.get("purchasePrice"))
-    _replace_numeric_field(list_root, {"xp", "xpcost", "researchexperience"}, editor.get("researchExperience"))
+    _replace_numeric_field(list_entry, {"level", "tier"}, tier)
+    _set_purchase_price(list_entry, editor)
+    _replace_numeric_field(
+        list_entry, {"xp", "xpcost", "researchexperience"},
+        editor.get("researchExperience"),
+    )
 
     role = str(editor.get("role") or "")
-    if list_root is not None and role:
-        for node in list_root.iter():
+    if list_entry is not None and role:
+        for node in list_entry.iter():
             if _local_name(node.tag) == "tags" and not list(node):
                 tags = set((node.text or "").replace(",", " ").split())
                 tags = {tag for tag in tags if tag.casefold() not in {x.casefold() for x in ROLE_NAMES}}
@@ -908,15 +1003,15 @@ def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: s
     text_id = str(editor.get("textId") or original_id).strip()
     if text_id and text_id != original_id:
         text_id = _safe_id(text_id)
-        if list_root is not None:
-            for node in list_root.iter():
+        if list_entry is not None:
+            for node in list_entry.iter():
                 if node.tag.rsplit("}", 1)[-1].casefold() == original_id.casefold():
                     node.tag = text_id
     technical_id = str(editor.get("technicalId") or original_id).strip()
     if technical_id:
         technical_id = _safe_id(technical_id)
     if technical_id and technical_id != original_id:
-        for root in (vehicle_root, list_root):
+        for root in (vehicle_root, list_entry):
             if root is None:
                 continue
             for node in root.iter():
@@ -926,30 +1021,16 @@ def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: s
 
     gun = editor.get("gunSettings", {})
     if isinstance(gun, dict):
-        _replace_numeric_field(
-            vehicle_root,
-            {"mingunelevation", "minpitch", "minangle"},
-            gun.get("minElevation"),
-        )
-        _replace_numeric_field(
-            vehicle_root,
-            {"maxgunelevation", "maxpitch", "maxangle"},
-            gun.get("maxElevation"),
-        )
+        _replace_numeric_field(vehicle_root, {"mingunelevation", "minpitch", "minangle"}, gun.get("minElevation"))
+        _replace_numeric_field(vehicle_root, {"maxgunelevation", "maxpitch", "maxangle"}, gun.get("maxElevation"))
         mount = gun.get("mount", {})
         if isinstance(mount, dict):
-            _replace_vector_field(
-                vehicle_root,
-                {"gunposition", "gunmountposition", "gunmount", "gunpos"},
-                mount,
-            )
+            _replace_vector_field(vehicle_root, {"gunposition", "gunmountposition", "gunmount", "gunpos"}, mount)
         curve = gun.get("curve")
         if isinstance(curve, list):
             serialized_curve = json.dumps(curve, ensure_ascii=False, separators=(",", ":"))
             for node in vehicle_root.iter() if vehicle_root is not None else []:
-                if _local_name(node.tag) in {
-                    "gunelevationcurve", "gunpitchcurve", "pitchlimits", "elevationcurve"
-                } and not list(node):
+                if _local_name(node.tag) in {"gunelevationcurve", "gunpitchcurve", "pitchlimits", "elevationcurve"} and not list(node):
                     node.text = serialized_curve
                     break
 
@@ -959,27 +1040,20 @@ def _apply_editor_to_files(files: dict[str, bytes], editor: dict, original_id: s
             if _local_name(node.tag) in armor_values and not list(node):
                 node.text = str(armor_values[_local_name(node.tag)])
 
-    for name_key, root in (("vehicle.xml", vehicle_root), ("list.xml", list_root)):
-        if root is not None:
+    for filename, root in (("vehicle.xml", vehicle_root), (list_member, list_root)):
+        if root is not None and filename:
             ET.indent(root, space="  ")
-            files[name_key] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+            files[filename] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     if translations:
         files["text.po"] = write_po(translations)
-        # Rebuild the per-vehicle GNU MO catalog from the edited PO entries.
-        # The game loads .mo files; leaving the old compiled catalog would
-        # make names and descriptions look edited only inside the editor.
         messages = {}
         for key, value in translations.items():
-            if isinstance(key, tuple) and len(key) >= 2:
-                msgid = str(key[-1])
-            else:
-                msgid = str(key)
+            msgid = str(key[-1]) if isinstance(key, tuple) and len(key) >= 2 else str(key)
             if msgid:
                 messages[msgid] = str(value)
         if messages:
             files["text.mo"] = conversion.xml_converter._write_gnu_mo_catalog(messages)
     _write_component_overrides(files, editor)
-
 
 def _find_module_in_archive(archive_path: Path, category: str, module_id: str):
     if not archive_path.is_file():
@@ -1284,11 +1358,18 @@ def _save_validated(model_id: str, editor: dict) -> dict:
         existing = {}
     allowed = {
         "textId", "technicalId", "name", "shortName", "description", "role",
-        "tier", "nation", "purchasePrice", "researchExperience", "nextVehicleId",
-        "gridRow", "gridColumn", "sharedModules", "moduleValues",
-        "appearanceOverrides", "moduleSelection", "gunSettings", "armorValues",
+        "tier", "nation", "purchasePrice", "purchaseCurrency", "prices",
+        "researchExperience", "nextVehicleId", "gridRow", "gridColumn",
+        "sharedModules", "moduleValues", "appearanceOverrides",
+        "moduleSelection", "gunSettings", "armorValues",
     }
+    old_tier = existing.get("tier")
+    tier_changed = "tier" in editor and str(editor.get("tier")) != str(old_tier)
     existing.update({key: value for key, value in editor.items() if key in allowed})
+    if tier_changed and "prices" not in editor:
+        existing["prices"] = _prices_for_tier(existing.get("tier"))
+        existing["purchaseCurrency"] = "credits"
+    _normalise_editor_economy(existing)
     existing["archiveId"] = model_id
     _apply_shared_modules(files, existing, model_id)
     _apply_appearance_overrides(files, existing)
@@ -1305,6 +1386,8 @@ def _module_library(category: str) -> list[dict]:
     category = str(category).casefold()
     if category not in MODULE_CATEGORIES:
         raise ValueError("Неизвестная категория модулей")
+    if category == "hull":
+        return []
     result = []
     seen = set()
     for directory in (VALIDATED_DIR, config.CONVERTED_DIR):
@@ -1363,6 +1446,34 @@ def _module_library(category: str) -> list[dict]:
     )
 
 
+def _model_visual_primitive_pairs(names: set[str]) -> list[tuple[str, str]]:
+    visuals = [
+        name for name in names
+        if PurePosixPath(name).suffix.casefold() in {".visual_processed", ".visual"}
+        and "normal" in {part.casefold() for part in PurePosixPath(name).parts}
+        and not any(part.casefold().startswith("collision") for part in PurePosixPath(name).parts)
+    ]
+    visuals.sort(key=lambda name: (
+        0 if "lod0" in {part.casefold() for part in PurePosixPath(name).parts} else 1,
+        0 if "hull" in PurePosixPath(name).name.casefold() else 1,
+        0 if PurePosixPath(name).suffix.casefold() == ".visual_processed" else 1,
+        len(name), name.casefold(),
+    ))
+    pairs = []
+    for visual in visuals:
+        suffix = PurePosixPath(visual).suffix.casefold()
+        primitive_suffixes = ((".primitives_processed", ".primitives")
+                              if suffix == ".visual_processed"
+                              else (".primitives", ".primitives_processed"))
+        path = PurePosixPath(visual)
+        primitive = next((str(path.with_suffix(suffix))
+                          for suffix in primitive_suffixes
+                          if str(path.with_suffix(suffix)) in names), "")
+        if primitive:
+            pairs.append((visual, primitive))
+    return pairs
+
+
 def _model_mesh(archive_path: Path) -> dict:
     """Decode verified BigWorld render vertex/index streams for a lightweight preview."""
     try:
@@ -1370,23 +1481,12 @@ def _model_mesh(archive_path: Path) -> dict:
         import struct
         with zipfile.ZipFile(archive_path, "r") as archive:
             names = set(archive.namelist())
-            visual_names = [
-                name for name in names
-                if PurePosixPath(name).suffix.casefold() == ".visual_processed"
-                and "normal" in {part.casefold() for part in PurePosixPath(name).parts}
-                and not any(part.casefold().startswith("collision") for part in PurePosixPath(name).parts)
-            ]
-            visual_names.sort(key=lambda name: (
-                0 if "lod0" in {part.casefold() for part in PurePosixPath(name).parts} else 1,
-                0 if "hull" in PurePosixPath(name).name.casefold() else 1,
-                name.casefold(),
-            ))
+            visual_pairs = _model_visual_primitive_pairs(names)
             triangles = []
             sources = []
-            for visual_name in visual_names[:12]:
-                primitive_name = str(PurePosixPath(visual_name).with_suffix(".primitives_processed"))
-                if primitive_name not in names:
-                    continue
+            if not visual_pairs:
+                _write_asset_log(f"[MODEL] {archive_path.name}: normal visual/primitive file pairs were not found.")
+            for visual_name, primitive_name in visual_pairs[:12]:
                 try:
                     visual_root = models.decode_datasection(
                         archive.read(visual_name), preserve_types=True
@@ -1478,7 +1578,10 @@ def _model_mesh(archive_path: Path) -> dict:
                         sources.append(visual_name)
                     if len(triangles) >= 10000:
                         break
-                except Exception:
+                except Exception as exc:
+                    _write_asset_log(
+                        f"[MODEL] {archive_path.name} · {visual_name}: {type(exc).__name__}: {exc}"
+                    )
                     continue
             if triangles:
                 return {
@@ -1487,14 +1590,17 @@ def _model_mesh(archive_path: Path) -> dict:
                     "sources": sources, "triangleCount": len(triangles),
                 }
     except Exception as exc:
+        _write_asset_log(f"[MODEL] {archive_path.name}: {type(exc).__name__}: {exc}")
         return {
             "available": False,
             "reason": f"{type(exc).__name__}: {exc}",
             "triangles": [], "materials": [],
         }
+    reason = "В архиве не найдены валидные normal visual / primitives пары с геометрией."
+    _write_asset_log(f"[MODEL] {archive_path.name}: {reason}")
     return {
         "available": False,
-        "reason": "В архиве не найдены валидные normal *.visual_processed / *.primitives_processed пары с геометрией.",
+        "reason": reason,
         "triangles": [], "materials": [],
     }
 
@@ -1602,10 +1708,13 @@ def _collision_mesh(archive_path: Path) -> dict:
                         "summary": summary,
                     }
     except Exception as exc:
+        _write_asset_log(f"[COLLISION] {archive_path.name}: {type(exc).__name__}: {exc}")
         return {"available": False, "reason": f"{type(exc).__name__}: {exc}", "triangles": [], "materials": []}
+    reason = "В архиве не найдена валидная пара collision *.primitives_processed + *.visual_processed."
+    _write_asset_log(f"[COLLISION] {archive_path.name}: {reason}")
     return {
         "available": False,
-        "reason": "В архиве не найдена валидная пара collision *.primitives_processed + *.visual_processed.",
+        "reason": reason,
         "triangles": [], "materials": [],
     }
 
@@ -1811,9 +1920,32 @@ def _run_pack():
     return {"packResult": result, "tree": tech, "validated": len(ids)}
 
 
+def _clear_asset_log() -> None:
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        LOG_FILE.write_text("", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _write_asset_log(message: str) -> None:
+    lines = str(message).splitlines() or [""]
+    timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        with LOCK:
+            LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with LOG_FILE.open("a", encoding="utf-8") as stream:
+                for line in lines:
+                    stream.write(f"[{timestamp}] {line}\n")
+    except OSError:
+        pass
+
+
 def _append_log(message: str) -> None:
+    lines = str(message).splitlines() or [""]
+    _write_asset_log("\n".join(lines))
     with LOCK:
-        JOB["log"].extend(str(message).splitlines() or [""])
+        JOB["log"].extend(lines)
         JOB["log"] = JOB["log"][-500:]
 
 
@@ -1902,7 +2034,8 @@ def _copy_validated(model_id: str, overwrite: bool = False) -> dict:
         manifest = json.loads(files.get("sha.json", b"{}").decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         pass
-    list_root = _xml_root(files.get("list.xml"))
+    list_member = _list_member(files, model_id)
+    list_root = _xml_root(files.get(list_member, b"")) if list_member else None
     vehicle_root = _xml_root(files.get("vehicle.xml"))
     translations = {}
     try:
@@ -1960,7 +2093,7 @@ class EditorHandler(BaseHTTPRequestHandler):
     server_version = "WotAssetEditor/1.0"
 
     def log_message(self, fmt, *args):
-        print(f"[HTTP] {self.address_string()} {fmt % args}")
+        _write_asset_log(f"[HTTP] {self.address_string()} {fmt % args}")
 
     def _json(self, value, status=200):
         payload = json.dumps(value, ensure_ascii=False, default=str).encode("utf-8")
@@ -2070,13 +2203,24 @@ class EditorHandler(BaseHTTPRequestHandler):
         except FileNotFoundError as exc:
             self._json({"error": str(exc)}, 404)
         except Exception as exc:
+            _write_asset_log(
+                f"[GET {route}] {type(exc).__name__}: {exc}\n{traceback.format_exc()}"
+            )
             self._json({"error": f"{type(exc).__name__}: {exc}"}, 400)
 
     def do_POST(self):
         route = urlsplit(self.path).path
         try:
             data = self._body()
-            if route == "/api/settings":
+            if route == "/api/log":
+                message = str(data.get("message") or "Browser error")[:12000]
+                stack = str(data.get("stack") or "")[:12000]
+                user_agent = str(data.get("userAgent") or "")[:500]
+                _write_asset_log(
+                    f"[CLIENT] {message}\n{stack}\nUser-Agent: {user_agent}"
+                )
+                self._json({"logged": True})
+            elif route == "/api/settings":
                 self._json(_save_settings(data))
             elif route == "/api/run/extract":
                 if not _start_job("extract", _run_extract):
@@ -2117,14 +2261,19 @@ class EditorHandler(BaseHTTPRequestHandler):
         except FileNotFoundError as exc:
             self._json({"error": str(exc)}, 404)
         except Exception as exc:
+            _write_asset_log(
+                f"[POST {route}] {type(exc).__name__}: {exc}\n{traceback.format_exc()}"
+            )
             self._json({"error": f"{type(exc).__name__}: {exc}"}, 400)
 
 
 def main():
+    _clear_asset_log()
     _load_settings()
     host = str(SETTINGS.get("host") or "127.0.0.1")
     port = int(SETTINGS.get("port") or 8765)
     server = ThreadingHTTPServer((host, port), EditorHandler)
+    _write_asset_log(f"Server started: http://{host}:{port}")
     print(f"Wot Asset Editor: http://{host}:{port}")
     print(f"Project: {PROJECT_ROOT}")
     print("Press Ctrl+C to stop.")

@@ -64,6 +64,22 @@
     return request(url, { method: "POST", body: JSON.stringify(data || {}) });
   }
 
+  function sendClientLog(message, stack = "") {
+    try {
+      fetch("/api/log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: String(message || "Browser error"),
+          stack: String(stack || ""),
+          userAgent: navigator.userAgent
+        })
+      }).catch(() => {});
+    } catch (error) {
+      // Logging must not interrupt the editor.
+    }
+  }
+
   function esc(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -81,8 +97,8 @@
   function setTab(name) {
     if (!pageTitles[name]) return;
     state.tab = name;
-    $$(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === name));
-    $$(".view").forEach(view => view.classList.toggle("active", view.id === "view-" + name));
+    $$$(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === name));
+    $$$(".view").forEach(view => view.classList.toggle("active", view.id === "view-" + name));
     $("#page-title").textContent = pageTitles[name];
     if (name === "converted") loadConverted();
     if (name === "validated") loadValidatedList();
@@ -673,7 +689,14 @@
 
   function renderModules() {
     renderModuleTree();
-    $(".module-tab").forEach(button => button.classList.toggle("active", button.dataset.module === state.moduleCategory));
+    $$(".module-tab").forEach(button => button.classList.toggle("active", button.dataset.module === state.moduleCategory));
+    const hullMode = state.moduleCategory === "hull";
+    const appearanceMode = ["chassis", "guns", "turrets"].includes(state.moduleCategory);
+    $("#shared-module-select").disabled = hullMode;
+    $("#apply-shared-module").disabled = hullMode;
+    $("#convert-to-shared").disabled = hullMode;
+    $("#module-appearance").disabled = !appearanceMode;
+    $(".module-appearance-field").style.display = appearanceMode ? "" : "none";
     const records = currentModuleRecords();
     if (!records.length) {
       $("#module-current").textContent = "В архиве отсутствуют записи этой категории.";
@@ -713,13 +736,18 @@
     const category = state.moduleCategory;
     state.editor.moduleValues = state.editor.moduleValues || {};
     state.editor.moduleValues[category] = state.editor.moduleValues[category] || {};
-    $$("[data-module-path]").forEach(input => {
+    $$$("[data-module-path]").forEach(input => {
       state.editor.moduleValues[category][input.dataset.modulePath] = input.value;
     });
   }
 
   async function loadModuleLibrary() {
     const category = state.moduleCategory;
+    if (category === "hull") {
+      state.moduleLibrary = [];
+      renderModuleLibrary();
+      return;
+    }
     try {
       state.moduleLibrary = await request("/api/modules?category=" + encodeURIComponent(category));
       renderModuleLibrary();
@@ -744,7 +772,7 @@
   }
 
   async function applySharedModule() {
-    if (!state.editor) return;
+    if (!state.editor || state.moduleCategory === "hull") return;
     collectModuleFields();
     const index = Number($("#shared-module-select").value);
     const selected = state.moduleLibrary[index];
@@ -768,7 +796,7 @@
   }
 
   function convertCurrentToShared() {
-    if (!state.editor || !state.selectedValidated) return;
+    if (!state.editor || !state.selectedValidated || state.moduleCategory === "hull") return;
     const records = currentModuleRecords();
     const selected = records[state.moduleIndex];
     if (!selected) {
@@ -1012,7 +1040,7 @@
       state.techDirty = false;
     }
     state.selectedNation = nation;
-    $(".nation-button").forEach(button => button.classList.toggle("active", button.dataset.nation === nation));
+    $$(".nation-button").forEach(button => button.classList.toggle("active", button.dataset.nation === nation));
     try {
       const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
       state.techRows = result.vehicles || [];
@@ -1161,7 +1189,7 @@
   }
 
   function bindEvents() {
-    $$(".tab").forEach(button => button.addEventListener("click", () => setTab(button.dataset.tab)));
+    $$$(".tab").forEach(button => button.addEventListener("click", () => setTab(button.dataset.tab)));
     $("#run-extract").addEventListener("click", startExtract);
     $("#run-convert").addEventListener("click", runConvert);
     $("#source-search").addEventListener("input", renderIds);
@@ -1388,6 +1416,24 @@
   }
 
   async function init() {
+    window.addEventListener("error", event => {
+      const target = event.target;
+      if (target && target !== window) {
+        sendClientLog("Resource load error: " + (target.src || target.href || target.tagName));
+      } else {
+        sendClientLog(
+          "Browser error: " + (event.message || "unknown"),
+          event.error && event.error.stack
+        );
+      }
+    }, true);
+    window.addEventListener("unhandledrejection", event => {
+      const reason = event.reason;
+      sendClientLog(
+        "Unhandled promise rejection: " + String(reason && reason.message || reason),
+        reason && reason.stack
+      );
+    });
     bindEvents();
     emptySourceDetail();
     await refreshStatus();

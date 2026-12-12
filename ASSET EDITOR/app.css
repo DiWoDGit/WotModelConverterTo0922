@@ -452,6 +452,7 @@ p { color: var(--muted); line-height: 1.55; }
   gap: 10px 12px;
   padding: 15px 16px 0;
 }
+.identity-fields-row .field { min-width: 0; }
 .economy-panel { overflow: hidden; }
 .economy-fields {
   display: grid;
