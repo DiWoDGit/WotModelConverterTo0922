@@ -419,7 +419,7 @@
       [
         "field-text-id", "field-technical-id", "field-name", "field-short-name",
         "field-description", "field-role", "field-tier", "field-nation", "field-price",
-        "field-xp", "field-next", "gun-min", "gun-max", "gun-curve"
+        "field-xp", "field-next", "gun-min", "gun-max", "gun-mount-x", "gun-mount-y", "gun-mount-z", "gun-curve"
       ].forEach(id => setInput(id, ""));
       $("#module-current").textContent = "Выберите машину.";
       $("#module-field-table").innerHTML = '<div class="empty-state">Нет выбранной машины.</div>';
@@ -452,6 +452,9 @@
     const gun = editor.gunSettings || {};
     setInput("gun-min", gun.minElevation == null ? -5 : gun.minElevation);
     setInput("gun-max", gun.maxElevation == null ? 20 : gun.maxElevation);
+    setInput("gun-mount-x", gun.mount && gun.mount.x != null ? gun.mount.x : 0);
+    setInput("gun-mount-y", gun.mount && gun.mount.y != null ? gun.mount.y : 0);
+    setInput("gun-mount-z", gun.mount && gun.mount.z != null ? gun.mount.z : 0);
     setInput("gun-curve", JSON.stringify(gun.curve || [], null, 2));
     renderModules();
     renderArmor();
@@ -475,6 +478,11 @@
     editor.gunSettings = editor.gunSettings || {};
     editor.gunSettings.minElevation = Number($("#gun-min").value || 0);
     editor.gunSettings.maxElevation = Number($("#gun-max").value || 0);
+    editor.gunSettings.mount = {
+      x: Number($("#gun-mount-x").value || 0),
+      y: Number($("#gun-mount-y").value || 0),
+      z: Number($("#gun-mount-z").value || 0)
+    };
     try {
       editor.gunSettings.curve = JSON.parse($("#gun-curve").value || "[]");
       $("#gun-curve").classList.remove("invalid");
