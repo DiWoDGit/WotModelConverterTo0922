@@ -552,7 +552,7 @@
   }
 
   async function loadCollision() {
-    const overlay = $(".collision-overlay");
+    const overlay = $("#collision-overlay");
     overlay.classList.remove("hidden");
     overlay.textContent = "Загрузка геометрии…";
     state.collision = null;
