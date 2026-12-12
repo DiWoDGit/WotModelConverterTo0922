@@ -31,7 +31,10 @@ if str(PROJECT_ROOT) not in sys.path:
 from modules import config, extractor, conversion, packaging, model_converter, pack_engine
 from modules.localization import read_po, write_po
 
-VALIDATED_DIR = config.OUTPUT_DIR / "Validated"
+VEHICLE_RES_DIR = config.OUTPUT_DIR / "VehicleRes"
+LEGACY_VALIDATED_DIR = config.OUTPUT_DIR / "Validated"
+VALIDATED_DIR = VEHICLE_RES_DIR  # Backwards-compatible name for the editable archive stage.
+_LEGACY_VALIDATED_MIGRATED = False
 ID_GRID_DIR = ASSET_DIR / "data" / "tech_trees"
 SETTINGS_FILE = ASSET_DIR / "settings.json"
 LOG_FILE = ASSET_DIR / "asset_editor.log"
@@ -690,12 +693,32 @@ def _default_editor(model_id: str, manifest: dict, list_root, vehicle_root, tran
         "armorValues": {},
     }
 
+def _migrate_legacy_validated_archives() -> None:
+    """Keep archives created by older builds when moving the editor stage to VehicleRes."""
+    global _LEGACY_VALIDATED_MIGRATED
+    if _LEGACY_VALIDATED_MIGRATED:
+        return
+    _LEGACY_VALIDATED_MIGRATED = True
+    if not LEGACY_VALIDATED_DIR.is_dir() or LEGACY_VALIDATED_DIR == VEHICLE_RES_DIR:
+        return
+    try:
+        for source in LEGACY_VALIDATED_DIR.glob("*.zip"):
+            destination = VEHICLE_RES_DIR / source.name
+            if not destination.exists():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
+    except OSError as exc:
+        _write_asset_log(f"[VehicleRes migration] {type(exc).__name__}: {exc}")
+
+
 def _vehicle_archive(stage: str, model_id: str) -> Path:
     model_id = _safe_id(model_id)
+    if stage in {"vehicle-res", "vehicle_res", "validated"}:
+        _migrate_legacy_validated_archives()
+        return VALIDATED_DIR / f"{model_id}.zip"
     roots = {
         "extracted": config.EXTRACTED_DIR,
         "converted": config.CONVERTED_DIR,
-        "validated": VALIDATED_DIR,
     }
     if stage not in roots:
         raise ValueError("Неизвестный этап архива")
@@ -845,18 +868,22 @@ def _id_rows() -> list[dict]:
 
 
 def _stage_rows(stage: str) -> list[dict]:
-    directory = {
-        "extracted": config.EXTRACTED_DIR,
-        "converted": config.CONVERTED_DIR,
-        "validated": VALIDATED_DIR,
-    }[stage]
+    if stage in {"vehicle-res", "vehicle_res", "validated"}:
+        _migrate_legacy_validated_archives()
+        stage = "vehicle-res"
+        directory = VALIDATED_DIR
+    else:
+        directory = {
+            "extracted": config.EXTRACTED_DIR,
+            "converted": config.CONVERTED_DIR,
+        }[stage]
     if not directory.is_dir():
         return []
     ids = sorted(
         (path.stem for path in directory.glob("*.zip") if SAFE_ID.fullmatch(path.stem)),
         key=str.casefold,
     )
-    return [_vehicle_summary(stage, model_id) for model_id in ids]
+    return [_vehicle_summary("vehicle-res" if stage == "vehicle-res" else stage, model_id) for model_id in ids]
 
 
 def _write_component_overrides(files: dict[str, bytes], editor: dict) -> None:
@@ -1790,13 +1817,19 @@ def _tree_xml_nodes(nation: str) -> dict[str, dict]:
     if not source.is_file():
         source = config.MODIFIED_TECHTREE_DIR / filename
     if not source.is_file():
+        _write_asset_log(f"[TECH TREE] source file not found: {filename}")
         return {}
     try:
-        root = ET.fromstring(source.read_bytes())
-    except (OSError, ET.ParseError):
+        root = _xml_root(source.read_bytes())
+    except OSError as exc:
+        _write_asset_log(f"[TECH TREE] cannot read {source}: {exc}")
         return {}
-    nodes = next((child for child in list(root) if _local_name(child.tag) == "nodes"), None)
+    if root is None:
+        _write_asset_log(f"[TECH TREE] cannot parse XML: {source}")
+        return {}
+    nodes = next((node for node in root.iter() if _local_name(node.tag) == "nodes"), None)
     if nodes is None:
+        _write_asset_log(f"[TECH TREE] <nodes> section not found: {source}")
         return {}
     result = {}
     for node in list(nodes):
