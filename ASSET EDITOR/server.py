@@ -698,15 +698,17 @@ def _migrate_legacy_validated_archives() -> None:
     global _LEGACY_VALIDATED_MIGRATED
     if _LEGACY_VALIDATED_MIGRATED:
         return
-    _LEGACY_VALIDATED_MIGRATED = True
-    if not LEGACY_VALIDATED_DIR.is_dir() or LEGACY_VALIDATED_DIR == VEHICLE_RES_DIR:
+    if LEGACY_VALIDATED_DIR == VEHICLE_RES_DIR or not LEGACY_VALIDATED_DIR.is_dir():
         return
     try:
         for source in LEGACY_VALIDATED_DIR.glob("*.zip"):
             destination = VEHICLE_RES_DIR / source.name
-            if not destination.exists():
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source, destination)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if destination.exists():
+                source.unlink()
+            else:
+                source.replace(destination)
+        _LEGACY_VALIDATED_MIGRATED = True
     except OSError as exc:
         _write_asset_log(f"[VehicleRes migration] {type(exc).__name__}: {exc}")
 
@@ -1933,7 +1935,7 @@ def _tree_archive_summary(stage: str, archive_path: Path, nation: str) -> dict |
                     if editor.get(key) in (None, ""):
                         editor[key] = value
 
-            if not editor.get("name") or not editor.get("description"):
+            if stage != "extracted" and (not editor.get("name") or not editor.get("description")):
                 original_text = _source_display_defaults(model_id)
                 for key in ("name", "shortName", "description"):
                     if not editor.get(key) and original_text.get(key):
@@ -2564,6 +2566,10 @@ def _copy_validated(model_id: str, overwrite: bool = False) -> dict:
     except Exception:
         pass
     editor = _default_editor(model_id, manifest, list_root, vehicle_root, translations)
+    original_text = _source_display_defaults(model_id)
+    for key in ("name", "shortName", "description"):
+        if not editor.get(key) and original_text.get(key):
+            editor[key] = original_text[key]
     files[EDITOR_MEMBER] = json.dumps(editor, ensure_ascii=False, indent=2).encode("utf-8")
     _refresh_manifest(files, manifest)
     _write_stored_zip(destination, files)
