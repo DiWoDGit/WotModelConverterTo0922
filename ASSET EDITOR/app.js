@@ -249,7 +249,7 @@
     }
     const alreadyConverted = ids.filter(id => state.ids.some(row => row.id === id && row.converted)).length;
     const warning = alreadyConverted
-      ? "\\n\\nУже Converted: " + alreadyConverted + ". Архивы этих машин будут перезаписаны."
+      ? "\n\nУже Converted: " + alreadyConverted + ". Архивы этих машин будут перезаписаны."
       : "";
     if (!window.confirm("Конвертировать отмеченные машины (" + ids.length + ")?" + warning)) return;
     try {
@@ -351,6 +351,7 @@
         await loadIds();
       } else if (stage === "converted") {
         await loadConverted();
+        await loadIds();
         await refreshStatus();
       } else {
         if (state.selectedValidated === id) {
@@ -359,6 +360,7 @@
           state.editor = null;
         }
         await loadValidatedList();
+        await loadIds();
         await refreshStatus();
         if (state.tab === "tech") await loadTech();
       }
