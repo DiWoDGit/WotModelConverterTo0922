@@ -268,7 +268,8 @@
         '<div class="vehicle-card-image"><img loading="lazy" src="' + imageUrl + '" alt="' + esc(row.name) + '" onerror="this.style.display=\'none\'"></div>' +
         '<div class="vehicle-card-body"><div class="vehicle-card-id">' + esc(row.id) + '</div>' +
         '<h3>' + esc(row.name || row.id) + '</h3>' +
-        '<div class="vehicle-card-description">' + esc(row.description || row.shortName || "Описание отсутствует.") + '</div>' +
+        '<div class="vehicle-card-short">' + esc(row.shortName || "—") + '</div>' +
+        '<div class="vehicle-card-description">' + esc(row.description || "Описание отсутствует.") + '</div>' +
         '<div class="vehicle-card-footer"><span class="vehicle-card-tag">CONVERTED</span>' +
         '<button class="button button-secondary button-small" data-copy-id="' + esc(row.id) + '">Копировать в Validated</button></div></div></article>';
     }).join("") : '<div class="empty-state">В Converted пока нет подходящих архивов.</div>';
@@ -514,7 +515,8 @@
   function renderModuleTree() {
     const categories = [
       ["chassis", "Шасси"], ["engines", "Двигатель"], ["guns", "Орудие"],
-      ["turrets", "Башня"], ["radios", "Радио"], ["shells", "Снаряды"]
+      ["turrets", "Башня"], ["radios", "Радио"], ["fueltanks", "Топливный бак"],
+      ["shells", "Снаряды"]
     ];
     $("#module-tree-grid").innerHTML = categories.map(item => {
       const records = state.components[item[0]] || [];
