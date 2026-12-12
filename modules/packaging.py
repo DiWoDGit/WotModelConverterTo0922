@@ -325,13 +325,18 @@ def _replace_directory(source: Path, destination: Path) -> None:
 def _assign_internal_ids(staging: Path, internal_ids: dict[str, int]) -> int:
     """Write the selected 0..255 nation-table ID into each staged vehicle list entry."""
     lists_dir = staging / "_lists"
-    if not internal_ids or not lists_dir.is_dir():
+    if not internal_ids:
         return 0
+    if not lists_dir.is_dir():
+        raise ValueError("No vehicle list fragments were generated for internal ID assignment")
+    assigned_keys = set()
     assigned = 0
     for fragment in sorted(lists_dir.glob("*.xml"), key=lambda item: item.name.casefold()):
-        numeric_id = internal_ids.get(fragment.stem.casefold())
+        key = fragment.stem.casefold()
+        numeric_id = internal_ids.get(key)
         if numeric_id is None:
             continue
+        assigned_keys.add(key)
         numeric_id = int(numeric_id)
         if not 0 <= numeric_id <= 255:
             raise ValueError(f"{fragment.stem}: internal ID must be between 0 and 255")
@@ -355,6 +360,11 @@ def _assign_internal_ids(staging: Path, internal_ids: dict[str, int]) -> int:
             ET.tostring(root, encoding="utf-8", xml_declaration=True)
         )
         assigned += 1
+    missing = sorted(set(internal_ids) - assigned_keys)
+    if missing:
+        raise ValueError(
+            "Не найдены list.xml для назначенных машин: " + ", ".join(missing)
+        )
     return assigned
 
 
