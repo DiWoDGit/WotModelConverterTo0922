@@ -854,25 +854,32 @@ def extract_all(
 
                     if previous_hashes == hashes and existing.get("metadata") == metadata:
                         summary["unchanged"] += 1
+                        summary["preserved"] += 1
                         print(f"[{client_name}] {model_id}: archive SHA matches")
                         legacy_target = extracted_dir / model_id
                         if legacy_target.is_dir() and not legacy_target.is_symlink():
                             shutil.rmtree(legacy_target)
-                    else:
-                        changed = sorted(
-                            name for name in previous_hashes.keys() & hashes.keys()
-                            if previous_hashes[name] != hashes[name]
-                        )
-                        added = sorted(hashes.keys() - previous_hashes.keys())
-                        removed = sorted(previous_hashes.keys() - hashes.keys())
-                        summary.setdefault("source_changes", []).append(model_id)
-                        print(
-                            f"[SHA MISMATCH] {model_id}: changed={len(changed)}, "
-                            f"added={len(added)}, removed={len(removed)}, "
-                            f"metadata_changed={existing.get('metadata') != metadata}. "
-                            "Existing archive preserved."
-                        )
-                    summary["preserved"] += 1
+                        continue
+
+                    changed = sorted(
+                        name for name in previous_hashes.keys() & hashes.keys()
+                        if previous_hashes[name] != hashes[name]
+                    )
+                    added = sorted(hashes.keys() - previous_hashes.keys())
+                    removed = sorted(previous_hashes.keys() - hashes.keys())
+                    summary.setdefault("source_changes", []).append(model_id)
+                    print(
+                        f"[SHA MISMATCH] {model_id}: changed={len(changed)}, "
+                        f"added={len(added)}, removed={len(removed)}, "
+                        f"metadata_changed={existing.get('metadata') != metadata}. "
+                        "Replacing extracted archive with current source data."
+                    )
+                    _write_extracted_archive(target, payloads, metadata, hashes)
+                    summary.setdefault("updated", []).append(model_id)
+                    summary["extracted"] += 1
+                    legacy_target = extracted_dir / model_id
+                    if legacy_target.is_dir() and not legacy_target.is_symlink():
+                        shutil.rmtree(legacy_target)
                     continue
 
                 _write_extracted_archive(target, payloads, metadata, hashes)
