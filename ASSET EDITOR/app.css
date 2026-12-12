@@ -674,3 +674,58 @@ p { color: var(--muted); line-height: 1.55; }
   font-size: 9px;
   line-height: 1.4;
 }
+
+/* Optional gameplay fields stay editable even when their XML nodes do not exist yet. */
+.module-field-row.optional.unassigned input,
+.module-field-row.optional.unassigned textarea,
+.module-field-row.optional.unassigned select {
+  color: #8b98a6;
+  background: #141c25;
+  border-style: dashed;
+  border-color: #4a5663;
+}
+.module-field-row.optional.unassigned .module-field-copy strong { color: #9aa8b6; }
+.module-field-row.optional.unassigned .module-field-copy small { color: #748394; }
+.tech-cell-vehicle { cursor: pointer; }
+.tech-cell-vehicle.selected-tech-node {
+  border-color: #c69a55;
+  box-shadow: 0 0 0 1px rgba(198,154,85,.35), inset 3px 0 #c69a55;
+  background: #354354;
+}
+.tech-relationship-panel { margin-bottom: 14px; padding-bottom: 13px; }
+.tech-relationship-grid {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(170px,1fr));
+  gap: 12px;
+  padding: 13px;
+}
+.tech-relationship-grid .field { min-width: 0; margin: 0; }
+.tech-relationship-grid select[multiple] { min-height: 155px; }
+.tech-relationship-grid .module-link-hint { grid-column: 1 / -1; }
+.tech-link-form {
+  display: grid;
+  grid-template-columns: minmax(170px,1.3fr) minmax(130px,.8fr) minmax(160px,1.2fr) minmax(170px,1.3fr) auto;
+  gap: 10px;
+  align-items: end;
+  padding: 13px;
+}
+.tech-link-form .field { min-width: 0; margin: 0; }
+.tech-link-existing { display: grid; gap: 6px; padding: 0 13px 13px; }
+.tech-unlock-row {
+  display: grid;
+  grid-template-columns: minmax(120px,1fr) 22px minmax(120px,1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #334252;
+  border-radius: 6px;
+  background: #18232d;
+}
+.tech-unlock-row > span { min-width: 0; display: grid; gap: 3px; }
+.tech-unlock-row strong { color: #d3dee8; font-size: 10px; }
+.tech-unlock-row small { color: #7e90a1; font-size: 9px; overflow-wrap: anywhere; }
+.tech-unlock-row b { color: var(--accent-bright); text-align: center; }
+@media (max-width: 1150px) {
+  .tech-relationship-grid { grid-template-columns: repeat(2,minmax(160px,1fr)); }
+  .tech-link-form { grid-template-columns: repeat(2,minmax(160px,1fr)); }
+}

@@ -9,6 +9,8 @@
     pendingConvertIds: [],
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
     moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [], techNation: "",
+    selectedTreeNodeId: "", techLinkSourceId: "", techLinkCategory: "guns",
+    techLinkTargetId: "", techLinkModules: [],
     idSlots: Array(256).fill(null), idVehicles: [], idGridDirty: false,
     collision: null, model: null, copyId: null, deleteId: null, deleteStage: null,
     techSearch: "", techDirty: false, jobKey: "", refreshTimer: null
@@ -147,6 +149,9 @@
     $("#run-extract").disabled = !!job.running;
     $("#run-convert").disabled = !!job.running;
     $("#run-pack").disabled = !!job.running;
+    $("#extract-tree-valid").disabled = !!job.running;
+    $("#extract-tree-valid").textContent = job.running && job.name === "tree-extract-valid"
+      ? "Извлечение и конвертация…" : "Извлечь все и пометить как валидные";
     $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" :
       state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU";
     $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK ID TABLE";
@@ -178,6 +183,12 @@
       if (state.tab === "converted") await loadConverted();
     }
     if (name === "pack") await loadPacking();
+    if (name === "tree-extract-valid") {
+      await loadIds();
+      await loadConverted();
+      await loadValidatedList();
+      await loadTech();
+    }
     if (name === "convert" && state.tab === "tech") await loadTech();
     if (name === "convert" && state.tab === "ids") await loadIdGrid();
   }
@@ -1177,6 +1188,16 @@ const MODULE_OPTIONAL_FIELDS = {
     }
   }
 
+  async function extractAllTreeAsValid() {
+    try {
+      await post("/api/run/tree-extract-valid", {nation: state.selectedNation || "ussr"});
+      toast("Обработка всех машин из дерева запущена.", "success");
+      await refreshStatus();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
   async function loadTech() {
     if (state.techDirty && !window.confirm("Есть несохранённые координаты дерева. Обновить и отменить эти изменения?")) return;
     state.techDirty = false;
@@ -1186,7 +1207,9 @@ const MODULE_OPTIONAL_FIELDS = {
       renderNationSelector(result.nations || []);
       state.techRows = result.vehicles || [];
       state.techNation = nation;
+      refreshEffectiveTreeLinks();
       renderTechBoard();
+      if (state.techLinkSourceId) loadTechLinkModules();
     } catch (error) {
       toast("Не удалось загрузить дерево наций: " + error.message, "error");
     }
@@ -1224,7 +1247,9 @@ const MODULE_OPTIONAL_FIELDS = {
     try {
       const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
       state.techRows = result.vehicles || [];
+      refreshEffectiveTreeLinks();
       renderTechBoard();
+      if (state.techLinkSourceId) loadTechLinkModules();
       if (state.tab === "ids") await loadIdGrid(nation);
     } catch (error) {
       toast(error.message, "error");
@@ -1264,7 +1289,9 @@ const MODULE_OPTIONAL_FIELDS = {
           const convertButton = !item.converted && item.extractId
             ? '<button class="tech-convert-button" type="button" data-tech-convert-id="' + esc(item.extractId) + '">Конвертировать</button>'
             : "";
-          return '<div class="tech-cell-vehicle" title="' + esc(item.name || item.technicalId || item.id) + '">' +
+          const selectedNode = String(item.technicalId || "").toLowerCase() === String(state.selectedTreeNodeId || "").toLowerCase();
+          return '<div class="tech-cell-vehicle ' + (selectedNode ? "selected-tech-node" : "") +
+            '" data-tech-select-id="' + esc(item.technicalId || "") + '" title="' + esc(item.name || item.technicalId || item.id) + '">' +
             '<strong>' + esc(item.name || "Имя не задано") + '</strong>' +
             '<span>' + esc(item.technicalId || item.id) + '</span>' +
             '<small class="tech-cell-status">' + esc(statusLabel[item.status] || "Сборка") + '</small>' +
@@ -1277,6 +1304,9 @@ const MODULE_OPTIONAL_FIELDS = {
           '<span class="tech-cell-coordinates">' + rowNumber + ' : ' + column + '</span>' +
           (cards || '<span class="tech-cell-empty">Пусто</span>') + '</div>';
       }
+    }
+    if (!rows.some(row => String(row.technicalId).toLowerCase() === String(state.selectedTreeNodeId || "").toLowerCase())) {
+      state.selectedTreeNodeId = rows[0] ? rows[0].technicalId : "";
     }
     grid.innerHTML = markup;
     try {
@@ -1303,6 +1333,246 @@ const MODULE_OPTIONAL_FIELDS = {
       '<span class="tech-drag-grip" aria-hidden="true">⋮⋮</span></article>'
     ).join("") : '<div class="empty-state">Нет архивов Converted или VehicleRes для выбранной нации.</div>';
     $("#save-tech").textContent = state.techDirty ? "Сохранить изменения *" : "Сохранить изменения";
+    renderTechRelationshipEditor();
+    renderTechModuleUnlockEditor();
+  }
+
+  function techRowLabel(row) {
+    return (row.name || "Имя не задано") + " · " + (row.technicalId || row.id);
+  }
+
+  function selectedTechNode() {
+    return state.techRows.find(row =>
+      String(row.technicalId || "").toLowerCase() === String(state.selectedTreeNodeId || "").toLowerCase()
+    ) || null;
+  }
+
+  function refreshTreeParentsFromXml() {
+    const byId = new Map(state.techRows.map(row => [String(row.technicalId || "").toLowerCase(), row]));
+    state.techRows.forEach(row => { row.treeParentsXml = []; });
+    state.techRows.forEach(row => {
+      (row.treeChildrenXml || []).forEach(childId => {
+        const child = byId.get(String(childId).toLowerCase());
+        if (child && !child.treeParentsXml.some(value => String(value).toLowerCase() === String(row.technicalId).toLowerCase())) {
+          child.treeParentsXml.push(row.technicalId);
+        }
+      });
+    });
+  }
+
+  function refreshEffectiveTreeLinks() {
+    const byId = new Map(state.techRows.map(row => [String(row.technicalId || "").toLowerCase(), row]));
+    state.techRows.forEach(row => {
+      const moduleTargets = Object.values(row.moduleUnlocks || {}).flatMap(items =>
+        items && typeof items === "object" ? Object.values(items) : []
+      );
+      const values = [...(row.treeChildrenXml || []), ...moduleTargets, row.nextVehicleId].filter(Boolean);
+      row.treeChildren = Array.from(new Map(values.map(value => [String(value).toLowerCase(), value])).values());
+      row.treeParents = [];
+    });
+    state.techRows.forEach(row => {
+      (row.treeChildren || []).forEach(childId => {
+        const child = byId.get(String(childId).toLowerCase());
+        if (child && !child.treeParents.some(value => String(value).toLowerCase() === String(row.technicalId).toLowerCase())) {
+          child.treeParents.push(row.technicalId);
+        }
+      });
+    });
+  }
+
+  function renderTechRelationshipEditor() {
+    const nodeSelect = $("#tech-selected-node");
+    const parentsSelect = $("#tech-node-parents");
+    const childrenSelect = $("#tech-node-children");
+    const nextSelect = $("#tech-node-next");
+    if (!nodeSelect || !parentsSelect || !childrenSelect || !nextSelect) return;
+    const rows = state.techRows.filter(row => row.technicalId);
+    const selected = selectedTechNode();
+    const available = rows.filter(row => !selected ||
+      String(row.technicalId).toLowerCase() !== String(selected.technicalId).toLowerCase()
+    );
+    nodeSelect.innerHTML = rows.map(row =>
+      '<option value="' + esc(row.technicalId) + '">' + esc(techRowLabel(row)) + '</option>'
+    ).join("");
+    if (!selected) {
+      nodeSelect.innerHTML = '<option value="">В дереве нет узлов</option>';
+      parentsSelect.innerHTML = "";
+      childrenSelect.innerHTML = "";
+      nextSelect.innerHTML = '<option value="">Не назначена</option>';
+      $("#tech-node-summary").textContent = "Выберите машину в дереве.";
+      return;
+    }
+    nodeSelect.value = selected.technicalId;
+    const options = available.map(row =>
+      '<option value="' + esc(row.technicalId) + '">' + esc(techRowLabel(row)) + '</option>'
+    ).join("");
+    parentsSelect.innerHTML = options;
+    childrenSelect.innerHTML = options;
+    const parentIds = new Set((selected.treeParentsXml || []).map(value => String(value).toLowerCase()));
+    const childIds = new Set((selected.treeChildrenXml || []).map(value => String(value).toLowerCase()));
+    Array.from(parentsSelect.options).forEach(option => { option.selected = parentIds.has(option.value.toLowerCase()); });
+    Array.from(childrenSelect.options).forEach(option => { option.selected = childIds.has(option.value.toLowerCase()); });
+    nextSelect.innerHTML = '<option value="">Не назначена</option>' + options;
+    nextSelect.value = selected.nextVehicleId || "";
+    $("#tech-node-summary").textContent =
+      "Прямые XML-связи: " + parentIds.size + " предшественников · " +
+      childIds.size + " потомков. Прогрессия модулей настраивается отдельно.";
+  }
+
+  function changeTreeParents() {
+    const selected = selectedTechNode();
+    if (!selected) return;
+    const childKey = String(selected.technicalId).toLowerCase();
+    const wanted = Array.from($("#tech-node-parents").selectedOptions).map(option => option.value);
+    state.techRows.forEach(row => {
+      row.treeChildrenXml = (row.treeChildrenXml || []).filter(value => String(value).toLowerCase() !== childKey);
+    });
+    wanted.forEach(parentId => {
+      const parent = state.techRows.find(row => String(row.technicalId).toLowerCase() === String(parentId).toLowerCase());
+      if (!parent) return;
+      parent.treeChildrenXml = parent.treeChildrenXml || [];
+      if (!parent.treeChildrenXml.some(value => String(value).toLowerCase() === childKey)) parent.treeChildrenXml.push(selected.technicalId);
+    });
+    refreshTreeParentsFromXml();
+    refreshEffectiveTreeLinks();
+    state.techDirty = true;
+    renderTechBoard();
+  }
+
+  function changeTreeChildren() {
+    const selected = selectedTechNode();
+    if (!selected) return;
+    selected.treeChildrenXml = Array.from($("#tech-node-children").selectedOptions).map(option => option.value);
+    refreshTreeParentsFromXml();
+    refreshEffectiveTreeLinks();
+    state.techDirty = true;
+    renderTechBoard();
+  }
+
+  function changeNextVehicle() {
+    const selected = selectedTechNode();
+    if (!selected) return;
+    const nextId = $("#tech-node-next").value || "";
+    const oldId = String(selected.nextVehicleId || "").toLowerCase();
+    if (oldId) selected.treeChildrenXml = (selected.treeChildrenXml || []).filter(value => String(value).toLowerCase() !== oldId);
+    selected.nextVehicleId = nextId;
+    selected.nextVehicleDirty = true;
+    if (nextId && !selected.treeChildrenXml.some(value => String(value).toLowerCase() === nextId.toLowerCase())) {
+      selected.treeChildrenXml.push(nextId);
+    }
+    refreshTreeParentsFromXml();
+    refreshEffectiveTreeLinks();
+    state.techDirty = true;
+    renderTechBoard();
+  }
+
+  function renderTechModuleUnlockEditor() {
+    const sourceSelect = $("#tech-link-source");
+    const categorySelect = $("#tech-link-category");
+    const targetSelect = $("#tech-link-target");
+    const moduleSelect = $("#tech-link-module");
+    if (!sourceSelect || !categorySelect || !targetSelect || !moduleSelect) return;
+    const sources = state.techRows.filter(row => row.converted && row.id);
+    if (!sources.some(row => String(row.id).toLowerCase() === String(state.techLinkSourceId).toLowerCase())) {
+      state.techLinkSourceId = sources[0] ? sources[0].id : "";
+    }
+    const source = sources.find(row => String(row.id).toLowerCase() === String(state.techLinkSourceId).toLowerCase());
+    sourceSelect.innerHTML = sources.map(row =>
+      '<option value="' + esc(row.id) + '">' + esc(techRowLabel(row)) + '</option>'
+    ).join("") || '<option value="">Нет конвертированных машин</option>';
+    sourceSelect.value = state.techLinkSourceId || "";
+    const categories = [
+      ["chassis","Шасси"],["engines","Двигатель"],["turrets","Башня"],
+      ["guns","Орудие"],["radios","Радиостанция"],["fueltanks","Топливный бак"]
+    ];
+    categorySelect.innerHTML = categories.map(item =>
+      '<option value="' + item[0] + '">' + item[1] + '</option>'
+    ).join("");
+    categorySelect.value = state.techLinkCategory || "guns";
+    const targetOptions = state.techRows.filter(row => !source ||
+      String(row.technicalId).toLowerCase() !== String(source.technicalId).toLowerCase()
+    );
+    targetSelect.innerHTML = '<option value="">Не назначена</option>' + targetOptions.map(row =>
+      '<option value="' + esc(row.technicalId) + '">' + esc(techRowLabel(row)) + '</option>'
+    ).join("");
+    if (!targetOptions.some(row => String(row.technicalId).toLowerCase() === String(state.techLinkTargetId).toLowerCase())) {
+      state.techLinkTargetId = "";
+    }
+    targetSelect.value = state.techLinkTargetId || "";
+    moduleSelect.innerHTML = '<option value="">Выберите модуль</option>' + (state.techLinkModules || []).map(item =>
+      '<option value="' + esc(item.id) + '">' + esc(item.name || item.id) + ' · ' + esc(item.id) + '</option>'
+    ).join("");
+    $("#tech-link-save").disabled = !source || !state.techLinkModules.length;
+    renderTechModuleUnlockList();
+  }
+
+  function renderTechModuleUnlockList() {
+    const host = $("#tech-link-existing");
+    if (!host) return;
+    const byTechId = new Map(state.techRows.map(row => [String(row.technicalId || "").toLowerCase(), row]));
+    const lines = [];
+    state.techRows.forEach(source => {
+      Object.entries(source.moduleUnlocks || {}).forEach(([category, modules]) => {
+        if (!modules || typeof modules !== "object") return;
+        Object.entries(modules).forEach(([moduleId, targetId]) => {
+          const target = byTechId.get(String(targetId || "").toLowerCase());
+          const targetLabel = target ? (target.name || target.technicalId) : targetId;
+          lines.push(
+            '<div class="tech-unlock-row"><span><strong>' + esc(source.name || source.technicalId) +
+            '</strong><small>' + esc(category) + ' · ' + esc(moduleId) + '</small></span><b>→</b><span>' +
+            esc(targetLabel || "Неизвестная техника") + '</span><button type="button" class="button button-quiet button-small" data-remove-tech-unlock="' +
+            esc(source.id) + '" data-unlock-category="' + esc(category) + '" data-unlock-module="' + esc(moduleId) +
+            '">Убрать</button></div>'
+          );
+        });
+      });
+    });
+    host.innerHTML = lines.length ? lines.join("") : '<div class="empty-state">Связей «модуль → следующая техника» пока нет.</div>';
+  }
+
+  async function loadTechLinkModules() {
+    const source = state.techRows.find(row =>
+      String(row.id).toLowerCase() === String(state.techLinkSourceId).toLowerCase()
+    );
+    if (!source) {
+      state.techLinkModules = [];
+      renderTechModuleUnlockEditor();
+      return;
+    }
+    const stage = source.vehicleRes ? "vehicle-res" : (source.sourceStage || "converted");
+    try {
+      const detail = await request("/api/detail?stage=" + encodeURIComponent(stage) +
+        "&id=" + encodeURIComponent(source.id));
+      state.techLinkModules = (detail.components || {})[state.techLinkCategory] || [];
+    } catch (error) {
+      state.techLinkModules = [];
+      toast("Не удалось загрузить список модулей: " + error.message, "error");
+    }
+    renderTechModuleUnlockEditor();
+  }
+
+  async function saveTechModuleUnlock(sourceId, category, moduleId, targetId, remove) {
+    const source = state.techRows.find(row => String(row.id).toLowerCase() === String(sourceId).toLowerCase());
+    if (!source) return;
+    const stage = source.vehicleRes ? "vehicle-res" : (source.sourceStage || "converted");
+    try {
+      const detail = await request("/api/detail?stage=" + encodeURIComponent(stage) +
+        "&id=" + encodeURIComponent(source.id));
+      const editor = detail.editor || {};
+      editor.moduleUnlocks = editor.moduleUnlocks || {};
+      editor.moduleUnlocks[category] = editor.moduleUnlocks[category] || {};
+      if (remove) {
+        delete editor.moduleUnlocks[category][moduleId];
+        if (!Object.keys(editor.moduleUnlocks[category]).length) delete editor.moduleUnlocks[category];
+      } else {
+        editor.moduleUnlocks[category][moduleId] = targetId;
+      }
+      await post("/api/vehicle-res/save", {id: source.id, editor});
+      toast(remove ? "Связь модуля удалена." : "Связь модуля с техникой сохранена.", "success");
+      await loadTech();
+    } catch (error) {
+      toast("Не удалось сохранить связь модуля: " + error.message, "error");
+    }
   }
 
   function drawTechConnectors() {
@@ -1457,9 +1727,11 @@ const MODULE_OPTIONAL_FIELDS = {
   }
 
   async function saveTech() {
-    const changedRows = state.techRows.filter(vehicle => vehicle.converted && vehicle.treeCoordinatesDirty);
-    if (!changedRows.length) {
-      toast("Нет изменённых координат дерева.", "info");
+    const changedRows = state.techRows.filter(vehicle =>
+      vehicle.converted && (vehicle.treeCoordinatesDirty || vehicle.nextVehicleDirty)
+    );
+    if (!state.techDirty && !changedRows.length) {
+      toast("Нет изменённых связей или координат дерева.", "info");
       return;
     }
     let saved = 0;
@@ -1470,20 +1742,35 @@ const MODULE_OPTIONAL_FIELDS = {
           tier: vehicle.tier,
           purchasePrice: vehicle.purchasePrice,
           researchExperience: vehicle.researchExperience,
-          nextVehicleId: vehicle.nextVehicleId,
+          nextVehicleId: vehicle.nextVehicleId || "",
           gridRow: Math.max(1, Number(vehicle.gridRow) || 1),
           gridColumn: Math.max(1, Number(vehicle.gridColumn) || 1),
           treeCoordinatesSet: true,
           nation: vehicle.nation
         };
-        await post("/api/vehicle-res/save", { id: vehicle.id, editor: editor });
+        await post("/api/vehicle-res/save", {id: vehicle.id, editor});
         saved++;
       }
+      const nodes = state.techRows.map(vehicle => ({
+        technicalId: vehicle.technicalId,
+        gridRow: Math.max(1, Number(vehicle.gridRow) || 1),
+        gridColumn: Math.max(1, Number(vehicle.gridColumn) || 1),
+        treeChildren: (vehicle.treeChildrenXml || []).slice()
+      }));
+      const treeResult = await post("/api/tech/save", {
+        nation: state.techNation || state.selectedNation,
+        nodes
+      });
       state.techDirty = false;
-      toast("Сохранены координаты дерева: " + saved, "success");
+      state.techRows.forEach(row => {
+        row.treeCoordinatesDirty = false;
+        row.nextVehicleDirty = false;
+      });
+      toast("Дерево сохранено в modified: " + treeResult.nodes + " узлов, " +
+        treeResult.edges + " связей. Архивов обновлено: " + saved, "success");
       await loadTech();
     } catch (error) {
-      toast("Сохранено " + saved + " из " + changedRows.length + ": " + error.message, "error");
+      toast("Сохранено архивов: " + saved + ". Ошибка сохранения дерева: " + error.message, "error");
     }
   }
 
@@ -1762,6 +2049,51 @@ const MODULE_OPTIONAL_FIELDS = {
       state.techSearch = event.target.value || "";
       renderTechBoard();
     });
+    $("#extract-tree-valid").addEventListener("click", extractAllTreeAsValid);
+    $("#tech-selected-node").addEventListener("change", event => {
+      state.selectedTreeNodeId = event.target.value || "";
+      renderTechBoard();
+    });
+    $("#tech-node-parents").addEventListener("change", changeTreeParents);
+    $("#tech-node-children").addEventListener("change", changeTreeChildren);
+    $("#tech-node-next").addEventListener("change", changeNextVehicle);
+    $("#tech-link-source").addEventListener("change", event => {
+      state.techLinkSourceId = event.target.value || "";
+      state.techLinkModules = [];
+      renderTechModuleUnlockEditor();
+      loadTechLinkModules();
+    });
+    $("#tech-link-category").addEventListener("change", event => {
+      state.techLinkCategory = event.target.value || "guns";
+      state.techLinkModules = [];
+      renderTechModuleUnlockEditor();
+      loadTechLinkModules();
+    });
+    $("#tech-link-target").addEventListener("change", event => {
+      state.techLinkTargetId = event.target.value || "";
+    });
+    $("#tech-link-save").addEventListener("click", () => {
+      const sourceId = $("#tech-link-source").value;
+      const category = $("#tech-link-category").value;
+      const moduleId = $("#tech-link-module").value;
+      const targetId = $("#tech-link-target").value;
+      if (!sourceId || !category || !moduleId || !targetId) {
+        toast("Выберите исходную машину, модуль и открываемую технику.", "info");
+        return;
+      }
+      saveTechModuleUnlock(sourceId, category, moduleId, targetId, false);
+    });
+    $("#tech-link-existing").addEventListener("click", event => {
+      const button = event.target.closest("[data-remove-tech-unlock]");
+      if (!button) return;
+      saveTechModuleUnlock(
+        button.dataset.removeTechUnlock,
+        button.dataset.unlockCategory,
+        button.dataset.unlockModule,
+        "",
+        true
+      );
+    });
     $("#tech-vehicle-pool").addEventListener("dragstart", event => {
       const card = event.target.closest("[data-tech-card-id]");
       if (!card || !event.dataTransfer) return;
@@ -1770,7 +2102,15 @@ const MODULE_OPTIONAL_FIELDS = {
     });
     $("#tech-grid").addEventListener("click", event => {
       const convert = event.target.closest("[data-tech-convert-id]");
-      if (convert) convertTechVehicle(convert.dataset.techConvertId);
+      if (convert) {
+        convertTechVehicle(convert.dataset.techConvertId);
+        return;
+      }
+      const selected = event.target.closest("[data-tech-select-id]");
+      if (selected) {
+        state.selectedTreeNodeId = selected.dataset.techSelectId;
+        renderTechBoard();
+      }
     });
     $("#tech-grid").addEventListener("dragover", event => {
       const cell = event.target.closest("[data-cell-row]");
