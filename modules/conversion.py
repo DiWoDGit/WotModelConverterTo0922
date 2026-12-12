@@ -559,4 +559,12 @@ def convert_all(
                     }
                 record_result(index, result)
 
+    # Keep summary arrays deterministic even though worker completion order varies.
+    input_order = {model_id.casefold(): index for index, model_id in enumerate(model_ids)}
+    summary["missing"].sort(key=lambda value: input_order.get(value.casefold(), len(input_order)))
+    summary["failed"].sort(
+        key=lambda item: input_order.get(
+            str(item.get("model_id") or "").casefold(), len(input_order)
+        )
+    )
     return summary
