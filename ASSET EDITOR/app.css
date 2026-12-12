@@ -493,6 +493,7 @@ p { color: var(--muted); line-height: 1.55; }
 .tech-convert-button:hover { background: #65502f; border-color: #c69a55; }
 .tech-connectors { position: absolute; inset: 0; z-index: 0; overflow: visible; pointer-events: none; }
 .tech-connectors path { fill: none; stroke: #c69a55; stroke-width: 1.8; opacity: .8; }
+.tech-connectors marker path { fill: #c69a55; stroke: none; }
 .tech-connectors path.connector-muted { stroke: #657f98; opacity: .65; }
 .tech-grid-cell { z-index: 1; }
 .tech-grid-column-header, .tech-grid-row-header, .tech-grid-corner { z-index: 4; }
