@@ -89,6 +89,12 @@ def _apply_settings() -> None:
     config.PRIORITY = str(SETTINGS.get("priority", "RU")).upper()
     config.RU_PACKAGES_PATH = config.RU_CLIENT_PATH / config.PACKAGES_RELATIVE_PATH
     config.EU_PACKAGES_PATH = config.EU_CLIENT_PATH / config.PACKAGES_RELATIVE_PATH
+    config.RU_LOCALIZATION_PATH = (
+        config.RU_CLIENT_PATH / "res" / "text" / "ru" / "lc_messages"
+    )
+    config.EU_LOCALIZATION_PATH = (
+        config.EU_CLIENT_PATH / "res" / "text" / "ru" / "lc_messages"
+    )
     config.LEGACY_CLIENT_PATH = Path(SETTINGS["legacy_client"]).expanduser()
     config.LEGACY_RES_MODS_VERSION = (
         config.LEGACY_CLIENT_PATH / "res_mods" / "0.9.22.0.1"
