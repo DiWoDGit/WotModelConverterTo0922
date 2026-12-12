@@ -1066,6 +1066,14 @@ def _copy_validated(model_id: str, overwrite: bool = False) -> dict:
 
 def _launch_moderngl(model_id: str) -> dict:
     model_id = _safe_id(model_id)
+    try:
+        import glfw  # noqa: F401
+        import moderngl  # noqa: F401
+        import numpy  # noqa: F401
+    except ImportError as exc:
+        raise RuntimeError(
+            'Для ModernGL установите зависимости: python -m pip install -r "ASSET EDITOR/requirements.txt"'
+        ) from exc
     mesh = _collision_mesh(VALIDATED_DIR / f"{model_id}.zip")
     if not mesh.get("available"):
         raise ValueError(mesh.get("reason", "Коллизия не найдена"))
