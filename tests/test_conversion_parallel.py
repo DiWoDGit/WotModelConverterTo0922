@@ -26,6 +26,45 @@ class ParallelConversionTests(unittest.TestCase):
     def test_single_vehicle_does_not_start_extra_processes(self):
         self.assertEqual(conversion._conversion_worker_count(None, 1), 1)
 
+    def test_matching_sha_manifest_skips_existing_converted_archive(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            extracted = root / "Extracted"
+            converted = root / "Converted"
+            source = extracted / "A01_Tank"
+            source.mkdir(parents=True)
+            converted.mkdir()
+            (source / "sha.json").write_text("{}", encoding="utf-8")
+            output_archive = converted / "A01_Tank.zip"
+            output_archive.write_bytes(b"existing converted data")
+            metadata = {"nation": "usa"}
+
+            with (
+                patch(
+                    "modules.conversion.read_json",
+                    return_value={"files": {"vehicle.xml": "source-hash"}, "metadata": metadata},
+                ),
+                patch(
+                    "modules.conversion._digest_from_hashes",
+                    return_value="matching-source-digest",
+                ),
+                patch(
+                    "modules.conversion._read_zip_manifest",
+                    return_value={
+                        "sha256": "matching-source-digest",
+                        "metadata": metadata,
+                    },
+                ),
+                patch.object(conversion.conversion_engine, "main") as engine_main,
+            ):
+                result = conversion._convert_one_vehicle(
+                    str(extracted), str(converted), "A01_Tank", False
+                )
+
+            engine_main.assert_not_called()
+            self.assertEqual(result["status"], "unchanged")
+            self.assertEqual(output_archive.read_bytes(), b"existing converted data")
+
     def test_parallel_convert_all_collects_missing_ids(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
