@@ -350,7 +350,7 @@ class ExtractSelectionTests(unittest.TestCase):
         ):
             self.assertEqual(extractor._component_nodes(group, {}), {})
 
-    def test_convert_uses_input_csv_and_clears_only_converted(self):
+    def test_convert_uses_input_csv_and_preserves_existing_converted(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             input_csv = root / "input.csv"
@@ -377,8 +377,14 @@ class ExtractSelectionTests(unittest.TestCase):
             self.assertEqual(summary["requested"], 1)
             self.assertEqual(summary["missing"], ["R155_Object_277"])
             self.assertTrue((extracted / "original.keep").is_file())
-            self.assertFalse((converted / "stale.converted").exists())
-            self.assertEqual(list(converted.iterdir()), [])
+            self.assertEqual(
+                (converted / "stale.converted").read_text(encoding="utf-8"),
+                "stale",
+            )
+            self.assertEqual(
+                [path.name for path in converted.iterdir()],
+                ["stale.converted"],
+            )
 
 
 if __name__ == "__main__":
