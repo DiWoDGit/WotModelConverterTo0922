@@ -465,7 +465,7 @@ def convert_all(
     extracted_dir: Path | None = None,
     converted_dir: Path | None = None,
     input_csv: Path | None = None,
-    clean_output: bool = True,
+    clean_output: bool = False,
     force: bool = False,
     workers: int | None = None,
 ) -> dict:
