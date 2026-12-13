@@ -86,12 +86,13 @@ class ParallelConversionTests(unittest.TestCase):
                 input_csv=input_csv,
                 workers=2,
             )
+            preserved_output = marker.read_text(encoding="utf-8")
 
         self.assertEqual(summary["requested"], 2)
         self.assertEqual(summary["converted"], 0)
         self.assertEqual(summary["missing"], ["A01_Missing_A", "B02_Missing_B"])
         self.assertEqual(summary["failed"], [])
-        self.assertEqual(marker.read_text(encoding="utf-8"), "do not delete")
+        self.assertEqual(preserved_output, "do not delete")
 
 
 if __name__ == "__main__":
