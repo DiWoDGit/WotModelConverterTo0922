@@ -467,6 +467,8 @@ def _convert_one_vehicle(
             package_path = temporary_root / "extracted_vehicle.zip"
             engine_output = temporary_root / "converted"
             reshaped_output = temporary_root / "reshaped"
+            engine_report_path = temporary_root / "conversion-report.json"
+            engine_log_path = temporary_root / "conversion.log"
             _write_synthetic_package(source, package_path, model_id, metadata)
             with open(os.devnull, "w", encoding="utf-8") as sink:
                 with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
@@ -476,8 +478,8 @@ def _convert_one_vehicle(
                             output_dir=engine_output,
                             package_files=[package_path],
                             extracted_res_root=None,
-                            report_path=None,
-                            log_path=Path(os.devnull),
+                            report_path=engine_report_path,
+                            log_path=engine_log_path,
                             audit_output=False,
                         )
                     except SystemExit as exc:
@@ -491,10 +493,41 @@ def _convert_one_vehicle(
                         raise RuntimeError(
                             f"legacy conversion engine exited: {detail or 'unknown reason'}"
                         ) from exc
-            if result != 0:
-                raise RuntimeError(f"legacy conversion engine returned {result}")
+
             if not engine_output.exists():
-                raise RuntimeError("legacy conversion engine produced no output")
+                raise RuntimeError("legacy conversion engine produced no output directory")
+            generated_files = [path for path in engine_output.rglob("*") if path.is_file()]
+            if not generated_files:
+                report_data = read_json(engine_report_path) if engine_report_path.is_file() else {}
+                vehicles = report_data.get("vehicles", [])
+                details = []
+                for item in vehicles:
+                    details.extend(
+                        str(error.get("error") or error)
+                        for error in item.get("errors", [])
+                    )
+                detail = "; ".join(details[:5]) or "no converted resources were generated"
+                raise RuntimeError(
+                    f"legacy conversion engine returned {result} without output: {detail}"
+                )
+
+            report_data = read_json(engine_report_path) if engine_report_path.is_file() else {}
+            vehicle_report = next(
+                (
+                    item for item in report_data.get("vehicles", [])
+                    if str(item.get("model_id", "")).casefold() == model_id.casefold()
+                ),
+                {},
+            )
+            engine_errors = [
+                str(error.get("error") or error.get("reason") or error)
+                for error in vehicle_report.get("errors", [])
+            ]
+            if result != 0 and not engine_errors:
+                engine_errors.append(
+                    f"legacy conversion engine returned {result}; inspect conversion log"
+                )
+
             _reshape_output(
                 engine_output, reshaped_output, model_id, metadata,
                 source, source_digest,
@@ -503,6 +536,24 @@ def _convert_one_vehicle(
             _write_converted_archive(
                 reshaped_output, converted_archive, source_digest, metadata
             )
+
+            if result != 0 or vehicle_report.get("status") == "failed":
+                report_dir = converted_dir / "_reports"
+                report_dir.mkdir(parents=True, exist_ok=True)
+                write_json_atomic(report_dir / f"{model_id}.json", {
+                    "model_id": model_id,
+                    "status": vehicle_report.get("status", "failed"),
+                    "errors": vehicle_report.get("errors", []),
+                    "omitted": vehicle_report.get("omitted", []),
+                    "warnings": vehicle_report.get("warnings", []),
+                    "converted": vehicle_report.get("converted", []),
+                })
+                return {
+                    "model_id": model_id,
+                    "status": "partial",
+                    "error_count": len(engine_errors),
+                    "errors": engine_errors[:10],
+                }
 
         return {"model_id": model_id, "status": "converted"}
     except SystemExit as exc:
@@ -565,7 +616,7 @@ def convert_all(
     )
     summary = {
         "requested": len(model_ids), "converted": 0, "unchanged": 0,
-        "missing": [], "no_model": [], "failed": [],
+        "partial": [], "missing": [], "no_model": [], "failed": [],
     }
 
     def record_result(index: int, result: dict) -> None:
@@ -577,6 +628,19 @@ def convert_all(
         elif status == "unchanged":
             summary["unchanged"] += 1
             print(f"[{index}/{len(model_ids)}] {model_id}: archive unchanged")
+        elif status == "partial":
+            summary["converted"] += 1
+            details = result.get("errors", [])
+            summary["partial"].append({
+                "model_id": model_id,
+                "error_count": result.get("error_count", len(details)),
+                "errors": details,
+            })
+            print(
+                f"[{index}/{len(model_ids)}] {model_id}: saved partial archive "
+                f"({result.get('error_count', len(details))} resource errors; "
+                f"details: Converted/_reports/{model_id}.json)"
+            )
         elif status == "missing":
             summary["missing"].append(model_id)
             print(f"[{index}/{len(model_ids)}] {model_id}: no extracted data, skipped")
@@ -628,6 +692,11 @@ def convert_all(
 
     # Keep summary arrays deterministic even though worker completion order varies.
     input_order = {model_id.casefold(): index for index, model_id in enumerate(model_ids)}
+    summary["partial"].sort(
+        key=lambda item: input_order.get(
+            str(item.get("model_id") or "").casefold(), len(input_order)
+        )
+    )
     summary["missing"].sort(key=lambda value: input_order.get(value.casefold(), len(input_order)))
     summary["no_model"].sort(
         key=lambda item: input_order.get(
