@@ -2836,7 +2836,7 @@ def _run_convert(ids: list[str]):
             converted_dir=config.CONVERTED_DIR,
             input_csv=selected_csv,
             clean_output=False,
-            force=True,
+            force=False,
         )
     finally:
         selected_csv.unlink(missing_ok=True)
@@ -2961,7 +2961,7 @@ def _run_tree_extract_valid(nation: str) -> dict:
             converted_dir=config.CONVERTED_DIR,
             input_csv=selected_csv,
             clean_output=False,
-            force=True,
+            force=False,
         )
     finally:
         selected_csv.unlink(missing_ok=True)
