@@ -28,15 +28,55 @@ def _source_digest(source: Path, sha_data: dict) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _synthetic_model_resource_path(
+    relative: PurePosixPath, model_id: str, nation: str
+) -> PurePosixPath:
+    """Place legacy/flat model branches under the canonical vehicle resource root."""
+    parts = relative.parts
+    if not parts:
+        return relative
+
+    branches = {
+        branch.casefold() for branch in conversion_engine.models.VEHICLE_BRANCHES
+    }
+    if parts[0].casefold() in branches:
+        return PurePosixPath("vehicles", nation, model_id, *parts)
+
+    if (
+        len(parts) > 1
+        and parts[0].casefold() == model_id.casefold()
+        and parts[1].casefold() in branches
+    ):
+        return PurePosixPath("vehicles", nation, *parts)
+
+    if (
+        len(parts) > 2
+        and parts[0].casefold() == "vehicles"
+        and parts[1].casefold() == model_id.casefold()
+        and parts[2].casefold() in branches
+    ):
+        return PurePosixPath("vehicles", nation, *parts[1:])
+
+    return relative
+
+
 def _write_synthetic_package(source: Path, destination: Path, model_id: str, metadata: dict) -> None:
-    nation = str(metadata.get("nation") or "common")
+    nation_value = str(metadata.get("nation") or "common").replace("\\", "/")
+    nation_parts = PurePosixPath(nation_value).parts
+    if len(nation_parts) != 1 or nation_parts[0] in {"", ".", ".."}:
+        raise ValueError(f"Invalid vehicle nation in extracted metadata: {nation_value!r}")
+    nation = nation_parts[0]
     vehicle_root = PurePosixPath("scripts", "item_defs", "vehicles", nation)
     with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         model_root = source / "model"
         if model_root.is_dir():
             for path in sorted(model_root.rglob("*"), key=lambda item: item.as_posix().casefold()):
                 if path.is_file():
-                    archive.write(path, path.relative_to(model_root).as_posix())
+                    relative = PurePosixPath(path.relative_to(model_root).as_posix())
+                    if relative.is_absolute() or ".." in relative.parts:
+                        raise ValueError(f"Unsafe model resource path: {relative}")
+                    member = _synthetic_model_resource_path(relative, model_id, nation)
+                    archive.write(path, member.as_posix())
 
         vehicle_xml = source / "vehicle.xml"
         if vehicle_xml.is_file():
@@ -430,15 +470,27 @@ def _convert_one_vehicle(
             _write_synthetic_package(source, package_path, model_id, metadata)
             with open(os.devnull, "w", encoding="utf-8") as sink:
                 with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
-                    result = conversion_engine.main(
-                        model_ids=[model_id],
-                        output_dir=engine_output,
-                        package_files=[package_path],
-                        extracted_res_root=None,
-                        report_path=None,
-                        log_path=Path(os.devnull),
-                        audit_output=False,
-                    )
+                    try:
+                        result = conversion_engine.main(
+                            model_ids=[model_id],
+                            output_dir=engine_output,
+                            package_files=[package_path],
+                            extracted_res_root=None,
+                            report_path=None,
+                            log_path=Path(os.devnull),
+                            audit_output=False,
+                        )
+                    except SystemExit as exc:
+                        detail = str(exc.code if exc.code is not None else "")
+                        if "не найдены деревья ресурсов" in detail.casefold():
+                            return {
+                                "model_id": model_id,
+                                "status": "no_model",
+                                "reason": detail or "No model resources found",
+                            }
+                        raise RuntimeError(
+                            f"legacy conversion engine exited: {detail or 'unknown reason'}"
+                        ) from exc
             if result != 0:
                 raise RuntimeError(f"legacy conversion engine returned {result}")
             if not engine_output.exists():
@@ -453,6 +505,12 @@ def _convert_one_vehicle(
             )
 
         return {"model_id": model_id, "status": "converted"}
+    except SystemExit as exc:
+        return {
+            "model_id": model_id,
+            "status": "failed",
+            "error": f"SystemExit: {exc.code}",
+        }
     except Exception as exc:
         return {
             "model_id": model_id,
@@ -507,7 +565,7 @@ def convert_all(
     )
     summary = {
         "requested": len(model_ids), "converted": 0, "unchanged": 0,
-        "missing": [], "failed": [],
+        "missing": [], "no_model": [], "failed": [],
     }
 
     def record_result(index: int, result: dict) -> None:
@@ -522,6 +580,12 @@ def convert_all(
         elif status == "missing":
             summary["missing"].append(model_id)
             print(f"[{index}/{len(model_ids)}] {model_id}: no extracted data, skipped")
+        elif status == "no_model":
+            summary["no_model"].append({
+                "model_id": model_id,
+                "reason": result.get("reason", "No model resources found"),
+            })
+            print(f"[{index}/{len(model_ids)}] {model_id}: no model resources, skipped")
         else:
             summary["failed"].append({
                 "model_id": model_id,
@@ -565,6 +629,11 @@ def convert_all(
     # Keep summary arrays deterministic even though worker completion order varies.
     input_order = {model_id.casefold(): index for index, model_id in enumerate(model_ids)}
     summary["missing"].sort(key=lambda value: input_order.get(value.casefold(), len(input_order)))
+    summary["no_model"].sort(
+        key=lambda item: input_order.get(
+            str(item.get("model_id") or "").casefold(), len(input_order)
+        )
+    )
     summary["failed"].sort(
         key=lambda item: input_order.get(
             str(item.get("model_id") or "").casefold(), len(input_order)
