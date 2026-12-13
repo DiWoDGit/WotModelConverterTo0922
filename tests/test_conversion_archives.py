@@ -94,7 +94,9 @@ class ConversionArchiveRegressionTests(unittest.TestCase):
                         "vehicles/france/F01_Convertible/normal/lod0/Hull.model",
                         archive.namelist(),
                     )
-                kwargs["output_dir"].mkdir(parents=True, exist_ok=True)
+                vehicle_config = (kwargs["output_dir"] / "scripts" / "item_defs" / "vehicles" / "france" / "F01_Convertible.xml")
+                vehicle_config.parent.mkdir(parents=True, exist_ok=True)
+                vehicle_config.write_text("<vehicle />", encoding="utf-8")
                 return 0
 
             with patch.object(
@@ -117,6 +119,72 @@ class ConversionArchiveRegressionTests(unittest.TestCase):
             self.assertEqual(summary["failed"], [])
             self.assertTrue((converted / "F01_Convertible.zip").is_file())
 
+
+
+    def test_engine_resource_errors_keep_partial_vehicle_archive(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            extracted = root / "Extracted"
+            converted = root / "Converted"
+            extracted.mkdir()
+            converted.mkdir()
+            self._write_extracted_archive(
+                extracted / "F01_Convertible.zip",
+                {"nation": "france"},
+                {"model/normal/lod0/Hull.model": b"synthetic model"},
+            )
+
+            engine_error = {
+                "resource": "collision_client/Hull.havok",
+                "error": "ValueError: collision source is not supported",
+            }
+
+            def fake_engine_main(**kwargs):
+                engine_output = kwargs["output_dir"]
+                vehicle_config = (
+                    engine_output / "scripts" / "item_defs" / "vehicles"
+                    / "france" / "F01_Convertible.xml"
+                )
+                vehicle_config.parent.mkdir(parents=True, exist_ok=True)
+                vehicle_config.write_text("<vehicle />", encoding="utf-8")
+                report = {
+                    "summary": {"failed": 1},
+                    "vehicles": [{
+                        "model_id": "F01_Convertible",
+                        "status": "failed",
+                        "errors": [engine_error],
+                        "omitted": [],
+                        "warnings": [],
+                        "converted": [{
+                            "resource": "normal/lod0/Hull.model",
+                            "kind": "repacked_legacy_bigworld_model",
+                        }],
+                    }],
+                }
+                kwargs["report_path"].write_text(
+                    json.dumps(report), encoding="utf-8"
+                )
+                return 1
+
+            with patch.object(
+                conversion.conversion_engine, "main", side_effect=fake_engine_main
+            ):
+                result = conversion._convert_one_vehicle(
+                    str(extracted), str(converted), "F01_Convertible", True
+                )
+
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["error_count"], 1)
+            archive_path = converted / "F01_Convertible.zip"
+            self.assertTrue(archive_path.is_file())
+            with zipfile.ZipFile(archive_path) as archive:
+                self.assertEqual(archive.read("vehicle.xml"), b"<vehicle />")
+            saved_report = json.loads(
+                (converted / "_reports" / "F01_Convertible.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(saved_report["errors"], [engine_error])
 
 if __name__ == "__main__":
     unittest.main()
