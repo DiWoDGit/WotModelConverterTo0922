@@ -37,12 +37,14 @@ class ParallelConversionTests(unittest.TestCase):
                 "model_id\nA01_Missing_A\nB02_Missing_B\n",
                 encoding="utf-8",
             )
+            converted.mkdir()
+            marker = converted / "keep-existing-output.txt"
+            marker.write_text("do not delete", encoding="utf-8")
 
             summary = conversion.convert_all(
                 extracted_dir=extracted,
                 converted_dir=converted,
                 input_csv=input_csv,
-                clean_output=True,
                 workers=2,
             )
 
@@ -50,6 +52,7 @@ class ParallelConversionTests(unittest.TestCase):
         self.assertEqual(summary["converted"], 0)
         self.assertEqual(summary["missing"], ["A01_Missing_A", "B02_Missing_B"])
         self.assertEqual(summary["failed"], [])
+        self.assertEqual(marker.read_text(encoding="utf-8"), "do not delete")
 
 
 if __name__ == "__main__":
