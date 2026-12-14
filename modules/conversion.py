@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import multiprocessing
 import shutil
@@ -8,6 +9,7 @@ import tempfile
 import zipfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
+from functools import lru_cache
 from xml.etree import ElementTree as ET
 
 from modules import config
@@ -205,39 +207,177 @@ def _reshape_output(
 
 
 
+@lru_cache(maxsize=4)
+def _shared_texture_source_index(package_root: str) -> dict[str, tuple[tuple[str, str], ...]]:
+    """Index exact DDS paths in the selected client's packages for SHA-verified recovery."""
+    root = Path(package_root)
+    if not root.is_dir():
+        return {}
+
+    index: dict[str, list[tuple[str, str]]] = {}
+    packages = sorted(
+        (
+            path for path in root.rglob("*")
+            if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}
+        ),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir() or PurePosixPath(info.filename).suffix.casefold() != ".dds":
+                        continue
+                    for key in conversion_engine.models._resource_lookup_keys(info.filename):
+                        index.setdefault(key, []).append((str(package), info.filename))
+        except (OSError, zipfile.BadZipFile, RuntimeError):
+            continue
+    return {key: tuple(entries) for key, entries in index.items()}
+
+
 def _materialize_shared_textures(
     extracted_dir: Path,
     source: Path,
     shared_textures: dict[str, str],
+    client: str | None = None,
 ) -> None:
-    """Copy the selected vehicle's shared DDS resources into its staging tree."""
+    """Materialize exact shared DDS inputs, recovering missing entries from client packages."""
     if not shared_textures:
         return
+
     extracted_dir = Path(extracted_dir)
+    source = Path(source)
     shared_archive = extracted_dir / "_shared.zip"
     if not shared_archive.is_file():
         legacy_archive = extracted_dir / "_shared.dds.zip"
         if legacy_archive.is_file():
             shared_archive = legacy_archive
-        else:
-            raise FileNotFoundError("Extracted shared texture archive _shared.zip is missing")
-    with zipfile.ZipFile(shared_archive, "r") as archive:
-        members = set(archive.namelist())
-        for member, expected_hash in shared_textures.items():
-            if member not in members:
-                raise FileNotFoundError(f"Shared texture is missing: {member}")
-            payload = archive.read(member)
-            import hashlib
-            actual_hash = hashlib.sha256(payload).hexdigest()
-            if expected_hash and actual_hash != expected_hash:
-                raise ValueError(f"Shared texture hash mismatch: {member}")
-            relative = PurePosixPath(member)
-            if relative.is_absolute() or ".." in relative.parts:
-                raise ValueError(f"Unsafe shared texture path: {member}")
-            target = source.joinpath(*relative.parts)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(payload)
 
+    resolved: dict[str, bytes] = {}
+    unresolved: dict[str, str] = {}
+    safe_members: dict[str, PurePosixPath] = {}
+    for member in shared_textures:
+        relative = PurePosixPath(str(member).replace("\\", "/"))
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"Unsafe shared texture path: {member}")
+        safe_members[str(member)] = relative
+
+    if shared_archive.is_file():
+        try:
+            with zipfile.ZipFile(shared_archive, "r") as archive:
+                archive_members = {
+                    info.filename.casefold(): info.filename
+                    for info in archive.infolist()
+                    if not info.is_dir()
+                }
+                for member, expected_hash in shared_textures.items():
+                    archive_member = archive_members.get(str(member).casefold())
+                    if archive_member is None:
+                        unresolved[str(member)] = "missing from shared texture archive"
+                        continue
+                    payload = archive.read(archive_member)
+                    actual_hash = hashlib.sha256(payload).hexdigest()
+                    if expected_hash and actual_hash.casefold() != str(expected_hash).casefold():
+                        unresolved[str(member)] = "shared archive SHA-256 mismatch"
+                        continue
+                    resolved[str(member)] = payload
+        except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+            unresolved = {
+                str(member): f"shared texture archive could not be read: {type(exc).__name__}: {exc}"
+                for member in shared_textures
+            }
+    else:
+        unresolved = {
+            str(member): "shared texture archive _shared.zip is missing"
+            for member in shared_textures
+        }
+
+    if unresolved:
+        configured_clients = {
+            "RU": Path(config.RU_CLIENT_PATH),
+            "EU": Path(config.EU_CLIENT_PATH),
+        }
+        client_name = str(client or "").upper()
+        client_order = (
+            [client_name] if client_name in configured_clients
+            else [str(config.PRIORITY).upper(), "EU" if str(config.PRIORITY).upper() == "RU" else "RU"]
+        )
+        package_roots = {
+            name: configured_clients[name] / config.PACKAGES_RELATIVE_PATH
+            for name in client_order
+        }
+        indexes = {
+            name: _shared_texture_source_index(str(package_root))
+            for name, package_root in package_roots.items()
+        }
+
+        with contextlib.ExitStack() as stack:
+            archive_cache: dict[str, zipfile.ZipFile] = {}
+            for member in list(unresolved):
+                relative = safe_members[member]
+                resource = (
+                    PurePosixPath(*relative.parts[1:])
+                    if relative.parts and relative.parts[0].casefold() == "model"
+                    else relative
+                )
+                lookup_keys = sorted(
+                    conversion_engine.models._resource_lookup_keys(resource.as_posix())
+                )
+                expected_hash = str(shared_textures[member] or "")
+                if not expected_hash:
+                    unresolved[member] = "manifest does not provide a SHA-256 for recovery"
+                    continue
+
+                recovered = False
+                for client_key in client_order:
+                    candidate_index = indexes[client_key]
+                    candidates: list[tuple[str, str]] = []
+                    for lookup_key in lookup_keys:
+                        candidates.extend(candidate_index.get(lookup_key, ()))
+                    for package_name, package_member in candidates:
+                        try:
+                            archive = archive_cache.get(package_name)
+                            if archive is None:
+                                archive = stack.enter_context(zipfile.ZipFile(package_name, "r"))
+                                archive_cache[package_name] = archive
+                            payload = archive.read(package_member)
+                        except (OSError, KeyError, RuntimeError, zipfile.BadZipFile):
+                            continue
+                        actual_hash = hashlib.sha256(payload).hexdigest()
+                        if actual_hash.casefold() != expected_hash.casefold():
+                            continue
+                        resolved[member] = payload
+                        recovered = True
+                        break
+                    if recovered:
+                        break
+                if recovered:
+                    unresolved.pop(member, None)
+                elif not any(indexes.values()):
+                    unresolved[member] = (
+                        "not found in the configured RU/EU client package directories"
+                    )
+                else:
+                    unresolved[member] = (
+                        "no client-package copy matched the manifest SHA-256"
+                    )
+
+    if unresolved:
+        details = "; ".join(
+            f"{member} ({reason})" for member, reason in sorted(
+                unresolved.items(), key=lambda item: item[0].casefold()
+            )
+        )
+        raise FileNotFoundError(
+            "Unable to restore shared DDS resources from _shared.zip or the "
+            f"selected RU/EU client packages: {details}"
+        )
+
+    for member, payload in resolved.items():
+        relative = safe_members[member]
+        target = source.joinpath(*relative.parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
 
 def _promote_shared_modules(destination: Path) -> None:
     """Store every non-chassis module definition in the component shared catalog."""
@@ -439,7 +579,7 @@ def _convert_one_vehicle(
                 source = temporary_root / "extracted"
                 source.mkdir(parents=True, exist_ok=True)
                 _extract_zip_safely(source_archive, source)
-                _materialize_shared_textures(extracted_dir, source, shared_textures)
+                _materialize_shared_textures(extracted_dir, source, shared_textures, metadata.get("client"))
             else:
                 source_sha_data = read_json(source_folder / config.EXTRACTED_SHA_NAME)
                 if not source_sha_data.get("files"):
