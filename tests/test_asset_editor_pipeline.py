@@ -593,19 +593,23 @@ class AssetEditorFeatureTests(unittest.TestCase):
 
     def test_prepared_nation_list_prioritizes_id_grid_over_legacy_id(self):
         with tempfile.TemporaryDirectory() as temporary:
-            legacy = asset_server.ET.fromstring(
-                "<root><A21_T14><id>0</id></A21_T14></root>"
-            )
             incoming = asset_server.ET.fromstring(
                 "<A01_T1_Cunningham><id>0</id></A01_T1_Cunningham>"
             )
             with patch.object(asset_server, "PREPARED_DIR", Path(temporary)):
+                target = asset_server._prepared_list_path("usa")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(
+                    asset_server.pack_engine._serialize_xml(
+                        asset_server.ET.fromstring(
+                            "<root><A21_T14><id>0</id></A21_T14></root>"
+                        )
+                    )
+                )
                 result = asset_server._merge_prepared_nation_list(
                     "usa", [incoming]
                 )
-                prepared = asset_server._xml_root(
-                    asset_server._prepared_list_path("usa").read_bytes()
-                )
+                prepared = asset_server._xml_root(target.read_bytes())
             by_name = {node.tag: node for node in list(prepared)}
             self.assertEqual(by_name["A01_T1_Cunningham"].findtext("id"), "0")
             self.assertEqual(by_name["A21_T14"].findtext("id"), "1")
