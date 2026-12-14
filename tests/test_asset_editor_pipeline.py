@@ -1111,6 +1111,153 @@ class AssetEditorFeatureTests(unittest.TestCase):
                 self.assertIsNone(final_catalogue.find("ids/Gun_A"))
                 self.assertIsNone(final_catalogue.find("shared/Gun_A"))
 
+    def test_add_tree_to_id_grid_replaces_old_assignments_with_whole_tree(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            rows = [
+                {
+                    "id": "TreeB", "archiveId": "TreeB", "technicalId": "TreeB",
+                    "converted": True, "gridRow": 2, "gridColumn": 1,
+                },
+                {
+                    "id": "TreeA", "archiveId": "TreeA", "technicalId": "TreeA",
+                    "converted": True, "gridRow": 1, "gridColumn": 2,
+                },
+            ]
+            slots = [None] * 256
+            slots[0] = "OldManualVehicle"
+            with (
+                patch.object(asset_server, "NATIONS", [("usa", "USA")]),
+                patch.object(asset_server, "ID_GRID_DIR", Path(temporary)),
+                patch.object(asset_server, "_read_id_grid", return_value=slots),
+                patch.object(asset_server, "_tree_data", return_value=rows),
+            ):
+                result = asset_server._add_tree_to_id_grid("usa")
+                saved = json.loads(
+                    (Path(temporary) / "usa.json").read_text(encoding="utf-8")
+                )["slots"]
+
+            self.assertEqual(saved[0], "TreeA")
+            self.assertEqual(saved[1], "TreeB")
+            self.assertEqual(sum(value is not None for value in saved), 2)
+            self.assertEqual(result["addedCount"], 2)
+            self.assertTrue(result["replacedPreviousAssignments"])
+
+    def test_add_tree_to_id_grid_does_not_write_partial_tree(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            slots = [None] * 256
+            rows = [
+                {
+                    "id": "TreeA", "archiveId": "TreeA", "technicalId": "TreeA",
+                    "converted": True, "gridRow": 1, "gridColumn": 1,
+                },
+                {
+                    "id": "MissingTank", "archiveId": "", "technicalId": "MissingTank",
+                    "converted": False, "gridRow": 2, "gridColumn": 1,
+                },
+            ]
+            id_path = Path(temporary) / "usa.json"
+            original = {"nation": "usa", "slots": slots}
+            id_path.write_text(json.dumps(original), encoding="utf-8")
+            with (
+                patch.object(asset_server, "NATIONS", [("usa", "USA")]),
+                patch.object(asset_server, "ID_GRID_DIR", Path(temporary)),
+                patch.object(asset_server, "_read_id_grid", return_value=slots),
+                patch.object(asset_server, "_tree_data", return_value=rows),
+            ):
+                with self.assertRaisesRegex(ValueError, "MissingTank"):
+                    asset_server._add_tree_to_id_grid("usa")
+            self.assertEqual(json.loads(id_path.read_text(encoding="utf-8")), original)
+
+    def test_prepare_pack_writes_only_id_grid_entries_to_nation_list(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            converted = root / "Converted"
+            converted.mkdir()
+            selected_archive = converted / "SelectedTank.zip"
+            unassigned_archive = converted / "UnassignedTank.zip"
+            list_payload = (
+                "<root><SelectedTank><id>91</id></SelectedTank></root>"
+            )
+            for archive_path in (selected_archive, unassigned_archive):
+                with zipfile.ZipFile(archive_path, "w") as archive:
+                    archive.writestr("list.xml", list_payload)
+
+            prepared_dir = root / "Prepared"
+            stale_list = (
+                prepared_dir / "scripts" / "item_defs" / "vehicles" / "usa" / "list.xml"
+            )
+            stale_list.parent.mkdir(parents=True, exist_ok=True)
+            stale_list.write_text(
+                "<root><StaleVehicle><id>55</id></StaleVehicle></root>",
+                encoding="utf-8",
+            )
+            record = {
+                "nation": "usa", "internalId": 3,
+                "archiveId": "SelectedTank", "technicalId": "SelectedTank",
+                "stage": "converted", "source": selected_archive, "error": "",
+            }
+            with (
+                patch.object(asset_server, "NATIONS", [("usa", "USA")]),
+                patch.object(asset_server, "PREPARED_DIR", prepared_dir),
+                patch.object(asset_server.config, "CONVERTED_DIR", converted),
+                patch.object(asset_server, "VALIDATED_DIR", root / "VehicleRes"),
+                patch.object(asset_server, "_assigned_pack_records", return_value=[record]),
+            ):
+                result = asset_server._run_prepare_pack()
+                prepared = asset_server._xml_root(stale_list.read_bytes())
+
+            self.assertEqual(result["selectedArchives"], 1)
+            self.assertEqual(result["preparedArchives"], 1)
+            self.assertEqual(
+                [(node.tag, node.findtext("id")) for node in list(prepared)],
+                [("SelectedTank", "3")],
+            )
+
+    def test_run_pack_uses_only_assigned_id_grid_archives(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            selected_archive = root / "SelectedTank.zip"
+            with zipfile.ZipFile(selected_archive, "w") as archive:
+                archive.writestr(
+                    "list.xml",
+                    "<root><SelectedTank><id>91</id></SelectedTank></root>",
+                )
+            record = {
+                "nation": "usa", "internalId": 7,
+                "archiveId": "SelectedTank", "technicalId": "SelectedTank",
+                "stage": "converted", "source": selected_archive, "error": "",
+            }
+            captured = {}
+
+            def fake_pack(**kwargs):
+                captured["archive_names"] = sorted(
+                    path.name for path in kwargs["converted_dir"].glob("*.zip")
+                )
+                captured["internal_ids"] = kwargs["internal_ids"]
+                captured["prepared_lists"] = sorted(
+                    path.relative_to(kwargs["prepared_lists_dir"]).as_posix()
+                    for path in kwargs["prepared_lists_dir"].rglob("list.xml")
+                )
+                return {"packed": True}
+
+            prepared_dir = root / "Prepared"
+            with (
+                patch.object(asset_server, "_assigned_pack_records", return_value=[record]),
+                patch.object(asset_server, "PREPARED_DIR", prepared_dir),
+                patch.object(asset_server, "VALIDATED_DIR", root / "VehicleRes"),
+                patch.object(asset_server.config, "CONVERTED_DIR", root / "Converted"),
+                patch.object(asset_server.config, "LEGACY_CLIENT_PATH", root / "legacy"),
+                patch.object(asset_server.config, "LEGACY_RES_MODS_VERSION", root / "res_mods" / "0.9.22.0.1"),
+                patch.object(asset_server.packaging, "pack_all", side_effect=fake_pack),
+            ):
+                result = asset_server._run_pack()
+
+            self.assertEqual(captured["archive_names"], ["SelectedTank.zip"])
+            self.assertEqual(captured["internal_ids"], {"selectedtank": 7})
+            self.assertEqual(captured["prepared_lists"], ["usa/list.xml"])
+            self.assertEqual(result["selectedArchives"], 1)
+            self.assertEqual(result["preparedLists"], 1)
+
     def test_id_grid_pool_keeps_converted_archives_outside_the_nation_tree(self):
         archive = {
             "id": "CustomTank", "technicalId": "CustomTank",
