@@ -2394,11 +2394,15 @@ def transform_component_definition(node: ET.Element, category: str, nation: str,
     source_path = (
         f"scripts.pkg/scripts/item_defs/vehicles/{nation}/components/{filename}"
     )
-    transformed = transform_vehicle_xml(
-        ET.tostring(wrapper, encoding="utf-8", xml_declaration=True),
-        schema,
-        source_path,
-    )
+    source_payload = ET.tostring(wrapper, encoding="utf-8", xml_declaration=True)
+
+    # Component fragments inside Converted/VehicleRes are already converted.
+    # Packaging may encounter them again; preserve an already-valid legacy
+    # definition instead of applying the new-to-legacy filter a second time.
+    if validate_legacy_xml(source_payload, schema, source_path).get("valid"):
+        return deepcopy(node)
+
+    transformed = transform_vehicle_xml(source_payload, schema, source_path)
     validation = validate_legacy_xml(transformed.xml_bytes, schema, source_path)
     if not validation.get("valid"):
         raise ValueError(
