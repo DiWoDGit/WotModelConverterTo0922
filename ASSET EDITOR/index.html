@@ -219,7 +219,7 @@
 
       <section class="view" id="view-tech">
         <div class="section-heading">
-          <div><h2>Nation tech tree</h2><p>Все узлы исходного дерева нации, включая ещё не конвертированные ID. Статусы показывают готовность и связи.</p></div>
+          <div><h2>Nation tech tree</h2><p>В дереве отображаются только машины, назначенные в таблице ID выбранной нации. Остальные архивы доступны в карточках ниже.</p></div>
           <div class="action-row">
             <button class="button button-secondary" id="refresh-tech">Обновить</button>
             <button class="button button-primary" id="save-tech">Сохранить изменения</button>
@@ -238,23 +238,13 @@
         </div>
         <div class="panel tech-board-panel">
           <div class="panel-header">
-            <div><h3>Сетка дерева</h3><span class="muted">Стрелки показывают связи исходного дерева. Перетаскивайте машины из Converted или VehicleRes.</span></div>
-            <span class="stage-pill">NATION GRAPH</span>
+            <div><h3>Дерево нации</h3><span class="muted">Зажмите точку выхода справа и отпустите на точке входа слева. У одного узла может быть несколько входящих и исходящих связей.</span></div>
+            <button class="button button-secondary tech-mode-toggle" id="tech-mode-toggle" type="button" aria-pressed="false">Режим: ДОБАВЛЕНИЕ</button>
           </div>
           <div class="tech-grid-scroll" id="tech-grid-scroll">
             <div class="tech-grid" id="tech-grid"><div class="empty-state">Загрузка дерева…</div></div>
           </div>
-          <div class="panel-footer"><span id="tech-row-count">0 машин</span><span>При замене занятой клетки машины меняются местами</span></div>
-        </div>
-        <div class="panel tech-relationship-panel">
-          <div class="panel-header"><div><h3>Связи дерева</h3><span class="muted">Выберите машину в сетке и настройте, какие машины открывают её и какие открываются после неё.</span></div></div>
-          <div class="tech-relationship-grid">
-            <label class="field"><span>Редактируемая машина</span><select id="tech-selected-node"></select></label>
-            <label class="field"><span>Открывается после · предшественники</span><select id="tech-node-parents" multiple size="7"></select></label>
-            <label class="field"><span>Открывает · потомки</span><select id="tech-node-children" multiple size="7"></select></label>
-            <label class="field"><span>Следующая техника</span><select id="tech-node-next"><option value="">Не назначена</option></select></label>
-            <div class="module-link-hint" id="tech-node-summary">Выберите машину в дереве.</div>
-          </div>
+          <div class="panel-footer"><span id="tech-row-count">0 машин</span><span>Карточки перетаскиваются в ячейку, чтобы назначить машину и разместить узел</span></div>
         </div>
         <div class="panel tech-relationship-panel">
           <div class="panel-header"><div><h3>Прогрессия модулей · модуль открывает технику</h3><span class="muted">Связь сохраняется в VehicleRes исходной машины и отображается в графе дерева.</span></div></div>
@@ -269,7 +259,7 @@
         </div>
         <div class="panel tech-pool-panel">
           <div class="panel-header">
-            <div><h3>Готовые к использованию</h3><span class="muted">Converted и VehicleRes. В игру попадут только машины, назначенные в таблице 16×16.</span></div>
+            <div><h3>Карточки машин</h3><span class="muted">Перетаскивайте архив в ячейку дерева, чтобы назначить его в таблице ID. В режиме удаления клик удаляет архив.</span></div>
             <input class="search-input tech-pool-search" type="search" id="tech-card-search" placeholder="Поиск машины…">
           </div>
           <div class="tech-vehicle-pool" id="tech-vehicle-pool">
