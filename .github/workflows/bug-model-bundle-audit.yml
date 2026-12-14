@@ -1,0 +1,41 @@
+name: Bug model bundle audit
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "Output/Bug/**"
+      - "tests/audit_bug_model_bundles.py"
+      - ".github/workflows/bug-model-bundle-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Reassemble and convert representative bug exports
+        run: |
+          python tests/audit_bug_model_bundles.py \
+            --limit 4 \
+            --report "$RUNNER_TEMP/bug-model-bundle-audit.json"
+
+      - name: Upload conversion report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bug-model-bundle-audit
+          path: \${{ runner.temp }}/bug-model-bundle-audit.json
+          if-no-files-found: warn
