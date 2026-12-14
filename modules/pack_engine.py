@@ -50,6 +50,7 @@ OLD_PACKAGES_DIR = config.LEGACY_CLIENT_PATH / "res" / "packages"
 CONTOUR_HOOK_NAME = "mod_contour_png_fallback.pyc"
 
 VEHICLE_XML_ROOT = Path("scripts") / "item_defs" / "vehicles"
+PLAYER_EMBLEMS_MEMBER = (VEHICLE_XML_ROOT / "common" / "player_emblems.xml").as_posix()
 LOCALIZATION_RE = re.compile(r"#([A-Za-z0-9_.-]+):([^\s<>\"']+)")
 
 # Export folder -> old client's catalogue filename.
@@ -249,6 +250,87 @@ def _base_xml_for_target(destination: Path, package_index: LegacyPackageIndex,
 
 
 # ---------------------------------------------------------------------------
+def _active_vehicle_names(res_mods_version: Path) -> set[str]:
+    """Read the exact vehicle roster exposed by the generated national list.xml files."""
+    vehicle_root = Path(res_mods_version) / VEHICLE_XML_ROOT
+    list_paths = sorted(
+        vehicle_root.glob("*/list.xml"),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    if not list_paths:
+        raise ValueError(
+            f"No national vehicle list.xml files found under {vehicle_root}"
+        )
+
+    active_names: set[str] = set()
+    for list_path in list_paths:
+        nation = list_path.parent.name.strip()
+        if not nation or nation.casefold() == "common":
+            continue
+        root = _parse_xml(list_path.read_bytes(), str(list_path))
+        for entry in list(root):
+            if not isinstance(entry.tag, str):
+                continue
+            vehicle_name = _local_name(entry.tag).strip()
+            if vehicle_name:
+                active_names.add(f"{nation}:{vehicle_name}".casefold())
+
+    if not active_names:
+        raise ValueError(
+            f"National vehicle lists contain no vehicle entries under {vehicle_root}"
+        )
+    return active_names
+
+
+def _filter_vehicle_name_sections(
+    root: ET.Element, active_vehicle_names: set[str]
+) -> list[tuple[str, str]]:
+    """Remove unavailable vehicle references from player-emblem allow/deny sections."""
+    removed: list[tuple[str, str]] = []
+
+    def visit(parent: ET.Element, parents: tuple[str, ...]) -> None:
+        for child in list(parent):
+            if not isinstance(child.tag, str):
+                continue
+            name = _local_name(child.tag)
+            path = "/".join((*parents, name))
+            if name.casefold() in {"allow", "deny"}:
+                kept = []
+                for vehicle_name in (child.text or "").split():
+                    if vehicle_name.casefold() in active_vehicle_names:
+                        kept.append(vehicle_name)
+                    else:
+                        removed.append((path, vehicle_name))
+                child.text = " ".join(kept) or None
+            visit(child, (*parents, name))
+
+    visit(root, ())
+    return removed
+
+
+def _install_player_emblems(
+    res_mods_version: Path, package_index: LegacyPackageIndex
+) -> list[tuple[str, str]]:
+    """Install the legacy emblem catalogue with references limited to installed vehicles.
+
+    The source is re-read from the selected 0.9.22 client packages on every run.
+    This keeps the original emblem groups and assets while preventing an allow/deny
+    restriction from referring to a vehicle absent from the generated national lists.
+    """
+    payload = package_index.read(PLAYER_EMBLEMS_MEMBER)
+    if payload is None:
+        raise FileNotFoundError(
+            f"Legacy client package does not contain {PLAYER_EMBLEMS_MEMBER}"
+        )
+
+    root = _parse_xml(payload, PLAYER_EMBLEMS_MEMBER)
+    active_vehicle_names = _active_vehicle_names(res_mods_version)
+    removed = _filter_vehicle_name_sections(root, active_vehicle_names)
+    destination = Path(res_mods_version) / PLAYER_EMBLEMS_MEMBER
+    _atomic_write(destination, _serialize_xml(root))
+    return removed
+
+
 # GNU gettext MO helpers. These preserve all existing singular messages.
 # ---------------------------------------------------------------------------
 def _read_mo(payload: bytes) -> dict[str, str]:
@@ -1592,6 +1674,26 @@ def run(
                 print(f"[ERROR] list {nation}/list.xml from {fragment_path}: {type(exc).__name__}: {exc}", file=sys.stderr)
     else:
         print(f"[WARN] no per-vehicle list fragments found: {lists_dir}")
+
+    # Some shared 0.9.22 catalogues restrict entries to named vehicles.
+    # The client resolves every name during startup, so remove restrictions for
+    # vehicles that are not present in the final national list.xml files.
+    try:
+        removed_emblem_vehicles = _install_player_emblems(RES_MODS_VERSION, package_index)
+        print(
+            f"[PLAYER EMBLEMS] installed legacy catalogue; "
+            f"removed {len(removed_emblem_vehicles)} unavailable vehicle references"
+        )
+        for section_path, vehicle_name in removed_emblem_vehicles:
+            print(
+                f"[PLAYER EMBLEMS] removed {vehicle_name} from {section_path}"
+            )
+    except Exception as exc:
+        failures += 1
+        print(
+            f"[ERROR] player emblem catalogue: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
 
     # Install all converted vehicle assets before reporting the merge result.
     try:
