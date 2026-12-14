@@ -3758,7 +3758,6 @@ def _run_pack():
             res_mods_version=config.LEGACY_RES_MODS_VERSION,
             old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
             input_csv=selected_csv,
-            clean_res_mods_root=True,
             internal_ids=internal_ids,
             check_sha=False,
             prepared_lists_dir=PREPARED_DIR / "scripts" / "item_defs" / "vehicles",

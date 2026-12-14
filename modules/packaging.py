@@ -334,15 +334,6 @@ def _remove_path(path: Path) -> None:
         shutil.rmtree(path)
 
 
-def _clear_res_mods_root(path: Path) -> None:
-    """Clear res_mods contents while preserving Git metadata."""
-    path.mkdir(parents=True, exist_ok=True)
-    for child in path.iterdir():
-        if child.name.casefold() == ".git":
-            continue
-        _remove_path(child)
-
-
 def _replace_directory(source: Path, destination: Path) -> None:
     """Replace a directory on the same volume and restore the old one on failure."""
     backup = destination.with_name(
@@ -432,6 +423,11 @@ def pack_all(
     check_sha: bool = True,
     prepared_lists_dir: Path | None = None,
 ) -> int:
+    """Pack resources by replacing only the selected res_mods version folder.
+
+    The legacy clean_res_mods_root option is retained for compatibility but
+    ignored. The parent res_mods folder and sibling versions are never cleared.
+    """
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     res_mods_version = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)
     old_packages_dir = Path(old_packages_dir or (config.LEGACY_CLIENT_PATH / "res" / "packages"))
@@ -441,7 +437,12 @@ def pack_all(
     print(f"[PACK][ENGINE][PATH] converted archives: {converted_dir}")
     print(f"[PACK][ENGINE][PATH] old packages: {old_packages_dir}")
     print(f"[PACK][ENGINE][PATH] target res_mods: {res_mods_version}")
-    print(f"[PACK][ENGINE][OPTIONS] clean_res_mods_root={clean_res_mods_root}, check_sha={check_sha}")
+    print(f"[PACK][ENGINE][OPTIONS] clean_scope=version-directory-only, check_sha={check_sha}")
+    if clean_res_mods_root:
+        print(
+            "[PACK][ENGINE][WARN] clean_res_mods_root is deprecated and ignored; "
+            "only the selected version directory will be cleared"
+        )
     model_ids = models.read_model_ids(input_csv)
     print(f"[PACK][ENGINE][INPUT] найдено ID для упаковки: {len(model_ids)}")
     if not model_ids:
@@ -456,17 +457,14 @@ def pack_all(
     _validate_technical_ids(converted_dir, model_ids)
     print("[PACK][ENGINE][VALIDATION] technical IDs проверены")
 
-    if clean_res_mods_root:
-        res_mods_root = res_mods_version.parent
-        if res_mods_root.name.casefold() != "res_mods":
-            raise ValueError(
-                "Full res_mods replacement requires res_mods_version to be "
-                "a direct child of the res_mods directory"
-            )
-        install_root = res_mods_root
-    else:
-        install_root = res_mods_version
-    print(f"[PACK][ENGINE][DESTINATION] корень установки: {install_root}")
+    res_mods_root = res_mods_version.parent
+    if res_mods_root.name.casefold() != "res_mods":
+        raise ValueError(
+            "res_mods_version must be a direct child of the res_mods directory; "
+            "the parent directory is never a cleanup target"
+        )
+    install_root = res_mods_version
+    print(f"[PACK][ENGINE][DESTINATION] папка версии: {install_root}")
 
     pack_work_dir = config.OUTPUT_DIR / "PackWork"
     print(f"[PACK][ENGINE][WORK] очищаю рабочую папку: {pack_work_dir}")
@@ -485,14 +483,10 @@ def pack_all(
         if not count:
             raise ValueError("No converted vehicles were found to pack")
 
-        # Write the final game files directly into the requested res_mods path.
-        # Do not build a second res_mods tree in a temporary directory.
-        if clean_res_mods_root:
-            print("[PACK][ENGINE][CLEAN] очищаю res_mods, каталог .git сохраняется")
-            _clear_res_mods_root(install_root)
-        else:
-            print(f"[PACK][ENGINE][CLEAN] очищаю каталог версии: {install_root}")
-            _clear_directory(install_root)
+        # Replace only the selected version directory. The parent res_mods
+        # directory, its .git metadata and all sibling versions stay untouched.
+        print(f"[PACK][ENGINE][CLEAN] очищаю только папку версии: {install_root}")
+        _clear_directory(install_root)
         res_mods_version.mkdir(parents=True, exist_ok=True)
         print(f"[PACK][ENGINE][HOOKS] установка hook-файлов: {res_mods_version}")
         hook_count = install_hook_files(res_mods_version)

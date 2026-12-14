@@ -45,7 +45,11 @@ class ConvertedPackagingTests(unittest.TestCase):
             res_mods_root = root / "legacy" / "res_mods"
             res_mods = res_mods_root / "0.9.22.0.1"
             res_mods.mkdir(parents=True)
-            (res_mods_root / "stale.bin").write_bytes(b"old installation")
+            (res_mods_root / "stale.bin").write_bytes(b"parent must stay untouched")
+            (res_mods / "stale-version.bin").write_bytes(b"only this version is cleared")
+            sibling_version = res_mods_root / "0.9.22.0.2"
+            sibling_version.mkdir()
+            (sibling_version / "sibling.bin").write_bytes(b"sibling version must stay")
             git_objects = res_mods_root / ".git" / "objects"
             git_objects.mkdir(parents=True)
             (git_objects / "test-object").write_bytes(b"git metadata")
@@ -62,7 +66,9 @@ class ConvertedPackagingTests(unittest.TestCase):
 
             def fake_pack_engine(**kwargs):
                 captured["res_mods_version"] = kwargs["res_mods_version"]
-                captured["stale_exists"] = (res_mods_root / "stale.bin").exists()
+                captured["parent_stale_exists"] = (res_mods_root / "stale.bin").exists()
+                captured["version_stale_exists"] = (res_mods / "stale-version.bin").exists()
+                captured["sibling_stale_exists"] = (sibling_version / "sibling.bin").exists()
                 return 0
 
             with (
@@ -76,12 +82,16 @@ class ConvertedPackagingTests(unittest.TestCase):
                     converted_dir=converted,
                     res_mods_version=res_mods,
                     old_packages_dir=old_packages,
-                    clean_res_mods_root=True,
+                    clean_res_mods_root=True,  # legacy option must not widen cleanup scope
                 )
 
             self.assertEqual(result, 0)
             self.assertEqual(captured["res_mods_version"], res_mods)
-            self.assertFalse(captured["stale_exists"])
+            self.assertTrue(captured["parent_stale_exists"])
+            self.assertFalse(captured["version_stale_exists"])
+            self.assertTrue(captured["sibling_stale_exists"])
+            self.assertTrue((res_mods_root / "stale.bin").is_file())
+            self.assertTrue((sibling_version / "sibling.bin").is_file())
             self.assertTrue((git_objects / "test-object").is_file())
             self.assertFalse((root / "Output" / "PackWork").exists())
 
