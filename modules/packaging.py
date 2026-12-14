@@ -158,12 +158,28 @@ def _assemble_converted_archive(
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(payload)
 
-        mo_member = next(
+        # The converter writes generated per-vehicle catalogues at
+        # text/lc_messages/<vehicle_id>.mo inside Converted ZIP archives.
+        # Copy those files explicitly; keep the older "text.mo" fallback.
+        mo_directory = staging / "text" / "lc_messages"
+        mo_directory.mkdir(parents=True, exist_ok=True)
+        for member in sorted(names, key=str.casefold):
+            member_path = PurePosixPath(member)
+            parts = {part.casefold() for part in member_path.parts}
+            if member_path.suffix.casefold() != ".mo" or "text" not in parts or "lc_messages" not in parts:
+                continue
+            filename = member_path.name
+            if member_path.stem.casefold() == model_id.casefold():
+                filename = f"{technical_id}.mo"
+            (mo_directory / filename).write_bytes(archive.read(member))
+
+        legacy_mo_member = next(
             (name for name in names if PurePosixPath(name).name.casefold() == "text.mo"),
             None,
         )
-        if mo_member:
-            _copy_zip_member(archive, mo_member, staging / "text" / "lc_messages" / f"{technical_id}.mo")
+        legacy_mo_destination = mo_directory / f"{technical_id}.mo"
+        if legacy_mo_member and not legacy_mo_destination.is_file():
+            _copy_zip_member(archive, legacy_mo_member, legacy_mo_destination)
     return True
 
 

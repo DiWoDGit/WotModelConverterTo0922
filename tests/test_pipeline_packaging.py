@@ -2,6 +2,7 @@ import json
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -9,7 +10,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from modules import packaging, config
-from modules.pack_engine import SourceMOIndex
+from modules.pack_engine import LegacyPackageIndex, SourceMOIndex
 
 
 class ConvertedPackagingTests(unittest.TestCase):
@@ -83,6 +84,53 @@ class ConvertedPackagingTests(unittest.TestCase):
             self.assertFalse(captured["stale_exists"])
             self.assertTrue((git_objects / "test-object").is_file())
             self.assertFalse((root / "Output" / "PackWork").exists())
+
+    def test_archive_copies_generated_per_vehicle_mo_catalog(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = root / "R155_Object_277.zip"
+            mo_payload = b"compiled vehicle localization catalog"
+            with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(
+                    config.CONVERTED_SHA_NAME,
+                    json.dumps({"sha256": "converted-tree-sha", "metadata": {"nation": "ussr"}}),
+                )
+                archive.writestr("text/lc_messages/R155_Object_277.mo", mo_payload)
+
+            staging = root / "PackInput"
+            self.assertTrue(
+                packaging._assemble_converted_archive(
+                    archive_path, staging, "R155_Object_277", check_sha=True
+                )
+            )
+            installed_mo = staging / "text" / "lc_messages" / "R155_Object_277.mo"
+            self.assertTrue(installed_mo.is_file())
+            self.assertEqual(installed_mo.read_bytes(), mo_payload)
+
+    def test_legacy_package_index_reads_exact_component_record(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            packages = root / "packages"
+            packages.mkdir()
+            package_path = packages / "scripts.pkg"
+            catalog = (
+                b"<?xml version='1.0' encoding='utf-8'?>"
+                b"<root><ids><ExampleGun>7</ExampleGun></ids><shared>"
+                b"<ExampleGun><weight>1234</weight><power>900</power></ExampleGun>"
+                b"</shared></root>"
+            )
+            with zipfile.ZipFile(package_path, "w") as archive:
+                archive.writestr(
+                    "scripts/item_defs/vehicles/usa/components/guns.xml",
+                    catalog,
+                )
+
+            index = LegacyPackageIndex(packages)
+            record = index.component_record("usa", "guns", "ExampleGun")
+            self.assertIsNotNone(record)
+            self.assertEqual(record.findtext("weight"), "1234")
+            self.assertEqual(record.findtext("power"), "900")
+            self.assertIsNone(index.component_record("usa", "guns", "MissingGun"))
 
     def test_packs_only_input_ids_and_reads_po_from_converted(self):
         with tempfile.TemporaryDirectory() as temporary:

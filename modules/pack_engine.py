@@ -196,6 +196,7 @@ class LegacyPackageIndex:
     def __init__(self, packages_dir: Path):
         self.packages_dir = packages_dir
         self._entries: Optional[dict[str, list[tuple[Path, str]]]] = None
+        self._component_catalogs: dict[str, Optional[ET.Element]] = {}
 
     def _build(self) -> None:
         entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
@@ -232,6 +233,38 @@ class LegacyPackageIndex:
             except (OSError, KeyError, zipfile.BadZipFile, RuntimeError) as exc:
                 print(f"[WARN] Cannot read {package}::{inner_name}: {exc}", file=sys.stderr)
         return None
+
+    def component_record(self, nation: str, category: str,
+                         component_key: str) -> Optional[ET.Element]:
+        """Read an exact same-name component from the selected 0.9.22 client.
+
+        The old client's shared records contain the authoritative legacy fields.
+        Reusing the record by exact nation/category/key preserves those values
+        instead of trying to reconstruct them from an incomplete generic schema.
+        """
+        normalized = category.lstrip("_").casefold()
+        if normalized in IDS_ONLY_CATEGORIES:
+            return None
+        filename = CATEGORY_FILES.get(normalized)
+        if not filename:
+            return None
+
+        member = (VEHICLE_XML_ROOT / nation / "components" / filename).as_posix()
+        cache_key = _norm_path(member)
+        if cache_key not in self._component_catalogs:
+            payload = self.read(member)
+            self._component_catalogs[cache_key] = (
+                _parse_xml(payload, f"stock:{member}") if payload is not None else None
+            )
+
+        root = self._component_catalogs[cache_key]
+        if root is None:
+            return None
+        section = root if normalized == "shells" else _find_direct(root, "shared")
+        if section is None:
+            return None
+        record = _find_direct(section, component_key)
+        return _clone(record) if record is not None else None
 
 
 def _base_xml_for_target(destination: Path, package_index: LegacyPackageIndex,
@@ -1499,7 +1532,7 @@ def run(
     try:
         from modules.xml_converter import load_embedded_legacy_schema, transform_component_definition
         component_schema = load_embedded_legacy_schema()
-        print("Legacy component schema: embedded generic 0.9.22 rules; no old same-ID modules consulted")
+        print("Legacy component schema: embedded filters; exact same-name module records are restored from old client packages")
     except Exception as exc:
         # Production clients always have vehicle/list XML alongside component
         # catalogues. Tiny synthetic fixture packages used by integrators may
@@ -1514,8 +1547,8 @@ def run(
     print(f"Найдено преобразованных машин: {len(nation_by_vehicle)}")
     package_index = LegacyPackageIndex(OLD_PACKAGES_DIR)
     source_mos = SourceMOIndex(SOURCE_CATALOG_DIR)
-    if not source_mos._paths:
-        print(f"[WARN] Russian .mo source folder is empty or missing: {SOURCE_CATALOG_DIR}", file=sys.stderr)
+    if not source_mos._paths and not source_mos._archives:
+        print(f"[WARN] Russian PO source folder/ZIP archives are empty or missing: {SOURCE_CATALOG_DIR}", file=sys.stderr)
 
     records, owners = _component_fragment_records(OUTPUT_DIR, nation_by_vehicle)
     configs = _enrich_chassis_turret_records(records, OUTPUT_DIR, nation_by_vehicle)
@@ -1539,8 +1572,17 @@ def run(
         if owner is None or record["vehicle_id"].casefold() != owner.casefold():
             continue
         node = _clone(record["node"])
+        legacy_node = package_index.component_record(nation, category, record["key"])
+        has_legacy_node = legacy_node is not None
+        if legacy_node is not None:
+            # Start with a complete original 0.9.22 module and overlay the
+            # already-converted values. Missing new-client fields are preserved.
+            node = _overlay_inline_module_definition(legacy_node, node)
+
         config_root = configs.get(owner.casefold())
-        if component_schema is not None and config_root is not None and category in {"chassis", "turrets", "guns"}:
+        if component_schema is not None and config_root is not None and category in {
+            "chassis", "turrets", "guns", "engines", "radios", "fueltanks",
+        }:
             inline_by_key = {
                 _local_name(inline.tag).casefold(): inline
                 for inline_category, inline in _inline_module_nodes(config_root)
@@ -1557,7 +1599,7 @@ def run(
         # richest source record. This is essential for inline gun definitions:
         # they may be richer than the component catalogue and otherwise bypass
         # the shared/gun schema filter used by run_legacy_convert.py.
-        if category not in IDS_ONLY_CATEGORIES and component_schema is not None:
+        if category not in IDS_ONLY_CATEGORIES and component_schema is not None and not has_legacy_node:
             try:
                 node = transform_component_definition(node, category, nation, component_schema)
             except Exception as exc:
