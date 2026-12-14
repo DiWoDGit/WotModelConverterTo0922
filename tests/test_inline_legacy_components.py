@@ -8,10 +8,45 @@ from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from modules.xml_converter import load_embedded_legacy_schema, write_vehicle_component_fragments
+from modules import xml_converter
+from modules.xml_converter import (
+    load_embedded_legacy_schema,
+    transform_component_definition,
+    write_vehicle_component_fragments,
+)
 
 
 class InlineLegacyComponentTests(unittest.TestCase):
+    def test_legacy_gun_component_conversion_is_idempotent(self):
+        fixture = (
+            Path(__file__).parent
+            / "fixtures"
+            / "xml_demo"
+            / "new"
+            / "scripts.pkg"
+            / "scripts"
+            / "item_defs"
+            / "vehicles"
+            / "czech"
+            / "components"
+            / "guns.xml"
+        )
+        source_root = xml_converter._parse_xml(fixture.read_bytes())
+        source_gun = source_root.find("./shared/_47mm_Skoda_A11")
+        self.assertIsNotNone(source_gun)
+
+        schema = load_embedded_legacy_schema()
+        converted = transform_component_definition(source_gun, "guns", "czech", schema)
+        converted_again = transform_component_definition(converted, "guns", "czech", schema)
+
+        self.assertEqual(
+            ET.tostring(converted_again, encoding="utf-8"),
+            ET.tostring(converted, encoding="utf-8"),
+        )
+        self.assertEqual(converted.findtext("weight"), "400")
+        self.assertIsNotNone(converted.find("shots"))
+        self.assertIsNotNone(converted.find("recoil/amplitude"))
+
     def test_chassis_and_turret_catalog_misses_are_expected_inline_records(self):
         vehicle_xml = b"""
         <root>
