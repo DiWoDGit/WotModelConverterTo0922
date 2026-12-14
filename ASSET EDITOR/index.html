@@ -90,11 +90,6 @@
             <div class="detail-meta"><span id="source-origin">Источник: —</span><span id="source-detail-state">Ожидание выбора</span></div>
           </div>
         </div>
-        <div class="panel process-panel">
-          <div class="panel-header"><div><h3>Журнал операций</h3><span class="muted">Текущий процесс локального сервера</span></div><span class="stage-pill" id="job-stage">IDLE</span></div>
-          <div class="job-progress"><div class="job-progress-bar" id="job-progress-bar"></div></div>
-          <pre class="job-log" id="job-log">Готов к работе.</pre>
-        </div>
       </section>
 
       <section class="view" id="view-converted">
@@ -293,8 +288,23 @@
       </section>
 
       <section class="view" id="view-packing">
+        <div class="panel packing-destination-panel">
+          <div class="panel-header">
+            <div><h3>Папка установки</h3><span class="muted">Готовые файлы будут записаны напрямую в эту папку</span></div>
+          </div>
+          <div class="destination-path" id="packing-destination">Путь загружается…</div>
+        </div>
         <button class="button button-primary button-large button-full" id="run-pack">▣ УПАКОВАТЬ</button>
       </section>
+
+      <div class="panel app-console" aria-label="Консоль операций">
+        <div class="panel-header">
+          <div><h3>Консоль операций</h3><span class="muted">Журнал сервера · доступен на всех страницах · последние 500 строк</span></div>
+          <span class="stage-pill" id="job-stage">IDLE</span>
+        </div>
+        <div class="job-progress"><div class="job-progress-bar" id="job-progress-bar"></div></div>
+        <pre class="job-log" id="job-log">Готов к работе.</pre>
+      </div>
 
       <footer class="main-footer"><span>WOT ASSET EDITOR</span><span>Extraction · Conversion · Validation · Tech tree · Packaging</span></footer>
     </main>
