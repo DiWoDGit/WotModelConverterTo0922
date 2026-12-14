@@ -209,6 +209,10 @@ def main(
                 )
             except Exception as component_exc:
                 component_fragments = []
+                group.setdefault("component_resolution_errors", []).append(
+                    f"{group['model_id']}: component conversion failed: "
+                    f"{type(component_exc).__name__}: {component_exc}"
+                )
                 print(
                     f"  [COMPONENT ERROR] {group['model_id']}: "
                     f"{type(component_exc).__name__}: {component_exc}",

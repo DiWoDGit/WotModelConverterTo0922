@@ -133,6 +133,33 @@ class CleanInstallSourceTests(unittest.TestCase):
         self.assertEqual((created, replaced, unchanged), (12, 0, 0))
         self.assertEqual(installed, expected)
 
+    def test_xml_only_vehicle_resource_copy_never_replaces_model_binaries(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output_dir = root / "output"
+            source_root = output_dir / "vehicles" / "russian" / "TestVehicle"
+            source_root.mkdir(parents=True)
+            (source_root / "Hull.model").write_bytes(b"new-model")
+            (source_root / "metadata.xml").write_text("<metadata />", encoding="utf-8")
+
+            res_mods = root / "res_mods" / "0.9.22.0.1"
+            target_model = res_mods / "vehicles" / "russian" / "TestVehicle" / "Hull.model"
+            target_model.parent.mkdir(parents=True)
+            target_model.write_bytes(b"installed-model")
+
+            created, replaced, unchanged = merge_files._copy_vehicle_resources(
+                output_dir, res_mods, xml_only=True
+            )
+
+            self.assertEqual((created, replaced, unchanged), (1, 0, 0))
+            self.assertEqual(target_model.read_bytes(), b"installed-model")
+            self.assertEqual(
+                (res_mods / "vehicles" / "russian" / "TestVehicle" / "metadata.xml").read_text(
+                    encoding="utf-8"
+                ),
+                "<metadata />",
+            )
+
     def test_clean_install_reports_collision_client_files_written_to_res_mods(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

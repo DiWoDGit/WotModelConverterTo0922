@@ -63,6 +63,16 @@ class InlineLegacyComponentTests(unittest.TestCase):
         self.assertEqual(vehicle.findtext("turrets0/Turret_Test/guns/Gun_Test"), "shared")
         self.assertEqual(len(stats["aliases"]), 2)
 
+    def test_unresolved_shared_turret_is_rejected_instead_of_emitted_as_a_marker(self):
+        vehicle = xml_converter._parse_xml(
+            b"<root><turrets0><Turret_Test>shared</Turret_Test></turrets0></root>"
+        )
+
+        with self.assertRaisesRegex(ValueError, "unresolved shared turrets reference"):
+            xml_converter._restore_inline_id_only_components(
+                vehicle, "ussr", {}, xml_converter._make_stats()
+            )
+
     def test_legacy_gun_component_conversion_is_idempotent(self):
         fixture = (
             Path(__file__).parent

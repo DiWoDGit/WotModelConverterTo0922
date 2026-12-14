@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -64,6 +65,61 @@ class ParallelConversionTests(unittest.TestCase):
             engine_main.assert_not_called()
             self.assertEqual(result["status"], "unchanged")
             self.assertEqual(output_archive.read_bytes(), b"existing converted data")
+
+    def test_failed_conversion_keeps_previous_archive_and_does_not_publish_partial_xml(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            extracted = root / "Extracted"
+            source = extracted / "R11_MS-1"
+            source.mkdir(parents=True)
+            (source / "vehicle.xml").write_text("<root />", encoding="utf-8")
+            (source / "list.xml").write_text("<root />", encoding="utf-8")
+            (source / "sha.json").write_text(
+                json.dumps({
+                    "files": {"vehicle.xml": "source-hash"},
+                    "metadata": {"nation": "ussr"},
+                }),
+                encoding="utf-8",
+            )
+            converted = root / "Converted"
+            converted.mkdir()
+            previous_archive = converted / "R11_MS-1.zip"
+            previous_archive.write_bytes(b"previous-good-archive")
+
+            def failed_engine(**kwargs):
+                output_dir = kwargs["output_dir"]
+                vehicle = (
+                    output_dir / "scripts" / "item_defs" / "vehicles" / "ussr"
+                    / "R11_MS-1.xml"
+                )
+                vehicle.parent.mkdir(parents=True)
+                vehicle.write_text(
+                    "<root><turrets0><T-18_mod>shared</T-18_mod></turrets0></root>",
+                    encoding="utf-8",
+                )
+                kwargs["report_path"].write_text(
+                    json.dumps({
+                        "vehicles": [{
+                            "model_id": "R11_MS-1",
+                            "status": "failed",
+                            "errors": [{
+                                "resource": "component_catalogue",
+                                "error": "unresolved shared turrets reference",
+                            }],
+                        }]
+                    }),
+                    encoding="utf-8",
+                )
+                return 1
+
+            with patch.object(conversion.conversion_engine, "main", side_effect=failed_engine):
+                result = conversion._convert_one_vehicle(
+                    str(extracted), str(converted), "R11_MS-1", True
+                )
+
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(previous_archive.read_bytes(), b"previous-good-archive")
+            self.assertTrue((converted / "_reports" / "R11_MS-1.json").is_file())
 
     def test_parallel_convert_all_collects_missing_ids(self):
         with tempfile.TemporaryDirectory() as temporary:

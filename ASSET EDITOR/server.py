@@ -3666,9 +3666,10 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
     return manifest
 
 
-def _run_pack():
+def _run_pack(xml_only: bool = False):
+    mode_label = "ТОЛЬКО XML" if xml_only else "ПОЛНАЯ УПАКОВКА"
     print("=" * 72)
-    print(f"[PACK][START] {time.strftime('%Y-%m-%d %H:%M:%S')} · запуск упаковки")
+    print(f"[PACK][START] {time.strftime('%Y-%m-%d %H:%M:%S')} · {mode_label}")
     print(f"[PACK][PATH] Legacy client: {config.LEGACY_CLIENT_PATH}")
     print(f"[PACK][PATH] res_mods: {config.LEGACY_RES_MODS_VERSION}")
     print(f"[PACK][PATH] Converted: {config.CONVERTED_DIR}")
@@ -3761,6 +3762,7 @@ def _run_pack():
             internal_ids=internal_ids,
             check_sha=False,
             prepared_lists_dir=PREPARED_DIR / "scripts" / "item_defs" / "vehicles",
+            xml_only=xml_only,
         )
         print(f"[PACK][ENGINE][DONE] код результата: {result}")
     finally:
@@ -4306,7 +4308,12 @@ class EditorHandler(BaseHTTPRequestHandler):
                     return
                 self._json({"started": True})
             elif route == "/api/run/pack":
-                if not _start_job("pack", _run_pack):
+                mode = str(data.get("mode") or "full").casefold()
+                if mode not in {"full", "xml-only"}:
+                    raise ValueError("Неизвестный режим упаковки")
+                xml_only = mode == "xml-only"
+                job_name = "pack-xml" if xml_only else "pack"
+                if not _start_job(job_name, lambda: _run_pack(xml_only=xml_only)):
                     self._json({"error": "Операция уже выполняется"}, 409)
                     return
                 self._json({"started": True})

@@ -1144,7 +1144,7 @@ def _vehicle_display_names(output_dir: Path) -> dict[str, str]:
 
 
 def _copy_vehicle_resources(output_dir: Path, res_mods_version: Path,
-                            logger=None) -> tuple[int, int, int]:
+                            logger=None, xml_only: bool = False) -> tuple[int, int, int]:
     """Copy output/vehicles into res_mods, logging every create/replace/skip."""
     source_root = output_dir / "vehicles"
     if not source_root.is_dir():
@@ -1155,7 +1155,12 @@ def _copy_vehicle_resources(output_dir: Path, res_mods_version: Path,
     created = replaced = unchanged = 0
     target_root = res_mods_version / "vehicles"
     for source_path in sorted(
-        (path for path in source_root.rglob("*") if path.is_file()),
+        (
+            path for path in source_root.rglob("*")
+            if path.is_file() and (
+                not xml_only or path.suffix.casefold() == ".xml"
+            )
+        ),
         key=lambda path: path.relative_to(source_root).as_posix().casefold(),
     ):
         target_path = target_root / source_path.relative_to(source_root)
@@ -1561,6 +1566,7 @@ def run(
     res_mods_version: Optional[Path] = None,
     old_packages_dir: Optional[Path] = None,
     source_catalog_dir: Optional[Path] = None,
+    xml_only: bool = False,
 ) -> int:
     global OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, SOURCE_CATALOG_DIR
     OUTPUT_DIR = Path(output_dir) if output_dir is not None else OUTPUT_DIR
@@ -1579,6 +1585,7 @@ def run(
     print(f"Старый клиент: {OLD_CLIENT_DIR}")
     print(f"Целевая папка res_mods: {RES_MODS_VERSION}")
     print(f"Источник PO-каталогов: {SOURCE_CATALOG_DIR}")
+    print(f"Режим упаковки: {'ТОЛЬКО XML' if xml_only else 'ПОЛНЫЙ'}")
 
     if not OUTPUT_DIR.is_dir():
         print(f"[FATAL] output folder not found: {OUTPUT_DIR}", file=sys.stderr)
@@ -1853,19 +1860,23 @@ def run(
     # Install all converted vehicle assets before reporting the merge result.
     try:
         resource_created, resource_replaced, resource_unchanged = _copy_vehicle_resources(
-            OUTPUT_DIR, RES_MODS_VERSION, logger=logger
+            OUTPUT_DIR, RES_MODS_VERSION, logger=logger, xml_only=xml_only
         )
         print(
             f"[RESOURCES] vehicles: created={resource_created}; "
             f"replaced={resource_replaced}; unchanged={resource_unchanged}"
         )
-        gui_created, gui_replaced, gui_unchanged = _copy_gui_resources(
-            OUTPUT_DIR, RES_MODS_VERSION, logger=logger
-        )
-        print(
-            f"[RESOURCES] gui: created={gui_created}; "
-            f"replaced={gui_replaced}; unchanged={gui_unchanged}"
-        )
+        if xml_only:
+            gui_created = gui_replaced = gui_unchanged = 0
+            print("[RESOURCES] gui: пропуск PNG и других бинарных ресурсов в режиме XML-only")
+        else:
+            gui_created, gui_replaced, gui_unchanged = _copy_gui_resources(
+                OUTPUT_DIR, RES_MODS_VERSION, logger=logger
+            )
+            print(
+                f"[RESOURCES] gui: created={gui_created}; "
+                f"replaced={gui_replaced}; unchanged={gui_unchanged}"
+            )
 
         collision_checked, collision_errors = _validate_installed_collision_resources(
             OUTPUT_DIR, RES_MODS_VERSION, logger=logger
@@ -1891,17 +1902,21 @@ def run(
         failures += 1
         print(f"[ERROR] vehicle resource copy: {type(exc).__name__}: {exc}", file=sys.stderr)
 
-    # Install merged per-vehicle MO files, containing both vehicle list strings
-    # and module strings rewritten to the same vehicle domain.
-    try:
-        added_mo, mo_files = _merge_vehicle_mos(
-            OUTPUT_DIR, RES_MODS_VERSION, translations_by_vehicle,
-            display_names=_vehicle_display_names(OUTPUT_DIR),
-        )
-    except Exception as exc:
-        failures += 1
-        added_mo, mo_files = 0, 0
-        print(f"[ERROR] MO merge: {type(exc).__name__}: {exc}", file=sys.stderr)
+    # Install merged per-vehicle MO files only in full mode. XML-only mode
+    # leaves existing localization binaries intact.
+    if xml_only:
+        added_mo = mo_files = 0
+        print("[MO] пропуск бинарных каталогов локализации в режиме XML-only")
+    else:
+        try:
+            added_mo, mo_files = _merge_vehicle_mos(
+                OUTPUT_DIR, RES_MODS_VERSION, translations_by_vehicle,
+                display_names=_vehicle_display_names(OUTPUT_DIR),
+            )
+        except Exception as exc:
+            failures += 1
+            added_mo, mo_files = 0, 0
+            print(f"[ERROR] MO merge: {type(exc).__name__}: {exc}", file=sys.stderr)
 
     for warning in sorted(set(localization_warnings), key=str.casefold):
         print(f"[MO WARN] {warning}", file=sys.stderr)

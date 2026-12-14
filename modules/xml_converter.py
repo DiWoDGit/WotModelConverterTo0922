@@ -2172,8 +2172,7 @@ def _restore_inline_id_only_components(root: ET.Element, nation: str,
     definitions must be present in the vehicle XML; writing only the modern
     'shared' marker makes the legacy client reject the component at startup.
     """
-    if not component_definition_index:
-        return
+    component_definition_index = component_definition_index or {}
 
     sections = (
         ("chassis", "chassis"),
@@ -2190,14 +2189,31 @@ def _restore_inline_id_only_components(root: ET.Element, nation: str,
             record = _lookup_component_definition(
                 component_definition_index, nation, category, current.tag
             )
+            shared_reference = (current.text or "").strip().casefold() == "shared"
             if record is None:
-                if (current.text or "").strip().casefold() == "shared" and not list(current):
-                    stats["warnings"][f"unresolved legacy inline {category} definition: {current.tag}"] += 1
+                if shared_reference:
+                    raise ValueError(
+                        f"{section_name}/{current.tag}: unresolved shared {category} reference; "
+                        "0.9.22 requires the complete definition inline in vehicle XML"
+                    )
                 continue
 
             source = record.get("node")
             if not isinstance(source, ET.Element):
+                if shared_reference:
+                    raise ValueError(
+                        f"{section_name}/{current.tag}: shared {category} record has no "
+                        "complete source definition for 0.9.22"
+                    )
                 continue
+            if shared_reference and not any(
+                child.tag.casefold() not in {"id", "userstring", "tags"}
+                for child in list(source)
+            ):
+                raise ValueError(
+                    f"{section_name}/{current.tag}: shared {category} source record "
+                    "contains no full inline definition for 0.9.22"
+                )
             expanded = deepcopy(source)
             expanded.tag = current.tag
             _overlay_id_only_component(expanded, current)

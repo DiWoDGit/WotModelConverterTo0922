@@ -1953,9 +1953,13 @@ const MODULE_OPTIONAL_FIELDS = {
   async function loadPacking() {
     try {
       const status = await request("/api/status");
-      $("#run-pack").disabled = !!(status.job && status.job.running);
-      $("#run-pack").textContent = status.job && status.job.running && status.job.name === "pack"
-        ? "УПАКОВКА…" : "▣ УПАКОВАТЬ";
+      const running = !!(status.job && status.job.running);
+      $("#run-pack").disabled = running;
+      $("#run-pack-xml").disabled = running;
+      $("#run-pack").textContent = running && status.job.name === "pack"
+        ? "ПОЛНАЯ УПАКОВКА…" : "▣ ПОЛНАЯ УПАКОВКА";
+      $("#run-pack-xml").textContent = running && status.job.name === "pack-xml"
+        ? "ОБНОВЛЕНИЕ XML…" : "↻ ТОЛЬКО XML";
     } catch (error) {
       toast(error.message, "error");
     }
@@ -1970,6 +1974,20 @@ const MODULE_OPTIONAL_FIELDS = {
     try {
       await post("/api/run/pack", {});
       toast("Упаковка запущена.", "success");
+      await refreshStatus();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function runPackXml() {
+    if (!window.confirm(
+      "Обновить XML-файлы техники, национальные list.xml и каталоги компонентов? " +
+      "Установленные модели и все остальные бинарные ресурсы останутся без изменений."
+    )) return;
+    try {
+      await post("/api/run/pack", { mode: "xml-only" });
+      toast("Упаковка XML запущена. Модели останутся без изменений.", "success");
       await refreshStatus();
     } catch (error) {
       toast(error.message, "error");
@@ -2377,6 +2395,7 @@ const MODULE_OPTIONAL_FIELDS = {
     });
 
     $("#run-pack").addEventListener("click", runPack);
+    $("#run-pack-xml").addEventListener("click", runPackXml);
     $("#refresh-all").addEventListener("click", async () => {
       await refreshStatus();
       if (state.tab === "sources") await loadIds();

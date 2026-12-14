@@ -714,15 +714,6 @@ def _convert_one_vehicle(
                     f"legacy conversion engine returned {result}; inspect conversion log"
                 )
 
-            _reshape_output(
-                engine_output, reshaped_output, model_id, metadata,
-                source, source_digest,
-            )
-            _promote_shared_modules(reshaped_output)
-            _write_converted_archive(
-                reshaped_output, converted_archive, source_digest, metadata
-            )
-
             if result != 0 or vehicle_report.get("status") == "failed":
                 report_dir = converted_dir / "_reports"
                 report_dir.mkdir(parents=True, exist_ok=True)
@@ -740,6 +731,15 @@ def _convert_one_vehicle(
                     "error_count": len(engine_errors),
                     "errors": engine_errors[:10],
                 }
+
+            _reshape_output(
+                engine_output, reshaped_output, model_id, metadata,
+                source, source_digest,
+            )
+            _promote_shared_modules(reshaped_output)
+            _write_converted_archive(
+                reshaped_output, converted_archive, source_digest, metadata
+            )
 
         return {"model_id": model_id, "status": "converted"}
     except SystemExit as exc:

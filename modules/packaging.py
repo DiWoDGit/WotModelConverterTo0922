@@ -15,12 +15,16 @@ from modules import pack_engine
 from modules.hashing import read_json
 
 
-def _copy_tree(source: Path, destination: Path) -> int:
+def _copy_tree(
+    source: Path, destination: Path, suffixes: set[str] | None = None
+) -> int:
     count = 0
     if not source.is_dir():
         return count
     for path in sorted(source.rglob("*"), key=lambda item: item.as_posix().casefold()):
         if not path.is_file():
+            continue
+        if suffixes is not None and path.suffix.casefold() not in suffixes:
             continue
         target = destination / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -82,7 +86,8 @@ def _rewrite_resource_references(payload: bytes, resource_root: str, technical_i
 
 
 def _assemble_converted_archive(
-    archive_path: Path, staging: Path, model_id: str, check_sha: bool = True
+    archive_path: Path, staging: Path, model_id: str,
+    check_sha: bool = True, xml_only: bool = False,
 ) -> bool:
     with zipfile.ZipFile(archive_path, "r") as archive:
         try:
@@ -112,6 +117,8 @@ def _assemble_converted_archive(
 
         for member in names:
             if member.startswith("model/") and not member.endswith("/"):
+                if xml_only and PurePosixPath(member).suffix.casefold() != ".xml":
+                    continue
                 destination_name = _renamed_resource_path(member, resource_root, technical_id)
                 destination = staging.joinpath(*PurePosixPath(destination_name).parts[1:])
                 payload = archive.read(member)
@@ -158,38 +165,42 @@ def _assemble_converted_archive(
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(payload)
 
-        # The converter writes generated per-vehicle catalogues at
-        # text/lc_messages/<vehicle_id>.mo inside Converted ZIP archives.
-        # Copy those files explicitly; keep the older "text.mo" fallback.
-        mo_directory = staging / "text" / "lc_messages"
-        mo_directory.mkdir(parents=True, exist_ok=True)
-        for member in sorted(names, key=str.casefold):
-            member_path = PurePosixPath(member)
-            parts = {part.casefold() for part in member_path.parts}
-            if member_path.suffix.casefold() != ".mo" or "text" not in parts or "lc_messages" not in parts:
-                continue
-            filename = member_path.name
-            if member_path.stem.casefold() == model_id.casefold():
-                filename = f"{technical_id}.mo"
-            (mo_directory / filename).write_bytes(archive.read(member))
+        if not xml_only:
+            mo_directory = staging / "text" / "lc_messages"
+            mo_directory.mkdir(parents=True, exist_ok=True)
+            for member in sorted(names, key=str.casefold):
+                member_path = PurePosixPath(member)
+                parts = {part.casefold() for part in member_path.parts}
+                if member_path.suffix.casefold() != ".mo" or "text" not in parts or "lc_messages" not in parts:
+                    continue
+                filename = member_path.name
+                if member_path.stem.casefold() == model_id.casefold():
+                    filename = f"{technical_id}.mo"
+                (mo_directory / filename).write_bytes(archive.read(member))
 
-        legacy_mo_member = next(
-            (name for name in names if PurePosixPath(name).name.casefold() == "text.mo"),
-            None,
-        )
-        legacy_mo_destination = mo_directory / f"{technical_id}.mo"
-        if legacy_mo_member and not legacy_mo_destination.is_file():
-            _copy_zip_member(archive, legacy_mo_member, legacy_mo_destination)
+            legacy_mo_member = next(
+                (name for name in names if PurePosixPath(name).name.casefold() == "text.mo"),
+                None,
+            )
+            legacy_mo_destination = mo_directory / f"{technical_id}.mo"
+            if legacy_mo_member and not legacy_mo_destination.is_file():
+                _copy_zip_member(archive, legacy_mo_member, legacy_mo_destination)
     return True
 
 
-def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str], check_sha: bool = True) -> int:
+def _assemble_converted(
+    converted_dir: Path, staging: Path, model_ids: list[str],
+    check_sha: bool = True, xml_only: bool = False,
+) -> int:
     assembled = 0
     for model_id in model_ids:
         archive_path = converted_dir / f"{model_id}.zip"
         if archive_path.is_file():
             try:
-                if _assemble_converted_archive(archive_path, staging, model_id, check_sha=check_sha):
+                if _assemble_converted_archive(
+                    archive_path, staging, model_id,
+                    check_sha=check_sha, xml_only=xml_only,
+                ):
                     assembled += 1
             except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
                 print(f"[SKIP] {model_id}: cannot read converted archive: {exc}")
@@ -207,7 +218,10 @@ def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str]
         metadata = manifest.get("metadata", {}) if isinstance(manifest, dict) else {}
         nation = str(metadata.get("nation") or "common")
 
-        _copy_tree(tank_dir / "model", staging)
+        _copy_tree(
+            tank_dir / "model", staging,
+            suffixes={".xml"} if xml_only else None,
+        )
         vehicle = tank_dir / "vehicle.xml"
         if vehicle.is_file():
             target = staging / "scripts" / "item_defs" / "vehicles" / nation / f"{model_id}.xml"
@@ -229,7 +243,7 @@ def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str]
                 shutil.copy2(component, target)
 
         mo_file = tank_dir / "text.mo"
-        if mo_file.is_file():
+        if not xml_only and mo_file.is_file():
             target = staging / "text" / "lc_messages" / f"{model_id}.mo"
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(mo_file, target)
@@ -273,14 +287,21 @@ def _install_techtree(res_mods_version: Path, tree_files: dict[str, Path]) -> in
     return len(tree_files)
 
 
-def install_hook_files(res_mods_version: Path | None = None) -> int:
-    """Install the complete hook payload into its matching res_mods paths."""
+def install_hook_files(res_mods_version: Path | None = None, xml_only: bool = False) -> int:
+    """Install hook payload; XML-only mode leaves all non-XML files untouched."""
     destination = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)
     hook_root = config.PROJECT_ROOT / "hook"
     if not hook_root.is_dir():
         raise FileNotFoundError(f"Hook directory not found: {hook_root}")
 
-    installed = _install_techtree(destination, _selected_techtree_files())
+    xml_suffixes = {".xml"} if xml_only else None
+    tree_files = _selected_techtree_files()
+    if xml_only:
+        tree_files = {
+            name: path for name, path in tree_files.items()
+            if path.suffix.casefold() == ".xml"
+        }
+    installed = _install_techtree(destination, tree_files)
     techtree_destination = destination / "gui" / "flash" / "techtree"
 
     for source in sorted(config.TECHTREE_ROOT.iterdir(), key=lambda item: item.name.casefold()):
@@ -288,8 +309,10 @@ def install_hook_files(res_mods_version: Path | None = None) -> int:
             continue
         target = techtree_destination / source.name
         if source.is_dir():
-            installed += _copy_tree(source, target)
-        elif source.is_file():
+            installed += _copy_tree(source, target, suffixes=xml_suffixes)
+        elif source.is_file() and (
+            xml_suffixes is None or source.suffix.casefold() in xml_suffixes
+        ):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
             installed += 1
@@ -297,14 +320,15 @@ def install_hook_files(res_mods_version: Path | None = None) -> int:
     for folder in ("gui", "scripts"):
         source = hook_root / folder
         if source.is_dir():
-            installed += _copy_tree(source, destination / folder)
+            installed += _copy_tree(source, destination / folder, suffixes=xml_suffixes)
 
-    mods_destination = destination / "scripts" / "client" / "gui" / "mods"
-    for source in sorted(hook_root.glob("mod_*"), key=lambda item: item.name.casefold()):
-        if source.is_file() and source.suffix.casefold() in {".py", ".pyc"}:
-            mods_destination.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, mods_destination / source.name)
-            installed += 1
+    if not xml_only:
+        mods_destination = destination / "scripts" / "client" / "gui" / "mods"
+        for source in sorted(hook_root.glob("mod_*"), key=lambda item: item.name.casefold()):
+            if source.is_file() and source.suffix.casefold() in {".py", ".pyc"}:
+                mods_destination.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, mods_destination / source.name)
+                installed += 1
 
     return installed
 
@@ -422,6 +446,7 @@ def pack_all(
     internal_ids: dict[str, int] | None = None,
     check_sha: bool = True,
     prepared_lists_dir: Path | None = None,
+    xml_only: bool = False,
 ) -> int:
     """Pack resources by replacing only the selected res_mods version folder.
 
@@ -437,7 +462,10 @@ def pack_all(
     print(f"[PACK][ENGINE][PATH] converted archives: {converted_dir}")
     print(f"[PACK][ENGINE][PATH] old packages: {old_packages_dir}")
     print(f"[PACK][ENGINE][PATH] target res_mods: {res_mods_version}")
-    print(f"[PACK][ENGINE][OPTIONS] clean_scope=version-directory-only, check_sha={check_sha}")
+    print(
+        f"[PACK][ENGINE][OPTIONS] mode={'xml-only' if xml_only else 'full'}, "
+        f"clean_scope={'none' if xml_only else 'version-directory-only'}, check_sha={check_sha}"
+    )
     if clean_res_mods_root:
         print(
             "[PACK][ENGINE][WARN] clean_res_mods_root is deprecated and ignored; "
@@ -473,7 +501,10 @@ def pack_all(
     staging.mkdir(parents=True, exist_ok=True)
     try:
         print(f"[PACK][ENGINE][ASSEMBLE] собираю ресурсы из {len(model_ids)} архивов")
-        count = _assemble_converted(converted_dir, staging, model_ids, check_sha=check_sha)
+        count = _assemble_converted(
+            converted_dir, staging, model_ids,
+            check_sha=check_sha, xml_only=xml_only,
+        )
         print(f"[PACK][ENGINE][ASSEMBLE][DONE] собрано машин: {count}")
         assigned_internal_ids = _assign_internal_ids(staging, internal_ids or {})
         print(
@@ -483,13 +514,17 @@ def pack_all(
         if not count:
             raise ValueError("No converted vehicles were found to pack")
 
-        # Replace only the selected version directory. The parent res_mods
-        # directory, its .git metadata and all sibling versions stay untouched.
-        print(f"[PACK][ENGINE][CLEAN] очищаю только папку версии: {install_root}")
-        _clear_directory(install_root)
-        res_mods_version.mkdir(parents=True, exist_ok=True)
+        # Full mode replaces the selected version directory. XML-only mode
+        # merges XML files in place and preserves installed model binaries.
+        if xml_only:
+            print(f"[PACK][ENGINE][XML ONLY] сохраняю установленные ресурсы: {install_root}")
+            res_mods_version.mkdir(parents=True, exist_ok=True)
+        else:
+            print(f"[PACK][ENGINE][CLEAN] очищаю только папку версии: {install_root}")
+            _clear_directory(install_root)
+            res_mods_version.mkdir(parents=True, exist_ok=True)
         print(f"[PACK][ENGINE][HOOKS] установка hook-файлов: {res_mods_version}")
-        hook_count = install_hook_files(res_mods_version)
+        hook_count = install_hook_files(res_mods_version, xml_only=xml_only)
         print(f"[PACK][ENGINE][HOOKS][DONE] установлено файлов: {hook_count}")
         prepared_count = _copy_prepared_lists(prepared_lists_dir, res_mods_version)
         print(f"[PACK][ENGINE][LISTS][DONE] установлено национальных list.xml файлов: {prepared_count}")
@@ -499,6 +534,7 @@ def pack_all(
             res_mods_version=res_mods_version,
             old_packages_dir=old_packages_dir,
             source_catalog_dir=converted_dir,
+            xml_only=xml_only,
         )
         print(f"[PACK][ENGINE][DONE] pack_engine result={result}")
         print(f"[PACK][ENGINE][DESTINATION] готовые файлы: {res_mods_version}")
