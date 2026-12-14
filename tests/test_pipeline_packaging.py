@@ -45,6 +45,9 @@ class ConvertedPackagingTests(unittest.TestCase):
             res_mods = res_mods_root / "0.9.22.0.1"
             res_mods.mkdir(parents=True)
             (res_mods_root / "stale.bin").write_bytes(b"old installation")
+            git_objects = res_mods_root / ".git" / "objects"
+            git_objects.mkdir(parents=True)
+            (git_objects / "test-object").write_bytes(b"git metadata")
             old_packages = root / "legacy" / "res" / "packages"
             old_packages.mkdir(parents=True)
 
@@ -78,6 +81,7 @@ class ConvertedPackagingTests(unittest.TestCase):
             self.assertEqual(result, 0)
             self.assertEqual(captured["res_mods_version"], res_mods)
             self.assertFalse(captured["stale_exists"])
+            self.assertTrue((git_objects / "test-object").is_file())
             self.assertFalse((root / "Output" / "PackWork").exists())
 
     def test_packs_only_input_ids_and_reads_po_from_converted(self):
