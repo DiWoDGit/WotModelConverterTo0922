@@ -420,7 +420,14 @@ def pack_all(
     res_mods_version = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)
     old_packages_dir = Path(old_packages_dir or (config.LEGACY_CLIENT_PATH / "res" / "packages"))
     input_csv = Path(input_csv or config.INPUT_CSV)
+    print("[PACK][ENGINE] Подготовка упаковщика")
+    print(f"[PACK][ENGINE][PATH] selected CSV: {input_csv}")
+    print(f"[PACK][ENGINE][PATH] converted archives: {converted_dir}")
+    print(f"[PACK][ENGINE][PATH] old packages: {old_packages_dir}")
+    print(f"[PACK][ENGINE][PATH] target res_mods: {res_mods_version}")
+    print(f"[PACK][ENGINE][OPTIONS] clean_res_mods_root={clean_res_mods_root}, check_sha={check_sha}")
     model_ids = models.read_model_ids(input_csv)
+    print(f"[PACK][ENGINE][INPUT] найдено ID для упаковки: {len(model_ids)}")
     if not model_ids:
         raise ValueError(f"No valid vehicle IDs in {input_csv}")
 
@@ -429,7 +436,9 @@ def pack_all(
     if not old_packages_dir.is_dir():
         raise FileNotFoundError(f"Legacy packages directory not found: {old_packages_dir}")
     tree_files = _selected_techtree_files()
+    print(f"[PACK][ENGINE][INPUT] файлов дерева для установки: {len(tree_files)}")
     _validate_technical_ids(converted_dir, model_ids)
+    print("[PACK][ENGINE][VALIDATION] technical IDs проверены")
 
     if clean_res_mods_root:
         res_mods_root = res_mods_version.parent
@@ -441,35 +450,49 @@ def pack_all(
         install_root = res_mods_root
     else:
         install_root = res_mods_version
+    print(f"[PACK][ENGINE][DESTINATION] корень установки: {install_root}")
 
     pack_work_dir = config.OUTPUT_DIR / "PackWork"
+    print(f"[PACK][ENGINE][WORK] очищаю рабочую папку: {pack_work_dir}")
     _clear_directory(pack_work_dir)
     staging = pack_work_dir / "legacy_layout"
     staging.mkdir(parents=True, exist_ok=True)
     try:
+        print(f"[PACK][ENGINE][ASSEMBLE] собираю ресурсы из {len(model_ids)} архивов")
         count = _assemble_converted(converted_dir, staging, model_ids, check_sha=check_sha)
+        print(f"[PACK][ENGINE][ASSEMBLE][DONE] собрано машин: {count}")
         assigned_internal_ids = _assign_internal_ids(staging, internal_ids or {})
-        print(f"[LIST IDS] assigned {assigned_internal_ids} internal vehicle IDs")
+        print(
+            f"[PACK][ENGINE][IDS] назначено внутренних ID: {assigned_internal_ids}; "
+            f"передано ID: {len(internal_ids or {})}"
+        )
         if not count:
             raise ValueError("No converted vehicles were found to pack")
 
         # Write the final game files directly into the requested res_mods path.
         # Do not build a second res_mods tree in a temporary directory.
         if clean_res_mods_root:
+            print("[PACK][ENGINE][CLEAN] очищаю res_mods, каталог .git сохраняется")
             _clear_res_mods_root(install_root)
         else:
+            print(f"[PACK][ENGINE][CLEAN] очищаю каталог версии: {install_root}")
             _clear_directory(install_root)
         res_mods_version.mkdir(parents=True, exist_ok=True)
+        print(f"[PACK][ENGINE][HOOKS] установка hook-файлов: {res_mods_version}")
         hook_count = install_hook_files(res_mods_version)
-        print(f"[HOOK] installed={hook_count}; modified XML files override original by filename")
-        _copy_prepared_lists(prepared_lists_dir, res_mods_version)
+        print(f"[PACK][ENGINE][HOOKS][DONE] установлено файлов: {hook_count}")
+        prepared_count = _copy_prepared_lists(prepared_lists_dir, res_mods_version)
+        print(f"[PACK][ENGINE][LISTS][DONE] установлено национальных list.xml файлов: {prepared_count}")
+        print("[PACK][ENGINE][RUN] передаю ресурсы в pack_engine")
         result = pack_engine.run(
             output_dir=staging,
             res_mods_version=res_mods_version,
             old_packages_dir=old_packages_dir,
             source_catalog_dir=converted_dir,
         )
-        print(f"[PACK] installed directly into res_mods: {res_mods_version}")
+        print(f"[PACK][ENGINE][DONE] pack_engine result={result}")
+        print(f"[PACK][ENGINE][DESTINATION] готовые файлы: {res_mods_version}")
         return result
     finally:
+        print(f"[PACK][ENGINE][CLEAN] удаляю рабочую папку PackWork: {pack_work_dir}")
         _remove_path(pack_work_dir)
