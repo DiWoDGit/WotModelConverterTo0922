@@ -3,10 +3,13 @@ name: Shared modules and legacy catalogue tests
 on:
   push:
     paths:
+      - "modules/component_validation.py"
       - "modules/conversion.py"
+      - "modules/conversion_engine.py"
       - "modules/pack_engine.py"
       - "modules/xml_converter.py"
       - "tests/test_combat_component_resolution.py"
+      - "tests/test_component_validation.py"
       - "tests/test_promote_shared_modules.py"
       - "tests/test_player_emblems.py"
       - "tests/test_inline_legacy_components.py"
@@ -14,10 +17,13 @@ on:
       - ".github/workflows/shared-modules-and-emblems-tests.yml"
   pull_request:
     paths:
+      - "modules/component_validation.py"
       - "modules/conversion.py"
+      - "modules/conversion_engine.py"
       - "modules/pack_engine.py"
       - "modules/xml_converter.py"
       - "tests/test_combat_component_resolution.py"
+      - "tests/test_component_validation.py"
       - "tests/test_promote_shared_modules.py"
       - "tests/test_player_emblems.py"
       - ".github/workflows/shared-modules-and-emblems-tests.yml"
@@ -32,6 +38,7 @@ jobs:
           sparse-checkout: |
             modules/
             tests/test_combat_component_resolution.py
+            tests/test_component_validation.py
             tests/test_promote_shared_modules.py
             tests/test_player_emblems.py
             tests/test_inline_legacy_components.py
@@ -41,6 +48,8 @@ jobs:
           python-version: "3.11"
       - name: Test missing combat component detection
         run: python -m unittest discover -s tests -p "test_combat_component_resolution.py" -v
+      - name: Test shared component reference validation
+        run: python -m unittest discover -s tests -p "test_component_validation.py" -v
       - name: Test full shared module promotion
         run: python -m unittest discover -s tests -p "test_promote_shared_modules.py" -v
       - name: Test legacy player emblem filtering
