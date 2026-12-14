@@ -429,51 +429,35 @@ def pack_all(
                 "Full res_mods replacement requires res_mods_version to be "
                 "a direct child of the res_mods directory"
             )
-        client_root = res_mods_root.parent
-        client_root.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(
-            prefix=".wot_pack_", dir=client_root
-        ) as temporary:
-            temporary_root = Path(temporary)
-            staging = temporary_root / "legacy_layout"
-            staging.mkdir(parents=True, exist_ok=True)
-            count = _assemble_converted(converted_dir, staging, model_ids, check_sha=check_sha)
-            assigned_internal_ids = _assign_internal_ids(staging, internal_ids or {})
-            print(f"[LIST IDS] assigned {assigned_internal_ids} internal vehicle IDs")
-            if not count:
-                raise ValueError("No converted vehicles were found to pack")
+        install_root = res_mods_root
+    else:
+        install_root = res_mods_version
 
-            staged_res_mods = temporary_root / "res_mods"
-            staged_version = staged_res_mods / res_mods_version.name
-            hook_count = install_hook_files(staged_version)
-            print(f"[HOOK] installed={hook_count}; modified XML files override original by filename")
-            _copy_prepared_lists(prepared_lists_dir, staged_version)
-            result = pack_engine.run(
-                output_dir=staging,
-                res_mods_version=staged_version,
-                old_packages_dir=old_packages_dir,
-                source_catalog_dir=converted_dir,
-            )
-            _replace_directory(staged_res_mods, res_mods_root)
-            print(f"[PACK] replaced complete res_mods directory: {res_mods_root}")
-            return result
-
-    with tempfile.TemporaryDirectory(prefix="wot_pack_") as temporary:
-        staging = Path(temporary) / "legacy_layout"
-        staging.mkdir(parents=True, exist_ok=True)
+    pack_work_dir = config.OUTPUT_DIR / "PackWork"
+    _clear_directory(pack_work_dir)
+    staging = pack_work_dir / "legacy_layout"
+    staging.mkdir(parents=True, exist_ok=True)
+    try:
         count = _assemble_converted(converted_dir, staging, model_ids, check_sha=check_sha)
         assigned_internal_ids = _assign_internal_ids(staging, internal_ids or {})
         print(f"[LIST IDS] assigned {assigned_internal_ids} internal vehicle IDs")
         if not count:
             raise ValueError("No converted vehicles were found to pack")
 
-        _clear_directory(res_mods_version)
+        # Write the final game files directly into the requested res_mods path.
+        # Do not build a second res_mods tree in a temporary directory.
+        _clear_directory(install_root)
+        res_mods_version.mkdir(parents=True, exist_ok=True)
         hook_count = install_hook_files(res_mods_version)
         print(f"[HOOK] installed={hook_count}; modified XML files override original by filename")
         _copy_prepared_lists(prepared_lists_dir, res_mods_version)
-        return pack_engine.run(
+        result = pack_engine.run(
             output_dir=staging,
             res_mods_version=res_mods_version,
             old_packages_dir=old_packages_dir,
             source_catalog_dir=converted_dir,
         )
+        print(f"[PACK] installed directly into res_mods: {res_mods_version}")
+        return result
+    finally:
+        _remove_path(pack_work_dir)
