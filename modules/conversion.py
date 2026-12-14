@@ -714,7 +714,20 @@ def _convert_one_vehicle(
                     f"legacy conversion engine returned {result}; inspect conversion log"
                 )
 
-            if result != 0 or vehicle_report.get("status") == "failed":
+            blocking_conversion_errors = []
+            for issue in vehicle_report.get("errors", []):
+                detail = (
+                    str(issue.get("error") or issue.get("reason") or "")
+                    if isinstance(issue, dict) else str(issue)
+                ).casefold()
+                if (
+                    "vehicle config xml conversion failed" in detail
+                    or "unresolved shared" in detail
+                    or "missing shared combat component definitions" in detail
+                ):
+                    blocking_conversion_errors.append(detail)
+
+            if blocking_conversion_errors:
                 report_dir = converted_dir / "_reports"
                 report_dir.mkdir(parents=True, exist_ok=True)
                 write_json_atomic(report_dir / f"{model_id}.json", {

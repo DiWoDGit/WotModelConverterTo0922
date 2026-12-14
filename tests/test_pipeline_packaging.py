@@ -191,10 +191,7 @@ class ConvertedPackagingTests(unittest.TestCase):
                 )
                 archive.writestr("model/vehicles/russian/R155_Object_277/Hull.model", b"model")
                 archive.writestr("model/vehicles/russian/R155_Object_277/config.xml", b"<model />")
-                archive.writestr(
-                    "scripts/item_defs/vehicles/ussr/R155_Object_277.xml",
-                    b"<root />",
-                )
+                archive.writestr("vehicle.xml", b"<root />")
                 archive.writestr("components/guns.xml", b"<root />")
                 archive.writestr("text/lc_messages/R155_Object_277.mo", b"mo")
 

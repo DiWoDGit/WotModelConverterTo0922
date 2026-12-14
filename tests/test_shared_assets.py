@@ -249,7 +249,7 @@ class SharedTextureTests(unittest.TestCase):
 
 
 class SharedModuleTests(unittest.TestCase):
-    def test_every_non_chassis_module_is_promoted_to_shared(self):
+    def test_shared_non_turret_modules_are_promoted_and_turrets_stay_inline(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "vehicle.xml").write_text(
@@ -268,16 +268,19 @@ class SharedModuleTests(unittest.TestCase):
             vehicle = ET.parse(root / "vehicle.xml").getroot()
             self.assertEqual(vehicle.findtext("chassis/Chassis_A/id"), "11")
             self.assertEqual(vehicle.findtext("engines/Engine_A"), "shared")
-            self.assertEqual(vehicle.findtext("turrets0/Turret_A"), "shared")
+            turret = vehicle.find("turrets0/Turret_A")
+            self.assertIsNotNone(turret)
+            self.assertEqual(turret.findtext("id"), "12")
+            self.assertEqual(turret.findtext("guns/Gun_A/id"), "13")
 
             for category, module_id in (
                 ("engines", "Engine_A"),
                 ("guns", "Gun_A"),
-                ("turrets", "Turret_A"),
             ):
                 component = ET.parse(root / "components" / f"{category}.xml").getroot()
                 self.assertIsNotNone(component.find(f"shared/{module_id}"))
 
+            self.assertFalse((root / "components" / "turrets.xml").exists())
             self.assertFalse((root / "components" / "chassis.xml").exists())
 
 

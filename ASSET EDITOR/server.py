@@ -3615,8 +3615,14 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
             + " | ".join(details)
         )
 
+    selected_nations = {
+        str(record.get("nation") or "").casefold()
+        for record in ordered_records
+    }
     nation_results = []
     for nation, label in NATIONS:
+        if nation not in selected_nations:
+            continue
         entries = [
             item[2]
             for item in sorted(
