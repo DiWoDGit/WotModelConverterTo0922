@@ -1707,25 +1707,27 @@ const MODULE_OPTIONAL_FIELDS = {
   }
 
   async function addTreeToIdGrid() {
-    if (state.techDirty) {
-      toast("Сначала сохраните изменения дерева.", "error");
-      return;
-    }
+    if (!window.confirm(
+      "Таблица ID выбранной нации будет полностью заменена списком машин текущего дерева. " +
+      "Продолжить?"
+    )) return;
     try {
+      if (state.techDirty) {
+        const saved = await saveTech();
+        if (!saved) return;
+      }
       const result = await post("/api/id-grid/add-tree", {
         nation: state.selectedNation || "usa"
       });
-      const parts = [
-        "Добавлено: " + Number(result.addedCount || 0),
-        "Уже назначено: " + (result.alreadyAssigned || []).length,
-        "Нет готового архива: " + (result.archiveMissing || []).length,
-        "Нет свободных ячеек: " + (result.noCapacity || []).length
-      ];
-      toast(parts.join(" · "), result.noCapacity && result.noCapacity.length ? "error" : "success");
+      toast(
+        "В таблицу ID записано " + Number(result.addedCount || 0) +
+        " машин. Предыдущие назначения этой нации заменены.",
+        "success"
+      );
       await loadTech();
-      if (state.tab === "ids") await loadIdGrid(state.selectedNation);
+      await loadIdGrid(state.selectedNation);
     } catch (error) {
-      toast("Не удалось добавить машины дерева в таблицу ID: " + error.message, "error");
+      toast("Не удалось записать дерево в таблицу ID: " + error.message, "error");
     }
   }
 
@@ -1756,8 +1758,7 @@ const MODULE_OPTIONAL_FIELDS = {
       vehicle.converted && (vehicle.treeCoordinatesDirty || vehicle.nextVehicleDirty)
     );
     if (!state.techDirty && !changedRows.length) {
-      toast("Нет изменённых связей или координат дерева.", "info");
-      return;
+      return true;
     }
     let saved = 0;
     try {
@@ -1794,8 +1795,10 @@ const MODULE_OPTIONAL_FIELDS = {
       toast("Дерево сохранено в modified: " + treeResult.nodes + " узлов, " +
         treeResult.edges + " связей. Архивов обновлено: " + saved, "success");
       await loadTech();
+      return true;
     } catch (error) {
       toast("Сохранено архивов: " + saved + ". Ошибка сохранения дерева: " + error.message, "error");
+      return false;
     }
   }
 
