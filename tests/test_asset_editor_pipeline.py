@@ -77,6 +77,20 @@ class AssetEditorArchiveTests(unittest.TestCase):
             path,
         )
 
+    def test_resource_reference_rewrite_handles_windows_paths_literally(self):
+        payload = b"model\\vehicles\\usa\\Tank_A\\normal\\hull.model"
+
+        rewritten = packaging._rewrite_resource_references(
+            payload,
+            "vehicles/usa/Tank_A",
+            "Alpha",
+        )
+
+        self.assertEqual(
+            rewritten,
+            b"model\\vehicles\\usa\\Alpha\\normal\\hull.model",
+        )
+
     def test_invalid_technical_id_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             archive_path = Path(temporary) / "vehicle.zip"
