@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import io
+from contextlib import redirect_stdout
 import sys
 import tempfile
 import unittest
@@ -1406,6 +1408,65 @@ class AssetEditorFeatureTests(unittest.TestCase):
         self.assertIn('id="tech-mode-toggle"', index_html)
         self.assertNotIn("Связи дерева", index_html)
         self.assertIn("state.techMode = state.techMode === \"add\" ? \"delete\" : \"add\"", app_js)
+
+
+
+    def test_asset_editor_console_is_shared_and_has_a_fixed_size(self):
+        app_js = (asset_server.ASSET_DIR / "app.js").read_text(encoding="utf-8")
+        index_html = (asset_server.ASSET_DIR / "index.html").read_text(encoding="utf-8")
+        app_css = (asset_server.ASSET_DIR / "app.css").read_text(encoding="utf-8")
+
+        self.assertEqual(index_html.count('id="job-log"'), 1)
+        self.assertEqual(index_html.count('id="packing-destination"'), 1)
+        console_position = index_html.index('class="panel app-console"')
+        packing_view_position = index_html.index('id="view-packing"')
+        self.assertGreater(console_position, packing_view_position)
+        self.assertIn(".app-console {", app_css)
+        self.assertIn("height: 190px;", app_css)
+        self.assertIn("position: sticky;", app_css)
+        self.assertIn("function setText(selector, value)", app_js)
+        self.assertIn("if (!element) return null;", app_js)
+        self.assertIn('setText("#packing-destination"', app_js)
+
+    def test_pack_logs_assignments_input_archives_and_final_destination(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = root / "SelectedTank.zip"
+            archive_path.write_bytes(b"selected archive")
+            output_dir = root / "Output"
+            record = {
+                "nation": "usa", "internalId": 7,
+                "archiveId": "SelectedTank", "technicalId": "SelectedTank",
+                "stage": "converted", "source": archive_path, "error": "",
+            }
+            output = io.StringIO()
+
+            with (
+                patch.object(asset_server, "_assigned_pack_records", return_value=[record]),
+                patch.object(asset_server, "_run_prepare_pack", return_value={
+                    "preparedArchives": 1, "nations": []
+                }),
+                patch.object(asset_server.packaging, "pack_all", return_value=0),
+                patch.object(asset_server.config, "OUTPUT_DIR", output_dir),
+                patch.object(asset_server.config, "LEGACY_CLIENT_PATH", root / "legacy"),
+                patch.object(
+                    asset_server.config, "LEGACY_RES_MODS_VERSION",
+                    root / "legacy" / "res_mods" / "0.9.22.0.1",
+                ),
+                patch.object(asset_server, "VALIDATED_DIR", root / "VehicleRes"),
+                redirect_stdout(output),
+            ):
+                result = asset_server._run_pack()
+
+            log = output.getvalue()
+            self.assertIn("[PACK][START]", log)
+            self.assertIn("[PACK][ASSIGNMENT] usa · ID=7", log)
+            self.assertIn("[PACK][INPUT][1/1]", log)
+            self.assertIn("[PACK][ENGINE][DONE]", log)
+            self.assertIn("[PACK][DESTINATION]", log)
+            self.assertEqual(result["selectedArchives"], 1)
+            self.assertEqual(result["preparedLists"], 1)
+            self.assertFalse((output_dir / "PackInput").exists())
 
 
 
