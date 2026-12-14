@@ -39,7 +39,7 @@ class ConvertedPackagingTests(unittest.TestCase):
             converted = root / "Output" / "Converted"
             self._write_vehicle(converted, "R155_Object_277")
             input_csv = root / "input.csv"
-            input_csv.write_text("model_id\\nR155_Object_277\\n", encoding="utf-8")
+            input_csv.write_text("model_id\nR155_Object_277\n", encoding="utf-8")
 
             res_mods_root = root / "legacy" / "res_mods"
             res_mods = res_mods_root / "0.9.22.0.1"
@@ -136,9 +136,11 @@ class ConvertedPackagingTests(unittest.TestCase):
                 captured["source_catalog_dir"] = kwargs["source_catalog_dir"]
                 return 0
 
-            with patch.object(config, "INPUT_CSV", input_csv), patch.object(
-                config, "ORIGINAL_TECHTREE_DIR", original_tree
-            ), patch.object(config, "MODIFIED_TECHTREE_DIR", modified_tree), patch.object(
+            with patch.object(config, "OUTPUT_DIR", root / "Output"), patch.object(
+                config, "INPUT_CSV", input_csv
+            ), patch.object(config, "ORIGINAL_TECHTREE_DIR", original_tree), patch.object(
+                config, "MODIFIED_TECHTREE_DIR", modified_tree
+            ), patch.object(
                 packaging.pack_engine, "run", side_effect=fake_pack_engine
             ):
                 result = packaging.pack_all(
