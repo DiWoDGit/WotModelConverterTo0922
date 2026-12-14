@@ -103,6 +103,19 @@ class AssetEditorArchiveTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     packaging._technical_identity(archive, "R155_Object_277")
 
+    def test_empty_component_definitions_fall_back_to_vehicle_references(self):
+        vehicle = asset_server.ET.fromstring(
+            """<root><turrets0><Turret_A><guns>
+                <Gun_A>shared</Gun_A>
+            </guns></Turret_A></turrets0></root>"""
+        )
+        components = {
+            "components/turrets.xml": b"""<root><shared><Turret_A /></shared></root>""",
+            "components/guns.xml": b"""<root><shared><Gun_A /></shared></root>""",
+        }
+        selections = asset_server._vehicle_module_selections(vehicle, components)
+        self.assertEqual(selections, {"turrets": "Turret_A", "guns": "Gun_A"})
+
     def test_shared_module_selection_reads_nested_turret_gun_and_shell_ids(self):
         vehicle = asset_server.ET.fromstring(
             """<root><turrets0><Turret_A>shared</Turret_A></turrets0></root>"""
