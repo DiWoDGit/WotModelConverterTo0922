@@ -37,5 +37,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bug-model-bundle-audit
-          path: \${{ runner.temp }}/bug-model-bundle-audit.json
+          path: ${{ runner.temp }}/bug-model-bundle-audit.json
           if-no-files-found: warn
