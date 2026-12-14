@@ -110,52 +110,67 @@
     if (name === "packing") loadPacking();
   }
 
+  function setText(selector, value) {
+    const element = $(selector);
+    if (!element) return null;
+    element.textContent = value == null ? "" : String(value);
+    return element;
+  }
+
   function renderStatus(status) {
     state.extractCsvExists = !!status.extractCsvExists;
-    $("#stat-ids").textContent = status.ids;
-    $("#stat-extracted").textContent = status.extracted;
-    $("#stat-converted").textContent = status.converted;
-    $("#stat-validated").textContent = status.validated;
-    $("#converted-total").textContent = status.converted + " MACHINES";
-    $("#validated-total").textContent = status.vehicleRes + " MACHINES";
-    $("#packing-destination").textContent = (status.settings.legacy_client || "") + "/res_mods/0.9.22.0.1";
-    $("#path-label").textContent = (status.settings.ru_client || "") + "  ·  " + (status.settings.eu_client || "");
-    $("#server-dot").classList.add("online");
-    $("#server-label").textContent = "Сервер доступен";
+    setText("#stat-ids", status.ids);
+    setText("#stat-extracted", status.extracted);
+    setText("#stat-converted", status.converted);
+    setText("#stat-validated", status.validated);
+    setText("#converted-total", status.converted + " MACHINES");
+    setText("#validated-total", status.vehicleRes + " MACHINES");
+    const settings = status.settings || {};
+    setText("#packing-destination", (settings.legacy_client || "") + "/res_mods/0.9.22.0.1");
+    setText("#path-label", (settings.ru_client || "") + "  ·  " + (settings.eu_client || ""));
+    const serverDot = $("#server-dot");
+    if (serverDot) serverDot.classList.add("online");
+    setText("#server-label", "Сервер доступен");
   }
 
   async function refreshStatus() {
     try {
       const status = await request("/api/status");
       renderStatus(status);
-      renderJob(status.job);
+      renderJob(status.job || {});
       return status;
     } catch (error) {
-      $("#server-dot").className = "status-dot error";
-      $("#server-label").textContent = "Нет соединения";
-      $("#path-label").textContent = error.message;
+      const serverDot = $("#server-dot");
+      if (serverDot) serverDot.className = "status-dot error";
+      setText("#server-label", "Нет соединения");
+      setText("#path-label", error.message);
       return null;
     }
   }
 
   function renderJob(job) {
     const dot = $("#job-dot");
-    dot.className = "status-dot " + (job.running ? "running" : job.state === "error" ? "error" : job.state === "done" ? "online" : "");
-    $("#job-label").textContent = job.running ? "Выполняется: " + job.name : job.state === "error" ? "Ошибка операции" : job.state === "done" ? "Операция завершена" : "Ожидание операций";
-    $("#job-stage").textContent = String(job.state || "idle").toUpperCase();
-    $("#job-progress-bar").style.width = job.running ? "68%" : job.state === "done" ? "100%" : "0%";
-    $("#job-log").textContent = job.log && job.log.length ? job.log.join("\n") : job.state === "done" ? "Операция завершена." : "Готов к работе.";
-    $("#job-log").scrollTop = $("#job-log").scrollHeight;
-    $("#run-extract").disabled = !!job.running;
-    $("#run-convert").disabled = !!job.running;
-    $("#run-pack").disabled = !!job.running;
-    $("#add-tree-to-id-grid").disabled = !!job.running;
-    $("#extract-tree-valid").disabled = !!job.running;
-    $("#extract-tree-valid").textContent = job.running && job.name === "tree-extract-valid"
-      ? "Обработка ветки…" : "Обработать ветку → VehicleRes + ID";
-    $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" :
-      state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU";
-    $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  УПАКОВАТЬ";
+    if (dot) {
+      dot.className = "status-dot " + (job.running ? "running" : job.state === "error" ? "error" : job.state === "done" ? "online" : "");
+    }
+    setText("#job-label", job.running ? "Выполняется: " + job.name : job.state === "error" ? "Ошибка операции" : job.state === "done" ? "Операция завершена" : "Ожидание операций");
+    setText("#job-stage", String(job.state || "idle").toUpperCase());
+    const progress = $("#job-progress-bar");
+    if (progress) progress.style.width = job.running ? "68%" : job.state === "done" ? "100%" : "0%";
+    const log = $("#job-log");
+    if (log) {
+      log.textContent = job.log && job.log.length ? job.log.join("\n") : job.state === "done" ? "Операция завершена." : "Готов к работе.";
+      log.scrollTop = log.scrollHeight;
+    }
+    ["#run-extract", "#run-convert", "#run-pack", "#add-tree-to-id-grid", "#extract-tree-valid"].forEach(selector => {
+      const element = $(selector);
+      if (element) element.disabled = !!job.running;
+    });
+    setText("#extract-tree-valid", job.running && job.name === "tree-extract-valid"
+      ? "Обработка ветки…" : "Обработать ветку → VehicleRes + ID");
+    setText("#run-extract", job.running && job.name === "extract" ? "Экстракция…" :
+      state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU");
+    setText("#run-pack", job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  УПАКОВАТЬ");
     const key = String(job.name) + ":" + String(job.state) + ":" + String(job.finished || "");
     if (job.state && !job.running && key !== state.jobKey) {
       state.jobKey = key;
