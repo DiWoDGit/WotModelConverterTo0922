@@ -335,13 +335,18 @@ def _filter_vehicle_name_sections(
             path = (*parents, name)
 
             if folded_name in {"allow", "deny"}:
+                original_names = (child.text or "").split()
                 kept = []
-                for vehicle_name in (child.text or "").split():
+                for vehicle_name in original_names:
                     if vehicle_name.casefold() in active_vehicle_names:
                         kept.append(vehicle_name)
                     else:
                         removed.append(("/".join(path), vehicle_name))
-                child.text = " ".join(kept) or None
+                if folded_name == "deny" and original_names and not kept:
+                    # An empty deny section is equivalent to no deny section.
+                    node.remove(child)
+                else:
+                    child.text = " ".join(kept) or None
                 continue
 
             allow_nodes = [
