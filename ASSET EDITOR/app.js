@@ -2210,12 +2210,6 @@ const MODULE_OPTIONAL_FIELDS = {
     });
     $("#pack-all-trees").addEventListener("click", async () => {
       try {
-        const status = await request("/api/status");
-        const count = status.converted;
-        if (!count) {
-          toast("В Converted нет конвертированных архивов.", "error");
-          return;
-        }
         if (!window.confirm("Добавить все ZIP из Converted в модульные каталоги и list.xml? Существующее содержимое res_mods будет сохранено и дополнено.")) return;
         await post("/api/run/pack-all-trees", {});
         toast("Упаковка всех деревьев запущена.", "success");

@@ -3229,7 +3229,7 @@ def _run_pack_all_trees() -> dict:
         raise ValueError("В Converted нет ZIP-архивов для упаковки")
 
     model_ids = [path.stem for path in archives]
-    _build_techtrees()
+    tech = _build_techtrees()
     with tempfile.TemporaryDirectory(prefix="wot_pack_all_trees_") as temporary:
         staging = Path(temporary) / "legacy_layout"
         staging.mkdir(parents=True, exist_ok=True)
@@ -3250,7 +3250,7 @@ def _run_pack_all_trees() -> dict:
     return {
         "convertedArchives": len(archives),
         "assembled": assembled,
-        "tree": tech if (tech := _build_techtrees()) else {},
+        "tree": tech,
         "packResult": result,
         "destination": str(destination),
     }
