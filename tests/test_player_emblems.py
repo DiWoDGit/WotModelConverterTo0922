@@ -2,6 +2,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -13,6 +14,7 @@ from modules.pack_engine import (
     _active_vehicle_names,
     _install_player_emblems,
     _install_vehicle_customizations,
+    _parse_xml,
 )
 
 
@@ -196,6 +198,25 @@ class PlayerEmblemVehicleFilterTests(unittest.TestCase):
                 self.assertIn(b"R95_Object_907", archive.read(
                     "scripts/item_defs/vehicles/ussr/customization.xml"
                 ))
+
+
+    def test_packed_xml_namespace_aliases_are_normalized(self):
+        readable = (
+            b'<?xml version="1.0" encoding="utf-8"?>'
+            b"<root>"
+            b"<xmlns:ussr>ussr</xmlns:ussr>"
+            b"<inscriptions><xmlns:usa>usa</xmlns:usa></inscriptions>"
+            b"</root>"
+        )
+        with patch(
+            "modules.xml_converter.unpack_xml_with_namespace_recovery",
+            return_value=(readable, "bigworld-packed-xml-unpacked"),
+        ):
+            root = _parse_xml(b"packed-xml-payload", "packed customization")
+
+        self.assertEqual(root.findtext("ussr"), "ussr")
+        self.assertEqual(root.findtext("inscriptions/usa"), "usa")
+        self.assertEqual([child.tag for child in list(root)], ["ussr", "inscriptions"])
 
 
 if __name__ == "__main__":

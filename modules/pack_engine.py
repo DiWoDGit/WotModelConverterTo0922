@@ -94,11 +94,7 @@ def _parse_xml(payload: bytes, description: str) -> ET.Element:
             from modules import xml_converter  # kept alongside this script in the converter project
 
             readable, _kind = xml_converter.unpack_xml_with_namespace_recovery(payload)
-            try:
-                return ET.fromstring(readable)
-            except ET.ParseError:
-                root, _recovered = xml_converter.parse_xml_with_namespace_recovery(readable)
-                return root
+            return xml_converter.parse_xml_document(readable)
         except Exception as second_error:
             raise ValueError(
                 f"cannot parse XML {description}: {first_error}; fallback: {second_error}"
