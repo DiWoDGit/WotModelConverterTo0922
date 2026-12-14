@@ -417,7 +417,8 @@ def _promote_shared_modules(destination: Path) -> None:
     references = xml_converter._component_refs_from_vehicle_config(vehicle_root)
     # Chassis and turrets are ID-only catalogues in 0.9.22. Their complete
     # definitions must remain inline in vehicle.xml.
-    shared_categories = {"engines", "guns", "radios", "fueltanks", "shells"}
+    # Shells use direct root records in 0.9.22; only these categories have <shared>.
+    shared_categories = {"engines", "guns", "radios", "fueltanks"}
     components_dir = destination / "components"
 
     for category in sorted(shared_categories):
