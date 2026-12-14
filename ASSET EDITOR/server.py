@@ -3482,7 +3482,9 @@ def _pack_prepare_preview() -> dict:
 
 def _run_prepare_pack(records: list[dict] | None = None) -> dict:
     records = list(records if records is not None else _assigned_pack_records())
+    print(f"[PREPARE] Старт подготовки list.xml: назначено архивов={len(records)}")
     if not records:
+        print("[PREPARE][ERROR] Таблицы ID пусты")
         raise ValueError("Таблицы ID пусты. Сначала назначьте машины в таблице 16×16.")
 
     unavailable = [
@@ -3490,6 +3492,11 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
         if item.get("stage") not in {"converted", "vehicle-res"} or not item.get("source")
     ]
     if unavailable:
+        for item in unavailable:
+            print(
+                f"[PREPARE][ERROR] {item.get('nation')}/ID {item.get('internalId')} "
+                f"{item.get('archiveId')}: {item.get('error') or 'архив отсутствует'}"
+            )
         details = "; ".join(
             f"{item.get('nation')}/{item.get('archiveId')}: {item.get('error') or 'архив отсутствует'}"
             for item in unavailable[:20]
@@ -3504,18 +3511,24 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
     source_inventory = []
     vehicle_res_inventory = []
 
-    for record in sorted(
+    ordered_records = sorted(
         records,
         key=lambda item: (
             str(item.get("nation") or "").casefold(),
             int(item.get("internalId") or 0),
             str(item.get("technicalId") or "").casefold(),
         ),
-    ):
+    )
+    for position, record in enumerate(ordered_records, 1):
         archive_id = _safe_id(record["archiveId"])
         technical_id = _safe_id(record["technicalId"])
         nation = str(record["nation"]).casefold()
         source_path = Path(record["source"])
+        print(
+            f"[PREPARE][{position}/{len(ordered_records)}] {nation} "
+            f"ID={record['internalId']} archive={archive_id} technical={technical_id} "
+            f"stage={record['stage']} source={source_path}"
+        )
 
         try:
             with zipfile.ZipFile(source_path, "r") as archive:
@@ -3528,12 +3541,14 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
                 list_member = _list_member(names, archive_id)
                 if not list_member:
                     missing_lists.append(archive_id)
+                    print(f"[PREPARE][ERROR] {archive_id}: list.xml не найден в архиве")
                     continue
 
                 list_root = _xml_root(archive.read(list_member))
                 entry = _vehicle_list_entry(list_root, archive_id)
                 if entry is None:
                     missing_lists.append(archive_id)
+                    print(f"[PREPARE][ERROR] {archive_id}: запись машины не найдена в {list_member}")
                     continue
 
                 entry = ET.fromstring(ET.tostring(entry, encoding="utf-8"))
@@ -3555,6 +3570,10 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
                     technical_id.casefold(),
                     entry,
                 ))
+                print(
+                    f"[PREPARE][OK] {archive_id}: {list_member} -> "
+                    f"{nation}/list.xml, game ID={record['internalId']}"
+                )
 
                 stat = source_path.stat()
                 source_info = {
@@ -3568,12 +3587,17 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
                 if record["stage"] == "vehicle-res":
                     vehicle_res_inventory.append(source_info)
         except (OSError, zipfile.BadZipFile, RuntimeError, KeyError, ValueError) as exc:
+            print(f"[PREPARE][ERROR] {archive_id}: {type(exc).__name__}: {exc}")
             skipped.append({
                 "id": archive_id,
                 "reason": f"{type(exc).__name__}: {exc}",
             })
 
     if missing_lists or skipped:
+        print(
+            f"[PREPARE][ERROR] подготовка остановлена: "
+            f"без list.xml={len(missing_lists)}, ошибок={len(skipped)}"
+        )
         details = []
         if missing_lists:
             details.append("нет list.xml: " + ", ".join(missing_lists))
@@ -3597,10 +3621,17 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
         ]
         # Rebuild from an empty list on every pack. The ID table is the
         # complete source: no legacy or previous Prepared entries may linger.
-        _prepared_list_path(nation).unlink(missing_ok=True)
+        target_path = _prepared_list_path(nation)
+        target_path.unlink(missing_ok=True)
+        print(f"[PREPARE][NATION] {nation} ({label}): записей={len(entries)} -> {target_path}")
         result = _merge_prepared_nation_list(nation, entries)
         result["name"] = label
         nation_results.append(result)
+        print(
+            f"[PREPARE][NATION][OK] {nation}: "
+            f"added={result.get('added', 0)}, updated={result.get('updated', 0)}, "
+            f"unchanged={result.get('unchanged', 0)}"
+        )
 
     prepared_archives = sum(len(values) for values in entries_by_nation.values())
     manifest = {
@@ -3623,15 +3654,32 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
     )
     temporary.replace(PREPARED_DIR / "manifest.json")
     print(
-        f"[PREPARE] ID table vehicles={len(records)}; "
-        f"national list entries={prepared_archives}"
+        f"[PREPARE][DONE] ID table vehicles={len(records)}; "
+        f"national list entries={prepared_archives}; "
+        f"manifest={PREPARED_DIR / 'manifest.json'}"
     )
     return manifest
 
 
 def _run_pack():
+    print("=" * 72)
+    print(f"[PACK][START] {time.strftime('%Y-%m-%d %H:%M:%S')} · запуск упаковки")
+    print(f"[PACK][PATH] Legacy client: {config.LEGACY_CLIENT_PATH}")
+    print(f"[PACK][PATH] res_mods: {config.LEGACY_RES_MODS_VERSION}")
+    print(f"[PACK][PATH] Converted: {config.CONVERTED_DIR}")
+    print(f"[PACK][PATH] VehicleRes: {VALIDATED_DIR}")
+    print(f"[PACK][PATH] old packages: {config.LEGACY_CLIENT_PATH / 'res' / 'packages'}")
+
     records = _assigned_pack_records()
+    print(f"[PACK][ID GRID] записей в таблицах всех наций: {len(records)}")
+    for item in records:
+        print(
+            f"[PACK][ASSIGNMENT] {item.get('nation')} · ID={item.get('internalId')} · "
+            f"archive={item.get('archiveId')} · technical={item.get('technicalId') or '—'} · "
+            f"stage={item.get('stage')} · source={item.get('source') or 'ОТСУТСТВУЕТ'}"
+        )
     if not records:
+        print("[PACK][ERROR] все таблицы ID пусты")
         raise ValueError("Таблицы ID пусты. Сначала назначьте машины в таблице 16×16.")
 
     unavailable = [
@@ -3639,13 +3687,24 @@ def _run_pack():
         if item.get("stage") not in {"converted", "vehicle-res"} or not item.get("source")
     ]
     if unavailable:
+        print(f"[PACK][ERROR] неподготовленных архивов: {len(unavailable)}")
+        for item in unavailable:
+            print(
+                f"[PACK][ERROR] {item.get('nation')}/ID {item.get('internalId')} "
+                f"{item.get('archiveId')}: {item.get('error') or 'архив отсутствует'}"
+            )
         details = "; ".join(
             f"{item.get('nation')}/{item.get('archiveId')}: {item.get('error') or 'архив отсутствует'}"
             for item in unavailable[:20]
         )
         raise ValueError("Не все машины из таблицы ID готовы к упаковке: " + details)
 
+    print("[PACK][STAGE 1/4] проверка источников завершена; подготовка национальных list.xml")
     prepared = _run_prepare_pack(records)
+    print(
+        f"[PACK][LISTS][OK] подготовлено записей={prepared.get('preparedArchives', 0)} "
+        f"по нациям={len(prepared.get('nations', []))}"
+    )
     archives = sorted(
         records,
         key=lambda item: (
@@ -3663,21 +3722,31 @@ def _run_pack():
     )
 
     pack_input_dir = config.OUTPUT_DIR / "PackInput"
+    print(f"[PACK][STAGE 2/4] подготовка входных архивов: {pack_input_dir}")
     if pack_input_dir.exists():
+        print(f"[PACK][CLEAN] удаляю предыдущий PackInput: {pack_input_dir}")
         shutil.rmtree(pack_input_dir)
     package_dir = pack_input_dir / "archives"
     package_dir.mkdir(parents=True, exist_ok=True)
     selected_csv = pack_input_dir / "selected.csv"
     try:
-        for record in archives:
+        for position, record in enumerate(archives, 1):
             source = Path(record["source"])
             archive_id = _safe_id(record["archiveId"])
-            shutil.copy2(source, package_dir / f"{archive_id}.zip")
+            target = package_dir / f"{archive_id}.zip"
+            shutil.copy2(source, target)
+            print(
+                f"[PACK][INPUT][{position}/{len(archives)}] {record['nation']} "
+                f"ID={record['internalId']} {archive_id}: {source.stat().st_size} bytes -> {target}"
+            )
 
         with selected_csv.open("w", encoding="utf-8", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(["model_id"])
             writer.writerows([[_safe_id(item["archiveId"])] for item in archives])
+        print(f"[PACK][INPUT][OK] selected.csv: {len(archives)} машин -> {selected_csv}")
+        print(f"[PACK][IDS] технических ID для записи в list.xml: {len(internal_ids)}")
+        print("[PACK][STAGE 3/4] запуск упаковщика legacy-ресурсов")
 
         result = packaging.pack_all(
             converted_dir=package_dir,
@@ -3689,16 +3758,26 @@ def _run_pack():
             check_sha=False,
             prepared_lists_dir=PREPARED_DIR / "scripts" / "item_defs" / "vehicles",
         )
+        print(f"[PACK][ENGINE][DONE] код результата: {result}")
     finally:
+        print(f"[PACK][CLEAN] удаляю рабочую папку PackInput: {pack_input_dir}")
         shutil.rmtree(pack_input_dir, ignore_errors=True)
 
-    return {
+    summary = {
         "packResult": result,
         "selectedArchives": len(archives),
         "convertedArchives": len(archives) - vehicle_res_count,
         "vehicleRes": vehicle_res_count,
         "preparedLists": prepared["preparedArchives"],
     }
+    print(
+        f"[PACK][DONE] архивов={summary['selectedArchives']} · "
+        f"Converted={summary['convertedArchives']} · VehicleRes={summary['vehicleRes']} · "
+        f"list.xml entries={summary['preparedLists']} · результат={summary['packResult']}"
+    )
+    print(f"[PACK][DESTINATION] {config.LEGACY_RES_MODS_VERSION}")
+    print("=" * 72)
+    return summary
 
 
 def _clear_asset_log() -> None:
@@ -3770,7 +3849,9 @@ def _start_job(name: str, operation) -> bool:
                 JOB["result"] = result
         except Exception as exc:
             logger.flush()
-            _append_log(f"{type(exc).__name__}: {exc}")
+            _append_log(f"[JOB][ERROR] {type(exc).__name__}: {exc}")
+            for trace_line in traceback.format_exc().rstrip().splitlines():
+                _append_log("[TRACE] " + trace_line)
             with LOCK:
                 JOB["state"] = "error"
                 JOB["error"] = f"{type(exc).__name__}: {exc}"
