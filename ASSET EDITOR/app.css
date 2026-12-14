@@ -789,3 +789,42 @@ p { color: var(--muted); line-height: 1.55; }
   .tech-mode-toggle { padding: 7px 8px; font-size: 9px; }
   .tech-board-panel > .panel-header { align-items: flex-start; }
 }
+
+
+/* Shared fixed-size operation console stays visible across all editor pages. */
+.app-console {
+  position: sticky;
+  bottom: 10px;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  height: 190px;
+  min-height: 190px;
+  max-height: 190px;
+  margin-top: 18px;
+  overflow: hidden;
+  background: rgba(18, 24, 32, .97);
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, .28);
+  backdrop-filter: blur(8px);
+}
+.app-console .panel-header {
+  flex: 0 0 43px;
+  min-height: 43px;
+  padding: 7px 14px;
+}
+.app-console .job-progress {
+  flex: 0 0 3px;
+}
+.app-console .job-log {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  padding: 8px 13px;
+  overflow: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.packing-destination-panel { margin-bottom: 14px; }
+.packing-destination-panel .destination-path { font-size: 11px; }
