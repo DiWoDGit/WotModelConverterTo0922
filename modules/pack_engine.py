@@ -284,12 +284,13 @@ def _active_vehicle_names(res_mods_version: Path) -> set[str]:
 
 def _filter_vehicle_name_sections(
     root: ET.Element, active_vehicle_names: set[str]
-) -> list[tuple[str, str]]:
-    """Remove unavailable vehicle references from player-emblem allow/deny sections."""
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """Remove unavailable vehicle references without making restricted groups unrestricted."""
     removed: list[tuple[str, str]] = []
+    removed_groups: list[str] = []
 
-    def visit(parent: ET.Element, parents: tuple[str, ...]) -> None:
-        for child in list(parent):
+    def filter_sections(node: ET.Element, parents: tuple[str, ...]) -> None:
+        for child in list(node):
             if not isinstance(child.tag, str):
                 continue
             name = _local_name(child.tag)
@@ -302,15 +303,36 @@ def _filter_vehicle_name_sections(
                     else:
                         removed.append((path, vehicle_name))
                 child.text = " ".join(kept) or None
-            visit(child, (*parents, name))
+            filter_sections(child, (*parents, name))
 
-    visit(root, ())
-    return removed
+    for group in list(root):
+        if not isinstance(group.tag, str):
+            continue
+        group_name = _local_name(group.tag)
+        allow_node = next(
+            (
+                child for child in list(group)
+                if isinstance(child.tag, str)
+                and _local_name(child.tag).casefold() == "allow"
+            ),
+            None,
+        )
+        had_allow_restriction = bool(
+            allow_node is not None and (allow_node.text or "").split()
+        )
+        filter_sections(group, (group_name,))
+        if had_allow_restriction and not (allow_node.text or "").split():
+            # In the client an empty allow set means "no restriction". Drop a
+            # group whose former allow-list contained only unavailable vehicles.
+            root.remove(group)
+            removed_groups.append(group_name)
+
+    return removed, removed_groups
 
 
 def _install_player_emblems(
     res_mods_version: Path, package_index: LegacyPackageIndex
-) -> list[tuple[str, str]]:
+) -> tuple[list[tuple[str, str]], list[str]]:
     """Install the legacy emblem catalogue with references limited to installed vehicles.
 
     The source is re-read from the selected 0.9.22 client packages on every run.
@@ -325,10 +347,10 @@ def _install_player_emblems(
 
     root = _parse_xml(payload, PLAYER_EMBLEMS_MEMBER)
     active_vehicle_names = _active_vehicle_names(res_mods_version)
-    removed = _filter_vehicle_name_sections(root, active_vehicle_names)
+    removed, removed_groups = _filter_vehicle_name_sections(root, active_vehicle_names)
     destination = Path(res_mods_version) / PLAYER_EMBLEMS_MEMBER
     _atomic_write(destination, _serialize_xml(root))
-    return removed
+    return removed, removed_groups
 
 
 # GNU gettext MO helpers. These preserve all existing singular messages.
@@ -1679,14 +1701,21 @@ def run(
     # The client resolves every name during startup, so remove restrictions for
     # vehicles that are not present in the final national list.xml files.
     try:
-        removed_emblem_vehicles = _install_player_emblems(RES_MODS_VERSION, package_index)
+        removed_emblem_vehicles, removed_emblem_groups = _install_player_emblems(
+            RES_MODS_VERSION, package_index
+        )
         print(
             f"[PLAYER EMBLEMS] installed legacy catalogue; "
-            f"removed {len(removed_emblem_vehicles)} unavailable vehicle references"
+            f"removed {len(removed_emblem_vehicles)} unavailable vehicle references "
+            f"and {len(removed_emblem_groups)} fully restricted groups"
         )
         for section_path, vehicle_name in removed_emblem_vehicles:
             print(
                 f"[PLAYER EMBLEMS] removed {vehicle_name} from {section_path}"
+            )
+        for group_name in removed_emblem_groups:
+            print(
+                f"[PLAYER EMBLEMS] removed {group_name}: no allowed vehicles remain"
             )
     except Exception as exc:
         failures += 1
