@@ -1,620 +1,1128 @@
+<?xml version='1.0' encoding='utf-8'?>
 <ussr-tree.xml>
-  <settings>	normal	</settings>
-  <grid>	grid_1	  <rows>	11	</rows>
-    <columns>	13	</columns>
-  </grid>
-  <nodes>
-    <R11_MS-1>
-      <row>	1	</row>
-      <column>	1	</column>
-      <lines>
-        <R10_AT-1></R10_AT-1>
-        <R08_BT-2></R08_BT-2>
-        <R09_T-26></R09_T-26>
-        <R16_SU-18></R16_SU-18>
-        <R42_T-60></R42_T-60>
-      </lines>
-    </R11_MS-1>
-    <R10_AT-1>
-      <row>	2	</row>
-      <column>	2	</column>
-      <lines>
-        <R24_SU-76></R24_SU-76>
-      </lines>
-    </R10_AT-1>
-    <R08_BT-2>
-      <row>	3	</row>
-      <column>	2	</column>
-      <lines>
-        <R03_BT-7></R03_BT-7>
-      </lines>
-    </R08_BT-2>
-    <R42_T-60>
-      <row>	4	</row>
-      <column>	2	</column>
-      <lines>
-        <R43_T-70></R43_T-70>
-      </lines>
-    </R42_T-60>
-    <R84_Tetrarch_LL>
-      <row>	5	</row>
-      <column>	2	</column>
-    </R84_Tetrarch_LL>
-    <R09_T-26>
-      <row>	8	</row>
-      <column>	2	</column>
-      <lines>
-        <R22_T-46></R22_T-46>
-      </lines>
-    </R09_T-26>
-    <R16_SU-18>
-      <row>	11	</row>
-      <column>	2	</column>
-      <lines>
-        <R66_SU-26></R66_SU-26>
-      </lines>
-    </R16_SU-18>
-    <R24_SU-76>
-      <row>	2	</row>
-      <column>	3	</column>
-      <lines>
-        <R25_GAZ-74b></R25_GAZ-74b>
-      </lines>
-    </R24_SU-76>
-    <R03_BT-7>
-      <row>	3	</row>
-      <column>	3	</column>
-      <lines>
-        <R12_A-20></R12_A-20>
-      </lines>
-    </R03_BT-7>
-    <R43_T-70>
-      <row>	4	</row>
-      <column>	3	</column>
-      <lines>
-        <R44_T80></R44_T80>
-      </lines>
-    </R43_T-70>
-    <R56_T-127>
-      <row>	9	</row>
-      <column>	3	</column>
-    </R56_T-127>
-    <R50_SU76I>
-      <row>	5	</row>
-      <column>	3	</column>
-    </R50_SU76I>
-    <R105_BT_7A>
-      <row>	6	</row>
-      <column>	3	</column>
-    </R105_BT_7A>
-    <R86_LTP>
-      <row>	7	</row>
-      <column>	3	</column>
-    </R86_LTP>
-    <R22_T-46>
-      <row>	8	</row>
-      <column>	3	</column>
-      <lines>
-        <R06_T-28></R06_T-28>
-      </lines>
-    </R22_T-46>
-    <R66_SU-26>
-      <row>	11	</row>
-      <column>	3	</column>
-      <lines>
-        <R14_SU-5></R14_SU-5>
-      </lines>
-    </R66_SU-26>
-    <R25_GAZ-74b>
-      <row>	2	</row>
-      <column>	4	</column>
-      <lines>
-        <R02_SU-85></R02_SU-85>
-      </lines>
-    </R25_GAZ-74b>
-    <R12_A-20>
-      <row>	3	</row>
-      <column>	4	</column>
-      <lines>
-        <R41_T-50></R41_T-50>
+    <settings>	normal	</settings>
+    <grid>	grid_1	  <rows>11</rows>
+        <columns>13</columns>
+    </grid>
+    <nodes>
+        <R11_MS-1>
+            <row>1</row>
+            <column>1</column>
+            <lines>
+                <R10_AT-1 />
+                <R08_BT-2 />
+                <R09_T-26 />
+                <R16_SU-18 />
+                <R42_T-60 />
+            </lines>
+        </R11_MS-1>
+        <R10_AT-1>
+            <row>2</row>
+            <column>2</column>
+            <lines>
+                <R24_SU-76 />
+            </lines>
+        </R10_AT-1>
+        <R08_BT-2>
+            <row>3</row>
+            <column>2</column>
+            <lines>
+                <R03_BT-7 />
+            </lines>
+        </R08_BT-2>
+        <R42_T-60>
+            <row>4</row>
+            <column>2</column>
+            <lines>
+                <R43_T-70 />
+            </lines>
+        </R42_T-60>
+        <R84_Tetrarch_LL>
+            <row>5</row>
+            <column>2</column>
+        </R84_Tetrarch_LL>
+        <R09_T-26>
+            <row>8</row>
+            <column>2</column>
+            <lines>
+                <R22_T-46 />
+            </lines>
+        </R09_T-26>
+        <R16_SU-18>
+            <row>11</row>
+            <column>2</column>
+            <lines>
+                <R66_SU-26 />
+            </lines>
+        </R16_SU-18>
+        <R24_SU-76>
+            <row>2</row>
+            <column>3</column>
+            <lines>
+                <R25_GAZ-74b />
+            </lines>
+        </R24_SU-76>
+        <R03_BT-7>
+            <row>3</row>
+            <column>3</column>
+            <lines>
+                <R12_A-20 />
+            </lines>
+        </R03_BT-7>
+        <R43_T-70>
+            <row>4</row>
+            <column>3</column>
+            <lines>
+                <R44_T80 />
+            </lines>
+        </R43_T-70>
+        <R56_T-127>
+            <row>9</row>
+            <column>3</column>
+        </R56_T-127>
+        <R50_SU76I>
+            <row>5</row>
+            <column>3</column>
+        </R50_SU76I>
+        <R105_BT_7A>
+            <row>6</row>
+            <column>3</column>
+        </R105_BT_7A>
+        <R86_LTP>
+            <row>7</row>
+            <column>3</column>
+        </R86_LTP>
+        <R22_T-46>
+            <row>8</row>
+            <column>3</column>
+            <lines>
+                <R06_T-28 />
+            </lines>
+        </R22_T-46>
+        <R66_SU-26>
+            <row>11</row>
+            <column>3</column>
+            <lines>
+                <R14_SU-5 />
+            </lines>
+        </R66_SU-26>
+        <R25_GAZ-74b>
+            <row>2</row>
+            <column>4</column>
+            <lines>
+                <R02_SU-85 />
+            </lines>
+        </R25_GAZ-74b>
+        <R12_A-20>
+            <row>3</row>
+            <column>4</column>
+            <lines>
+                <R41_T-50 />
+                <R04_T-34 />
+            </lines>
+        </R12_A-20>
+        <R44_T80>
+            <row>4</row>
+            <column>4</column>
+            <lines>
+                <R04_T-34 />
+            </lines>
+        </R44_T80>
+        <R31_Valentine_LL>
+            <row>9</row>
+            <column>4</column>
+        </R31_Valentine_LL>
+        <R118_T28_F30>
+            <row>6</row>
+            <column>4</column>
+        </R118_T28_F30>
+        <R06_T-28>
+            <row>8</row>
+            <column>4</column>
+            <lines>
+                <R80_KV1 />
+            </lines>
+        </R06_T-28>
+        <R14_SU-5>
+            <row>11</row>
+            <column>4</column>
+            <lines>
+                <R100_SU122A />
+            </lines>
+        </R14_SU-5>
+        <R78_SU_85I>
+            <row>1</row>
+            <column>5</column>
+        </R78_SU_85I>
+        <R02_SU-85>
+            <row>2</row>
+            <column>5</column>
+            <lines>
+                <R17_SU-100 />
+            </lines>
+        </R02_SU-85>
+        <R41_T-50>
+            <row>3</row>
+            <column>5</column>
+            <lines>
+                <R101_MT25 />
+            </lines>
+        </R41_T-50>
         <R04_T-34>
-          <line>	H_Diag	</line>
+            <row>4</row>
+            <column>5</column>
+            <lines>
+                <R07_T-34-85 />
+                <R57_A43 />
+                <R101_MT25 />
+            </lines>
         </R04_T-34>
-      </lines>
-    </R12_A-20>
-    <R44_T80>
-      <row>	4	</row>
-      <column>	4	</column>
-      <lines>
-        <R04_T-34></R04_T-34>
-      </lines>
-    </R44_T80>
-    <R31_Valentine_LL>
-      <row>	9	</row>
-      <column>	4	</column>
-    </R31_Valentine_LL>
-    <R118_T28_F30>
-      <row>	6	</row>
-      <column>	4	</column>
-    </R118_T28_F30>
-    <R06_T-28>
-      <row>	8	</row>
-      <column>	4	</column>
-      <lines>
-        <R80_KV1></R80_KV1>
-      </lines>
-    </R06_T-28>
-    <R14_SU-5>
-      <row>	11	</row>
-      <column>	4	</column>
-      <lines>
-        <R100_SU122A></R100_SU122A>
-      </lines>
-    </R14_SU-5>
-    <R78_SU_85I>
-      <row>	1	</row>
-      <column>	5	</column>
-    </R78_SU_85I>
-    <R02_SU-85>
-      <row>	2	</row>
-      <column>	5	</column>
-      <lines>
-        <R17_SU-100></R17_SU-100>
-      </lines>
-    </R02_SU-85>
-    <R41_T-50>
-      <row>	3	</row>
-      <column>	5	</column>
-      <lines>
-        <R101_MT25></R101_MT25>
-      </lines>
-    </R41_T-50>
-    <R04_T-34>
-      <row>	4	</row>
-      <column>	5	</column>
-      <lines>
-        <R07_T-34-85></R07_T-34-85>
-        <R57_A43>
-          <line>	H_Diag	</line>
-        </R57_A43>
-        <R101_MT25>
-          <line>	H_Diag	</line>
-          <inPin>	BL	</inPin>
-        </R101_MT25>
-      </lines>
-    </R04_T-34>
-    <R32_Matilda_II_LL>
-      <row>	5	</row>
-      <column>	5	</column>
-    </R32_Matilda_II_LL>
-    <R13_KV-1s>
-      <row>	7	</row>
-      <column>	5	</column>
-      <lines>
-        <R106_KV85></R106_KV85>
-      </lines>
-    </R13_KV-1s>
-    <R80_KV1>
-      <row>	8	</row>
-      <column>	5	</column>
-      <lines>
+        <R32_Matilda_II_LL>
+            <row>5</row>
+            <column>5</column>
+        </R32_Matilda_II_LL>
         <R13_KV-1s>
-          <line>	vertical	</line>
+            <row>7</row>
+            <column>5</column>
+            <lines>
+                <R106_KV85 />
+            </lines>
         </R13_KV-1s>
-        <R72_T150></R72_T150>
-        <R77_KV2>
-          <line>	H_Diag	</line>
-        </R77_KV2>
-      </lines>
-    </R80_KV1>
-    <R33_Churchill_LL>
-      <row>	9	</row>
-      <column>	5	</column>
-    </R33_Churchill_LL>
-    <R100_SU122A>
-      <row>	11	</row>
-      <column>	5	</column>
-      <lines>
-        <R26_SU-8></R26_SU-8>
-      </lines>
-    </R100_SU122A>
-    <R49_SU100Y>
-      <row>	1	</row>
-      <column>	6	</column>
-    </R49_SU100Y>
-    <R17_SU-100>
-      <row>	2	</row>
-      <column>	6	</column>
-      <lines>
-        <R18_SU-152>
-          <line>	H_Diag_2C	</line>
-          <inPin>	BL	</inPin>
-        </R18_SU-152>
-        <R74_SU100M1></R74_SU100M1>
-      </lines>
-    </R17_SU-100>
-    <R101_MT25>
-      <row>	3	</row>
-      <column>	6	</column>
-      <lines>
-        <R131_Tank_Gavalov></R131_Tank_Gavalov>
-      </lines>
-    </R101_MT25>
-    <R07_T-34-85>
-      <row>	4	</row>
-      <column>	6	</column>
-      <lines>
-        <R23_T-43></R23_T-43>
-      </lines>
-    </R07_T-34-85>
-    <R57_A43>
-      <row>	5	</row>
-      <column>	6	</column>
-      <lines>
-        <R59_A44></R59_A44>
-        <R46_KV-13>
-          <line>	H_Diag	</line>
-        </R46_KV-13>
-      </lines>
-    </R57_A43>
-    <R114_Object_244>
-      <row>	6	</row>
-      <column>	6	</column>
-    </R114_Object_244>
-    <R106_KV85>
-      <row>	7	</row>
-      <column>	6	</column>
-      <lines>
-        <R01_IS></R01_IS>
-        <R46_KV-13>
-          <line>	H_Diag	</line>
-          <inPin>	BL	</inPin>
-        </R46_KV-13>
-      </lines>
-    </R106_KV85>
-    <R72_T150>
-      <row>	8	</row>
-      <column>	6	</column>
-      <lines>
-        <R39_KV-3>
-          <line>	H_Diag_2C	</line>
-        </R39_KV-3>
-      </lines>
-    </R72_T150>
-    <R77_KV2>
-      <row>	9	</row>
-      <column>	6	</column>
-      <lines>
-        <R15_S-51>
-          <line>	H_Diag_2C	</line>
-        </R15_S-51>
+        <R80_KV1>
+            <row>8</row>
+            <column>5</column>
+            <lines>
+                <R13_KV-1s />
+                <R72_T150 />
+                <R77_KV2 />
+            </lines>
+        </R80_KV1>
+        <R33_Churchill_LL>
+            <row>9</row>
+            <column>5</column>
+        </R33_Churchill_LL>
+        <R100_SU122A>
+            <row>11</row>
+            <column>5</column>
+            <lines>
+                <R26_SU-8 />
+            </lines>
+        </R100_SU122A>
+        <R49_SU100Y>
+            <row>1</row>
+            <column>6</column>
+        </R49_SU100Y>
+        <R17_SU-100>
+            <row>2</row>
+            <column>6</column>
+            <lines>
+                <R18_SU-152 />
+                <R74_SU100M1 />
+            </lines>
+        </R17_SU-100>
+        <R101_MT25>
+            <row>3</row>
+            <column>6</column>
+            <lines>
+                <R131_Tank_Gavalov />
+            </lines>
+        </R101_MT25>
+        <R07_T-34-85>
+            <row>4</row>
+            <column>6</column>
+            <lines>
+                <R23_T-43 />
+            </lines>
+        </R07_T-34-85>
+        <R57_A43>
+            <row>5</row>
+            <column>6</column>
+            <lines>
+                <R59_A44 />
+                <R46_KV-13 />
+            </lines>
+        </R57_A43>
+        <R114_Object_244>
+            <row>6</row>
+            <column>6</column>
+        </R114_Object_244>
+        <R106_KV85>
+            <row>7</row>
+            <column>6</column>
+            <lines>
+                <R01_IS />
+                <R46_KV-13 />
+            </lines>
+        </R106_KV85>
         <R72_T150>
-          <line>	vertical	</line>
+            <row>8</row>
+            <column>6</column>
+            <lines>
+                <R39_KV-3 />
+            </lines>
         </R72_T150>
-      </lines>
-    </R77_KV2>
-    <R26_SU-8>
-      <row>	11	</row>
-      <column>	6	</column>
-      <lines>
-        <R91_SU14_1></R91_SU14_1>
-      </lines>
-    </R26_SU-8>
-    <R18_SU-152>
-      <row>	1	</row>
-      <column>	8	</column>
-      <lines>
-        <R47_ISU-152></R47_ISU-152>
-      </lines>
-    </R18_SU-152>
-    <R74_SU100M1>
-      <row>	2	</row>
-      <column>	8	</column>
-      <lines>
-        <R58_SU-101></R58_SU-101>
-      </lines>
-    </R74_SU100M1>
-    <R131_Tank_Gavalov>
-      <row>	3	</row>
-      <column>	7	</column>
-      <lines>
-        <R107_LTB></R107_LTB>
-      </lines>
-    </R131_Tank_Gavalov>
-    <R23_T-43>
-      <row>	4	</row>
-      <column>	7	</column>
-      <lines>
-        <R20_T-44></R20_T-44>
-      </lines>
-    </R23_T-43>
-    <R59_A44>
-      <row>	5	</row>
-      <column>	7	</column>
-      <lines>
-        <R60_Object416></R60_Object416>
-      </lines>
-    </R59_A44>
-    <R46_KV-13>
-      <row>	6	</row>
-      <column>	7	</column>
-      <lines>
+        <R77_KV2>
+            <row>9</row>
+            <column>6</column>
+            <lines>
+                <R15_S-51 />
+                <R72_T150 />
+            </lines>
+        </R77_KV2>
+        <R26_SU-8>
+            <row>11</row>
+            <column>6</column>
+            <lines>
+                <R91_SU14_1 />
+            </lines>
+        </R26_SU-8>
+        <R18_SU-152>
+            <row>1</row>
+            <column>8</column>
+            <lines>
+                <R47_ISU-152 />
+            </lines>
+        </R18_SU-152>
+        <R74_SU100M1>
+            <row>2</row>
+            <column>8</column>
+            <lines>
+                <R58_SU-101 />
+            </lines>
+        </R74_SU100M1>
+        <R131_Tank_Gavalov>
+            <row>3</row>
+            <column>7</column>
+            <lines>
+                <R107_LTB />
+            </lines>
+        </R131_Tank_Gavalov>
+        <R23_T-43>
+            <row>4</row>
+            <column>7</column>
+            <lines>
+                <R20_T-44 />
+            </lines>
+        </R23_T-43>
         <R59_A44>
-          <line>	vertical	</line>
+            <row>5</row>
+            <column>7</column>
+            <lines>
+                <R60_Object416 />
+            </lines>
         </R59_A44>
+        <R46_KV-13>
+            <row>6</row>
+            <column>7</column>
+            <lines>
+                <R59_A44 />
+                <R01_IS />
+            </lines>
+        </R46_KV-13>
+        <R39_KV-3>
+            <row>9</row>
+            <column>8</column>
+            <lines>
+                <R73_KV4 />
+            </lines>
+        </R39_KV-3>
         <R01_IS>
-          <line>	H_Diag	</line>
+            <row>7</row>
+            <column>8</column>
+            <lines>
+                <R19_IS-3 />
+                <R139_IS_2_Sh />
+            </lines>
         </R01_IS>
-      </lines>
-    </R46_KV-13>
-    <R39_KV-3>
-      <row>	9	</row>
-      <column>	8	</column>
-      <lines>
-        <R73_KV4>
-          <line>	H_Diag_2C	</line>
-        </R73_KV4>
-      </lines>
-    </R39_KV-3>
-    <R01_IS>
-      <row>	7	</row>
-      <column>	8	</column>
-      <lines>
+        <R15_S-51>
+            <row>10</row>
+            <column>8</column>
+            <lines>
+                <R27_SU-14 />
+            </lines>
+        </R15_S-51>
+        <R98_T44_85>
+            <row>6</row>
+            <column>8</column>
+        </R98_T44_85>
+        <R91_SU14_1>
+            <row>11</row>
+            <column>8</column>
+            <lines>
+                <R27_SU-14 />
+            </lines>
+        </R91_SU14_1>
+        <R89_SU122_44>
+            <row>10</row>
+            <column>7</column>
+        </R89_SU122_44>
+        <R47_ISU-152>
+            <row>1</row>
+            <column>10</column>
+            <lines>
+                <R53_Object_704 />
+            </lines>
+        </R47_ISU-152>
+        <R58_SU-101>
+            <row>2</row>
+            <column>10</column>
+            <lines>
+                <R93_Object263 />
+            </lines>
+        </R58_SU-101>
+        <R107_LTB>
+            <row>3</row>
+            <column>10</column>
+            <lines>
+                <R109_T54S />
+                <R40_T-54 />
+            </lines>
+        </R107_LTB>
+        <R20_T-44>
+            <row>4</row>
+            <column>10</column>
+            <lines>
+                <R40_T-54 />
+                <R96_Object_430 />
+            </lines>
+        </R20_T-44>
+        <R60_Object416>
+            <row>5</row>
+            <column>9</column>
+            <lines>
+                <R104_Object_430_II />
+            </lines>
+        </R60_Object416>
+        <R112_T54_45>
+            <row>6</row>
+            <column>9</column>
+        </R112_T54_45>
+        <R54_KV-5>
+            <row>6</row>
+            <column>10</column>
+        </R54_KV-5>
+        <R139_IS_2_Sh>
+            <row>	7	</row>
+            <column>	10	</column>
+            <lines>
+                <R153_Object_705 />
+            </lines>
+        </R139_IS_2_Sh>
+        <R61_Object252>
+            <row>8</row>
+            <column>9</column>
+        </R61_Object252>
         <R19_IS-3>
-          <line>	H_Diag_2C	</line>
+            <row>8</row>
+            <column>10</column>
+            <lines>
+                <R151_Object_257_2 />
+                <R81_IS8 />
+            </lines>
         </R19_IS-3>
-        <R139_IS_2_Sh></R139_IS_2_Sh>
-      </lines>
-    </R01_IS>
-    <R15_S-51>
-      <row>	10	</row>
-      <column>	8	</column>
-      <lines>
+        <R121_KV4_KTT>
+            <row>9</row>
+            <column>10</column>
+        </R121_KV4_KTT>
+        <R111_ISU130>
+            <row>10</row>
+            <column>9</column>
+        </R111_ISU130>
+        <R73_KV4>
+            <row>10</row>
+            <column>10</column>
+            <lines>
+                <R63_ST_I />
+            </lines>
+        </R73_KV4>
         <R27_SU-14>
-          <line>	H_Diag	</line>
+            <row>11</row>
+            <column>9</column>
+            <lines>
+                <R51_Object_212 />
+            </lines>
         </R27_SU-14>
-      </lines>
-    </R15_S-51>
-    <R98_T44_85>
-      <row>	6	</row>
-      <column>	8	</column>
-    </R98_T44_85>
-    <R91_SU14_1>
-      <row>	11	</row>
-      <column>	8	</column>
-      <lines>
-        <R27_SU-14></R27_SU-14>
-      </lines>
-    </R91_SU14_1>
-    <R89_SU122_44>
-      <row>	10	</row>
-      <column>	7	</column>
-    </R89_SU122_44>
-    <R47_ISU-152>
-      <row>	1	</row>
-      <column>	10	</column>
-      <lines>
-        <R53_Object_704></R53_Object_704>
-      </lines>
-    </R47_ISU-152>
-    <R58_SU-101>
-      <row>	2	</row>
-      <column>	10	</column>
-      <lines>
-        <R93_Object263></R93_Object263>
-      </lines>
-    </R58_SU-101>
-    <R107_LTB>
-      <row>	3	</row>
-      <column>	10	</column>
-      <lines>
-        <R109_T54S></R109_T54S>
+        <R53_Object_704>
+            <row>1</row>
+            <column>11</column>
+            <lines>
+                <R88_Object268 />
+            </lines>
+        </R53_Object_704>
+        <R93_Object263>
+            <row>2</row>
+            <column>11</column>
+            <lines>
+                <R149_Object_268_4 />
+            </lines>
+        </R93_Object263>
+        <R109_T54S>
+            <row>3</row>
+            <column>11</column>
+            <lines>
+                <R132_VNII_100LT />
+            </lines>
+        </R109_T54S>
         <R40_T-54>
-          <line>	H_Diag	</line>
+            <row>4</row>
+            <column>11</column>
+            <lines>
+                <R87_T62A />
+                <R97_Object_140 />
+            </lines>
         </R40_T-54>
-      </lines>
-    </R107_LTB>
-    <R20_T-44>
-      <row>	4	</row>
-      <column>	10	</column>
-      <lines>
-        <R40_T-54></R40_T-54>
         <R96_Object_430>
-          <line>	H_Diag	</line>
+            <row>5</row>
+            <column>11</column>
+            <lines>
+                <R148_Object_430_U />
+            </lines>
         </R96_Object_430>
-      </lines>
-    </R20_T-44>
-    <R60_Object416>
-      <row>	5	</row>
-      <column>	9	</column>
-      <lines>
         <R104_Object_430_II>
-          <line>	H_Diag_2C	</line>
+            <row>6</row>
+            <column>11</column>
+            <lines>
+                <R144_K_91 />
+            </lines>
         </R104_Object_430_II>
-      </lines>
-    </R60_Object416>
-    <R112_T54_45>
-      <row>	6	</row>
-      <column>	9	</column>
-    </R112_T54_45>
-    <R54_KV-5>
-      <row>	6	</row>
-      <column>	10	</column>
-    </R54_KV-5>
-    <R139_IS_2_Sh>
-      <row>	7	</row>
-      <column>	10	</column>
-      <lines>
-        <R153_Object_705></R153_Object_705>
-      </lines>
-    </R139_IS_2_Sh>
-    <R61_Object252>
-      <row>	8	</row>
-      <column>	9	</column>
-    </R61_Object252>
-    <R19_IS-3>
-      <row>	8	</row>
-      <column>	10	</column>
-      <lines>
-        <R151_Object_257_2></R151_Object_257_2>
+        <R153_Object_705>
+            <row>7</row>
+            <column>11</column>
+            <lines>
+                <R145_Object_705_A />
+            </lines>
+        </R153_Object_705>
+        <R151_Object_257_2>
+            <row>8</row>
+            <column>11</column>
+            <lines>
+                <R45_IS-7 />
+            </lines>
+        </R151_Object_257_2>
         <R81_IS8>
-          <line>	H_Diag	</line>
+            <row>9</row>
+            <column>11</column>
+            <lines>
+                <R155_Object_277 />
+            </lines>
         </R81_IS8>
-      </lines>
-    </R19_IS-3>
-    <R121_KV4_KTT>
-      <row>	9	</row>
-      <column>	10	</column>
-    </R121_KV4_KTT>
-    <R111_ISU130>
-      <row>	10	</row>
-      <column>	9	</column>
-    </R111_ISU130>
-    <R73_KV4>
-      <row>	10	</row>
-      <column>	10	</column>
-      <lines>
-        <R63_ST_I></R63_ST_I>
-      </lines>
-    </R73_KV4>
-    <R27_SU-14>
-      <row>	11	</row>
-      <column>	9	</column>
-      <lines>
-        <R51_Object_212></R51_Object_212>
-      </lines>
-    </R27_SU-14>
-    <R53_Object_704>
-      <row>	1	</row>
-      <column>	11	</column>
-      <lines>
-        <R88_Object268></R88_Object268>
-      </lines>
-    </R53_Object_704>
-    <R93_Object263>
-      <row>	2	</row>
-      <column>	11	</column>
-      <lines>
-        <R149_Object_268_4></R149_Object_268_4>
-      </lines>
-    </R93_Object263>
-    <R109_T54S>
-      <row>	3	</row>
-      <column>	11	</column>
-      <lines>
-        <R132_VNII_100LT></R132_VNII_100LT>
-      </lines>
-    </R109_T54S>
-    <R40_T-54>
-      <row>	4	</row>
-      <column>	11	</column>
-      <lines>
-        <R87_T62A></R87_T62A>
+        <R63_ST_I>
+            <row>10</row>
+            <column>11</column>
+            <lines>
+                <R90_IS_4M />
+            </lines>
+        </R63_ST_I>
+        <R51_Object_212>
+            <row>11</row>
+            <column>11</column>
+            <lines>
+                <R52_Object_261 />
+            </lines>
+        </R51_Object_212>
+        <R88_Object268>
+            <row>1</row>
+            <column>13</column>
+        </R88_Object268>
+        <R149_Object_268_4>
+            <row>2</row>
+            <column>13</column>
+        </R149_Object_268_4>
+        <R132_VNII_100LT>
+            <row>3</row>
+            <column>12</column>
+        </R132_VNII_100LT>
+        <R87_T62A>
+            <row>4</row>
+            <column>13</column>
+        </R87_T62A>
         <R97_Object_140>
-          <line>	H_Diag_2C	</line>
+            <row>5</row>
+            <column>13</column>
         </R97_Object_140>
-      </lines>
-    </R40_T-54>
-    <R96_Object_430>
-      <row>	5	</row>
-      <column>	11	</column>
-      <lines>
-        <R148_Object_430_U></R148_Object_430_U>
-      </lines>
-    </R96_Object_430>
-    <R104_Object_430_II>
-      <row>	6	</row>
-      <column>	11	</column>
-      <lines>
-        <R144_K_91></R144_K_91>
-      </lines>
-    </R104_Object_430_II>
-    <R153_Object_705>
-      <row>	7	</row>
-      <column>	11	</column>
-      <lines>
-        <R145_Object_705_A></R145_Object_705_A>
-      </lines>
-    </R153_Object_705>
-    <R151_Object_257_2>
-      <row>	8	</row>
-      <column>	11	</column>
-      <lines>
-        <R45_IS-7></R45_IS-7>
-      </lines>
-    </R151_Object_257_2>
-    <R81_IS8>
-      <row>	9	</row>
-      <column>	11	</column>
-      <lines>
-        <R155_Object_277></R155_Object_277>
-      </lines>
-    </R81_IS8>
-    <R63_ST_I>
-      <row>	10	</row>
-      <column>	11	</column>
-      <lines>
-        <R90_IS_4M></R90_IS_4M>
-      </lines>
-    </R63_ST_I>
-    <R51_Object_212>
-      <row>	11	</row>
-      <column>	11	</column>
-      <lines>
-        <R52_Object_261></R52_Object_261>
-      </lines>
-    </R51_Object_212>
-    <R88_Object268>
-      <row>	1	</row>
-      <column>	13	</column>
-    </R88_Object268>
-    <R149_Object_268_4>
-      <row>	2	</row>
-      <column>	13	</column>
-    </R149_Object_268_4>
-    <R132_VNII_100LT>
-      <row>	3	</row>
-      <column>	12	</column>
-    </R132_VNII_100LT>
-    <R87_T62A>
-      <row>	4	</row>
-      <column>	13	</column>
-    </R87_T62A>
-    <R97_Object_140>
-      <row>	5	</row>
-      <column>	13	</column>
-    </R97_Object_140>
-    <R148_Object_430_U>
-      <row>	5	</row>
-      <column>	12	</column>
-    </R148_Object_430_U>
-    <R144_K_91>
-      <row>	6	</row>
-      <column>	12	</column>
-    </R144_K_91>
-    <R145_Object_705_A>
-      <row>	7	</row>
-      <column>	13	</column>
-    </R145_Object_705_A>
-    <R45_IS-7>
-      <row>	8	</row>
-      <column>	13	</column>
-    </R45_IS-7>
-    <R155_Object_277>
-      <row>	9	</row>
-      <column>	12	</column>
-    </R155_Object_277>
-    <R129_Object_257>
-      <row>	9	</row>
-      <column>	13	</column>
-    </R129_Object_257>
-    <R90_IS_4M>
-      <row>	10	</row>
-      <column>	13	</column>
-    </R90_IS_4M>
-    <R52_Object_261>
-      <row>	11	</row>
-      <column>	12	</column>
-    </R52_Object_261>
-  </nodes>
+        <R148_Object_430_U>
+            <row>5</row>
+            <column>12</column>
+        </R148_Object_430_U>
+        <R144_K_91>
+            <row>6</row>
+            <column>12</column>
+        </R144_K_91>
+        <R145_Object_705_A>
+            <row>7</row>
+            <column>13</column>
+        </R145_Object_705_A>
+        <R45_IS-7>
+            <row>8</row>
+            <column>13</column>
+        </R45_IS-7>
+        <R155_Object_277>
+            <row>9</row>
+            <column>12</column>
+        </R155_Object_277>
+        <R129_Object_257>
+            <row>9</row>
+            <column>13</column>
+        </R129_Object_257>
+        <R90_IS_4M>
+            <row>10</row>
+            <column>13</column>
+        </R90_IS_4M>
+        <R52_Object_261>
+            <row>11</row>
+            <column>12</column>
+        </R52_Object_261>
+        <Announcement_MT>
+            <row>6</row>
+            <column>12</column>
+        </Announcement_MT>
+        <Announcement_HT>
+            <row>9</row>
+            <column>12</column>
+        </Announcement_HT>
+        <R230_Maus>
+            <row>9</row>
+            <column>1</column>
+        </R230_Maus>
+        <R239_ST_Molot>
+            <row>9</row>
+            <column>1</column>
+        </R239_ST_Molot>
+        <R00_Baloon>
+            <row>10</row>
+            <column>1</column>
+        </R00_Baloon>
+        <R219_Waffentrager_E100_Gold>
+            <row>10</row>
+            <column>1</column>
+        </R219_Waffentrager_E100_Gold>
+        <R241_T_34_100>
+            <row>7</row>
+            <column>1</column>
+        </R241_T_34_100>
+        <R174_BT-5>
+            <row>3</row>
+            <column>1</column>
+        </R174_BT-5>
+        <R163_SU_122>
+            <row>6</row>
+            <column>1</column>
+        </R163_SU_122>
+        <R71_IS_2B>
+            <row>7</row>
+            <column>1</column>
+        </R71_IS_2B>
+        <R192_K_2>
+            <row>8</row>
+            <column>1</column>
+        </R192_K_2>
+        <R178_Object_780>
+            <row>10</row>
+            <column>1</column>
+        </R178_Object_780>
+        <R185_T_34_L_11_1941>
+            <row>4</row>
+            <column>1</column>
+        </R185_T_34_L_11_1941>
+        <R248_T44_Storm>
+            <row>8</row>
+            <column>1</column>
+        </R248_T44_Storm>
+        <R130_KV4_Mikhailov>
+            <row>8</row>
+            <column>1</column>
+        </R130_KV4_Mikhailov>
+        <R117_T34_85_Rudy>
+            <row>6</row>
+            <column>1</column>
+        </R117_T34_85_Rudy>
+        <R212_Object_265T>
+            <row>8</row>
+            <column>1</column>
+        </R212_Object_265T>
+        <R206_SU_122_54_2022>
+            <row>9</row>
+            <column>1</column>
+        </R206_SU_122_54_2022>
+        <R219_Object_265T>
+            <row>9</row>
+            <column>1</column>
+        </R219_Object_265T>
+        <R161_T_116>
+            <row>3</row>
+            <column>1</column>
+        </R161_T_116>
+        <R208_Object_156O>
+            <row>8</row>
+            <column>1</column>
+        </R208_Object_156O>
+        <R134_Object_252U>
+            <row>8</row>
+            <column>1</column>
+        </R134_Object_252U>
+        <R05_KV>
+            <row>5</row>
+            <column>1</column>
+        </R05_KV>
+        <R120_T22SR_A22>
+            <row>10</row>
+            <column>1</column>
+        </R120_T22SR_A22>
+        <R1230_Object_432U_SM_SCC>
+            <row>11</row>
+            <column>1</column>
+        </R1230_Object_432U_SM_SCC>
+        <R224_IS_3_1945>
+            <row>7</row>
+            <column>1</column>
+        </R224_IS_3_1945>
+        <R201_IT_3>
+            <row>4</row>
+            <column>1</column>
+        </R201_IT_3>
+        <R242_BM_13_Katyusha>
+            <row>8</row>
+            <column>1</column>
+        </R242_BM_13_Katyusha>
+        <R239_Object_Veles>
+            <row>10</row>
+            <column>1</column>
+        </R239_Object_Veles>
+        <R68_A-32>
+            <row>4</row>
+            <column>1</column>
+        </R68_A-32>
+        <R158_LT_432>
+            <row>8</row>
+            <column>1</column>
+        </R158_LT_432>
+        <R250_NST_130>
+            <row>10</row>
+            <column>1</column>
+        </R250_NST_130>
+        <R225_Vasiliev_project>
+            <row>10</row>
+            <column>1</column>
+        </R225_Vasiliev_project>
+        <R182_ST_66>
+            <row>8</row>
+            <column>1</column>
+        </R182_ST_66>
+        <R173_K_91_2>
+            <row>9</row>
+            <column>1</column>
+        </R173_K_91_2>
+        <R116_ISU122C_Berlin>
+            <row>7</row>
+            <column>1</column>
+        </R116_ISU122C_Berlin>
+        <R218_T_115>
+            <row>5</row>
+            <column>1</column>
+        </R218_T_115>
+        <R189_SU_100i_TR>
+            <row>6</row>
+            <column>1</column>
+        </R189_SU_100i_TR>
+        <R180_Object_274_A>
+            <row>8</row>
+            <column>1</column>
+        </R180_Object_274_A>
+        <R187_Object_590>
+            <row>9</row>
+            <column>1</column>
+        </R187_Object_590>
+        <R236_KV_4_Zeitz>
+            <row>8</row>
+            <column>1</column>
+        </R236_KV_4_Zeitz>
+        <R126_Object_730_5>
+            <row>10</row>
+            <column>1</column>
+        </R126_Object_730_5>
+        <R203_Object_168N>
+            <row>8</row>
+            <column>1</column>
+        </R203_Object_168N>
+        <R227_Object_407_MZ>
+            <row>9</row>
+            <column>1</column>
+        </R227_Object_407_MZ>
+        <R165_Object_703_II>
+            <row>8</row>
+            <column>1</column>
+        </R165_Object_703_II>
+        <R108_T34_85M>
+            <row>6</row>
+            <column>1</column>
+        </R108_T34_85M>
+        <R230_Object_432U>
+            <row>11</row>
+            <column>1</column>
+        </R230_Object_432U>
+        <R194_ST_62_var_2>
+            <row>10</row>
+            <column>1</column>
+        </R194_ST_62_var_2>
+        <R241_T_26_76>
+            <row>3</row>
+            <column>1</column>
+        </R241_T_26_76>
+        <R233_NK_1>
+            <row>9</row>
+            <column>1</column>
+        </R233_NK_1>
+        <R1020_T-44_SM_SCC>
+            <row>8</row>
+            <column>1</column>
+        </R1020_T-44_SM_SCC>
+        <R175_IS_2_screen>
+            <row>7</row>
+            <column>1</column>
+        </R175_IS_2_screen>
+        <R202_SU_2_122>
+            <row>5</row>
+            <column>1</column>
+        </R202_SU_2_122>
+        <R213_TET_100>
+            <row>10</row>
+            <column>1</column>
+        </R213_TET_100>
+        <R124_Object_279>
+            <row>11</row>
+            <column>1</column>
+        </R124_Object_279>
+        <R218_Panther_N_518>
+            <row>6</row>
+            <column>1</column>
+        </R218_Panther_N_518>
+        <R38_KV-220>
+            <row>5</row>
+            <column>1</column>
+        </R38_KV-220>
+        <R246_Object_168_122>
+            <row>10</row>
+            <column>1</column>
+        </R246_Object_168_122>
+        <R204_ISU_122_2>
+            <row>8</row>
+            <column>1</column>
+        </R204_ISU_122_2>
+        <R156_IS_2M>
+            <row>7</row>
+            <column>1</column>
+        </R156_IS_2M>
+        <R259_PST_100>
+            <row>8</row>
+            <column>1</column>
+        </R259_PST_100>
+        <R183_K_91_PT>
+            <row>9</row>
+            <column>1</column>
+        </R183_K_91_PT>
+        <R177_ISU_152K_BL10>
+            <row>8</row>
+            <column>1</column>
+        </R177_ISU_152K_BL10>
+        <R195_T34M_54>
+            <row>7</row>
+            <column>1</column>
+        </R195_T34M_54>
+        <R139_IS_M>
+            <row>8</row>
+            <column>1</column>
+        </R139_IS_M>
+        <R235_KB_52>
+            <row>9</row>
+            <column>1</column>
+        </R235_KB_52>
+        <R127_T44_100_I>
+            <row>8</row>
+            <column>1</column>
+        </R127_T44_100_I>
+        <R253_Object_277_S>
+            <row>10</row>
+            <column>1</column>
+        </R253_Object_277_S>
+        <R128_KV4_Kreslavskiy>
+            <row>8</row>
+            <column>1</column>
+        </R128_KV4_Kreslavskiy>
+        <R233_ASU_85>
+            <row>8</row>
+            <column>1</column>
+        </R233_ASU_85>
+        <R172_Object_752>
+            <row>9</row>
+            <column>1</column>
+        </R172_Object_752>
+        <R169_ST_II>
+            <row>10</row>
+            <column>1</column>
+        </R169_ST_II>
+        <R123_Kirovets_1>
+            <row>8</row>
+            <column>1</column>
+        </R123_Kirovets_1>
+        <R199_SU_122V>
+            <row>10</row>
+            <column>1</column>
+        </R199_SU_122V>
+        <R171_IS_3_II>
+            <row>9</row>
+            <column>1</column>
+        </R171_IS_3_II>
+        <R135_T_103>
+            <row>8</row>
+            <column>1</column>
+        </R135_T_103>
+        <R211_Object_261_4>
+            <row>10</row>
+            <column>1</column>
+        </R211_Object_261_4>
+        <R147_Object_701>
+            <row>8</row>
+            <column>1</column>
+        </R147_Object_701>
+        <R67_M3_LL>
+            <row>3</row>
+            <column>1</column>
+        </R67_M3_LL>
+        <R240_Object_771>
+            <row>9</row>
+            <column>1</column>
+        </R240_Object_771>
+        <R205_Tank_Rozanova>
+            <row>8</row>
+            <column>1</column>
+        </R205_Tank_Rozanova>
+        <R186_KV_1_Screened>
+            <row>5</row>
+            <column>1</column>
+        </R186_KV_1_Screened>
+        <R231_Buryan>
+            <row>9</row>
+            <column>1</column>
+        </R231_Buryan>
+        <R217_Object_Kust>
+            <row>8</row>
+            <column>1</column>
+        </R217_Object_Kust>
+        <R146_STG>
+            <row>8</row>
+            <column>1</column>
+        </R146_STG>
+        <R115_IS-3_auto>
+            <row>8</row>
+            <column>1</column>
+        </R115_IS-3_auto>
+        <R234_T_13>
+            <row>10</row>
+            <column>1</column>
+        </R234_T_13>
+        <R70_T_50_2>
+            <row>5</row>
+            <column>1</column>
+        </R70_T_50_2>
+        <R95_Object_907>
+            <row>10</row>
+            <column>1</column>
+        </R95_Object_907>
+        <R113_Object_730>
+            <row>8</row>
+            <column>1</column>
+        </R113_Object_730>
+        <R182_Object_451>
+            <row>9</row>
+            <column>1</column>
+        </R182_Object_451>
+        <R159_SU_130PM>
+            <row>8</row>
+            <column>1</column>
+        </R159_SU_130PM>
+        <R1115_IS-3_auto_SM_SCC>
+            <row>8</row>
+            <column>1</column>
+        </R1115_IS-3_auto_SM_SCC>
+        <R99_T44_122>
+            <row>7</row>
+            <column>1</column>
+        </R99_T44_122>
+        <R166_SU_D15>
+            <row>7</row>
+            <column>1</column>
+        </R166_SU_D15>
+        <R75_SU122_54>
+            <row>9</row>
+            <column>1</column>
+        </R75_SU122_54>
+        <R152_KV2_W>
+            <row>6</row>
+            <column>1</column>
+        </R152_KV2_W>
+        <R222_KV_90>
+            <row>9</row>
+            <column>1</column>
+        </R222_KV_90>
+        <R209_T_115>
+            <row>5</row>
+            <column>1</column>
+        </R209_T_115>
+        <R252_Object_430_IT>
+            <row>11</row>
+            <column>1</column>
+        </R252_Object_430_IT>
+        <R143_T_29>
+            <row>3</row>
+            <column>1</column>
+        </R143_T_29>
+        <R188_Object_259A>
+            <row>8</row>
+            <column>1</column>
+        </R188_Object_259A>
+        <R231_Object_278>
+            <row>10</row>
+            <column>1</column>
+        </R231_Object_278>
+        <R226_Object_757A>
+            <row>9</row>
+            <column>1</column>
+        </R226_Object_757A>
+        <R122_T44_100>
+            <row>8</row>
+            <column>1</column>
+        </R122_T44_100>
+        <R133_KV_122>
+            <row>7</row>
+            <column>1</column>
+        </R133_KV_122>
+        <R34_BT-SV>
+            <row>3</row>
+            <column>1</column>
+        </R34_BT-SV>
+        <R140_M4_Loza>
+            <row>6</row>
+            <column>1</column>
+        </R140_M4_Loza>
+        <R229_Object_718B>
+            <row>10</row>
+            <column>1</column>
+        </R229_Object_718B>
+        <R223_T_54B_1958>
+            <row>9</row>
+            <column>1</column>
+        </R223_T_54B_1958>
+        <R222_Object_120_Taran>
+            <row>10</row>
+            <column>1</column>
+        </R222_Object_120_Taran>
+        <R214_ABM_152>
+            <row>8</row>
+            <column>1</column>
+        </R214_ABM_152>
+        <R235_KV_4_Fedorenko>
+            <row>7</row>
+            <column>1</column>
+        </R235_KV_4_Fedorenko>
+        <R160_T_50_2>
+            <row>6</row>
+            <column>1</column>
+        </R160_T_50_2>
+        <R228_KR_1>
+            <row>11</row>
+            <column>1</column>
+        </R228_KR_1>
+        <R125_T_45>
+            <row>2</row>
+            <column>1</column>
+        </R125_T_45>
+        <R1228_KR_1_SM_SCC>
+            <row>11</row>
+            <column>1</column>
+        </R1228_KR_1_SM_SCC>
+        <R154_T_34E_1943>
+            <row>5</row>
+            <column>1</column>
+        </R154_T_34E_1943>
+        <R207_HT_130>
+            <row>2</row>
+            <column>1</column>
+        </R207_HT_130>
+        <R167_Object_715_G>
+            <row>9</row>
+            <column>1</column>
+        </R167_Object_715_G>
+        <R251_T_55_SP_01>
+            <row>8</row>
+            <column>1</column>
+        </R251_T_55_SP_01>
+        <R170_IS_2_II>
+            <row>8</row>
+            <column>1</column>
+        </R170_IS_2_II>
+        <R198_LTS_85>
+            <row>8</row>
+            <column>1</column>
+        </R198_LTS_85>
+        <R193_M4A2_T_34>
+            <row>5</row>
+            <column>1</column>
+        </R193_M4A2_T_34>
+        <R236_Object_265_II>
+            <row>9</row>
+            <column>1</column>
+        </R236_Object_265_II>
+        <R119_Object_777>
+            <row>9</row>
+            <column>1</column>
+        </R119_Object_777>
+        <R191_Object_283>
+            <row>9</row>
+            <column>1</column>
+        </R191_Object_283>
+        <R215_KV_90>
+            <row>9</row>
+            <column>1</column>
+        </R215_KV_90>
+        <R210_ISU_2SH>
+            <row>8</row>
+            <column>1</column>
+        </R210_ISU_2SH>
+        <R134_Object_252K>
+            <row>8</row>
+            <column>1</column>
+        </R134_Object_252K>
+        <R228_Duplet>
+            <row>9</row>
+            <column>1</column>
+        </R228_Duplet>
+        <R110_Object_260>
+            <row>10</row>
+            <column>1</column>
+        </R110_Object_260>
+        <R197_KV_1S_MZ>
+            <row>5</row>
+            <column>1</column>
+        </R197_KV_1S_MZ>
+        <R200_KV_4_Turchaninov>
+            <row>8</row>
+            <column>1</column>
+        </R200_KV_4_Turchaninov>
+        <R196_Object_452K>
+            <row>10</row>
+            <column>1</column>
+        </R196_Object_452K>
+        <R225_SU_100i>
+            <row>5</row>
+            <column>1</column>
+        </R225_SU_100i>
+        <R157_Object_279R>
+            <row>10</row>
+            <column>1</column>
+        </R157_Object_279R>
+        <R247_Object_440>
+            <row>10</row>
+            <column>1</column>
+        </R247_Object_440>
+    </nodes>
 </ussr-tree.xml>

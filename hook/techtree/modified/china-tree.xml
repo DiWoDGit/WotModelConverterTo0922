@@ -1,203 +1,409 @@
+<?xml version='1.0' encoding='utf-8'?>
 <china-tree.xml>
-  <settings>	normal	</settings>
-  <grid>	grid_1	  <rows>	10	</rows>
-    <columns>	11	</columns>
-  </grid>
-  <nodes>
-    <Ch06_Renault_NC31>
-      <row>	1	</row>
-      <column>	1	</column>
-      <lines>
-        <Ch07_Vickers_MkE_Type_BT26 />
-        <Ch30_T-26G_FT />
-      </lines>
-    </Ch06_Renault_NC31>
-    <Ch30_T-26G_FT>
-      <row>	1	</row>
-      <column>	2	</column>
-      <lines>
-        <Ch31_M3G_FT />
-      </lines>
-    </Ch30_T-26G_FT>
-    <Ch07_Vickers_MkE_Type_BT26>
-      <row>	4	</row>
-      <column>	2	</column>
-      <lines>
-        <Ch08_Type97_Chi_Ha />
-      </lines>
-    </Ch07_Vickers_MkE_Type_BT26>
-    <Ch31_M3G_FT>
-      <row>	1	</row>
-      <column>	3	</column>
-      <lines>
-        <Ch32_SU-76G_FT />
-      </lines>
-    </Ch31_M3G_FT>
-    <Ch08_Type97_Chi_Ha>
-      <row>	4	</row>
-      <column>	3	</column>
-      <lines>
-        <Ch09_M5 />
-      </lines>
-    </Ch08_Type97_Chi_Ha>
-    <Ch32_SU-76G_FT>
-      <row>	1	</row>
-      <column>	4	</column>
-      <lines>
-        <Ch33_60G_FT />
-      </lines>
-    </Ch32_SU-76G_FT>
-    <Ch09_M5>
-      <row>	4	</row>
-      <column>	4	</column>
-      <lines>
-        <Ch21_T34 />
-      </lines>
-    </Ch09_M5>
-    <Ch33_60G_FT>
-      <row>	1	</row>
-      <column>	5	</column>
-      <lines>
-        <Ch34_WZ131G_FT />
-      </lines>
-    </Ch33_60G_FT>
-    <Ch21_T34>
-      <row>	4	</row>
-      <column>	5	</column>
-      <lines>
+    <settings>	normal	</settings>
+    <grid>	grid_1	  <rows>11</rows>
+        <columns>10</columns>
+    </grid>
+    <nodes>
+        <Ch06_Renault_NC31>
+            <row>1</row>
+            <column>1</column>
+            <lines>
+                <Ch07_Vickers_MkE_Type_BT26 />
+                <Ch30_T-26G_FT />
+            </lines>
+        </Ch06_Renault_NC31>
+        <Ch30_T-26G_FT>
+            <row>1</row>
+            <column>2</column>
+            <lines>
+                <Ch31_M3G_FT />
+            </lines>
+        </Ch30_T-26G_FT>
+        <Ch07_Vickers_MkE_Type_BT26>
+            <row>4</row>
+            <column>2</column>
+            <lines>
+                <Ch08_Type97_Chi_Ha />
+            </lines>
+        </Ch07_Vickers_MkE_Type_BT26>
+        <Ch31_M3G_FT>
+            <row>1</row>
+            <column>3</column>
+            <lines>
+                <Ch32_SU-76G_FT />
+            </lines>
+        </Ch31_M3G_FT>
+        <Ch08_Type97_Chi_Ha>
+            <row>4</row>
+            <column>3</column>
+            <lines>
+                <Ch09_M5 />
+            </lines>
+        </Ch08_Type97_Chi_Ha>
+        <Ch32_SU-76G_FT>
+            <row>1</row>
+            <column>4</column>
+            <lines>
+                <Ch33_60G_FT />
+            </lines>
+        </Ch32_SU-76G_FT>
+        <Ch09_M5>
+            <row>4</row>
+            <column>4</column>
+            <lines>
+                <Ch21_T34 />
+            </lines>
+        </Ch09_M5>
+        <Ch33_60G_FT>
+            <row>1</row>
+            <column>5</column>
+            <lines>
+                <Ch34_WZ131G_FT />
+            </lines>
+        </Ch33_60G_FT>
+        <Ch21_T34>
+            <row>4</row>
+            <column>5</column>
+            <lines>
+                <Ch15_59_16 />
+                <Ch20_Type58 />
+            </lines>
+        </Ch21_T34>
+        <Ch34_WZ131G_FT>
+            <row>1</row>
+            <column>6</column>
+            <lines>
+                <Ch35_T-34-2G_FT />
+            </lines>
+        </Ch34_WZ131G_FT>
         <Ch15_59_16>
-          <line>	H_Diag	</line>
-          <inPin>	BL	</inPin>
+            <row>3</row>
+            <column>6</column>
+            <lines>
+                <Ch16_WZ_131 />
+            </lines>
         </Ch15_59_16>
-        <Ch20_Type58 />
-      </lines>
-    </Ch21_T34>
-    <Ch34_WZ131G_FT>
-      <row>	1	</row>
-      <column>	6	</column>
-      <lines>
-        <Ch35_T-34-2G_FT />
-      </lines>
-    </Ch34_WZ131G_FT>
-    <Ch15_59_16>
-      <row>	3	</row>
-      <column>	6	</column>
-      <lines>
-        <Ch16_WZ_131 />
-      </lines>
-    </Ch15_59_16>
-    <Ch20_Type58>
-      <row>	4	</row>
-      <column>	6	</column>
-      <lines>
-        <Ch04_T34_1 />
+        <Ch20_Type58>
+            <row>4</row>
+            <column>6</column>
+            <lines>
+                <Ch04_T34_1 />
+                <Ch10_IS2 />
+            </lines>
+        </Ch20_Type58>
+        <Ch35_T-34-2G_FT>
+            <row>1</row>
+            <column>7</column>
+            <lines>
+                <Ch36_WZ111_1G_FT />
+            </lines>
+        </Ch35_T-34-2G_FT>
+        <Ch16_WZ_131>
+            <row>3</row>
+            <column>7</column>
+            <lines>
+                <Ch17_WZ131_1_WZ132 />
+            </lines>
+        </Ch16_WZ_131>
+        <Ch04_T34_1>
+            <row>4</row>
+            <column>7</column>
+            <lines>
+                <Ch05_T34_2 />
+            </lines>
+        </Ch04_T34_1>
         <Ch10_IS2>
-          <line>	H_Diag	</line>
+            <row>5</row>
+            <column>7</column>
+            <lines>
+                <Ch11_110 />
+            </lines>
         </Ch10_IS2>
-      </lines>
-    </Ch20_Type58>
-    <Ch35_T-34-2G_FT>
-      <row>	1	</row>
-      <column>	7	</column>
-      <lines>
-        <Ch36_WZ111_1G_FT />
-      </lines>
-    </Ch35_T-34-2G_FT>
-    <Ch16_WZ_131>
-      <row>	3	</row>
-      <column>	7	</column>
-      <lines>
-        <Ch17_WZ131_1_WZ132 />
-      </lines>
-    </Ch16_WZ_131>
-    <Ch04_T34_1>
-      <row>	4	</row>
-      <column>	7	</column>
-      <lines>
-        <Ch05_T34_2 />
-      </lines>
-    </Ch04_T34_1>
-    <Ch10_IS2>
-      <row>	5	</row>
-      <column>	7	</column>
-      <lines>
-        <Ch11_110 />
-      </lines>
-    </Ch10_IS2>
-    <Ch36_WZ111_1G_FT>
-      <row>	1	</row>
-      <column>	8	</column>
-      <lines>
-        <Ch37_WZ111G_FT />
-      </lines>
-    </Ch36_WZ111_1G_FT>
-    <Ch17_WZ131_1_WZ132>
-      <row>	3	</row>
-      <column>	8	</column>
-      <lines>
-        <Ch28_WZ_132A />
+        <Ch36_WZ111_1G_FT>
+            <row>1</row>
+            <column>8</column>
+            <lines>
+                <Ch37_WZ111G_FT />
+            </lines>
+        </Ch36_WZ111_1G_FT>
+        <Ch17_WZ131_1_WZ132>
+            <row>3</row>
+            <column>8</column>
+            <lines>
+                <Ch28_WZ_132A />
+                <Ch18_WZ-120 />
+            </lines>
+        </Ch17_WZ131_1_WZ132>
+        <Ch05_T34_2>
+            <row>4</row>
+            <column>8</column>
+            <lines>
+                <Ch18_WZ-120 />
+            </lines>
+        </Ch05_T34_2>
+        <Ch11_110>
+            <row>5</row>
+            <column>8</column>
+            <lines>
+                <Ch12_111_1_2_3 />
+            </lines>
+        </Ch11_110>
+        <Ch37_WZ111G_FT>
+            <row>1</row>
+            <column>9</column>
+            <lines>
+                <Ch38_WZ113G_FT />
+            </lines>
+        </Ch37_WZ111G_FT>
+        <Ch28_WZ_132A>
+            <row>3</row>
+            <column>9</column>
+            <lines>
+                <Ch29_Type_62C_prot />
+            </lines>
+        </Ch28_WZ_132A>
         <Ch18_WZ-120>
-          <line>	H_Diag	</line>
+            <row>4</row>
+            <column>9</column>
+            <lines>
+                <Ch19_121 />
+            </lines>
         </Ch18_WZ-120>
-      </lines>
-    </Ch17_WZ131_1_WZ132>
-    <Ch05_T34_2>
-      <row>	4	</row>
-      <column>	8	</column>
-      <lines>
-        <Ch18_WZ-120 />
-      </lines>
-    </Ch05_T34_2>
-    <Ch11_110>
-      <row>	5	</row>
-      <column>	8	</column>
-      <lines>
-        <Ch12_111_1_2_3 />
-      </lines>
-    </Ch11_110>
-    <Ch37_WZ111G_FT>
-      <row>	1	</row>
-      <column>	9	</column>
-      <lines>
-        <Ch38_WZ113G_FT />
-      </lines>
-    </Ch37_WZ111G_FT>
-    <Ch28_WZ_132A>
-      <row>	3	</row>
-      <column>	9	</column>
-      <lines>
-        <Ch29_Type_62C_prot />
-      </lines>
-    </Ch28_WZ_132A>
-    <Ch18_WZ-120>
-      <row>	4	</row>
-      <column>	9	</column>
-      <lines>
-        <Ch19_121 />
-      </lines>
-    </Ch18_WZ-120>
-    <Ch12_111_1_2_3>
-      <row>	5	</row>
-      <column>	9	</column>
-      <lines>
-        <Ch41_WZ_111_5A />
-        </lines>
-    </Ch12_111_1_2_3>
-    <Ch38_WZ113G_FT>
-      <row>	1	</row>
-      <column>	10	</column>
-    </Ch38_WZ113G_FT>
-    <Ch29_Type_62C_prot>
-      <row>	3	</row>
-      <column>	10	</column>
-    </Ch29_Type_62C_prot>
-    <Ch19_121>
-      <row>	4	</row>
-      <column>	10	</column>
-    </Ch19_121>
-    <Ch41_WZ_111_5A>
-      <row>	5	</row>
-      <column>	10	</column>
-    </Ch41_WZ_111_5A>
+        <Ch12_111_1_2_3>
+            <row>5</row>
+            <column>9</column>
+            <lines>
+                <Ch41_WZ_111_5A />
+            </lines>
+        </Ch12_111_1_2_3>
+        <Ch38_WZ113G_FT>
+            <row>1</row>
+            <column>10</column>
+        </Ch38_WZ113G_FT>
+        <Ch29_Type_62C_prot>
+            <row>3</row>
+            <column>10</column>
+        </Ch29_Type_62C_prot>
+        <Ch19_121>
+            <row>4</row>
+            <column>10</column>
+        </Ch19_121>
+        <Ch41_WZ_111_5A>
+            <row>5</row>
+            <column>10</column>
+        </Ch41_WZ_111_5A>
+        <Ch24_Type64>
+            <row>6</row>
+            <column>1</column>
+        </Ch24_Type64>
+        <Ch02_Type62>
+            <row>7</row>
+            <column>1</column>
+        </Ch02_Type62>
+        <Ch39_WZ120_1G_FT>
+            <row>8</row>
+            <column>1</column>
+        </Ch39_WZ120_1G_FT>
+        <Ch03_WZ-111>
+            <row>8</row>
+            <column>1</column>
+        </Ch03_WZ-111>
+        <Ch23_112>
+            <row>8</row>
+            <column>1</column>
+        </Ch23_112>
+        <Ch14_T34_3>
+            <row>8</row>
+            <column>1</column>
+        </Ch14_T34_3>
+        <Ch26_59_Patton>
+            <row>8</row>
+            <column>1</column>
+        </Ch26_59_Patton>
+        <Ch01_Type59>
+            <row>8</row>
+            <column>1</column>
+        </Ch01_Type59>
+        <Ch40_WZ120G_FT>
+            <row>9</row>
+            <column>1</column>
+        </Ch40_WZ120G_FT>
+        <Ch22_113>
+            <row>10</row>
+            <column>1</column>
+        </Ch22_113>
+        <Ch22_113_Beijing_Opera>
+            <row>8</row>
+            <column>10</column>
+        </Ch22_113_Beijing_Opera>
+        <Ch25_121_mod_1971B>
+            <row>10</row>
+            <column>1</column>
+        </Ch25_121_mod_1971B>
+        <Ch46_113_140>
+            <row>8</row>
+            <column>1</column>
+        </Ch46_113_140>
+        <Ch53_T_26_China>
+            <row>2</row>
+            <column>1</column>
+        </Ch53_T_26_China>
+        <Ch70_PTZ_78>
+            <row>11</row>
+            <column>1</column>
+        </Ch70_PTZ_78>
+        <Ch75_ZTQ_56>
+            <row>9</row>
+            <column>1</column>
+        </Ch75_ZTQ_56>
+        <Ch63_Yong_Bing>
+            <row>9</row>
+            <column>1</column>
+        </Ch63_Yong_Bing>
+        <Ch65_Type59_IC4_3DSt>
+            <row>8</row>
+            <column>1</column>
+        </Ch65_Type59_IC4_3DSt>
+        <Ch63_STT_617Q>
+            <row>8</row>
+            <column>1</column>
+        </Ch63_STT_617Q>
+        <Ch62_BZ_75_M>
+            <row>10</row>
+            <column>1</column>
+        </Ch62_BZ_75_M>
+        <Ch77_WZ_120_SPG>
+            <row>9</row>
+            <column>1</column>
+        </Ch77_WZ_120_SPG>
+        <Ch00_ClingeBot_SH>
+            <row>1</row>
+            <column>1</column>
+        </Ch00_ClingeBot_SH>
+        <Ch60_Vickers_TypeB>
+            <row>2</row>
+            <column>1</column>
+        </Ch60_Vickers_TypeB>
+        <Ch66_121_2_Ziqiang>
+            <row>9</row>
+            <column>1</column>
+        </Ch66_121_2_Ziqiang>
+        <Ch50_BZ_166>
+            <row>8</row>
+            <column>1</column>
+        </Ch50_BZ_166>
+        <Ch45_WZ_114>
+            <row>9</row>
+            <column>1</column>
+        </Ch45_WZ_114>
+        <Ch52_WZ_122_6_F3>
+            <row>10</row>
+            <column>1</column>
+        </Ch52_WZ_122_6_F3>
+        <Ch49_BZ_68>
+            <row>9</row>
+            <column>1</column>
+        </Ch49_BZ_68>
+        <Ch56_BZ_74_1>
+            <row>10</row>
+            <column>1</column>
+        </Ch56_BZ_74_1>
+        <Ch43_WZ_122_2>
+            <row>8</row>
+            <column>1</column>
+        </Ch43_WZ_122_2>
+        <Ch73_GPT_75>
+            <row>10</row>
+            <column>1</column>
+        </Ch73_GPT_75>
+        <Ch44_114_SP2>
+            <row>10</row>
+            <column>1</column>
+        </Ch44_114_SP2>
+        <Ch58_111_Vz51>
+            <row>8</row>
+            <column>1</column>
+        </Ch58_111_Vz51>
+        <Ch72_Yongshi>
+            <row>10</row>
+            <column>1</column>
+        </Ch72_Yongshi>
+        <Ch42_WalkerBulldog_M41D>
+            <row>8</row>
+            <column>1</column>
+        </Ch42_WalkerBulldog_M41D>
+        <Ch76_HSD_1>
+            <row>9</row>
+            <column>1</column>
+        </Ch76_HSD_1>
+        <Ch54_BZ_72_1>
+            <row>10</row>
+            <column>1</column>
+        </Ch54_BZ_72_1>
+        <Ch68_PGZ_70>
+            <row>9</row>
+            <column>1</column>
+        </Ch68_PGZ_70>
+        <Ch71_GPT_166>
+            <row>8</row>
+            <column>1</column>
+        </Ch71_GPT_166>
+        <Ch74_Waffentrager_15>
+            <row>10</row>
+            <column>1</column>
+        </Ch74_Waffentrager_15>
+        <Ch57_BZT_70>
+            <row>11</row>
+            <column>1</column>
+        </Ch57_BZT_70>
+        <Ch67_BZ_79>
+            <row>11</row>
+            <column>1</column>
+        </Ch67_BZ_79>
+        <Ch41_WZ_111_QL>
+            <row>10</row>
+            <column>1</column>
+        </Ch41_WZ_111_QL>
+        <Ch62_ZZT_58>
+            <row>8</row>
+            <column>1</column>
+        </Ch62_ZZT_58>
+        <Ch71_WZ_219>
+            <row>11</row>
+            <column>1</column>
+        </Ch71_WZ_219>
+        <Ch51_BZ_58>
+            <row>7</row>
+            <column>1</column>
+        </Ch51_BZ_58>
+        <Ch61_DZT_159>
+            <row>10</row>
+            <column>1</column>
+        </Ch61_DZT_159>
+        <Ch74_WZ_57_I>
+            <row>8</row>
+            <column>1</column>
+        </Ch74_WZ_57_I>
+        <Ch59_BZ58_2>
+            <row>9</row>
+            <column>1</column>
+        </Ch59_BZ58_2>
+        <Ch47_BZ_176>
+            <row>8</row>
+            <column>1</column>
+        </Ch47_BZ_176>
+        <Ch70_GPT_58>
+            <row>7</row>
+            <column>1</column>
+        </Ch70_GPT_58>
+        <Ch48_BZ_75>
+            <row>10</row>
+            <column>1</column>
+        </Ch48_BZ_75>
+        <Ch72_GPT_68>
+            <row>9</row>
+            <column>1</column>
+        </Ch72_GPT_68>
     </nodes>
 </china-tree.xml>
