@@ -940,10 +940,43 @@ def convert_all(
 
 
 
+_RECONVERSION_ROOT_FILES = {"vehicle.xml", "list.xml", "text.po"}
+
+
+def _reconversion_source_name(member_name: str) -> str | None:
+    member = PurePosixPath(member_name.replace("\\", "/"))
+    if member.is_absolute() or ".." in member.parts:
+        raise ValueError(f"Unsafe Extracted archive path: {member_name}")
+    if len(member.parts) == 1 and member.name.casefold() in _RECONVERSION_ROOT_FILES:
+        return member.name.casefold()
+    if (
+        len(member.parts) == 2
+        and member.parts[0].casefold() == "components"
+        and member.suffix.casefold() == ".xml"
+    ):
+        return PurePosixPath("components", member.name).as_posix()
+    return None
+
+
+def _copy_reconversion_source_file(source: Path, member_name: str, payload: bytes) -> None:
+    relative = _reconversion_source_name(member_name)
+    if relative is None:
+        return
+    destination = source.joinpath(*PurePosixPath(relative).parts)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(payload)
+
+
 def _reconversion_source(
-    extracted_dir: Path, model_id: str, workspace: Path
+    extracted_dir: Path,
+    model_id: str,
+    workspace: Path,
+    progress=None,
 ) -> tuple[Path, dict, str]:
-    """Load one Extracted source without modifying its files or materializing model assets."""
+    """Read only XML inputs needed for reconversion; skip models/textures entirely."""
+    from tqdm import tqdm
+
+    progress = progress or tqdm
     source_archive = next(
         (
             path for path in extracted_dir.glob("*.zip")
@@ -962,6 +995,7 @@ def _reconversion_source(
         raise FileNotFoundError(f"Extracted source for {model_id} was not found")
 
     source = workspace / "extracted"
+    source.mkdir(parents=True, exist_ok=True)
     if source_archive is not None:
         source_manifest = _read_zip_manifest(source_archive)
         source_hashes = source_manifest.get("files", {})
@@ -973,8 +1007,24 @@ def _reconversion_source(
             raise ValueError(f"{model_id}: Extracted archive metadata is invalid")
         if not isinstance(shared_textures, dict):
             shared_textures = {}
-        source.mkdir(parents=True, exist_ok=True)
-        _extract_zip_safely(source_archive, source)
+        with zipfile.ZipFile(source_archive, "r") as archive:
+            members = archive.infolist()
+            with progress(
+                members,
+                desc=f"  XML-источники {model_id}",
+                unit="entry",
+                leave=False,
+                dynamic_ncols=True,
+            ) as bar:
+                for info in bar:
+                    if info.is_dir():
+                        continue
+                    target_name = _reconversion_source_name(info.filename)
+                    if target_name is None:
+                        continue
+                    _copy_reconversion_source_file(
+                        source, target_name, archive.read(info)
+                    )
     else:
         source_manifest = read_json(source_folder / config.EXTRACTED_SHA_NAME)
         source_hashes = source_manifest.get("files", {})
@@ -986,7 +1036,26 @@ def _reconversion_source(
             raise ValueError(f"{model_id}: Extracted folder metadata is invalid")
         if not isinstance(shared_textures, dict):
             shared_textures = {}
-        shutil.copytree(source_folder, source)
+
+        source_files = [
+            path for name in ("vehicle.xml", "list.xml", "text.po")
+            if (path := source_folder / name).is_file()
+        ]
+        component_dir = source_folder / "components"
+        if component_dir.is_dir():
+            source_files.extend(
+                path for path in component_dir.glob("*.xml") if path.is_file()
+            )
+        with progress(
+            source_files,
+            desc=f"  XML-источники {model_id}",
+            unit="file",
+            leave=False,
+            dynamic_ncols=True,
+        ) as bar:
+            for path in bar:
+                relative = path.relative_to(source_folder).as_posix()
+                _copy_reconversion_source_file(source, relative, path.read_bytes())
 
     source_digest = _digest_from_hashes(
         {**source_hashes, **shared_textures}, metadata
@@ -994,10 +1063,21 @@ def _reconversion_source(
     return source, metadata, source_digest
 
 
-def _read_archive_payloads(path: Path) -> dict[str, bytes]:
+def _read_archive_payloads(path: Path, progress=None) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     with zipfile.ZipFile(path, "r") as archive:
-        for info in archive.infolist():
+        members = archive.infolist()
+        iterator = (
+            progress(
+                members,
+                desc=f"  Чтение {path.name}",
+                unit="entry",
+                leave=False,
+                dynamic_ncols=True,
+            )
+            if progress is not None else members
+        )
+        for info in iterator:
             if info.is_dir():
                 continue
             member = PurePosixPath(info.filename)
@@ -1005,6 +1085,7 @@ def _read_archive_payloads(path: Path) -> dict[str, bytes]:
                 raise ValueError(f"Unsafe path in {path.name}: {info.filename}")
             files[info.filename] = archive.read(info)
     return files
+
 
 
 def _reconversion_xml_updates(generated_dir: Path) -> dict[str, bytes]:
@@ -1072,7 +1153,11 @@ def _merge_reconversion_archive(
     return files, len(updates)
 
 
-def _write_archive_payloads_atomic(target: Path, files: dict[str, bytes]) -> None:
+def _write_archive_payloads_atomic(
+    target: Path,
+    files: dict[str, bytes],
+    progress=None,
+) -> None:
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{target.stem}.", suffix=".tmp", dir=target.parent
     )
@@ -1082,7 +1167,18 @@ def _write_archive_payloads_atomic(target: Path, files: dict[str, bytes]) -> Non
         with zipfile.ZipFile(
             temporary, "w", compression=zipfile.ZIP_STORED
         ) as archive:
-            for name in sorted(files, key=str.casefold):
+            names = sorted(files, key=str.casefold)
+            iterator = (
+                progress(
+                    names,
+                    desc=f"  Запись {target.name}",
+                    unit="entry",
+                    leave=False,
+                    dynamic_ncols=True,
+                )
+                if progress is not None else names
+            )
+            for name in iterator:
                 safe = PurePosixPath(name)
                 if safe.is_absolute() or ".." in safe.parts:
                     raise ValueError(f"Unsafe archive path: {name}")
@@ -1113,24 +1209,56 @@ def reconvert_archives(
     model_ids: list[str] | None = None,
     dry_run: bool = False,
 ) -> dict:
-    """Refresh XML in existing Converted/VehicleRes archives without rebuilding model assets."""
+    """Refresh XML in existing archives and show progress for every expensive stage."""
+    from tqdm import tqdm
+
     extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     vehicle_res_dir = Path(
         vehicle_res_dir or (config.OUTPUT_DIR / "VehicleRes")
     )
+    print("XML-переконвертация запущена", flush=True)
+    print(f"Extracted: {extracted_dir}", flush=True)
+    print(f"Converted: {converted_dir}", flush=True)
+    print(f"VehicleRes: {vehicle_res_dir}", flush=True)
+
+    requested_keys = {
+        str(value).strip().casefold()
+        for value in (model_ids or [])
+        if str(value).strip()
+    }
+    archive_candidates: list[Path] = []
+    with tqdm(
+        desc="[1/8] Сканирование папок с ZIP",
+        unit="zip",
+        dynamic_ncols=True,
+    ) as scan_bar:
+        for directory in (converted_dir, vehicle_res_dir):
+            if not directory.is_dir():
+                continue
+            for archive in directory.glob("*.zip"):
+                if archive.is_file():
+                    archive_candidates.append(archive)
+                    scan_bar.update(1)
 
     targets_by_id: dict[str, list[Path]] = {}
     display_ids: dict[str, str] = {}
-    for directory in (converted_dir, vehicle_res_dir):
-        if not directory.is_dir():
-            continue
-        for archive in directory.glob("*.zip"):
-            if not archive.is_file() or not _is_vehicle_archive(archive):
-                continue
+    with tqdm(
+        total=len(archive_candidates),
+        desc="[2/8] Проверка архивов техники",
+        unit="zip",
+        dynamic_ncols=True,
+    ) as bar:
+        for archive in archive_candidates:
+            bar.set_postfix_str(archive.name, refresh=False)
             key = archive.stem.casefold()
-            targets_by_id.setdefault(key, []).append(archive)
-            display_ids.setdefault(key, archive.stem)
+            if requested_keys and key not in requested_keys:
+                bar.update(1)
+                continue
+            if _is_vehicle_archive(archive):
+                targets_by_id.setdefault(key, []).append(archive)
+                display_ids.setdefault(key, archive.stem)
+            bar.update(1)
 
     if model_ids:
         requested = []
@@ -1153,51 +1281,98 @@ def reconvert_archives(
         "missing_sources": [],
         "failed": [],
     }
-    usable_ids: list[str] = []
     package_data: dict[str, dict] = {}
+    usable_ids: list[str] = []
+
     with tempfile.TemporaryDirectory(prefix="wot_xml_reconvert_") as temporary_name:
         workspace_root = Path(temporary_name)
         package_root = workspace_root / "source_packages"
         package_root.mkdir(parents=True, exist_ok=True)
 
-        for model_id in requested:
-            targets = targets_by_id.get(model_id.casefold(), [])
-            if not targets:
-                summary["missing_archives"].append(model_id)
-                continue
-            try:
-                source_workspace = workspace_root / "sources" / model_id
-                source_workspace.mkdir(parents=True, exist_ok=True)
-                source, metadata, source_digest = _reconversion_source(
-                    extracted_dir, model_id, source_workspace
-                )
-                package_path = package_root / f"{model_id}.zip"
-                _write_synthetic_package(
-                    source, package_path, model_id, metadata, xml_only=True
-                )
-                package_data[model_id.casefold()] = {
-                    "model_id": model_id,
-                    "source": source,
-                    "metadata": metadata,
-                    "source_digest": source_digest,
-                    "package": package_path,
-                    "targets": targets,
-                }
-                usable_ids.append(model_id)
-            except FileNotFoundError as exc:
-                summary["missing_sources"].append({
-                    "model_id": model_id, "reason": str(exc),
-                })
-            except Exception as exc:
-                summary["failed"].append({
-                    "model_id": model_id,
-                    "error": f"{type(exc).__name__}: {exc}",
-                })
+        print(f"Найдено архивов техники: {len(display_ids)}; к обработке: {len(requested)}", flush=True)
 
+        # Stage 3: read only the source XML files. Model trees and binary resources
+        # are intentionally not extracted from Output/Extracted.
+        with tqdm(
+            total=len(requested),
+            desc="[3/8] Чтение XML-источников",
+            unit="машина",
+            dynamic_ncols=True,
+        ) as bar:
+            for model_id in requested:
+                bar.set_postfix_str(model_id, refresh=False)
+                if conversion_engine.models.canonical_vehicle_id(model_id) is None:
+                    summary["failed"].append({
+                        "model_id": model_id,
+                        "error": "Invalid vehicle ID",
+                    })
+                    bar.update(1)
+                    continue
+                targets = targets_by_id.get(model_id.casefold(), [])
+                if not targets:
+                    summary["missing_archives"].append(model_id)
+                    bar.update(1)
+                    continue
+                try:
+                    source_workspace = workspace_root / "sources" / model_id
+                    source_workspace.mkdir(parents=True, exist_ok=True)
+                    source, metadata, source_digest = _reconversion_source(
+                        extracted_dir, model_id, source_workspace, progress=tqdm
+                    )
+                    package_data[model_id.casefold()] = {
+                        "model_id": model_id,
+                        "source": source,
+                        "metadata": metadata,
+                        "source_digest": source_digest,
+                        "targets": targets,
+                    }
+                    usable_ids.append(model_id)
+                except FileNotFoundError as exc:
+                    summary["missing_sources"].append({
+                        "model_id": model_id, "reason": str(exc),
+                    })
+                except Exception as exc:
+                    summary["failed"].append({
+                        "model_id": model_id,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    })
+                bar.update(1)
+
+        # Stage 3: build tiny XML-only input packages for the converter.
+        with tqdm(
+            total=len(usable_ids),
+            desc="[4/8] Подготовка XML-пакетов",
+            unit="машина",
+            dynamic_ncols=True,
+        ) as bar:
+            for model_id in usable_ids:
+                bar.set_postfix_str(model_id, refresh=False)
+                item = package_data[model_id.casefold()]
+                try:
+                    package_path = package_root / f"{model_id}.zip"
+                    _write_synthetic_package(
+                        item["source"], package_path, model_id,
+                        item["metadata"], xml_only=True
+                    )
+                    item["package"] = package_path
+                except Exception as exc:
+                    summary["failed"].append({
+                        "model_id": model_id,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    })
+                bar.update(1)
+
+        usable_ids = [
+            model_id for model_id in usable_ids
+            if "package" in package_data[model_id.casefold()]
+        ]
+
+        engine_output = workspace_root / "xml_output"
+        engine_report = workspace_root / "xml_report.json"
+        engine_log = workspace_root / "xml_reconvert.log"
+        engine_result = 0
         if usable_ids:
-            engine_output = workspace_root / "xml_output"
-            engine_report = workspace_root / "xml_report.json"
-            engine_log = workspace_root / "xml_reconvert.log"
+            # Stage 5: conversion_engine.main displays its own per-vehicle tqdm.
             try:
                 engine_result = conversion_engine.main(
                     model_ids=usable_ids,
@@ -1219,16 +1394,25 @@ def reconvert_archives(
                     })
                 engine_result = 1
 
-            report_payload = read_json(engine_report) if engine_report.is_file() else {}
-            report_by_id = {
-                str(item.get("model_id") or "").casefold(): item
-                for item in report_payload.get("vehicles", [])
-                if isinstance(item, dict)
-            }
+        report_payload = read_json(engine_report) if engine_report.is_file() else {}
+        report_by_id = {
+            str(item.get("model_id") or "").casefold(): item
+            for item in report_payload.get("vehicles", [])
+            if isinstance(item, dict)
+        }
 
-            reshaped_root = workspace_root / "reshaped"
-            reshaped_root.mkdir(parents=True, exist_ok=True)
+        # Stage 6: reshape converted XML and run the shared-component validator.
+        ready: dict[str, dict] = {}
+        reshaped_root = workspace_root / "reshaped"
+        reshaped_root.mkdir(parents=True, exist_ok=True)
+        with tqdm(
+            total=len(usable_ids),
+            desc="[6/8] Проверка и подготовка XML",
+            unit="машина",
+            dynamic_ncols=True,
+        ) as bar:
             for model_id in usable_ids:
+                bar.set_postfix_str(model_id, refresh=False)
                 item = package_data[model_id.casefold()]
                 vehicle_report = report_by_id.get(model_id.casefold())
                 if not vehicle_report or vehicle_report.get("status") != "complete":
@@ -1243,6 +1427,7 @@ def reconvert_archives(
                         "model_id": model_id,
                         "error": detail,
                     })
+                    bar.update(1)
                     continue
 
                 try:
@@ -1256,30 +1441,84 @@ def reconvert_archives(
                     generated_manifest = read_json(
                         reshaped / config.CONVERTED_SHA_NAME
                     )
-
-                    # Validate every stage before replacing any target archive.
-                    prepared_targets = []
-                    for target in item["targets"]:
-                        existing_files = _read_archive_payloads(target)
-                        updated_files, changed_count = _merge_reconversion_archive(
-                            existing_files, reshaped, generated_manifest
-                        )
-                        prepared_targets.append((target, updated_files, changed_count))
-
-                    if not dry_run:
-                        for target, updated_files, _changed_count in prepared_targets:
-                            _write_archive_payloads_atomic(target, updated_files)
-                    summary["updated_archives"] += len(prepared_targets)
-                    summary["updated_xml_files"] += sum(
-                        changed_count for _target, _files, changed_count in prepared_targets
-                    )
+                    ready[model_id.casefold()] = {
+                        **item,
+                        "reshaped": reshaped,
+                        "generated_manifest": generated_manifest,
+                    }
                 except Exception as exc:
                     summary["failed"].append({
                         "model_id": model_id,
                         "error": f"{type(exc).__name__}: {exc}",
                     })
+                bar.update(1)
+
+        # Stage 7: read each existing ZIP, merge only XML, and validate before
+        # any archive for that vehicle is replaced.
+        archive_count = sum(
+            len(item["targets"]) for item in ready.values()
+        )
+        prepared_by_id: dict[str, list[tuple[Path, dict[str, bytes], int]]] = {}
+        with tqdm(
+            total=archive_count,
+            desc="[7/8] Проверка существующих ZIP",
+            unit="archive",
+            dynamic_ncols=True,
+        ) as bar:
+            for model_id, item in ready.items():
+                model_prepared = []
+                model_failed = False
+                for target in item["targets"]:
+                    bar.set_postfix_str(target.name, refresh=False)
+                    try:
+                        existing_files = _read_archive_payloads(
+                            target, progress=tqdm
+                        )
+                        updated_files, changed_count = _merge_reconversion_archive(
+                            existing_files, item["reshaped"],
+                            item["generated_manifest"],
+                        )
+                        model_prepared.append((target, updated_files, changed_count))
+                    except Exception as exc:
+                        summary["failed"].append({
+                            "model_id": model_id,
+                            "error": f"{target.name}: {type(exc).__name__}: {exc}",
+                        })
+                        model_failed = True
+                    bar.update(1)
+                if model_prepared and not model_failed:
+                    prepared_by_id[model_id] = model_prepared
+
+        # Stage 7: atomically replace each archive after its validation succeeded.
+        save_count = sum(len(items) for items in prepared_by_id.values())
+        with tqdm(
+            total=save_count,
+            desc="[8/8] Сохранение обновлённых ZIP",
+            unit="archive",
+            dynamic_ncols=True,
+        ) as bar:
+            for model_id, prepared in prepared_by_id.items():
+                for target, updated_files, changed_count in prepared:
+                    bar.set_postfix_str(target.name, refresh=False)
+                    if not dry_run:
+                        _write_archive_payloads_atomic(
+                            target, updated_files, progress=tqdm
+                        )
+                    summary["updated_archives"] += 1
+                    summary["updated_xml_files"] += changed_count
+                    bar.update(1)
 
     summary["missing_archives"].sort(key=str.casefold)
     summary["missing_sources"].sort(key=lambda item: item["model_id"].casefold())
     summary["failed"].sort(key=lambda item: item["model_id"].casefold())
+    print(
+        "XML-переконвертация завершена: "
+        f"архивов={summary['updated_archives']}, "
+        f"XML-файлов={summary['updated_xml_files']}, "
+        f"ошибок={len(summary['failed'])}, "
+        f"без архива={len(summary['missing_archives'])}, "
+        f"без исходника={len(summary['missing_sources'])}",
+        flush=True,
+    )
     return summary
+

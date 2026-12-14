@@ -10,11 +10,54 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from modules.conversion import (
     _merge_reconversion_archive,
+    _reconversion_source,
     _write_archive_payloads_atomic,
 )
 
 
 class ReconvertArchiveTests(unittest.TestCase):
+    def test_source_loading_extracts_only_xml_and_skips_model_payloads(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            extracted = root / "Extracted"
+            extracted.mkdir()
+            source_archive = extracted / "R11_MS-1.zip"
+            vehicle_xml = b"<root><turrets0><T-18_mod><id>24</id></T-18_mod></turrets0></root>"
+            list_xml = b"<root><R11_MS-1 /></root>"
+            component_xml = b"<root><ids><T-18_mod>24</T-18_mod></ids><shared /></root>"
+            manifest = {
+                "files": {
+                    "vehicle.xml": hashlib.sha256(vehicle_xml).hexdigest(),
+                    "list.xml": hashlib.sha256(list_xml).hexdigest(),
+                    "components/turrets.xml": hashlib.sha256(component_xml).hexdigest(),
+                },
+                "shared_textures": {},
+                "metadata": {"nation": "ussr"},
+            }
+            with zipfile.ZipFile(source_archive, "w") as archive:
+                archive.writestr("sha.json", json.dumps(manifest))
+                archive.writestr("vehicle.xml", vehicle_xml)
+                archive.writestr("list.xml", list_xml)
+                archive.writestr("components/turrets.xml", component_xml)
+                archive.writestr("model/normal/Hull.model", b"large model payload")
+                archive.writestr("model/textures/Hull.dds", b"large texture payload")
+
+            source, metadata, source_digest = _reconversion_source(
+                extracted, "R11_MS-1", root / "workspace"
+            )
+
+            self.assertEqual(metadata["nation"], "ussr")
+            self.assertTrue(source_digest)
+            self.assertEqual((source / "vehicle.xml").read_bytes(), vehicle_xml)
+            self.assertEqual((source / "list.xml").read_bytes(), list_xml)
+            self.assertEqual(
+                (source / "components" / "turrets.xml").read_bytes(),
+                component_xml,
+            )
+            self.assertFalse((source / "model").exists())
+            self.assertFalse((source / "sha.json").exists())
+
+
     def test_reconversion_replaces_only_xml_and_preserves_binary_and_editor_data(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

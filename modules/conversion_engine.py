@@ -202,9 +202,22 @@ def main(
     )
     missing = [vehicle_id for vehicle_id in model_ids if vehicle_id.casefold() not in found_ids]
 
-    for index, group in enumerate(
-        sorted(groups.values(), key=lambda item: item["model_id"].casefold()), 1
-    ):
+    vehicle_groups = sorted(
+        groups.values(), key=lambda item: item["model_id"].casefold()
+    )
+    if xml_only:
+        from tqdm import tqdm
+
+        vehicle_groups = tqdm(
+            vehicle_groups,
+            total=len(vehicle_groups),
+            desc="[5/8] XML-конвертация машин",
+            unit="машина",
+            dynamic_ncols=True,
+        )
+    for index, group in enumerate(vehicle_groups, 1):
+        if xml_only:
+            vehicle_groups.set_postfix_str(group["model_id"], refresh=False)
         logger.info("VEHICLE_START index=%d total=%d model=%s resources=%d",
                     index, len(groups), group["model_id"], len(group.get("resources", {})))
         print(
