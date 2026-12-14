@@ -77,7 +77,7 @@ def _rewrite_resource_references(payload: bytes, resource_root: str, technical_i
         old_bytes = str(resource_root).replace("/", separator).replace("\\", separator).strip(separator).encode("utf-8")
         new_bytes = replacement.replace("/", separator).encode("utf-8")
         if old_bytes:
-            payload = re.sub(re.escape(old_bytes), new_bytes, payload, flags=re.IGNORECASE)
+            payload = re.sub(re.escape(old_bytes), lambda _match: new_bytes, payload, flags=re.IGNORECASE)
     return payload
 
 
