@@ -480,10 +480,14 @@ def _promote_shared_modules(destination: Path) -> None:
                 _overlay_module_override(existing, module_ref)
             elif not is_shared_reference:
                 shared.append(ET.fromstring(ET.tostring(module_ref, encoding="utf-8")))
+            else:
+                # A shared marker without a matching full component record is
+                # unresolved. Keep its original payload intact; the conversion
+                # report already marks the missing catalogue definition.
+                continue
 
-            # The legacy catalog now owns this module definition. Keep the
-            # reference marker in vehicle.xml but do not discard overrides
-            # until after they have been applied to the full shared record.
+            # The legacy catalog now owns this module definition. Only clear
+            # the inline override after a complete shared record exists.
             module_ref.clear()
             module_ref.text = "shared"
 
