@@ -3806,7 +3806,7 @@ def _append_log(message: str) -> None:
     _write_asset_log("\n".join(lines))
     with LOCK:
         JOB["log"].extend(lines)
-        JOB["log"] = JOB["log"][-500:]
+        JOB["log"] = JOB["log"][-5000:]
 
 
 class _JobLogWriter:
