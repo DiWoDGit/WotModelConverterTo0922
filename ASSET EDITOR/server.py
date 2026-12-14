@@ -2610,7 +2610,11 @@ def _tree_data(nation: str | None = None) -> list[dict]:
         raise ValueError(f"Неизвестная нация: {nation_id}")
     stock_nodes = _tree_xml_nodes(nation_id)
     archives = _nation_archives(nation_id)
-    assigned_archives = {str(value).casefold() for value in _read_id_grid(nation_id) if value}
+    assigned_archive_ids = {
+        str(value).casefold(): str(value)
+        for value in _read_id_grid(nation_id) if value
+    }
+    assigned_archives = set(assigned_archive_ids)
     rows, seen = [], set()
 
     def add_row(technical_id: str, stock: dict | None, archive_item: dict | None):
@@ -2684,6 +2688,7 @@ def _tree_data(nation: str | None = None) -> list[dict]:
         archives["extracted_by_archive"],
     )
     for archive_key in sorted(assigned_archives):
+        archive_id = assigned_archive_ids[archive_key]
         archive_item = next(
             (items.get(archive_key) for items in assigned_archive_sources if items.get(archive_key)),
             None,
@@ -2691,13 +2696,13 @@ def _tree_data(nation: str | None = None) -> list[dict]:
         technical_id = str(
             (archive_item or {}).get("technicalId")
             or (archive_item or {}).get("id")
-            or archive_key
+            or archive_id
         )
         if technical_id.casefold() not in seen:
             add_row(
                 technical_id,
                 stock_nodes.get(technical_id.casefold()),
-                archive_item or {"id": archive_key, "technicalId": technical_id, "name": technical_id},
+                archive_item or {"id": archive_id, "technicalId": technical_id, "name": technical_id},
             )
 
     by_technical_id = {
