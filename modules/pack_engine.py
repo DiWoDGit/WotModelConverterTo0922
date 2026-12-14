@@ -1759,10 +1759,23 @@ def run(
                 source_config.stem, nation, config_root, owners, id_assignments,
                 source_mos, translations_by_vehicle, localization_warnings,
             )
-            validate_vehicle_component_references(
-                payload,
-                RES_MODS_VERSION / VEHICLE_XML_ROOT / nation / "components",
+            component_catalogs = {}
+            installed_component_dir = (
+                RES_MODS_VERSION / VEHICLE_XML_ROOT / nation / "components"
             )
+            for filename in sorted(set(CATEGORY_FILES.values()), key=str.casefold):
+                installed_catalog = installed_component_dir / filename
+                member = (
+                    VEHICLE_XML_ROOT / nation / "components" / filename
+                ).as_posix()
+                catalog_payload = (
+                    installed_catalog.read_bytes()
+                    if installed_catalog.is_file()
+                    else package_index.read(member)
+                )
+                if catalog_payload is not None:
+                    component_catalogs[f"components/{filename}"] = catalog_payload
+            validate_vehicle_component_references(payload, component_catalogs)
             # Update output copy and target res_mods copy to the same final XML.
             source_config.write_bytes(payload)
             target_config = RES_MODS_VERSION / VEHICLE_XML_ROOT / nation / source_config.name
