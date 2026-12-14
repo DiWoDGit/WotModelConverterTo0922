@@ -195,9 +195,8 @@ def audit(bundle_dir: Path, limit: int, report_path: Path) -> dict:
                     continue
                 _safe_target(source, relative).write_bytes(payload)
 
-            _safe_target(source, "sha.json").write_bytes(manifest_payload)
-
             recovered_shared: dict[str, bytes] = {}
+            available_shared: dict[str, str] = {}
             for relative, expected_hash in sorted(
                 manifest.get("shared_textures", {}).items(),
                 key=lambda item: str(item[0]).casefold(),
@@ -229,6 +228,8 @@ def audit(bundle_dir: Path, limit: int, report_path: Path) -> dict:
                         model_result["missing_shared_textures"].append({
                             "path": relative, "reason": error,
                         })
+                if found:
+                    available_shared[relative] = expected_hash
 
             if recovered_shared:
                 mode = "a" if shared_path.is_file() else "w"
@@ -240,13 +241,10 @@ def audit(bundle_dir: Path, limit: int, report_path: Path) -> dict:
                         if relative.casefold() not in existing:
                             shared.writestr(relative, payload, compress_type=zipfile.ZIP_STORED)
 
-            if model_result["missing_files"] or model_result["missing_shared_textures"]:
-                model_result["conversion"] = {
-                    "status": "not_run",
-                    "reason": "source bundle set does not contain every manifest resource",
-                }
-            else:
-                conversion = _convert_one_vehicle(
+            # Preserve only shared references whose exact payload and SHA-256 were\n            # found. Missing shared files are recorded above; omitting those refs\n            # only in this temporary diagnostic manifest lets us test the model\n            # binaries without weakening the production converter.\n            diagnostic_manifest = dict(manifest)\n            diagnostic_manifest["shared_textures"] = available_shared\n            _safe_target(source, "sha.json").write_text(\n                json.dumps(diagnostic_manifest, ensure_ascii=False, sort_keys=True),\n                encoding="utf-8",\n            )\n\n            if model_result["missing_files"]:\n                model_result["conversion"] = {\n                    "status": "not_run",\n                    "reason": "one or more manifest-listed model files are missing or fail SHA-256",\n                }\n            else:\n                if model_result["missing_shared_textures"]:\n                    model_result["diagnostic_only"] = True\n                    model_result["diagnostic_note"] = (\n                        "The conversion ran with missing shared texture references omitted only "
+                        "from the temporary diagnostic manifest. Such output is not a complete "
+                        "game-ready vehicle until those exact textures are restored."
+                    )\n                conversion = _convert_one_vehicle(
                     str(extracted_dir), str(converted_dir), model_id, True
                 )
                 model_result["conversion"] = conversion
