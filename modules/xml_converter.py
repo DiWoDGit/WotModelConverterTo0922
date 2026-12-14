@@ -3276,6 +3276,22 @@ def _shell_references_from_gun(gun: ET.Element) -> set[str]:
     return result
 
 
+def _raise_on_unresolved_combat_components(model_id: str, unresolved: list[str]) -> None:
+    """Never emit a vehicle whose shared turret/gun references cannot be resolved."""
+    critical = sorted(
+        {
+            item for item in unresolved
+            if item.split(":", 1)[0].casefold() in {"guns", "turrets"}
+        },
+        key=str.casefold,
+    )
+    if critical:
+        raise ValueError(
+            f"{model_id}: cannot build a complete 0.9.22 vehicle catalogue; "
+            "missing shared combat component definitions: " + ", ".join(critical)
+        )
+
+
 def write_vehicle_component_fragments(group: dict, component_index: dict,
                                        output_dir: Path,
                                        legacy_schema: LegacySchema) -> list[dict]:
@@ -3384,6 +3400,11 @@ def write_vehicle_component_fragments(group: dict, component_index: dict,
             )
             for missing in missing_items:
                 print(f"[COMPONENT MISSING] {model_id}: no definition found for {missing}", file=sys.stderr)
+            # Missing engine/radio metadata can be reviewed independently, but
+            # unresolved guns/turrets leave the vehicle without combat data.
+            # Fail this vehicle instead of writing a seemingly successful,
+            # incomplete res_mods package.
+            _raise_on_unresolved_combat_components(model_id, missing_items)
     return written
 
 def _vehicle_mo_output_path(member_name: str, model_id: str) -> PurePosixPath:
