@@ -17,6 +17,52 @@ from modules.xml_converter import (
 
 
 class InlineLegacyComponentTests(unittest.TestCase):
+    def test_shared_chassis_and_turret_refs_expand_to_legacy_inline_definitions(self):
+        vehicle = xml_converter._parse_xml(b"""
+        <root>
+          <chassis><Chassis_Test>shared</Chassis_Test></chassis>
+          <turrets0>
+            <Turret_Test>
+              shared
+              <armor><front>250</front></armor>
+            </Turret_Test>
+          </turrets0>
+        </root>
+        """)
+        chassis = ET.fromstring(
+            "<Chassis_Test><id>101</id><weight>12000</weight></Chassis_Test>"
+        )
+        turret = ET.fromstring(
+            """<Turret_Test><id>202</id><weight>3500</weight>
+                 <armor><front>200</front><side>80</side></armor>
+                 <guns><Gun_Test>shared</Gun_Test></guns>
+               </Turret_Test>"""
+        )
+        index = {
+            "__by_nation__": {
+                "ussr": {
+                    "chassis": {
+                        "chassis_test": {"node": chassis, "score": (1, 1, 1)}
+                    },
+                    "turrets": {
+                        "turret_test": {"node": turret, "score": (1, 1, 1)}
+                    },
+                }
+            }
+        }
+        stats = xml_converter._make_stats()
+
+        xml_converter._restore_inline_id_only_components(vehicle, "ussr", index, stats)
+
+        self.assertEqual(vehicle.findtext("chassis/Chassis_Test/weight"), "12000")
+        self.assertEqual(vehicle.findtext("turrets0/Turret_Test/id"), "202")
+        self.assertEqual(vehicle.findtext("turrets0/Turret_Test/weight"), "3500")
+        # A local override wins, while untouched shared fields are restored.
+        self.assertEqual(vehicle.findtext("turrets0/Turret_Test/armor/front"), "250")
+        self.assertEqual(vehicle.findtext("turrets0/Turret_Test/armor/side"), "80")
+        self.assertEqual(vehicle.findtext("turrets0/Turret_Test/guns/Gun_Test"), "shared")
+        self.assertEqual(len(stats["aliases"]), 2)
+
     def test_legacy_gun_component_conversion_is_idempotent(self):
         fixture = (
             Path(__file__).parent

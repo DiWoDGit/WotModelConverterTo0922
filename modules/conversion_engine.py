@@ -125,6 +125,7 @@ def main(
     component_definition_index = xml.build_component_definition_index(packages)
     for group in groups.values():
         group["component_weight_index"] = component_weight_index
+        group["component_definition_index"] = component_definition_index
     by_nation_weights = component_weight_index.get("__by_nation__", {})
     if by_nation_weights:
         indexed_component_count = sum(

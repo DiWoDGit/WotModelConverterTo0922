@@ -2142,9 +2142,75 @@ def _filter_node(node: ET.Element, parent_path: PathKey, kind: str,
     return out
 
 
+def _overlay_id_only_component(base: ET.Element, override: ET.Element) -> None:
+    """Apply vehicle-local values over a complete chassis/turret definition."""
+    for name, value in override.attrib.items():
+        base.set(name, value)
+
+    override_text = (override.text or "").strip()
+    if override_text and override_text.casefold() != "shared" and not list(override):
+        base.text = override.text
+
+    occurrences: dict[str, int] = defaultdict(int)
+    for child in list(override):
+        key = str(child.tag).casefold()
+        matches = [item for item in list(base) if str(item.tag).casefold() == key]
+        occurrence = occurrences[key]
+        occurrences[key] += 1
+        if occurrence < len(matches):
+            _overlay_id_only_component(matches[occurrence], child)
+        else:
+            base.append(deepcopy(child))
+
+
+def _restore_inline_id_only_components(root: ET.Element, nation: str,
+                                       component_definition_index: Optional[dict],
+                                       stats: dict) -> None:
+    """Expand new-client shared chassis/turret refs into legacy inline definitions.
+
+    WoT 0.9.22 registers these modules by numeric ID only. Their complete
+    definitions must be present in the vehicle XML; writing only the modern
+    'shared' marker makes the legacy client reject the component at startup.
+    """
+    if not component_definition_index:
+        return
+
+    sections = (
+        ("chassis", "chassis"),
+        ("turrets0", "turrets"),
+        ("turrets1", "turrets"),
+        ("turrets2", "turrets"),
+        ("turrets3", "turrets"),
+    )
+    for section_name, category in sections:
+        section = root.find(section_name)
+        if section is None:
+            continue
+        for index, current in enumerate(list(section)):
+            record = _lookup_component_definition(
+                component_definition_index, nation, category, current.tag
+            )
+            if record is None:
+                if (current.text or "").strip().casefold() == "shared" and not list(current):
+                    stats["warnings"][f"unresolved legacy inline {category} definition: {current.tag}"] += 1
+                continue
+
+            source = record.get("node")
+            if not isinstance(source, ET.Element):
+                continue
+            expanded = deepcopy(source)
+            expanded.tag = current.tag
+            _overlay_id_only_component(expanded, current)
+            expanded.tail = current.tail
+            section.remove(current)
+            section.insert(index, expanded)
+            stats["aliases"][f"{section_name}/{current.tag}: shared reference -> inline definition"] += 1
+
+
 def transform_vehicle_xml(xml_data: bytes, schema: LegacySchema,
                            source_path: str = "",
-                           component_weight_index: Optional[dict] = None) -> TransformResult:
+                           component_weight_index: Optional[dict] = None,
+                           component_definition_index: Optional[dict] = None) -> TransformResult:
     """Convert one new-format vehicle XML document into legacy-compatible XML."""
     kind = _kind_from_relative_path(source_path)
     if kind is None:
@@ -2171,6 +2237,7 @@ def transform_vehicle_xml(xml_data: bytes, schema: LegacySchema,
     except (ValueError, IndexError):
         nation = None
     if kind == "vehicle":
+        _restore_inline_id_only_components(root, nation or "", component_definition_index, stats)
         _restore_required_root_camouflage_tiling(root, source_path, schema, kind, stats)
         _flatten_modern_wrappers(root, (), stats)
         _restore_chassis_legacy_fields(
@@ -2569,6 +2636,7 @@ def write_vehicle_config_xml(group: dict, output_dir: Path, report: dict, legacy
             transformed = transform_vehicle_xml(
                 readable_payload, legacy_schema, schema_path,
                 component_weight_index=group.get("component_weight_index", {}),
+                component_definition_index=group.get("component_definition_index"),
             )
             validation = validate_legacy_xml(transformed.xml_bytes, legacy_schema, schema_path)
             if not validation.get("valid"):
