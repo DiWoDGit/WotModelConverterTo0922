@@ -159,8 +159,9 @@
     if (progress) progress.style.width = job.running ? "68%" : job.state === "done" ? "100%" : "0%";
     const log = $("#job-log");
     if (log) {
+      const wasAtBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
       log.textContent = job.log && job.log.length ? job.log.join("\n") : job.state === "done" ? "Операция завершена." : "Готов к работе.";
-      log.scrollTop = log.scrollHeight;
+      if (wasAtBottom) log.scrollTop = log.scrollHeight;
     }
     ["#run-extract", "#run-convert", "#run-pack", "#add-tree-to-id-grid", "#extract-tree-valid"].forEach(selector => {
       const element = $(selector);
