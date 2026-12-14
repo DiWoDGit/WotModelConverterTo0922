@@ -1363,5 +1363,51 @@ class AssetEditorFeatureTests(unittest.TestCase):
                 self.assertEqual(asset_server._tree_xml_nodes("usa"), {})
 
 
+    def test_tree_data_adds_assigned_ids_missing_from_stock_xml(self):
+        stock_nodes = {
+            "stocktank": {
+                "technicalId": "StockTank",
+                "gridRow": 1,
+                "gridColumn": 1,
+                "treeChildren": [],
+                "treeParents": [],
+                "treeChildrenXml": [],
+                "treeParentsXml": [],
+            }
+        }
+        empty_archives = {
+            "extracted_by_tech": {},
+            "extracted_by_archive": {},
+            "converted_by_tech": {},
+            "converted_by_archive": {},
+            "vehicle_res_by_tech": {},
+            "vehicle_res_by_archive": {},
+        }
+        with (
+            patch.object(asset_server, "_tree_xml_nodes", return_value=stock_nodes),
+            patch.object(asset_server, "_nation_archives", return_value=empty_archives),
+            patch.object(asset_server, "_read_id_grid", return_value=["AssignedArchive"] + [None] * 255),
+        ):
+            rows = asset_server._tree_data("usa")
+
+        by_id = {row["technicalId"]: row for row in rows}
+        self.assertEqual(set(by_id), {"StockTank", "AssignedArchive"})
+        self.assertFalse(by_id["StockTank"]["hasIdSlot"])
+        self.assertTrue(by_id["AssignedArchive"]["hasIdSlot"])
+        self.assertFalse(by_id["AssignedArchive"]["converted"])
+
+    def test_tech_tree_ui_filters_to_assigned_vehicles_and_uses_point_modes(self):
+        app_js = (asset_server.ASSET_DIR / "app.js").read_text(encoding="utf-8")
+        index_html = (asset_server.ASSET_DIR / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn("state.techRows.filter(row => row.hasIdSlot)", app_js)
+        self.assertIn('data-tech-port="in"', app_js)
+        self.assertIn('data-tech-port="out"', app_js)
+        self.assertIn('id="tech-mode-toggle"', index_html)
+        self.assertNotIn("Связи дерева", index_html)
+        self.assertIn("state.techMode = state.techMode === \"add\" ? \"delete\" : \"add\"", app_js)
+
+
+
 if __name__ == "__main__":
     unittest.main()
