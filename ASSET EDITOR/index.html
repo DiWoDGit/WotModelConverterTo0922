@@ -223,6 +223,7 @@
           <div class="action-row">
             <button class="button button-secondary" id="refresh-tech">Обновить</button>
             <button class="button button-primary" id="save-tech">Сохранить изменения</button>
+            <button class="button button-secondary" id="add-tree-to-id-grid">Добавить машины дерева в таблицу ID</button>
             <button class="button button-secondary" id="extract-tree-valid">Обработать ветку → VehicleRes + ID</button>
           </div>
         </div>
@@ -302,30 +303,7 @@
       </section>
 
       <section class="view" id="view-packing">
-        <div class="section-heading">
-          <div><h2>Сборка клиента</h2><p>Упаковка использует только машины из таблиц 16×16: берёт архив VehicleRes, если он есть, иначе Converted. ID ячейки записывается во внутреннее поле машины.</p></div>
-        </div>
-        <div class="packing-layout">
-          <div class="panel packing-card">
-            <div class="packing-illustration"><div class="pack-stack"><span></span><span></span><span></span><b>W</b></div></div>
-            <div class="eyebrow">FINAL PIPELINE STAGE</div>
-            <h2>Подготовка и упаковка</h2>
-            <p>Сначала подготовьте национальные list.xml из уже готовых архивов Converted. Кнопка «Упаковать» затем полностью заменит res_mods: установит машины, листы наций, структуры деревьев и файлы из hook.</p>
-            <div class="packing-checklist">
-              <div><span class="check-mark">✓</span><span>Все ZIP из Converted; VehicleRes используется как приоритетная редакция</span></div>
-              <div><span class="check-mark">✓</span><span>Обновлённые vehicle и list XML</span></div>
-              <div><span class="check-mark">✓</span><span>Структуры деревьев из hook/techtree</span></div>
-              <div><span class="check-mark">✓</span><span>Полная замена целевой папки res_mods и установка hook</span></div>
-            </div>
-            <button class="button button-secondary button-large button-full" id="prepare-pack">Подготовить листы наций</button>
-            <button class="button button-primary button-large button-full" id="run-pack"><span class="button-icon">▣</span> УПАКОВАТЬ</button>
-            <div class="packing-warning"><strong>Внимание.</strong> Существующее содержимое выбранной папки версии res_mods будет удалено перед установкой.</div>
-          </div>
-          <div class="packing-side">
-            <div class="panel"><div class="panel-header"><div><h3>Путь назначения</h3><span class="muted">Настраивается в подключениях</span></div></div><div class="destination-path" id="packing-destination">Загрузка…</div></div>
-            <div class="panel"><div class="panel-header"><div><h3>Национальные листы</h3><span class="muted">Результат подготовки из Converted</span></div></div><div class="packing-count"><strong id="packing-count">0</strong><span id="packing-ready-label">архивов Converted</span></div><div class="packing-list" id="packing-list"></div></div>
-          </div>
-        </div>
+        <button class="button button-primary button-large button-full" id="run-pack">▣ УПАКОВАТЬ</button>
       </section>
 
       <footer class="main-footer"><span>WOT ASSET EDITOR</span><span>Extraction · Conversion · Validation · Tech tree · Packaging</span></footer>
