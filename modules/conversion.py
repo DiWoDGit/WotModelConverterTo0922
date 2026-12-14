@@ -594,7 +594,7 @@ def _convert_one_vehicle(
                 # Never materialize shared resources into the user's Extracted folder.
                 source = temporary_root / "extracted"
                 shutil.copytree(source_folder, source)
-                _materialize_shared_textures(extracted_dir, source, shared_textures)
+                _materialize_shared_textures(extracted_dir, source, shared_textures, metadata.get("client"))
 
             current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
             if (
