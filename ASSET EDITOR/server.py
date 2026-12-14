@@ -2842,6 +2842,108 @@ def _run_convert(ids: list[str]):
         selected_csv.unlink(missing_ok=True)
 
 
+def _auto_assign_tree_to_id_grid(
+    nation: str, tree_nodes: dict, archive_ids: list[str]
+) -> dict:
+    """Assign ready branch archives to internal IDs in tree row/column order."""
+    nation_id = str(nation or "").casefold()
+    eligible = {}
+    for value in archive_ids:
+        archive_id = _safe_id(value)
+        eligible.setdefault(archive_id.casefold(), archive_id)
+
+    ordered = []
+    seen = set()
+    for node in tree_nodes.values():
+        if not isinstance(node, dict):
+            continue
+        technical_id = str(node.get("technicalId") or "").strip()
+        model_id = model_converter.canonical_vehicle_id(technical_id)
+        if not model_id:
+            continue
+        archive_id = eligible.get(str(model_id).casefold())
+        if not archive_id or archive_id.casefold() in seen:
+            continue
+        seen.add(archive_id.casefold())
+        try:
+            row = max(1, int(float(node.get("gridRow") or 1)))
+            column = max(1, int(float(node.get("gridColumn") or 1)))
+        except (TypeError, ValueError):
+            raise ValueError(f"Некорректные координаты узла {technical_id}")
+        ordered.append((row, column, technical_id.casefold(), archive_id))
+
+    ordered.sort(key=lambda item: (item[0], item[1], item[2]))
+    slots = _read_id_grid(nation_id)
+    original_slots = slots[:]
+    previous_slots = {
+        str(value).casefold(): index
+        for index, value in enumerate(slots)
+        if value
+    }
+    branch_ids = {item[3].casefold() for item in ordered}
+    available_for_branch = sum(
+        1 for value in slots
+        if value is None or str(value).casefold() in branch_ids
+    )
+    reorder_existing = len(ordered) <= available_for_branch
+
+    if reorder_existing:
+        for index, value in enumerate(slots):
+            if value and str(value).casefold() in branch_ids:
+                slots[index] = None
+
+    newly_assigned = []
+    reordered = []
+    already_in_order = []
+    no_space = []
+    entries = []
+    next_slot = 0
+
+    for row, column, _technical_key, archive_id in ordered:
+        key = archive_id.casefold()
+        previous_slot = previous_slots.get(key)
+        if previous_slot is not None and not reorder_existing:
+            already_in_order.append(archive_id)
+            entries.append({
+                "id": archive_id, "slot": previous_slot,
+                "row": row, "column": column,
+            })
+            continue
+
+        while next_slot < len(slots) and slots[next_slot] is not None:
+            next_slot += 1
+        if next_slot >= len(slots):
+            no_space.append(archive_id)
+            continue
+
+        slots[next_slot] = archive_id
+        entry = {
+            "id": archive_id, "slot": next_slot,
+            "row": row, "column": column,
+        }
+        entries.append(entry)
+        if previous_slot is None:
+            newly_assigned.append(archive_id)
+        elif previous_slot != next_slot:
+            reordered.append({
+                "id": archive_id, "from": previous_slot, "to": next_slot,
+            })
+        else:
+            already_in_order.append(archive_id)
+        next_slot += 1
+
+    saved = _save_id_grid(nation_id, slots) if slots != original_slots else {}
+    return {
+        "assigned": len(newly_assigned),
+        "reordered": reordered,
+        "alreadyInOrder": len(already_in_order),
+        "notAssigned": no_space,
+        "entries": entries,
+        "tableAssigned": sum(1 for value in slots if value),
+        "path": saved.get("path"),
+    }
+
+
 def _run_tree_extract_valid(nation: str) -> dict:
     nation_id = str(nation or "").casefold()
     tree_nodes = _tree_xml_nodes(nation_id)
@@ -2986,6 +3088,16 @@ def _run_tree_extract_valid(nation: str) -> dict:
                 "error": f"{type(exc).__name__}: {exc}",
             })
 
+    id_grid_result = _auto_assign_tree_to_id_grid(
+        nation_id, tree_nodes, marked_valid + already_valid
+    )
+    print(
+        f"[TREE BULK] ID table: added={id_grid_result['assigned']}, "
+        f"reordered={len(id_grid_result['reordered'])}, "
+        f"already in order={id_grid_result['alreadyInOrder']}, "
+        f"no free slots={len(id_grid_result['notAssigned'])}"
+    )
+
     missing = [
         model_id for model_id in requested
         if model_id not in extracted_ids
@@ -3011,6 +3123,7 @@ def _run_tree_extract_valid(nation: str) -> dict:
         "invalid": invalid,
         "failedConversion": conversion_result.get("failed", []),
         "validationErrors": validation_errors,
+        "idGrid": id_grid_result,
         "extraction": {
             "first": first_extraction,
             "fallback": fallback_extraction,

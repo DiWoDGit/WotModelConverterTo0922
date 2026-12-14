@@ -151,7 +151,7 @@
     $("#run-pack").disabled = !!job.running;
     $("#extract-tree-valid").disabled = !!job.running;
     $("#extract-tree-valid").textContent = job.running && job.name === "tree-extract-valid"
-      ? "Извлечение и конвертация…" : "Извлечь все и пометить как валидные";
+      ? "Обработка ветки…" : "Обработать ветку → VehicleRes + ID";
     $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" :
       state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU";
     $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK ID TABLE";
@@ -188,6 +188,7 @@
       await loadConverted();
       await loadValidatedList();
       await loadTech();
+      if (state.tab === "ids" && !state.idGridDirty) await loadIdGrid(state.selectedNation);
     }
     if (name === "convert" && state.tab === "tech") await loadTech();
     if (name === "convert" && state.tab === "ids") await loadIdGrid();
@@ -1191,7 +1192,7 @@ const MODULE_OPTIONAL_FIELDS = {
   async function extractAllTreeAsValid() {
     try {
       await post("/api/run/tree-extract-valid", {nation: state.selectedNation || "ussr"});
-      toast("Обработка всех машин из дерева запущена.", "success");
+      toast("Запущено: извлечение, конвертация, VehicleRes и назначение ID по строке/колонке.", "success");
       await refreshStatus();
     } catch (error) {
       toast(error.message, "error");

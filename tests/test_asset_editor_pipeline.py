@@ -442,6 +442,61 @@ class AssetEditorFeatureTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "256"):
                     asset_server._save_id_grid("usa", slots[:255])
 
+    def test_bulk_tree_assignment_uses_row_column_order_and_preserves_existing_ids(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            slots = [None] * 256
+            slots[5] = "A02_Tank"
+            nodes = {
+                "late": {"technicalId": "A04_Tank", "gridRow": 2, "gridColumn": 2},
+                "row2_first": {"technicalId": "A03_Tank", "gridRow": 2, "gridColumn": 1},
+                "row1_third": {"technicalId": "A02_Tank", "gridRow": 1, "gridColumn": 3},
+                "row1_second": {"technicalId": "A01_Tank", "gridRow": 1, "gridColumn": 2},
+                "not_ready": {"technicalId": "A99_Tank", "gridRow": 1, "gridColumn": 1},
+            }
+            with (
+                patch.object(asset_server, "ID_GRID_DIR", Path(temporary)),
+                patch.object(
+                    asset_server.model_converter,
+                    "canonical_vehicle_id",
+                    side_effect=lambda value: value,
+                ),
+            ):
+                asset_server._save_id_grid("usa", slots)
+                result = asset_server._auto_assign_tree_to_id_grid(
+                    "usa", nodes, ["A01_Tank", "A02_Tank", "A03_Tank", "A04_Tank"]
+                )
+                saved_slots = asset_server._read_id_grid("usa")
+
+            self.assertEqual(result["assigned"], 3)
+            self.assertEqual(len(result["reordered"]), 1)
+            self.assertEqual(result["alreadyInOrder"], 0)
+            self.assertEqual(result["notAssigned"], [])
+            self.assertEqual(saved_slots[0:4], [
+                "A01_Tank", "A02_Tank", "A03_Tank", "A04_Tank"
+            ])
+
+    def test_bulk_tree_assignment_reports_full_id_table(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            slots = [f"Existing_{index:03d}" for index in range(256)]
+            with (
+                patch.object(asset_server, "ID_GRID_DIR", Path(temporary)),
+                patch.object(
+                    asset_server.model_converter,
+                    "canonical_vehicle_id",
+                    side_effect=lambda value: value,
+                ),
+            ):
+                asset_server._save_id_grid("usa", slots)
+                result = asset_server._auto_assign_tree_to_id_grid(
+                    "usa",
+                    {"new": {"technicalId": "A01_Tank", "gridRow": 1, "gridColumn": 1}},
+                    ["A01_Tank"],
+                )
+
+            self.assertEqual(result["assigned"], 0)
+            self.assertEqual(result["notAssigned"], ["A01_Tank"])
+            self.assertEqual(result["tableAssigned"], 256)
+
     def test_assigned_internal_ids_are_written_to_list_fragments(self):
         with tempfile.TemporaryDirectory() as temporary:
             staging = Path(temporary)
