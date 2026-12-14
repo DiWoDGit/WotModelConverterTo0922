@@ -1423,7 +1423,7 @@ class AssetEditorFeatureTests(unittest.TestCase):
         self.assertGreater(console_position, packing_view_position)
         self.assertIn(".app-console {", app_css)
         self.assertIn("height: 190px;", app_css)
-        self.assertIn("position: sticky;", app_css)
+        self.assertIn("position: fixed;", app_css)
         self.assertIn("function setText(selector, value)", app_js)
         self.assertIn("if (!element) return null;", app_js)
         self.assertIn('setText("#packing-destination"', app_js)
