@@ -2603,7 +2603,8 @@ def _add_tree_to_id_grid(nation: str) -> dict:
 
 
 def _tree_data(nation: str | None = None) -> list[dict]:
-    """Return the entire original nation tree and status for each matching archive."""
+    """Return the nation tree plus any ID-assigned vehicles missing from its XML."""
+
     nation_id = str(nation or "ussr").casefold()
     if nation_id not in {key for key, _label in NATIONS}:
         raise ValueError(f"Неизвестная нация: {nation_id}")
@@ -2676,6 +2677,29 @@ def _tree_data(nation: str | None = None) -> list[dict]:
 
     for key, stock in stock_nodes.items():
         add_row(stock["technicalId"], stock, None)
+
+    assigned_archive_sources = (
+        archives["vehicle_res_by_archive"],
+        archives["converted_by_archive"],
+        archives["extracted_by_archive"],
+    )
+    for archive_key in sorted(assigned_archives):
+        archive_item = next(
+            (items.get(archive_key) for items in assigned_archive_sources if items.get(archive_key)),
+            None,
+        )
+        technical_id = str(
+            (archive_item or {}).get("technicalId")
+            or (archive_item or {}).get("id")
+            or archive_key
+        )
+        if technical_id.casefold() not in seen:
+            add_row(
+                technical_id,
+                stock_nodes.get(technical_id.casefold()),
+                archive_item or {"id": archive_key, "technicalId": technical_id, "name": technical_id},
+            )
+
     by_technical_id = {
         row["technicalId"].casefold(): row for row in rows
     }
