@@ -14,6 +14,8 @@ on:
     paths:
       - "modules/conversion.py"
       - "modules/pack_engine.py"
+      - "modules/xml_converter.py"
+      - "tests/test_combat_component_resolution.py"
       - "tests/test_promote_shared_modules.py"
       - "tests/test_player_emblems.py"
       - ".github/workflows/shared-modules-and-emblems-tests.yml"
