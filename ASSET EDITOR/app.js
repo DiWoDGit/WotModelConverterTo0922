@@ -1737,6 +1737,8 @@ const MODULE_OPTIONAL_FIELDS = {
       } else {
         vehicle.hasIdSlot = true;
         vehicle.validated = true;
+        vehicle.converted = true;
+        vehicle.status = "ready";
         vehicle.archiveId = vehicle.archiveId || poolVehicle.id;
       }
       state.techRows.forEach(item => {
