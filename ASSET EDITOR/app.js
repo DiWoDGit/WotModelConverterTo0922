@@ -8,9 +8,9 @@
     sourceDetail: null, converted: [], validated: [], selectedValidated: null,
     pendingConvertIds: [],
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
-    moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [], techNation: "",
-    selectedTreeNodeId: "", techLinkSourceId: "", techLinkCategory: "guns",
-    techLinkTargetId: "", techLinkModules: [],
+    moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [], techPoolRows: [], techNation: "",
+    techLinkSourceId: "", techLinkCategory: "guns", techLinkTargetId: "", techLinkModules: [],
+    techIdSlots: Array(256).fill(null), techMode: "add", techConnectionSourceId: "", techPointerStartId: "",
     idSlots: Array(256).fill(null), idVehicles: [], idGridDirty: false,
     collision: null, model: null, copyId: null, deleteId: null, deleteStage: null,
     techSearch: "", techDirty: false, jobKey: "", refreshTimer: null
@@ -1201,13 +1201,19 @@ const MODULE_OPTIONAL_FIELDS = {
   }
 
   async function loadTech() {
-    if (state.techDirty && !window.confirm("Есть несохранённые координаты дерева. Обновить и отменить эти изменения?")) return;
+    if (state.techDirty && !window.confirm("Есть несохранённые изменения дерева. Обновить и отменить их?")) return;
     state.techDirty = false;
+    state.techConnectionSourceId = "";
     try {
       const nation = state.selectedNation || "usa";
-      const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
+      const [result, idGrid] = await Promise.all([
+        request("/api/tech?nation=" + encodeURIComponent(nation)),
+        request("/api/id-grid?nation=" + encodeURIComponent(nation))
+      ]);
       renderNationSelector(result.nations || []);
       state.techRows = result.vehicles || [];
+      state.techPoolRows = idGrid.vehicles || [];
+      state.techIdSlots = Array.isArray(idGrid.slots) ? idGrid.slots.slice() : Array(256).fill(null);
       state.techNation = nation;
       refreshEffectiveTreeLinks();
       renderTechBoard();
@@ -1216,7 +1222,6 @@ const MODULE_OPTIONAL_FIELDS = {
       toast("Не удалось загрузить дерево наций: " + error.message, "error");
     }
   }
-
 
   function renderNationSelector(nations) {
     const available = nations.length ? nations : [
@@ -1237,7 +1242,7 @@ const MODULE_OPTIONAL_FIELDS = {
 
   async function selectNation(nation) {
     if (state.techDirty && nation !== state.selectedNation) {
-      if (!window.confirm("Есть несохранённые координаты текущей нации. Переключиться без сохранения?")) return;
+      if (!window.confirm("Есть несохранённые изменения текущей нации. Переключиться без сохранения?")) return;
       state.techDirty = false;
     }
     if (state.idGridDirty && nation !== state.selectedNation) {
@@ -1245,10 +1250,16 @@ const MODULE_OPTIONAL_FIELDS = {
       state.idGridDirty = false;
     }
     state.selectedNation = nation;
+    state.techConnectionSourceId = "";
     $$(".nation-button").forEach(button => button.classList.toggle("active", button.dataset.nation === nation));
     try {
-      const result = await request("/api/tech?nation=" + encodeURIComponent(nation));
+      const [result, idGrid] = await Promise.all([
+        request("/api/tech?nation=" + encodeURIComponent(nation)),
+        request("/api/id-grid?nation=" + encodeURIComponent(nation))
+      ]);
       state.techRows = result.vehicles || [];
+      state.techPoolRows = idGrid.vehicles || [];
+      state.techIdSlots = Array.isArray(idGrid.slots) ? idGrid.slots.slice() : Array(256).fill(null);
       refreshEffectiveTreeLinks();
       renderTechBoard();
       if (state.techLinkSourceId) loadTechLinkModules();
@@ -1259,19 +1270,28 @@ const MODULE_OPTIONAL_FIELDS = {
   }
 
   function renderTechBoard() {
-    const rows = state.techRows;
+    const rows = state.techRows.filter(row => row.hasIdSlot);
     const maxRow = Math.max(12, ...rows.map(row => Math.max(1, Number(row.gridRow) || 1))) + 1;
     const maxColumn = Math.max(16, ...rows.map(row => Math.max(1, Number(row.gridColumn) || 1))) + 1;
     const grid = $("#tech-grid");
+    grid.classList.toggle("mode-delete", state.techMode === "delete");
+    grid.classList.toggle("mode-add", state.techMode === "add");
     grid.style.gridTemplateColumns = "42px repeat(" + maxColumn + ", 178px)";
+    const modeButton = $("#tech-mode-toggle");
+    if (modeButton) {
+      modeButton.textContent = state.techMode === "add" ? "Режим: ДОБАВЛЕНИЕ" : "Режим: УДАЛЕНИЕ";
+      modeButton.classList.toggle("mode-delete", state.techMode === "delete");
+      modeButton.setAttribute("aria-pressed", state.techMode === "delete" ? "true" : "false");
+    }
     const statusRank = { missing: 6, orphan: 5, module: 4, assigned: 3, ready: 2, building: 1 };
     const statusClass = status => ({
       missing: "status-missing", orphan: "status-orphan", module: "status-module",
       assigned: "status-assigned", ready: "status-ready", building: "status-assigned"
     })[status] || "status-empty";
     const statusLabel = {
-      missing: "ID есть, нет в Converted", orphan: "Нет входящей связи",
-      module: "Есть потомок · нет в модульном дереве", assigned: "Назначено", ready: "Попадёт в игру", building: "Сборка"
+      missing: "ID назначен · архив не найден", orphan: "Нет входящей связи",
+      module: "Есть потомок · нет в модульном дереве", assigned: "Назначено",
+      ready: "Попадёт в игру", building: "Сборка"
     };
     let markup = '<div class="tech-grid-corner">R / C</div>';
     for (let column = 1; column <= maxColumn; column++) {
@@ -1291,13 +1311,16 @@ const MODULE_OPTIONAL_FIELDS = {
           const convertButton = !item.converted && item.extractId
             ? '<button class="tech-convert-button" type="button" data-tech-convert-id="' + esc(item.extractId) + '">Конвертировать</button>'
             : "";
-          const selectedNode = String(item.technicalId || "").toLowerCase() === String(state.selectedTreeNodeId || "").toLowerCase();
-          return '<div class="tech-cell-vehicle ' + (selectedNode ? "selected-tech-node" : "") +
-            '" data-tech-select-id="' + esc(item.technicalId || "") + '" title="' + esc(item.name || item.technicalId || item.id) + '">' +
+          const technicalId = item.technicalId || item.id;
+          const sourceSelected = String(state.techConnectionSourceId).toLowerCase() === String(technicalId).toLowerCase();
+          return '<div class="tech-cell-vehicle" data-tech-select-id="' + esc(technicalId) + '" title="' + esc(item.name || technicalId) + '">' +
+            '<button class="tech-node-port tech-node-port-in" type="button" data-tech-port="in" data-tech-port-id="' + esc(technicalId) + '" title="Входящие связи" aria-label="Входящие связи для ' + esc(technicalId) + '"></button>' +
             '<strong>' + esc(item.name || "Имя не задано") + '</strong>' +
-            '<span>' + esc(item.technicalId || item.id) + '</span>' +
-            '<small class="tech-cell-status">' + esc(statusLabel[item.status] || "Сборка") + '</small>' +
-            convertButton + '</div>';
+            '<span>' + esc(technicalId) + '</span>' +
+            '<small class="tech-cell-status">' + esc(statusLabel[item.status] || "Назначено") + '</small>' +
+            convertButton +
+            '<button class="tech-node-port tech-node-port-out ' + (sourceSelected ? "selected" : "") + '" type="button" data-tech-port="out" data-tech-port-id="' + esc(technicalId) + '" title="Исходящие связи" aria-label="Исходящие связи для ' + esc(technicalId) + '"></button>' +
+            '</div>';
         }).join("");
         markup += '<div class="tech-grid-cell ' + statusClass(chosenStatus) + ' ' +
           (rowNumber === 1 && column === 1 ? "origin-cell" : "") +
@@ -1307,22 +1330,19 @@ const MODULE_OPTIONAL_FIELDS = {
           (cards || '<span class="tech-cell-empty">Пусто</span>') + '</div>';
       }
     }
-    if (!rows.some(row => String(row.technicalId).toLowerCase() === String(state.selectedTreeNodeId || "").toLowerCase())) {
-      state.selectedTreeNodeId = rows[0] ? rows[0].technicalId : "";
-    }
     grid.innerHTML = markup;
     try {
       drawTechConnectors();
     } catch (error) {
       sendClientLog("Tech tree connector rendering failed: " + error.message, error.stack);
     }
-    $("#tech-row-count").textContent = rows.length + " ID в дереве · " +
+    $("#tech-row-count").textContent = rows.length + " назначено в ID · " +
       rows.filter(row => row.converted).length + " готово · " +
       rows.filter(row => row.validated).length + " попадёт в игру";
 
     const filter = state.techSearch.trim().toLowerCase();
-    const poolRows = rows.filter(row => row.converted &&
-      (row.id + " " + row.name + " " + row.shortName + " " + row.technicalId)
+    const poolRows = state.techPoolRows.filter(row => row.converted &&
+      (row.id + " " + row.name + " " + row.technicalId)
         .toLowerCase().includes(filter)
     );
     $("#tech-vehicle-pool").innerHTML = poolRows.length ? poolRows.map(row =>
@@ -1331,35 +1351,15 @@ const MODULE_OPTIONAL_FIELDS = {
       '" alt="" onerror="this.style.visibility=\'hidden\'"></div>' +
       '<div class="tech-pool-copy"><strong>' + esc(row.name || "Имя не задано") + '</strong>' +
       '<span>' + esc(row.technicalId || row.id) + '</span><small>' + (row.vehicleRes ? "VehicleRes" : "Converted") +
-      ' · Клетка ' + Number(row.gridRow || 1) + ' : ' + Number(row.gridColumn || 1) + '</small></div>' +
+      (row.assigned ? " · Назначено" : " · Не назначено") + '</small></div>' +
       '<span class="tech-drag-grip" aria-hidden="true">⋮⋮</span></article>'
     ).join("") : '<div class="empty-state">Нет архивов Converted или VehicleRes для выбранной нации.</div>';
     $("#save-tech").textContent = state.techDirty ? "Сохранить изменения *" : "Сохранить изменения";
-    renderTechRelationshipEditor();
     renderTechModuleUnlockEditor();
   }
 
   function techRowLabel(row) {
     return (row.name || "Имя не задано") + " · " + (row.technicalId || row.id);
-  }
-
-  function selectedTechNode() {
-    return state.techRows.find(row =>
-      String(row.technicalId || "").toLowerCase() === String(state.selectedTreeNodeId || "").toLowerCase()
-    ) || null;
-  }
-
-  function refreshTreeParentsFromXml() {
-    const byId = new Map(state.techRows.map(row => [String(row.technicalId || "").toLowerCase(), row]));
-    state.techRows.forEach(row => { row.treeParentsXml = []; });
-    state.techRows.forEach(row => {
-      (row.treeChildrenXml || []).forEach(childId => {
-        const child = byId.get(String(childId).toLowerCase());
-        if (child && !child.treeParentsXml.some(value => String(value).toLowerCase() === String(row.technicalId).toLowerCase())) {
-          child.treeParentsXml.push(row.technicalId);
-        }
-      });
-    });
   }
 
   function refreshEffectiveTreeLinks() {
@@ -1380,92 +1380,6 @@ const MODULE_OPTIONAL_FIELDS = {
         }
       });
     });
-  }
-
-  function renderTechRelationshipEditor() {
-    const nodeSelect = $("#tech-selected-node");
-    const parentsSelect = $("#tech-node-parents");
-    const childrenSelect = $("#tech-node-children");
-    const nextSelect = $("#tech-node-next");
-    if (!nodeSelect || !parentsSelect || !childrenSelect || !nextSelect) return;
-    const rows = state.techRows.filter(row => row.technicalId);
-    const selected = selectedTechNode();
-    const available = rows.filter(row => !selected ||
-      String(row.technicalId).toLowerCase() !== String(selected.technicalId).toLowerCase()
-    );
-    nodeSelect.innerHTML = rows.map(row =>
-      '<option value="' + esc(row.technicalId) + '">' + esc(techRowLabel(row)) + '</option>'
-    ).join("");
-    if (!selected) {
-      nodeSelect.innerHTML = '<option value="">В дереве нет узлов</option>';
-      parentsSelect.innerHTML = "";
-      childrenSelect.innerHTML = "";
-      nextSelect.innerHTML = '<option value="">Не назначена</option>';
-      $("#tech-node-summary").textContent = "Выберите машину в дереве.";
-      return;
-    }
-    nodeSelect.value = selected.technicalId;
-    const options = available.map(row =>
-      '<option value="' + esc(row.technicalId) + '">' + esc(techRowLabel(row)) + '</option>'
-    ).join("");
-    parentsSelect.innerHTML = options;
-    childrenSelect.innerHTML = options;
-    const parentIds = new Set((selected.treeParentsXml || []).map(value => String(value).toLowerCase()));
-    const childIds = new Set((selected.treeChildrenXml || []).map(value => String(value).toLowerCase()));
-    Array.from(parentsSelect.options).forEach(option => { option.selected = parentIds.has(option.value.toLowerCase()); });
-    Array.from(childrenSelect.options).forEach(option => { option.selected = childIds.has(option.value.toLowerCase()); });
-    nextSelect.innerHTML = '<option value="">Не назначена</option>' + options;
-    nextSelect.value = selected.nextVehicleId || "";
-    $("#tech-node-summary").textContent =
-      "Прямые XML-связи: " + parentIds.size + " предшественников · " +
-      childIds.size + " потомков. Прогрессия модулей настраивается отдельно.";
-  }
-
-  function changeTreeParents() {
-    const selected = selectedTechNode();
-    if (!selected) return;
-    const childKey = String(selected.technicalId).toLowerCase();
-    const wanted = Array.from($("#tech-node-parents").selectedOptions).map(option => option.value);
-    state.techRows.forEach(row => {
-      row.treeChildrenXml = (row.treeChildrenXml || []).filter(value => String(value).toLowerCase() !== childKey);
-    });
-    wanted.forEach(parentId => {
-      const parent = state.techRows.find(row => String(row.technicalId).toLowerCase() === String(parentId).toLowerCase());
-      if (!parent) return;
-      parent.treeChildrenXml = parent.treeChildrenXml || [];
-      if (!parent.treeChildrenXml.some(value => String(value).toLowerCase() === childKey)) parent.treeChildrenXml.push(selected.technicalId);
-    });
-    refreshTreeParentsFromXml();
-    refreshEffectiveTreeLinks();
-    state.techDirty = true;
-    renderTechBoard();
-  }
-
-  function changeTreeChildren() {
-    const selected = selectedTechNode();
-    if (!selected) return;
-    selected.treeChildrenXml = Array.from($("#tech-node-children").selectedOptions).map(option => option.value);
-    refreshTreeParentsFromXml();
-    refreshEffectiveTreeLinks();
-    state.techDirty = true;
-    renderTechBoard();
-  }
-
-  function changeNextVehicle() {
-    const selected = selectedTechNode();
-    if (!selected) return;
-    const nextId = $("#tech-node-next").value || "";
-    const oldId = String(selected.nextVehicleId || "").toLowerCase();
-    if (oldId) selected.treeChildrenXml = (selected.treeChildrenXml || []).filter(value => String(value).toLowerCase() !== oldId);
-    selected.nextVehicleId = nextId;
-    selected.nextVehicleDirty = true;
-    if (nextId && !selected.treeChildrenXml.some(value => String(value).toLowerCase() === nextId.toLowerCase())) {
-      selected.treeChildrenXml.push(nextId);
-    }
-    refreshTreeParentsFromXml();
-    refreshEffectiveTreeLinks();
-    state.techDirty = true;
-    renderTechBoard();
   }
 
   function renderTechModuleUnlockEditor() {
@@ -1582,11 +1496,13 @@ const MODULE_OPTIONAL_FIELDS = {
     const old = grid.querySelector(".tech-connectors");
     if (old) old.remove();
     const gridRect = grid.getBoundingClientRect();
+    const width = Math.max(grid.scrollWidth, gridRect.width);
+    const height = Math.max(grid.scrollHeight, gridRect.height);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "tech-connectors");
-    svg.setAttribute("width", String(Math.max(grid.scrollWidth, gridRect.width)));
-    svg.setAttribute("height", String(Math.max(grid.scrollHeight, gridRect.height)));
-    svg.setAttribute("viewBox", "0 0 " + Math.max(grid.scrollWidth, gridRect.width) + " " + Math.max(grid.scrollHeight, gridRect.height));
+    svg.setAttribute("width", String(width));
+    svg.setAttribute("height", String(height));
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
     const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
     const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker");
     marker.setAttribute("id", "tech-arrowhead");
@@ -1601,19 +1517,27 @@ const MODULE_OPTIONAL_FIELDS = {
     marker.appendChild(tip);
     defs.appendChild(marker);
     svg.appendChild(defs);
-    const byId = new Map(rowsForTreeConnectors().map(row => [String(row.technicalId || "").toLowerCase(), row]));
-    state.techRows.forEach(source => {
+
+    const visibleRows = rowsForTreeConnectors();
+    const byId = new Map(visibleRows.map(row => [String(row.technicalId || "").toLowerCase(), row]));
+    const getPort = (technicalId, side) => Array.from(
+      grid.querySelectorAll('[data-tech-port="' + side + '"]')
+    ).find(port => String(port.dataset.techPortId).toLowerCase() === String(technicalId).toLowerCase());
+
+    visibleRows.forEach(source => {
       (source.treeChildren || []).forEach(childId => {
         const target = byId.get(String(childId).toLowerCase());
         if (!target) return;
-        const sourceCell = grid.querySelector('[data-cell-row="' + Number(source.gridRow || 1) + '"][data-cell-column="' + Number(source.gridColumn || 1) + '"]');
-        const targetCell = grid.querySelector('[data-cell-row="' + Number(target.gridRow || 1) + '"][data-cell-column="' + Number(target.gridColumn || 1) + '"]');
-        if (!sourceCell || !targetCell) return;
-        const a = sourceCell.getBoundingClientRect();
-        const b = targetCell.getBoundingClientRect();
-        const x1 = a.right - gridRect.left, y1 = a.top + a.height / 2 - gridRect.top;
-        const x2 = b.left - gridRect.left, y2 = b.top + b.height / 2 - gridRect.top;
-        const bend = Math.max(18, Math.abs(x2 - x1) * .35);
+        const sourcePort = getPort(source.technicalId, "out");
+        const targetPort = getPort(target.technicalId, "in");
+        if (!sourcePort || !targetPort) return;
+        const a = sourcePort.getBoundingClientRect();
+        const b = targetPort.getBoundingClientRect();
+        const x1 = a.left + a.width / 2 - gridRect.left;
+        const y1 = a.top + a.height / 2 - gridRect.top;
+        const x2 = b.left + b.width / 2 - gridRect.left;
+        const y2 = b.top + b.height / 2 - gridRect.top;
+        const bend = Math.max(24, Math.abs(x2 - x1) * .35);
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
         path.setAttribute("d", "M " + x1 + " " + y1 + " C " + (x1 + bend) + " " + y1 + ", " + (x2 - bend) + " " + y2 + ", " + x2 + " " + y2);
         path.setAttribute("marker-end", "url(#tech-arrowhead)");
@@ -1625,7 +1549,205 @@ const MODULE_OPTIONAL_FIELDS = {
   }
 
   function rowsForTreeConnectors() {
-    return state.techRows.filter(row => row.technicalId);
+    return state.techRows.filter(row => row.technicalId && row.hasIdSlot);
+  }
+
+  function addTechTreeConnection(sourceId, targetId) {
+    const source = state.techRows.find(row => String(row.technicalId).toLowerCase() === String(sourceId).toLowerCase());
+    const target = state.techRows.find(row => String(row.technicalId).toLowerCase() === String(targetId).toLowerCase());
+    state.techConnectionSourceId = "";
+    if (!source || !target || source === target) {
+      renderTechBoard();
+      return;
+    }
+    source.treeChildrenXml = source.treeChildrenXml || [];
+    if (source.treeChildrenXml.some(value => String(value).toLowerCase() === String(target.technicalId).toLowerCase())) {
+      toast("Такая связь уже существует.", "info");
+      renderTechBoard();
+      return;
+    }
+    source.treeChildrenXml.push(target.technicalId);
+    state.techDirty = true;
+    refreshEffectiveTreeLinks();
+    renderTechBoard();
+    toast("Связь создана: " + source.technicalId + " → " + target.technicalId, "success");
+  }
+
+  async function removeTechPortConnections(technicalId, side) {
+    const key = String(technicalId || "").toLowerCase();
+    if (!key) return;
+    const affectedUnlocks = state.techRows.filter(row => {
+      const targets = Object.values(row.moduleUnlocks || {}).flatMap(items =>
+        items && typeof items === "object" ? Object.values(items) : []
+      );
+      return side === "out"
+        ? String(row.technicalId || "").toLowerCase() === key && targets.length > 0
+        : targets.some(value => String(value).toLowerCase() === key);
+    });
+    for (const row of affectedUnlocks) {
+      const stage = row.vehicleRes ? "vehicle-res" : (row.sourceStage || "converted");
+      try {
+        const detail = await request("/api/detail?stage=" + encodeURIComponent(stage) + "&id=" + encodeURIComponent(row.id));
+        const editor = detail.editor || {};
+        const unlocks = editor.moduleUnlocks || {};
+        let changed = false;
+        if (side === "out") {
+          changed = Object.keys(unlocks).length > 0;
+          delete editor.moduleUnlocks;
+        } else {
+          Object.keys(unlocks).forEach(category => {
+            const modules = unlocks[category];
+            if (!modules || typeof modules !== "object") return;
+            Object.keys(modules).forEach(moduleId => {
+              if (String(modules[moduleId]).toLowerCase() === key) {
+                delete modules[moduleId];
+                changed = true;
+              }
+            });
+            if (!Object.keys(modules).length) delete unlocks[category];
+          });
+          if (Object.keys(unlocks).length) editor.moduleUnlocks = unlocks;
+          else delete editor.moduleUnlocks;
+        }
+        if (changed) {
+          await post("/api/vehicle-res/save", { id: row.id, editor });
+          row.moduleUnlocks = editor.moduleUnlocks || {};
+        }
+      } catch (error) {
+        toast("Не удалось удалить связи прогрессии модулей: " + error.message, "error");
+        return;
+      }
+    }
+
+    state.techRows.forEach(row => {
+      const rowKey = String(row.technicalId || "").toLowerCase();
+      if (side === "out" && rowKey === key) {
+        row.treeChildrenXml = [];
+        if (row.nextVehicleId) {
+          row.nextVehicleId = "";
+          row.nextVehicleDirty = true;
+        }
+      } else if (side === "in") {
+        row.treeChildrenXml = (row.treeChildrenXml || []).filter(value => String(value).toLowerCase() !== key);
+        if (String(row.nextVehicleId || "").toLowerCase() === key) {
+          row.nextVehicleId = "";
+          row.nextVehicleDirty = true;
+        }
+      }
+    });
+    refreshEffectiveTreeLinks();
+    state.techDirty = true;
+    state.techConnectionSourceId = "";
+    renderTechBoard();
+    toast(side === "out" ? "Все исходящие связи удалены." : "Все входящие связи удалены.", "success");
+  }
+
+  async function removeTechAssignedNode(technicalId) {
+    if (state.techDirty && !(await saveTech())) return;
+    const row = state.techRows.find(item => String(item.technicalId || "").toLowerCase() === String(technicalId).toLowerCase());
+    const archiveId = row && (row.archiveId || row.id);
+    if (!archiveId) {
+      toast("У узла нет ID архива для снятия назначения.", "error");
+      return;
+    }
+    try {
+      const grid = await request("/api/id-grid?nation=" + encodeURIComponent(state.selectedNation));
+      const slots = (grid.slots || Array(256).fill(null)).slice();
+      const index = slots.findIndex(value => String(value || "").toLowerCase() === String(archiveId).toLowerCase());
+      if (index < 0) {
+        toast("Машина уже не назначена в таблице ID.", "info");
+        await loadTech();
+        return;
+      }
+      slots[index] = null;
+      await post("/api/id-grid/save", { nation: state.selectedNation, slots });
+      await loadTech();
+      toast("Машина снята с назначения в таблице ID.", "success");
+    } catch (error) {
+      toast("Не удалось удалить узел: " + error.message, "error");
+    }
+  }
+
+  async function deleteTechPoolCard(archiveId) {
+    const row = state.techPoolRows.find(item => String(item.id).toLowerCase() === String(archiveId).toLowerCase());
+    if (!row || !window.confirm("Удалить " + archiveId + " из Converted и VehicleRes? Архивы будут удалены с диска.")) return;
+    if (state.techDirty && !(await saveTech())) return;
+    try {
+      const grid = await request("/api/id-grid?nation=" + encodeURIComponent(state.selectedNation));
+      const slots = (grid.slots || Array(256).fill(null)).map(value =>
+        String(value || "").toLowerCase() === String(archiveId).toLowerCase() ? null : value
+      );
+      await post("/api/id-grid/save", { nation: state.selectedNation, slots });
+      let deleted = 0;
+      for (const stage of ["vehicle-res", "converted"]) {
+        try {
+          await post("/api/vehicle/delete", { stage, id: archiveId });
+          deleted++;
+        } catch (error) {
+          if (!String(error.message).toLowerCase().includes("не найден")) throw error;
+        }
+      }
+      if (!deleted) throw new Error("Архив не найден ни в Converted, ни в VehicleRes.");
+      await loadTech();
+      toast("Карточка и назначение машины удалены.", "success");
+    } catch (error) {
+      toast("Не удалось удалить карточку: " + error.message, "error");
+    }
+  }
+
+  async function placeTechPoolVehicle(archiveId, nextRow, nextColumn) {
+    if (state.techMode !== "add") return;
+    const poolVehicle = state.techPoolRows.find(item => String(item.id).toLowerCase() === String(archiveId).toLowerCase());
+    if (!poolVehicle) return;
+    const technicalId = String(poolVehicle.technicalId || poolVehicle.id);
+    let vehicle = state.techRows.find(item => String(item.technicalId || "").toLowerCase() === technicalId.toLowerCase());
+    const previousRow = vehicle ? Math.max(1, Number(vehicle.gridRow) || 1) : Math.max(1, Number(poolVehicle.gridRow) || 1);
+    const previousColumn = vehicle ? Math.max(1, Number(vehicle.gridColumn) || 1) : Math.max(1, Number(poolVehicle.gridColumn) || 1);
+    try {
+      if (!poolVehicle.assigned) {
+        const slots = state.techIdSlots.slice();
+        const freeIndex = slots.findIndex(value => !value);
+        if (freeIndex < 0) {
+          toast("В таблице ID нет свободных ячеек.", "error");
+          return;
+        }
+        slots[freeIndex] = poolVehicle.id;
+        await post("/api/id-grid/save", { nation: state.selectedNation, slots });
+        state.techIdSlots = slots;
+        poolVehicle.assigned = true;
+      }
+      if (!vehicle) {
+        vehicle = {
+          id: poolVehicle.id, archiveId: poolVehicle.id, technicalId,
+          name: poolVehicle.name || technicalId, nation: state.selectedNation,
+          gridRow: previousRow, gridColumn: previousColumn,
+          treeChildrenXml: [], treeChildren: [], treeParents: [], treeParentsXml: [],
+          moduleUnlocks: {}, converted: true, validated: true, hasIdSlot: true,
+          vehicleRes: !!poolVehicle.vehicleRes, sourceStage: poolVehicle.sourceStage || "converted",
+          status: "ready"
+        };
+        state.techRows.push(vehicle);
+      } else {
+        vehicle.hasIdSlot = true;
+        vehicle.validated = true;
+        vehicle.archiveId = vehicle.archiveId || poolVehicle.id;
+      }
+      state.techRows.forEach(item => {
+        if (item === vehicle || !item.hasIdSlot) return;
+        if (Number(item.gridRow || 1) === nextRow && Number(item.gridColumn || 1) === nextColumn) {
+          item.gridRow = previousRow;
+          item.gridColumn = previousColumn;
+          item.treeCoordinatesDirty = true;
+        }
+      });
+      vehicle.gridRow = nextRow;
+      vehicle.gridColumn = nextColumn;
+      vehicle.treeCoordinatesDirty = true;
+      state.techDirty = true;
+      renderTechBoard();
+    } catch (error) {
+      toast("Не удалось добавить машину в дерево: " + error.message, "error");
+    }
   }
 
   async function loadIdGrid(nation = state.selectedNation) {
@@ -2059,13 +2181,6 @@ const MODULE_OPTIONAL_FIELDS = {
       renderTechBoard();
     });
     $("#extract-tree-valid").addEventListener("click", extractAllTreeAsValid);
-    $("#tech-selected-node").addEventListener("change", event => {
-      state.selectedTreeNodeId = event.target.value || "";
-      renderTechBoard();
-    });
-    $("#tech-node-parents").addEventListener("change", changeTreeParents);
-    $("#tech-node-children").addEventListener("change", changeTreeChildren);
-    $("#tech-node-next").addEventListener("change", changeNextVehicle);
     $("#tech-link-source").addEventListener("change", event => {
       state.techLinkSourceId = event.target.value || "";
       state.techLinkModules = [];
@@ -2105,20 +2220,66 @@ const MODULE_OPTIONAL_FIELDS = {
     });
     $("#tech-vehicle-pool").addEventListener("dragstart", event => {
       const card = event.target.closest("[data-tech-card-id]");
-      if (!card || !event.dataTransfer) return;
+      if (!card || !event.dataTransfer || state.techMode !== "add") {
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = "none";
+        return;
+      }
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", card.dataset.techCardId);
     });
+    $("#tech-vehicle-pool").addEventListener("click", event => {
+      const card = event.target.closest("[data-tech-card-id]");
+      if (card && state.techMode === "delete") deleteTechPoolCard(card.dataset.techCardId);
+    });
+    $("#tech-mode-toggle").addEventListener("click", () => {
+      state.techMode = state.techMode === "add" ? "delete" : "add";
+      state.techConnectionSourceId = "";
+      state.techPointerStartId = "";
+      renderTechBoard();
+    });
+    $("#tech-grid").addEventListener("pointerdown", event => {
+      const port = event.target.closest('[data-tech-port="out"]');
+      if (!port || state.techMode !== "add") return;
+      state.techPointerStartId = port.dataset.techPortId || "";
+    });
+    $("#tech-grid").addEventListener("pointerup", event => {
+      if (!state.techPointerStartId) return;
+      const sourceId = state.techPointerStartId;
+      state.techPointerStartId = "";
+      const target = event.target.closest('[data-tech-port="in"]');
+      if (target && state.techMode === "add") {
+        addTechTreeConnection(sourceId, target.dataset.techPortId || "");
+      }
+    });
+    $("#tech-grid").addEventListener("pointercancel", () => {
+      state.techPointerStartId = "";
+    });
     $("#tech-grid").addEventListener("click", event => {
+      const port = event.target.closest("[data-tech-port]");
+      if (port) {
+        event.preventDefault();
+        event.stopPropagation();
+        const id = port.dataset.techPortId || "";
+        if (state.techMode === "delete") {
+          removeTechPortConnections(id, port.dataset.techPort);
+        } else if (port.dataset.techPort === "out") {
+          state.techConnectionSourceId = id;
+          renderTechBoard();
+        } else if (state.techConnectionSourceId) {
+          addTechTreeConnection(state.techConnectionSourceId, id);
+        } else {
+          toast("Сначала нажмите выходную точку справа на исходной машине.", "info");
+        }
+        return;
+      }
       const convert = event.target.closest("[data-tech-convert-id]");
       if (convert) {
         convertTechVehicle(convert.dataset.techConvertId);
         return;
       }
-      const selected = event.target.closest("[data-tech-select-id]");
-      if (selected) {
-        state.selectedTreeNodeId = selected.dataset.techSelectId;
-        renderTechBoard();
+      const node = event.target.closest("[data-tech-select-id]");
+      if (node && state.techMode === "delete") {
+        removeTechAssignedNode(node.dataset.techSelectId);
       }
     });
     $("#tech-grid").addEventListener("dragover", event => {
@@ -2134,30 +2295,12 @@ const MODULE_OPTIONAL_FIELDS = {
     });
     $("#tech-grid").addEventListener("drop", event => {
       const cell = event.target.closest("[data-cell-row]");
-      if (!cell) return;
+      if (!cell || state.techMode !== "add") return;
       event.preventDefault();
       cell.classList.remove("drop-target");
       const id = event.dataTransfer && event.dataTransfer.getData("text/plain");
-      const moved = state.techRows.find(item => item.id === id);
-      if (!moved) return;
-      const nextRow = Number(cell.dataset.cellRow);
-      const nextColumn = Number(cell.dataset.cellColumn);
-      const previousRow = Math.max(1, Number(moved.gridRow) || 1);
-      const previousColumn = Math.max(1, Number(moved.gridColumn) || 1);
-      state.techRows.forEach(item => {
-        if (item.id !== moved.id &&
-            Number(item.gridRow || 1) === nextRow &&
-            Number(item.gridColumn || 1) === nextColumn) {
-          item.gridRow = previousRow;
-          item.gridColumn = previousColumn;
-          item.treeCoordinatesDirty = true;
-        }
-      });
-      moved.gridRow = nextRow;
-      moved.gridColumn = nextColumn;
-      moved.treeCoordinatesDirty = true;
-      state.techDirty = true;
-      renderTechBoard();
+      if (!id) return;
+      placeTechPoolVehicle(id, Number(cell.dataset.cellRow), Number(cell.dataset.cellColumn));
     });
     $("#save-tech").addEventListener("click", saveTech);
     $("#add-tree-to-id-grid").addEventListener("click", addTreeToIdGrid);
