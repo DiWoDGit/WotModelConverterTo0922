@@ -149,12 +149,10 @@
     $("#run-extract").disabled = !!job.running;
     $("#run-convert").disabled = !!job.running;
     $("#run-pack").disabled = !!job.running;
-    $("#prepare-pack").disabled = !!job.running || !state.packPreview || !state.packPreview.convertedArchives;
+    $("#add-tree-to-id-grid").disabled = !!job.running;
     $("#extract-tree-valid").disabled = !!job.running;
     $("#extract-tree-valid").textContent = job.running && job.name === "tree-extract-valid"
       ? "Обработка ветки…" : "Обработать ветку → VehicleRes + ID";
-    $("#prepare-pack").textContent = job.running && job.name === "prepare-pack"
-      ? "Подготовка листов…" : "Подготовить листы наций";
     $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" :
       state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU";
     $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  УПАКОВАТЬ";
@@ -185,8 +183,7 @@
       renderIds();
       if (state.tab === "converted") await loadConverted();
     }
-    if (name === "pack" || name === "prepare-pack") await loadPacking();
-    if (name === "prepare-pack") await loadTech();
+    if (name === "pack") await loadPacking();
     if (name === "tree-extract-valid") {
       await loadIds();
       await loadConverted();
@@ -1709,6 +1706,32 @@ const MODULE_OPTIONAL_FIELDS = {
     renderIdGrid();
   }
 
+  async function addTreeToIdGrid() {
+    if (state.techDirty && !window.confirm(
+      "Есть несохранённые изменения дерева. Сначала сохранить дерево?"
+    )) return;
+    if (state.techDirty) {
+      toast("Сначала сохраните изменения дерева.", "error");
+      return;
+    }
+    try {
+      const result = await post("/api/id-grid/add-tree", {
+        nation: state.selectedNation || "usa"
+      });
+      const parts = [
+        "Добавлено: " + Number(result.addedCount || 0),
+        "Уже назначено: " + (result.alreadyAssigned || []).length,
+        "Нет готового архива: " + (result.archiveMissing || []).length,
+        "Нет свободных ячеек: " + (result.noCapacity || []).length
+      ];
+      toast(parts.join(" · "), result.noCapacity && result.noCapacity.length ? "error" : "success");
+      await loadTech();
+      if (state.tab === "ids") await loadIdGrid(state.selectedNation);
+    } catch (error) {
+      toast("Не удалось добавить машины дерева в таблицу ID: " + error.message, "error");
+    }
+  }
+
   async function saveIdGrid() {
     try {
       await post("/api/id-grid/save", { nation: state.selectedNation, slots: state.idSlots });
@@ -1781,71 +1804,22 @@ const MODULE_OPTIONAL_FIELDS = {
 
   async function loadPacking() {
     try {
-      const [status, preview] = await Promise.all([
-        request("/api/status"), request("/api/pack-prepare-preview")
-      ]);
-      state.packPreview = preview;
-      $("#packing-count").textContent = preview.convertedArchives || 0;
-      $("#packing-ready-label").textContent = preview.prepared
-        ? (preview.stale ? "список устарел — подготовьте заново" : "архивов Converted · списки подготовлены")
-        : "архивов Converted · списки ещё не подготовлены";
-      $("#packing-list").innerHTML = (preview.nations || []).length
-        ? preview.nations.map(row => {
-            const detail = Number(row.entries || 0) + " записей · +" +
-              Number(row.added || 0) + " новых · обновлено " + Number(row.updated || 0);
-            return '<div class="packing-list-item"><span>' + esc(row.name || row.nation) +
-              '</span><span>' + esc(detail) + '</span></div>';
-          }).join("")
-        : '<div class="empty-state">Списки наций ещё не подготовлены.</div>';
-      if (preview.missingLists && preview.missingLists.length) {
-        $("#packing-list").innerHTML += '<div class="packing-list-item error"><span>Нет list.xml</span><span>' +
-          esc(preview.missingLists.join(", ")) + '</span></div>';
-      }
-      if (preview.skipped && preview.skipped.length) {
-        $("#packing-list").innerHTML += '<div class="packing-list-item error"><span>Пропущено</span><span>' +
-          esc(preview.skipped.map(item => item.id + ": " + item.reason).join("; ")) + '</span></div>';
-      }
-      $("#packing-destination").textContent = status.settings.legacy_client + "/res_mods/0.9.22.0.1";
-      const running = !!(status.job && status.job.running);
-      $("#prepare-pack").disabled = running || !preview.convertedArchives;
-      $("#run-pack").disabled = running || !preview.prepared || preview.stale || !preview.convertedArchives;
-    } catch (error) {
-      toast(error.message, "error");
-    }
-  }
-
-  async function preparePack() {
-    try {
-      const preview = await request("/api/pack-prepare-preview");
-      if (!preview.convertedArchives) {
-        toast("В Converted нет ZIP-архивов. Сначала выполните конвертацию.", "error");
-        return;
-      }
-      await post("/api/run/prepare-pack", {});
-      toast("Подготовка национальных list.xml запущена. Extract и Convert не запускаются.", "success");
-      await refreshStatus();
+      const status = await request("/api/status");
+      $("#run-pack").disabled = !!(status.job && status.job.running);
+      $("#run-pack").textContent = status.job && status.job.running && status.job.name === "pack"
+        ? "УПАКОВКА…" : "▣ УПАКОВАТЬ";
     } catch (error) {
       toast(error.message, "error");
     }
   }
 
   async function runPack() {
+    if (!window.confirm(
+      "Упаковать только машины, назначенные в таблицах ID 0–255? " +
+      "Национальные list.xml будут собраны из этих назначений. " +
+      "Содержимое целевой папки res_mods будет полностью заменено."
+    )) return;
     try {
-      const preview = await request("/api/pack-prepare-preview");
-      state.packPreview = preview;
-      if (!preview.prepared) {
-        toast("Сначала нажмите «Подготовить листы наций».", "error");
-        return;
-      }
-      if (preview.stale) {
-        toast("Содержимое Converted изменилось. Повторно подготовьте листы наций.", "error");
-        await loadPacking();
-        return;
-      }
-      if (!window.confirm(
-        "Упаковать " + preview.convertedArchives +
-        " архивов из Converted? Содержимое res_mods будет полностью заменено: машины, национальные list.xml, деревья и хуки."
-      )) return;
       await post("/api/run/pack", {});
       toast("Упаковка запущена.", "success");
       await refreshStatus();
@@ -2185,6 +2159,7 @@ const MODULE_OPTIONAL_FIELDS = {
       renderTechBoard();
     });
     $("#save-tech").addEventListener("click", saveTech);
+    $("#add-tree-to-id-grid").addEventListener("click", addTreeToIdGrid);
     $("#refresh-id-grid").addEventListener("click", () => loadIdGrid());
     $("#save-id-grid").addEventListener("click", saveIdGrid);
     $("#id-grid-search").addEventListener("input", renderIdGrid);
@@ -2227,7 +2202,6 @@ const MODULE_OPTIONAL_FIELDS = {
       renderIdGrid();
     });
 
-    $("#prepare-pack").addEventListener("click", preparePack);
     $("#run-pack").addEventListener("click", runPack);
     $("#refresh-all").addEventListener("click", async () => {
       await refreshStatus();
