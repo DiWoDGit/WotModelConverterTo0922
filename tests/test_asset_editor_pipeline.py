@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
-import json
 import io
-from contextlib import redirect_stdout
+import json
 import sys
 import tempfile
 import unittest
@@ -1454,7 +1454,7 @@ class AssetEditorFeatureTests(unittest.TestCase):
                     root / "legacy" / "res_mods" / "0.9.22.0.1",
                 ),
                 patch.object(asset_server, "VALIDATED_DIR", root / "VehicleRes"),
-                redirect_stdout(output),
+                contextlib.redirect_stdout(output),
             ):
                 result = asset_server._run_pack()
 
