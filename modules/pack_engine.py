@@ -1878,9 +1878,13 @@ def run(
                 f"replaced={gui_replaced}; unchanged={gui_unchanged}"
             )
 
-        collision_checked, collision_errors = _validate_installed_collision_resources(
-            OUTPUT_DIR, RES_MODS_VERSION, logger=logger
-        )
+        if xml_only:
+            collision_checked, collision_errors = 0, []
+            print("[COLLISION INSTALL VALIDATION] пропуск копирования бинарных collision-моделей в XML-only")
+        else:
+            collision_checked, collision_errors = _validate_installed_collision_resources(
+                OUTPUT_DIR, RES_MODS_VERSION, logger=logger
+            )
         if collision_errors:
             failures += len(collision_errors)
             for detail in collision_errors:
