@@ -2544,6 +2544,64 @@ def _save_id_grid(nation: str, slots) -> dict:
     return {"nation": str(nation).casefold(), "assigned": len(used), "path": str(path)}
 
 
+def _add_tree_to_id_grid(nation: str) -> dict:
+    nation_id = str(nation or "").casefold()
+    if nation_id not in {key for key, _label in NATIONS}:
+        raise ValueError(f"Неизвестная нация: {nation_id}")
+
+    slots = _read_id_grid(nation_id)
+    assigned = {str(value).casefold() for value in slots if value}
+    free_slots = [index for index, value in enumerate(slots) if not value]
+    rows = sorted(
+        _tree_data(nation_id),
+        key=lambda row: (
+            int(row.get("gridRow") or 1),
+            int(row.get("gridColumn") or 1),
+            str(row.get("technicalId") or "").casefold(),
+        ),
+    )
+
+    added = []
+    already_assigned = []
+    archive_missing = []
+    no_capacity = []
+    free_index = 0
+
+    for row in rows:
+        archive_id = str(row.get("archiveId") or "").strip()
+        if not archive_id or not row.get("converted"):
+            archive_missing.append(str(row.get("technicalId") or row.get("id") or ""))
+            continue
+
+        key = archive_id.casefold()
+        if key in assigned:
+            already_assigned.append(archive_id)
+            continue
+
+        if free_index >= len(free_slots):
+            no_capacity.append(archive_id)
+            continue
+
+        slot = free_slots[free_index]
+        free_index += 1
+        slots[slot] = archive_id
+        assigned.add(key)
+        added.append({"id": archive_id, "slot": slot})
+
+    if added:
+        _save_id_grid(nation_id, slots)
+
+    return {
+        "nation": nation_id,
+        "added": added,
+        "addedCount": len(added),
+        "alreadyAssigned": already_assigned,
+        "archiveMissing": archive_missing,
+        "noCapacity": no_capacity,
+        "assignedTotal": len(assigned),
+    }
+
+
 def _tree_data(nation: str | None = None) -> list[dict]:
     """Return the entire original nation tree and status for each matching archive."""
     nation_id = str(nation or "ussr").casefold()
@@ -3397,193 +3455,213 @@ def _pack_prepare_preview() -> dict:
     }
 
 
-def _run_prepare_pack() -> dict:
-    archives = sorted(
-        (path for path in config.CONVERTED_DIR.glob("*.zip") if path.is_file()),
-        key=lambda item: item.name.casefold(),
-    )
-    if not archives:
-        raise ValueError("В Converted нет ZIP-архивов")
+def _run_prepare_pack(records: list[dict] | None = None) -> dict:
+    records = list(records if records is not None else _assigned_pack_records())
+    if not records:
+        raise ValueError("Таблицы ID пусты. Сначала назначьте машины в таблице 16×16.")
 
-    tree_nodes_by_nation = {nation: _tree_xml_nodes(nation) for nation, _label in NATIONS}
-    id_slots = {
-        nation: {
-            str(archive_id).casefold(): index
-            for index, archive_id in enumerate(_read_id_grid(nation))
-            if archive_id
-        }
-        for nation, _label in NATIONS
-    }
+    unavailable = [
+        item for item in records
+        if item.get("stage") not in {"converted", "vehicle-res"} or not item.get("source")
+    ]
+    if unavailable:
+        details = "; ".join(
+            f"{item.get('nation')}/{item.get('archiveId')}: {item.get('error') or 'архив отсутствует'}"
+            for item in unavailable[:20]
+        )
+        raise ValueError(
+            "В таблице ID есть машины без готового архива: " + details
+        )
+
     entries_by_nation = {nation: [] for nation, _label in NATIONS}
     missing_lists = []
     skipped = []
+    source_inventory = []
+    vehicle_res_inventory = []
 
-    for archive_path in archives:
-        archive_id = _safe_id(archive_path.stem)
+    for record in sorted(
+        records,
+        key=lambda item: (
+            str(item.get("nation") or "").casefold(),
+            int(item.get("internalId") or 0),
+            str(item.get("technicalId") or "").casefold(),
+        ),
+    ):
+        archive_id = _safe_id(record["archiveId"])
+        technical_id = _safe_id(record["technicalId"])
+        nation = str(record["nation"]).casefold()
+        source_path = Path(record["source"])
+
         try:
-            source_path = VALIDATED_DIR / archive_path.name
-            if not source_path.is_file():
-                source_path = archive_path
             with zipfile.ZipFile(source_path, "r") as archive:
                 manifest = _read_manifest(archive)
                 metadata = manifest.get("metadata", {}) if isinstance(manifest, dict) else {}
                 if not isinstance(metadata, dict):
                     metadata = {}
-                editor = _read_editor(archive)
-                if not isinstance(editor, dict):
-                    editor = {}
-                technical_id = model_converter.canonical_vehicle_id(editor.get("technicalId") or archive_id)
-                if not technical_id:
-                    raise ValueError("Некорректный technicalId")
-                nation = str(editor.get("nation") or metadata.get("nation") or "").casefold()
-                if nation not in entries_by_nation:
-                    for candidate, _label in NATIONS:
-                        candidate_nodes = tree_nodes_by_nation[candidate]
-                        if technical_id.casefold() in candidate_nodes or archive_id.casefold() in candidate_nodes:
-                            nation = candidate
-                            break
-                if nation not in entries_by_nation:
-                    skipped.append({
-                        "id": archive_id,
-                        "reason": "Не удалось определить нацию из editor.json, sha.json или дерева",
-                    })
-                    continue
 
                 names = set(archive.namelist())
                 list_member = _list_member(names, archive_id)
                 if not list_member:
                     missing_lists.append(archive_id)
                     continue
+
                 list_root = _xml_root(archive.read(list_member))
                 entry = _vehicle_list_entry(list_root, archive_id)
                 if entry is None:
                     missing_lists.append(archive_id)
                     continue
+
                 entry = ET.fromstring(ET.tostring(entry, encoding="utf-8"))
                 entry.tag = technical_id
                 resource_root = str(metadata.get("resource_root") or "")
                 entry_payload = packaging._rewrite_resource_references(
-                    ET.tostring(entry, encoding="utf-8"), resource_root, technical_id
+                    ET.tostring(entry, encoding="utf-8"),
+                    resource_root,
+                    technical_id,
                 )
                 entry = _xml_root(entry_payload)
                 if entry is None:
                     raise ValueError("Не удалось прочитать запись list.xml после обновления путей")
 
-                internal_id = id_slots[nation].get(archive_id.casefold())
-                if internal_id is not None:
-                    pack_engine._set_child_text(entry, "id", str(internal_id))
-                else:
-                    # Source-client IDs are not authoritative for this client.
-                    # Keep an existing legacy ID for matching vehicles, or let
-                    # the prepared list allocate a fresh one for new vehicles.
-                    source_id = next(
-                        (child for child in list(entry)
-                         if _local_name(child.tag) == "id"),
-                        None,
-                    )
-                    if source_id is not None:
-                        entry.remove(source_id)
-                tree_node = (
-                    tree_nodes_by_nation[nation].get(technical_id.casefold())
-                    or tree_nodes_by_nation[nation].get(archive_id.casefold())
-                    or {}
-                )
-                try:
-                    row = max(1, int(float(tree_node.get("gridRow") or editor.get("gridRow") or editor.get("tier") or 1)))
-                    column = max(1, int(float(tree_node.get("gridColumn") or editor.get("gridColumn") or 1)))
-                except (TypeError, ValueError):
-                    row, column = 1, 1
-                entries_by_nation[nation].append((row, column, technical_id.casefold(), entry))
+                # The ID table is the only source of the in-game numeric ID.
+                pack_engine._set_child_text(entry, "id", str(int(record["internalId"])))
+                entries_by_nation[nation].append((
+                    int(record["internalId"]),
+                    technical_id.casefold(),
+                    entry,
+                ))
+
+                stat = source_path.stat()
+                source_info = {
+                    "nation": nation,
+                    "archive": archive_id,
+                    "stage": record["stage"],
+                    "size": stat.st_size,
+                    "mtimeNs": stat.st_mtime_ns,
+                }
+                source_inventory.append(source_info)
+                if record["stage"] == "vehicle-res":
+                    vehicle_res_inventory.append(source_info)
         except (OSError, zipfile.BadZipFile, RuntimeError, KeyError, ValueError) as exc:
-            skipped.append({"id": archive_id, "reason": f"{type(exc).__name__}: {exc}"})
+            skipped.append({
+                "id": archive_id,
+                "reason": f"{type(exc).__name__}: {exc}",
+            })
+
+    if missing_lists or skipped:
+        details = []
+        if missing_lists:
+            details.append("нет list.xml: " + ", ".join(missing_lists))
+        if skipped:
+            details.append("; ".join(
+                f"{item['id']}: {item['reason']}" for item in skipped[:20]
+            ))
+        raise ValueError(
+            "Не удалось подготовить национальные листы для всех машин из таблицы ID. "
+            + " | ".join(details)
+        )
 
     old_packages = config.LEGACY_CLIENT_PATH / "res" / "packages"
-    package_index = pack_engine.LegacyPackageIndex(old_packages) if old_packages.is_dir() else None
+    package_index = (
+        pack_engine.LegacyPackageIndex(old_packages)
+        if old_packages.is_dir() else None
+    )
     nation_results = []
     for nation, label in NATIONS:
         entries = [
-            item[3]
-            for item in sorted(entries_by_nation[nation], key=lambda item: (item[0], item[1], item[2]))
+            item[2]
+            for item in sorted(
+                entries_by_nation[nation],
+                key=lambda item: (item[0], item[1]),
+            )
         ]
+        # Rebuild from the legacy client base on every pack. This keeps the
+        # ID table authoritative: removed table assignments do not linger in
+        # a previous Prepared/list.xml file.
+        _prepared_list_path(nation).unlink(missing_ok=True)
         result = _merge_prepared_nation_list(nation, entries, package_index)
         result["name"] = label
         nation_results.append(result)
 
-    tree_result = _build_techtrees(include_all_converted=True)
-    inventory = _converted_archive_inventory()
     prepared_archives = sum(len(values) for values in entries_by_nation.values())
     manifest = {
-        "source": "Converted",
+        "source": "ID_GRID",
         "preparedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "sourceArchives": inventory,
-        "vehicleResArchives": _vehicle_res_archive_inventory(),
-        "convertedArchives": len(archives),
+        "sourceArchives": source_inventory,
+        "vehicleResArchives": vehicle_res_inventory,
+        "selectedArchives": len(records),
         "preparedArchives": prepared_archives,
         "nations": nation_results,
-        "missingLists": missing_lists,
-        "skipped": skipped,
-        "tree": tree_result,
+        "missingLists": [],
+        "skipped": [],
+        "tree": "Tree files are installed separately from hook/techtree; not generated from the ID table.",
     }
     PREPARED_DIR.mkdir(parents=True, exist_ok=True)
     temporary = PREPARED_DIR / "manifest.json.tmp"
-    temporary.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     temporary.replace(PREPARED_DIR / "manifest.json")
     print(
-        f"[PREPARE] Converted={len(archives)}; list entries={prepared_archives}; "
-        f"missing list.xml={len(missing_lists)}; skipped={len(skipped)}"
+        f"[PREPARE] ID table vehicles={len(records)}; "
+        f"national list entries={prepared_archives}"
     )
     return manifest
 
 
-
-
 def _run_pack():
-    preview = _pack_prepare_preview()
-    if not preview["prepared"]:
-        raise ValueError("Сначала подготовьте национальные list.xml кнопкой «Подготовить листы наций»")
-    if preview["stale"]:
-        raise ValueError("Содержимое Converted изменилось. Повторно подготовьте списки наций.")
+    records = _assigned_pack_records()
+    if not records:
+        raise ValueError("Таблицы ID пусты. Сначала назначьте машины в таблице 16×16.")
+
+    unavailable = [
+        item for item in records
+        if item.get("stage") not in {"converted", "vehicle-res"} or not item.get("source")
+    ]
+    if unavailable:
+        details = "; ".join(
+            f"{item.get('nation')}/{item.get('archiveId')}: {item.get('error') or 'архив отсутствует'}"
+            for item in unavailable[:20]
+        )
+        raise ValueError("Не все машины из таблицы ID готовы к упаковке: " + details)
+
+    prepared = _run_prepare_pack(records)
     archives = sorted(
-        (path for path in config.CONVERTED_DIR.glob("*.zip") if path.is_file()),
-        key=lambda item: item.name.casefold(),
+        records,
+        key=lambda item: (
+            str(item.get("nation") or "").casefold(),
+            int(item.get("internalId") or 0),
+            str(item.get("archiveId") or "").casefold(),
+        ),
     )
-    if not archives:
-        raise ValueError("В Converted нет ZIP-архивов")
+    internal_ids = {
+        str(item["technicalId"]).casefold(): int(item["internalId"])
+        for item in archives
+    }
+    vehicle_res_count = sum(
+        1 for item in archives if item.get("stage") == "vehicle-res"
+    )
 
-    internal_ids = {}
-    converted_ids = {path.stem.casefold() for path in archives}
-    for nation, _label in NATIONS:
-        for internal_id, archive_id in enumerate(_read_id_grid(nation)):
-            if not archive_id or str(archive_id).casefold() not in converted_ids:
-                continue
-            source = VALIDATED_DIR / f"{archive_id}.zip"
-            if not source.is_file():
-                source = config.CONVERTED_DIR / f"{archive_id}.zip"
-            try:
-                with zipfile.ZipFile(source, "r") as archive:
-                    technical_id = packaging._technical_identity(archive, str(archive_id))
-                internal_ids[technical_id.casefold()] = internal_id
-            except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
-                raise ValueError(f"{archive_id}: не удалось прочитать ID для list.xml: {exc}") from exc
-
-    vehicle_res_count = 0
     with tempfile.TemporaryDirectory(prefix="wot_pack_input_") as temporary:
         package_dir = Path(temporary) / "archives"
         package_dir.mkdir(parents=True, exist_ok=True)
-        for converted_path in archives:
-            source = VALIDATED_DIR / converted_path.name
-            if source.is_file():
-                vehicle_res_count += 1
-            else:
-                source = converted_path
-            shutil.copy2(source, package_dir / converted_path.name)
+        for record in archives:
+            source = Path(record["source"])
+            archive_id = _safe_id(record["archiveId"])
+            shutil.copy2(source, package_dir / f"{archive_id}.zip")
 
         with tempfile.NamedTemporaryFile(
-            "w", encoding="utf-8", newline="", suffix=".csv", delete=False, dir=temporary
+            "w",
+            encoding="utf-8",
+            newline="",
+            suffix=".csv",
+            delete=False,
+            dir=temporary,
         ) as stream:
             writer = csv.writer(stream)
             writer.writerow(["model_id"])
-            writer.writerows([[path.stem] for path in archives])
+            writer.writerows([[_safe_id(item["archiveId"])] for item in archives])
             selected_csv = Path(stream.name)
         try:
             result = packaging.pack_all(
@@ -3598,11 +3676,13 @@ def _run_pack():
             )
         finally:
             selected_csv.unlink(missing_ok=True)
+
     return {
         "packResult": result,
-        "convertedArchives": len(archives),
+        "selectedArchives": len(archives),
+        "convertedArchives": len(archives) - vehicle_res_count,
         "vehicleRes": vehicle_res_count,
-        "preparedLists": preview["preparedEntries"],
+        "preparedLists": prepared["preparedArchives"],
     }
 
 
@@ -4152,6 +4232,8 @@ class EditorHandler(BaseHTTPRequestHandler):
                 ))
             elif route == "/api/id-grid/save":
                 self._json(_save_id_grid(data.get("nation", ""), data.get("slots")))
+            elif route == "/api/id-grid/add-tree":
+                self._json(_add_tree_to_id_grid(data.get("nation", "")))
             elif route == "/api/collision/open":
                 self._json(_launch_moderngl(data.get("id", "")))
             else:
