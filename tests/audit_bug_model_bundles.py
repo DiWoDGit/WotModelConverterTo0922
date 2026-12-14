@@ -241,10 +241,31 @@ def audit(bundle_dir: Path, limit: int, report_path: Path) -> dict:
                         if relative.casefold() not in existing:
                             shared.writestr(relative, payload, compress_type=zipfile.ZIP_STORED)
 
-            # Preserve only shared references whose exact payload and SHA-256 were\n            # found. Missing shared files are recorded above; omitting those refs\n            # only in this temporary diagnostic manifest lets us test the model\n            # binaries without weakening the production converter.\n            diagnostic_manifest = dict(manifest)\n            diagnostic_manifest["shared_textures"] = available_shared\n            _safe_target(source, "sha.json").write_text(\n                json.dumps(diagnostic_manifest, ensure_ascii=False, sort_keys=True),\n                encoding="utf-8",\n            )\n\n            if model_result["missing_files"]:\n                model_result["conversion"] = {\n                    "status": "not_run",\n                    "reason": "one or more manifest-listed model files are missing or fail SHA-256",\n                }\n            else:\n                if model_result["missing_shared_textures"]:\n                    model_result["diagnostic_only"] = True\n                    model_result["diagnostic_note"] = (\n                        "The conversion ran with missing shared texture references omitted only "
+            # Preserve only shared references whose exact payload and SHA-256 were
+            # found. Missing shared files are recorded above; omitting those refs
+            # only in this temporary diagnostic manifest lets us test the model
+            # binaries without weakening the production converter.
+            diagnostic_manifest = dict(manifest)
+            diagnostic_manifest["shared_textures"] = available_shared
+            _safe_target(source, "sha.json").write_text(
+                json.dumps(diagnostic_manifest, ensure_ascii=False, sort_keys=True),
+                encoding="utf-8",
+            )
+
+            if model_result["missing_files"]:
+                model_result["conversion"] = {
+                    "status": "not_run",
+                    "reason": "one or more manifest-listed model files are missing or fail SHA-256",
+                }
+            else:
+                if model_result["missing_shared_textures"]:
+                    model_result["diagnostic_only"] = True
+                    model_result["diagnostic_note"] = (
+                        "The conversion ran with missing shared texture references omitted only "
                         "from the temporary diagnostic manifest. Such output is not a complete "
                         "game-ready vehicle until those exact textures are restored."
-                    )\n                conversion = _convert_one_vehicle(
+                    )
+                conversion = _convert_one_vehicle(
                     str(extracted_dir), str(converted_dir), model_id, True
                 )
                 model_result["conversion"] = conversion
