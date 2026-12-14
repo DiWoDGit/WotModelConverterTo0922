@@ -44,6 +44,7 @@ class PlayerEmblemVehicleFilterTests(unittest.TestCase):
     <emblems><emblem><id>1201</id><texName>special/sticker.dds</texName></emblem></emblems>
   </group12>
   <group13><allow>ussr:R04_T-34</allow></group13>
+  <group14><allow>ussr:R95_Object_907</allow><emblems><emblem><id>1401</id></emblem></emblems></group14>
 </root>
 """
             packages = root / "legacy" / "res" / "packages"
@@ -52,7 +53,7 @@ class PlayerEmblemVehicleFilterTests(unittest.TestCase):
                 archive.writestr(PLAYER_EMBLEMS_MEMBER, source_xml)
 
             package_index = LegacyPackageIndex(packages)
-            removed = _install_player_emblems(res_mods, package_index)
+            removed, removed_groups = _install_player_emblems(res_mods, package_index)
 
             target = res_mods / PLAYER_EMBLEMS_MEMBER
             self.assertTrue(target.is_file())
@@ -69,6 +70,8 @@ class PlayerEmblemVehicleFilterTests(unittest.TestCase):
                 installed.findtext("group13/allow"),
                 "ussr:R04_T-34",
             )
+            self.assertIsNone(installed.find("group14"))
+            self.assertEqual(removed_groups, ["group14"])
             self.assertEqual(
                 installed.findtext("group12/emblems/emblem/id"),
                 "1201",
