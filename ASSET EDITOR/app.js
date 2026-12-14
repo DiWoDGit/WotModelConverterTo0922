@@ -1724,6 +1724,7 @@ const MODULE_OPTIONAL_FIELDS = {
         " машин. Предыдущие назначения этой нации заменены.",
         "success"
       );
+      state.idGridDirty = false;
       await loadTech();
       await loadIdGrid(state.selectedNation);
     } catch (error) {
