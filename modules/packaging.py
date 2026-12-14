@@ -318,6 +318,15 @@ def _remove_path(path: Path) -> None:
         shutil.rmtree(path)
 
 
+def _clear_res_mods_root(path: Path) -> None:
+    """Clear res_mods contents while preserving Git metadata."""
+    path.mkdir(parents=True, exist_ok=True)
+    for child in path.iterdir():
+        if child.name.casefold() == ".git":
+            continue
+        _remove_path(child)
+
+
 def _replace_directory(source: Path, destination: Path) -> None:
     """Replace a directory on the same volume and restore the old one on failure."""
     backup = destination.with_name(
@@ -446,7 +455,10 @@ def pack_all(
 
         # Write the final game files directly into the requested res_mods path.
         # Do not build a second res_mods tree in a temporary directory.
-        _clear_directory(install_root)
+        if clean_res_mods_root:
+            _clear_res_mods_root(install_root)
+        else:
+            _clear_directory(install_root)
         res_mods_version.mkdir(parents=True, exist_ok=True)
         hook_count = install_hook_files(res_mods_version)
         print(f"[HOOK] installed={hook_count}; modified XML files override original by filename")
