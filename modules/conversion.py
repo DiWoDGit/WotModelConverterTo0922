@@ -776,6 +776,13 @@ def _convert_one_vehicle(
                 reshaped_output, converted_archive, source_digest, metadata
             )
 
+        if engine_errors:
+            return {
+                "model_id": model_id,
+                "status": "partial",
+                "error_count": len(engine_errors),
+                "errors": engine_errors[:10],
+            }
         return {"model_id": model_id, "status": "converted"}
     except SystemExit as exc:
         return {

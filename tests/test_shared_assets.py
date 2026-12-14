@@ -271,7 +271,7 @@ class SharedModuleTests(unittest.TestCase):
             turret = vehicle.find("turrets0/Turret_A")
             self.assertIsNotNone(turret)
             self.assertEqual(turret.findtext("id"), "12")
-            self.assertEqual(turret.findtext("guns/Gun_A/id"), "13")
+            self.assertEqual(turret.findtext("guns/Gun_A"), "shared")
 
             for category, module_id in (
                 ("engines", "Engine_A"),
@@ -279,6 +279,11 @@ class SharedModuleTests(unittest.TestCase):
             ):
                 component = ET.parse(root / "components" / f"{category}.xml").getroot()
                 self.assertIsNotNone(component.find(f"shared/{module_id}"))
+            shared_gun = ET.parse(root / "components" / "guns.xml").getroot().find(
+                "shared/Gun_A"
+            )
+            self.assertEqual(shared_gun.findtext("id"), "13")
+            self.assertIsNotNone(shared_gun.find("shells/Shell_A"))
 
             self.assertFalse((root / "components" / "turrets.xml").exists())
             self.assertFalse((root / "components" / "chassis.xml").exists())

@@ -524,7 +524,10 @@ def pack_all(
             _clear_directory(install_root)
             res_mods_version.mkdir(parents=True, exist_ok=True)
         print(f"[PACK][ENGINE][HOOKS] установка hook-файлов: {res_mods_version}")
-        hook_count = install_hook_files(res_mods_version, xml_only=xml_only)
+        hook_count = (
+            install_hook_files(res_mods_version, xml_only=True)
+            if xml_only else install_hook_files(res_mods_version)
+        )
         print(f"[PACK][ENGINE][HOOKS][DONE] установлено файлов: {hook_count}")
         prepared_count = _copy_prepared_lists(prepared_lists_dir, res_mods_version)
         print(f"[PACK][ENGINE][LISTS][DONE] установлено национальных list.xml файлов: {prepared_count}")

@@ -158,6 +158,7 @@ class ConvertedPackagingTests(unittest.TestCase):
                     converted_dir=converted,
                     res_mods_version=res_mods,
                     old_packages_dir=old_packages,
+                    input_csv=input_csv,
                     xml_only=True,
                 )
 
