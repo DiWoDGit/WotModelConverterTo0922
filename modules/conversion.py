@@ -379,8 +379,33 @@ def _materialize_shared_textures(
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(payload)
 
+def _overlay_module_override(target: ET.Element, override: ET.Element) -> None:
+    """Apply a vehicle-local module override without replacing the full shared record."""
+    for name, value in override.attrib.items():
+        target.set(name, value)
+
+    override_text = (override.text or "").strip()
+    if override_text and not (override_text.casefold() == "shared" and list(override)):
+        if not list(override):
+            target.text = override.text
+
+    occurrences: dict[str, int] = {}
+    for override_child in list(override):
+        key = override_child.tag.rsplit("}", 1)[-1].casefold()
+        matches = [
+            child for child in list(target)
+            if child.tag.rsplit("}", 1)[-1].casefold() == key
+        ]
+        occurrence = occurrences.get(key, 0)
+        occurrences[key] = occurrence + 1
+        if occurrence < len(matches):
+            _overlay_module_override(matches[occurrence], override_child)
+        else:
+            target.append(ET.fromstring(ET.tostring(override_child, encoding="utf-8")))
+
+
 def _promote_shared_modules(destination: Path) -> None:
-    """Store every non-chassis module definition in the component shared catalog."""
+    """Move full non-turret module definitions into shared and apply vehicle overrides."""
     vehicle_path = destination / "vehicle.xml"
     if not vehicle_path.is_file():
         return
@@ -390,9 +415,9 @@ def _promote_shared_modules(destination: Path) -> None:
         return
 
     references = xml_converter._component_refs_from_vehicle_config(vehicle_root)
-    shared_categories = {
-        "engines", "guns", "radios", "fueltanks", "shells", "turrets"
-    }
+    # Chassis and turrets are ID-only catalogues in 0.9.22. Their complete
+    # definitions must remain inline in vehicle.xml.
+    shared_categories = {"engines", "guns", "radios", "fueltanks", "shells"}
     components_dir = destination / "components"
 
     for category in sorted(shared_categories):
@@ -416,34 +441,50 @@ def _promote_shared_modules(destination: Path) -> None:
         if shared is None:
             shared = ET.SubElement(component_root, "shared")
 
-        known = {
-            child.tag.rsplit("}", 1)[-1].casefold()
-            for child in list(shared)
-        }
-        module_refs = references.get(category, {})
-        for module_ref in module_refs.values():
+        # Promote complete records first. The per-vehicle refs below often
+        # contain only "shared" plus a handful of overrides, not a full gun.
+        for child in list(component_root):
+            local_tag = child.tag.rsplit("}", 1)[-1].casefold()
+            if child is shared or local_tag in {"ids", "icons", "xmlref", "xmlref_marker"}:
+                continue
+            existing = next(
+                (
+                    item for item in list(shared)
+                    if item.tag.rsplit("}", 1)[-1].casefold() == local_tag
+                ),
+                None,
+            )
+            if existing is None:
+                shared.append(child)
+            else:
+                _overlay_module_override(existing, child)
+            component_root.remove(child)
+
+        # Overlay the vehicle-specific values onto the complete shared record.
+        # Only use a standalone inline node as fallback when it is a real
+        # definition, not an unresolved "shared" reference with partial fields.
+        for module_ref in references.get(category, {}).values():
             if not list(module_ref):
                 continue
             module_id = module_ref.tag.rsplit("}", 1)[-1]
-            if module_id.casefold() not in known:
+            existing = next(
+                (
+                    item for item in list(shared)
+                    if item.tag.rsplit("}", 1)[-1].casefold() == module_id.casefold()
+                ),
+                None,
+            )
+            is_shared_reference = (module_ref.text or "").strip().casefold() == "shared"
+            if existing is not None:
+                _overlay_module_override(existing, module_ref)
+            elif not is_shared_reference:
                 shared.append(ET.fromstring(ET.tostring(module_ref, encoding="utf-8")))
-                known.add(module_id.casefold())
+
+            # The legacy catalog now owns this module definition. Keep the
+            # reference marker in vehicle.xml but do not discard overrides
+            # until after they have been applied to the full shared record.
             module_ref.clear()
             module_ref.text = "shared"
-
-        # Component definitions emitted at the root are vehicle-local until
-        # they are moved under <shared>. Keep ID maps and metadata untouched.
-        for child in list(component_root):
-            local_tag = child.tag.rsplit("}", 1)[-1].casefold()
-            if child is shared or local_tag in {"ids", "icons", "xmlref"}:
-                continue
-            module_id = child.tag.rsplit("}", 1)[-1]
-            if module_id.casefold() not in known:
-                component_root.remove(child)
-                shared.append(child)
-                known.add(module_id.casefold())
-            else:
-                component_root.remove(child)
 
         if len(list(shared)) or component_path.is_file():
             components_dir.mkdir(parents=True, exist_ok=True)
