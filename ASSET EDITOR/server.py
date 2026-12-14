@@ -3204,6 +3204,58 @@ def _pack_preview() -> dict:
     }
 
 
+def _run_add_trees_only() -> dict:
+    tech = _build_techtrees()
+    destination = config.LEGACY_RES_MODS_VERSION
+    installed = packaging._install_techtree(
+        destination, packaging._selected_techtree_files()
+    )
+    return {
+        "tree": tech,
+        "installed": installed,
+        "destination": str(destination / "gui" / "flash" / "techtree"),
+    }
+
+
+def _run_pack_all_trees() -> dict:
+    converted_dir = config.CONVERTED_DIR
+    if not converted_dir.is_dir():
+        raise FileNotFoundError(f"Converted directory not found: {converted_dir}")
+    archives = sorted(
+        (path for path in converted_dir.glob("*.zip") if path.is_file()),
+        key=lambda path: path.name.casefold(),
+    )
+    if not archives:
+        raise ValueError("В Converted нет ZIP-архивов для упаковки")
+
+    model_ids = [path.stem for path in archives]
+    _build_techtrees()
+    with tempfile.TemporaryDirectory(prefix="wot_pack_all_trees_") as temporary:
+        staging = Path(temporary) / "legacy_layout"
+        staging.mkdir(parents=True, exist_ok=True)
+        assembled = _assemble_converted(converted_dir, staging, model_ids)
+        if not assembled:
+            raise ValueError("Не удалось прочитать ни одного архива из Converted")
+
+        destination = config.LEGACY_RES_MODS_VERSION
+        destination.mkdir(parents=True, exist_ok=True)
+        hook_count = packaging.install_hook_files(destination)
+        print(f"[TREES] hook files installed={hook_count}; existing res_mods content preserved")
+        result = pack_engine.run(
+            output_dir=staging,
+            res_mods_version=destination,
+            old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
+            source_catalog_dir=converted_dir,
+        )
+    return {
+        "convertedArchives": len(archives),
+        "assembled": assembled,
+        "tree": tech if (tech := _build_techtrees()) else {},
+        "packResult": result,
+        "destination": str(destination),
+    }
+
+
 def _run_pack():
     records = _assigned_pack_records()
     if not records:
@@ -3769,6 +3821,16 @@ class EditorHandler(BaseHTTPRequestHandler):
                     data.get("nation", ""),
                     data.get("nodes"),
                 ))
+            elif route == "/api/run/add-trees-only":
+                if not _start_job("add-trees-only", _run_add_trees_only):
+                    self._json({"error": "Операция уже выполняется"}, 409)
+                    return
+                self._json({"started": True})
+            elif route == "/api/run/pack-all-trees":
+                if not _start_job("pack-all-trees", _run_pack_all_trees):
+                    self._json({"error": "Операция уже выполняется"}, 409)
+                    return
+                self._json({"started": True})
             elif route == "/api/run/pack":
                 if not _start_job("pack", _run_pack):
                     self._json({"error": "Операция уже выполняется"}, 409)

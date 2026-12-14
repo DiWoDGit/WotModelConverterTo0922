@@ -155,6 +155,9 @@
     $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" :
       state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU";
     $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK ID TABLE";
+    $("#add-trees-only").disabled = !!job.running;
+    $("#pack-all-trees").disabled = !!job.running;
+    $("#pack-all-trees").textContent = job.running && job.name === "pack-all-trees" ? "УПАКОВКА ВСЕХ ДЕРЕВЬЕВ…" : "Упаковать все деревья";
     const key = String(job.name) + ":" + String(job.state) + ":" + String(job.finished || "");
     if (job.state && !job.running && key !== state.jobKey) {
       state.jobKey = key;
@@ -183,6 +186,7 @@
       if (state.tab === "converted") await loadConverted();
     }
     if (name === "pack") await loadPacking();
+    if (name === "pack-all-trees" || name === "add-trees-only") await loadTech();
     if (name === "tree-extract-valid") {
       await loadIds();
       await loadConverted();
@@ -2195,6 +2199,31 @@ const MODULE_OPTIONAL_FIELDS = {
     });
 
     $("#run-pack").addEventListener("click", runPack);
+    $("#add-trees-only").addEventListener("click", async () => {
+      try {
+        await post("/api/run/add-trees-only", {});
+        toast("Добавление файлов деревьев запущено. Остальные файлы не затрагиваются.", "success");
+        await refreshStatus();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    });
+    $("#pack-all-trees").addEventListener("click", async () => {
+      try {
+        const status = await request("/api/status");
+        const count = status.converted;
+        if (!count) {
+          toast("В Converted нет конвертированных архивов.", "error");
+          return;
+        }
+        if (!window.confirm("Добавить все ZIP из Converted в модульные каталоги и list.xml? Существующее содержимое res_mods будет сохранено и дополнено.")) return;
+        await post("/api/run/pack-all-trees", {});
+        toast("Упаковка всех деревьев запущена.", "success");
+        await refreshStatus();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    });
     $("#refresh-all").addEventListener("click", async () => {
       await refreshStatus();
       if (state.tab === "sources") await loadIds();
