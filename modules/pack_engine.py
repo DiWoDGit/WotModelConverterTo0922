@@ -284,7 +284,7 @@ def _base_xml_for_target(destination: Path, package_index: LegacyPackageIndex,
 
 # ---------------------------------------------------------------------------
 def _active_vehicle_names(res_mods_version: Path) -> set[str]:
-    """Read the exact vehicle roster exposed by the generated national list.xml files."""
+    """Return qualified and unqualified names registered in national lists."""
     vehicle_root = Path(res_mods_version) / VEHICLE_XML_ROOT
     list_paths = sorted(
         vehicle_root.glob("*/list.xml"),
@@ -307,8 +307,11 @@ def _active_vehicle_names(res_mods_version: Path) -> set[str]:
             vehicle_name = _local_name(entry.tag).strip()
             if vehicle_name:
                 active_names.add(f"{nation}:{vehicle_name}".casefold())
+                # Nation customization.xml stores vehicle names without a
+                # nation prefix; common customization.xml uses qualified names.
+                active_names.add(vehicle_name.casefold())
 
-    if not active_names:
+    if not any(":" in name for name in active_names):
         raise ValueError(
             f"National vehicle lists contain no vehicle entries under {vehicle_root}"
         )
@@ -318,49 +321,106 @@ def _active_vehicle_names(res_mods_version: Path) -> set[str]:
 def _filter_vehicle_name_sections(
     root: ET.Element, active_vehicle_names: set[str]
 ) -> tuple[list[tuple[str, str]], list[str]]:
-    """Remove unavailable vehicle references without making restricted groups unrestricted."""
+    """Remove unavailable vehicle references without making allow groups unrestricted."""
     removed: list[tuple[str, str]] = []
     removed_groups: list[str] = []
 
-    def filter_sections(node: ET.Element, parents: tuple[str, ...]) -> None:
+    def filter_node(node: ET.Element, parents: tuple[str, ...]) -> None:
         for child in list(node):
             if not isinstance(child.tag, str):
                 continue
+
             name = _local_name(child.tag)
-            path = "/".join((*parents, name))
-            if name.casefold() in {"allow", "deny"}:
+            folded_name = name.casefold()
+            path = (*parents, name)
+
+            if folded_name in {"allow", "deny"}:
                 kept = []
                 for vehicle_name in (child.text or "").split():
                     if vehicle_name.casefold() in active_vehicle_names:
                         kept.append(vehicle_name)
                     else:
-                        removed.append((path, vehicle_name))
+                        removed.append(("/".join(path), vehicle_name))
                 child.text = " ".join(kept) or None
-            filter_sections(child, (*parents, name))
+                continue
 
-    for group in list(root):
-        if not isinstance(group.tag, str):
-            continue
-        group_name = _local_name(group.tag)
-        allow_node = next(
-            (
-                child for child in list(group)
-                if isinstance(child.tag, str)
-                and _local_name(child.tag).casefold() == "allow"
-            ),
-            None,
-        )
-        had_allow_restriction = bool(
-            allow_node is not None and (allow_node.text or "").split()
-        )
-        filter_sections(group, (group_name,))
-        if had_allow_restriction and not (allow_node.text or "").split():
-            # In the client an empty allow set means "no restriction". Drop a
-            # group whose former allow-list contained only unavailable vehicles.
-            root.remove(group)
-            removed_groups.append(group_name)
+            allow_nodes = [
+                candidate for candidate in list(child)
+                if isinstance(candidate.tag, str)
+                and _local_name(candidate.tag).casefold() == "allow"
+            ]
+            had_allow_restriction = any(
+                (candidate.text or "").split() for candidate in allow_nodes
+            )
 
+            filter_node(child, path)
+
+            if had_allow_restriction and not any(
+                (candidate.text or "").split() for candidate in allow_nodes
+            ):
+                # An empty allow list means "unrestricted" in the client.
+                # Remove the owning inscription/camouflage/emblem group instead
+                # of accidentally making it available to every vehicle.
+                node.remove(child)
+                removed_groups.append("/".join(path))
+
+    filter_node(root, ())
     return removed, removed_groups
+
+
+def _install_vehicle_customizations(
+    res_mods_version: Path, package_index: LegacyPackageIndex
+) -> tuple[list[str], list[tuple[str, str]], list[str]]:
+    """Install legacy customization XML with vehicle references limited to the roster."""
+    active_vehicle_names = _active_vehicle_names(res_mods_version)
+    vehicle_root = Path(res_mods_version) / VEHICLE_XML_ROOT
+    nations = sorted(
+        {
+            path.parent.name.strip()
+            for path in vehicle_root.glob("*/list.xml")
+            if path.parent.name.strip()
+            and path.parent.name.casefold() != "common"
+        },
+        key=str.casefold,
+    )
+    members = [
+        (VEHICLE_XML_ROOT / "common" / "customization.xml").as_posix(),
+        *(
+            (VEHICLE_XML_ROOT / nation / "customization.xml").as_posix()
+            for nation in nations
+        ),
+    ]
+
+    installed: list[str] = []
+    removed: list[tuple[str, str]] = []
+    removed_groups: list[str] = []
+    for member in members:
+        payload = package_index.read(member)
+        if payload is None:
+            # Nations absent from the selected legacy client have no matching
+            # customization source and are not loaded by that client.
+            if member.endswith("/common/customization.xml"):
+                raise FileNotFoundError(
+                    f"Legacy client package does not contain {member}"
+                )
+            continue
+
+        root = _parse_xml(payload, member)
+        file_removed, file_removed_groups = _filter_vehicle_name_sections(
+            root, active_vehicle_names
+        )
+        destination = Path(res_mods_version) / Path(*PurePosixPath(member).parts)
+        _atomic_write(destination, _serialize_xml(root))
+        installed.append(member)
+        removed.extend(
+            (f"{member}:{section_path}", vehicle_name)
+            for section_path, vehicle_name in file_removed
+        )
+        removed_groups.extend(
+            f"{member}:{group}" for group in file_removed_groups
+        )
+
+    return installed, removed, removed_groups
 
 
 def _install_player_emblems(
@@ -1738,6 +1798,29 @@ def run(
                 print(f"[ERROR] list {nation}/list.xml from {fragment_path}: {type(exc).__name__}: {exc}", file=sys.stderr)
     else:
         print(f"[WARN] no per-vehicle list fragments found: {lists_dir}")
+
+    # The legacy client resolves every vehicle name in customization allow/deny
+    # lists during startup. Install the stock 0.9.22 files and retain only names
+    # present in the final national list.xml roster.
+    try:
+        customization_files, removed_customization_vehicles, removed_customization_groups = (
+            _install_vehicle_customizations(RES_MODS_VERSION, package_index)
+        )
+        print(
+            f"[CUSTOMIZATION] installed {len(customization_files)} legacy files; "
+            f"removed {len(removed_customization_vehicles)} unavailable vehicle references "
+            f"and {len(removed_customization_groups)} fully restricted groups"
+        )
+        for section_path, vehicle_name in removed_customization_vehicles:
+            print(f"[CUSTOMIZATION] removed {vehicle_name} from {section_path}")
+        for group_name in removed_customization_groups:
+            print(f"[CUSTOMIZATION] removed {group_name}: no allowed vehicles remain")
+    except Exception as exc:
+        failures += 1
+        print(
+            f"[ERROR] vehicle customization catalogues: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
 
     # Some shared 0.9.22 catalogues restrict entries to named vehicles.
     # The client resolves every name during startup, so remove restrictions for

@@ -12,6 +12,7 @@ from modules.pack_engine import (
     PLAYER_EMBLEMS_MEMBER,
     _active_vehicle_names,
     _install_player_emblems,
+    _install_vehicle_customizations,
 )
 
 
@@ -97,8 +98,104 @@ class PlayerEmblemVehicleFilterTests(unittest.TestCase):
 
             self.assertEqual(
                 _active_vehicle_names(res_mods),
-                {"ussr:r01_is", "usa:a01_t1"},
+                {"ussr:r01_is", "r01_is", "usa:a01_t1", "a01_t1"},
             )
+
+
+    def test_installs_customizations_and_filters_nested_vehicle_references(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            res_mods = root / "res_mods" / "0.9.22.0.1"
+            self._write_national_list(res_mods, "ussr", ("R01_IS", "R04_T-34"))
+            self._write_national_list(res_mods, "usa", ("A01_T1",))
+
+            common_xml = b"""<?xml version="1.0"?>
+<root>
+  <group><allow>ussr:R01_IS ussr:R95_Object_907</allow><deny>usa:A_missing</deny></group>
+  <unrestricted><allow /></unrestricted>
+</root>
+"""
+            nation_xml = b"""<?xml version="1.0"?>
+<root>
+  <inscriptions>
+    <available><allow>R01_IS R95_Object_907 usa:A01_T1</allow><deny>R04_T-34 R_missing</deny></available>
+    <obsolete><allow>R95_Object_907</allow><deny>R01_IS</deny></obsolete>
+    <unrestricted><allow /></unrestricted>
+  </inscriptions>
+  <camouflages>
+    <available><allow>R04_T-34</allow></available>
+    <obsolete><allow>R_missing</allow></obsolete>
+  </camouflages>
+</root>
+"""
+            packages = root / "legacy" / "res" / "packages"
+            packages.mkdir(parents=True)
+            with zipfile.ZipFile(packages / "scripts.pkg", "w") as archive:
+                archive.writestr(
+                    "scripts/item_defs/vehicles/common/customization.xml",
+                    common_xml,
+                )
+                archive.writestr(
+                    "scripts/item_defs/vehicles/ussr/customization.xml",
+                    nation_xml,
+                )
+
+            package_index = LegacyPackageIndex(packages)
+            installed, removed, removed_groups = _install_vehicle_customizations(
+                res_mods, package_index
+            )
+
+            self.assertEqual(
+                installed,
+                [
+                    "scripts/item_defs/vehicles/common/customization.xml",
+                    "scripts/item_defs/vehicles/ussr/customization.xml",
+                ],
+            )
+            common = ET.parse(
+                res_mods / "scripts/item_defs/vehicles/common/customization.xml"
+            ).getroot()
+            self.assertEqual(common.findtext("group/allow"), "ussr:R01_IS")
+            self.assertIsNone(common.find("group/deny"))
+            self.assertIsNotNone(common.find("unrestricted"))
+
+            nation = ET.parse(
+                res_mods / "scripts/item_defs/vehicles/ussr/customization.xml"
+            ).getroot()
+            self.assertEqual(
+                nation.findtext("inscriptions/available/allow"),
+                "R01_IS usa:A01_T1",
+            )
+            self.assertEqual(
+                nation.findtext("inscriptions/available/deny"),
+                "R04_T-34",
+            )
+            self.assertIsNone(nation.find("inscriptions/obsolete"))
+            self.assertIsNotNone(nation.find("inscriptions/unrestricted"))
+            self.assertIsNotNone(nation.find("camouflages/available"))
+            self.assertIsNone(nation.find("camouflages/obsolete"))
+            self.assertEqual(
+                removed_groups,
+                [
+                    "scripts/item_defs/vehicles/ussr/customization.xml:inscriptions/obsolete",
+                    "scripts/item_defs/vehicles/ussr/customization.xml:camouflages/obsolete",
+                ],
+            )
+            self.assertEqual(
+                removed,
+                [
+                    ("scripts/item_defs/vehicles/common/customization.xml:group/allow", "ussr:R95_Object_907"),
+                    ("scripts/item_defs/vehicles/common/customization.xml:group/deny", "usa:A_missing"),
+                    ("scripts/item_defs/vehicles/ussr/customization.xml:inscriptions/available/allow", "R95_Object_907"),
+                    ("scripts/item_defs/vehicles/ussr/customization.xml:inscriptions/available/deny", "R_missing"),
+                    ("scripts/item_defs/vehicles/ussr/customization.xml:inscriptions/obsolete/allow", "R95_Object_907"),
+                    ("scripts/item_defs/vehicles/ussr/customization.xml:camouflages/obsolete/allow", "R_missing"),
+                ],
+            )
+            with zipfile.ZipFile(packages / "scripts.pkg", "r") as archive:
+                self.assertIn(b"R95_Object_907", archive.read(
+                    "scripts/item_defs/vehicles/ussr/customization.xml"
+                ))
 
 
 if __name__ == "__main__":
