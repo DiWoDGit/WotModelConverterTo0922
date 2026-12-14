@@ -82,83 +82,98 @@ def _rewrite_resource_references(payload: bytes, resource_root: str, technical_i
 
 
 def _assemble_converted_archive(
-    archive_path: Path, staging: Path, model_id: str
+    archive_path: Path, staging: Path, model_id: str, check_sha: bool = True
 ) -> bool:
     with zipfile.ZipFile(archive_path, "r") as archive:
         try:
             manifest = json.loads(archive.read(config.CONVERTED_SHA_NAME).decode("utf-8"))
         except (KeyError, UnicodeDecodeError, json.JSONDecodeError):
-            print(f"[SKIP] {model_id}: converted archive manifest missing or invalid")
-            return False
-        if not manifest.get("sha256"):
+            manifest = {}
+        if not isinstance(manifest, dict):
+            manifest = {}
+        if check_sha and not manifest.get("sha256"):
             print(f"[SKIP] {model_id}: converted archive sha256 missing")
             return False
 
+        editor = {}
+        try:
+            editor = json.loads(archive.read("editor.json").decode("utf-8"))
+        except (KeyError, UnicodeDecodeError, json.JSONDecodeError):
+            pass
+        if not isinstance(editor, dict):
+            editor = {}
         metadata = manifest.get("metadata", {})
-        nation = str(metadata.get("nation") or "common")
+        if not isinstance(metadata, dict):
+            metadata = {}
+        nation = str(metadata.get("nation") or editor.get("nation") or "common").casefold()
         technical_id = _technical_identity(archive, model_id)
         resource_root = str(metadata.get("resource_root") or "")
         names = set(archive.namelist())
 
         for member in names:
             if member.startswith("model/") and not member.endswith("/"):
-                destination_name = _renamed_resource_path(
-                    member, resource_root, technical_id
-                )
+                destination_name = _renamed_resource_path(member, resource_root, technical_id)
                 destination = staging.joinpath(*PurePosixPath(destination_name).parts[1:])
                 payload = archive.read(member)
                 if PurePosixPath(member).suffix.casefold() in {".xml", ".visual", ".visual_processed", ".model"}:
-                    payload = _rewrite_resource_references(
-                        payload, resource_root, technical_id
-                    )
+                    payload = _rewrite_resource_references(payload, resource_root, technical_id)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(payload)
 
-        vehicle_member = "vehicle.xml"
-        if vehicle_member in names:
-            destination = (
-                staging / "scripts" / "item_defs" / "vehicles" / nation
-                / f"{technical_id}.xml"
-            )
-            payload = _rewrite_resource_references(
-                archive.read(vehicle_member), resource_root, technical_id
-            )
+        vehicle_member = next(
+            (name for name in names if PurePosixPath(name).name.casefold() == "vehicle.xml"),
+            None,
+        )
+        if vehicle_member:
+            destination = staging / "scripts" / "item_defs" / "vehicles" / nation / f"{technical_id}.xml"
+            payload = _rewrite_resource_references(archive.read(vehicle_member), resource_root, technical_id)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(payload)
 
-        if "list.xml" in names:
-            payload = archive.read("list.xml")
-            payload = _rewrite_resource_references(payload, resource_root, technical_id)
+        list_member = next(
+            (name for name in names if PurePosixPath(name).name.casefold() == "list.xml"),
+            None,
+        )
+        if not list_member:
+            list_member = next(
+                (
+                    name for name in names
+                    if PurePosixPath(name).parent.name.casefold() == "_lists"
+                    and PurePosixPath(name).stem.casefold() == model_id.casefold()
+                ),
+                None,
+            )
+        if list_member:
+            payload = _rewrite_resource_references(archive.read(list_member), resource_root, technical_id)
             destination = staging / "_lists" / f"{technical_id}.xml"
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(payload)
 
         for member in names:
             parts = PurePosixPath(member).parts
-            if len(parts) == 2 and parts[0] == "components" and member.endswith(".xml"):
+            if len(parts) == 2 and parts[0].casefold() == "components" and member.casefold().endswith(".xml"):
                 category = PurePosixPath(parts[1]).stem.casefold()
-                payload = _rewrite_resource_references(
-                    archive.read(member), resource_root, technical_id
-                )
+                payload = _rewrite_resource_references(archive.read(member), resource_root, technical_id)
                 destination = staging / f"_{category}" / f"{technical_id}.xml"
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(payload)
 
-        if "text.mo" in names:
-            _copy_zip_member(
-                archive, "text.mo",
-                staging / "text" / "lc_messages" / f"{technical_id}.mo",
-            )
+        mo_member = next(
+            (name for name in names if PurePosixPath(name).name.casefold() == "text.mo"),
+            None,
+        )
+        if mo_member:
+            _copy_zip_member(archive, mo_member, staging / "text" / "lc_messages" / f"{technical_id}.mo")
     return True
 
 
-def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str]) -> int:
+def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str], check_sha: bool = True) -> int:
     assembled = 0
     for model_id in model_ids:
         archive_path = converted_dir / f"{model_id}.zip"
         if archive_path.is_file():
             try:
-                if _assemble_converted_archive(archive_path, staging, model_id):
+                if _assemble_converted_archive(archive_path, staging, model_id, check_sha=check_sha):
                     assembled += 1
             except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
                 print(f"[SKIP] {model_id}: cannot read converted archive: {exc}")
@@ -170,10 +185,10 @@ def _assemble_converted(converted_dir: Path, staging: Path, model_ids: list[str]
             print(f"[SKIP] {model_id}: converted data archive/folder missing")
             continue
         manifest = read_json(tank_dir / config.CONVERTED_SHA_NAME)
-        if not manifest.get("sha256"):
+        if check_sha and not manifest.get("sha256"):
             print(f"[SKIP] {model_id}: converted sha.json missing")
             continue
-        metadata = manifest.get("metadata", {})
+        metadata = manifest.get("metadata", {}) if isinstance(manifest, dict) else {}
         nation = str(metadata.get("nation") or "common")
 
         _copy_tree(tank_dir / "model", staging)
@@ -368,6 +383,20 @@ def _assign_internal_ids(staging: Path, internal_ids: dict[str, int]) -> int:
     return assigned
 
 
+def _copy_prepared_lists(source_dir: Path | None, destination: Path) -> int:
+    if source_dir is None or not source_dir.is_dir():
+        return 0
+    copied = 0
+    for source in sorted(source_dir.glob("*/list.xml"), key=lambda item: item.as_posix().casefold()):
+        nation = source.parent.name
+        target = destination / "scripts" / "item_defs" / "vehicles" / nation / "list.xml"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        copied += 1
+    print(f"[PREPARED LISTS] copied {copied} national list.xml files")
+    return copied
+
+
 def pack_all(
     converted_dir: Path | None = None,
     res_mods_version: Path | None = None,
@@ -375,6 +404,8 @@ def pack_all(
     input_csv: Path | None = None,
     clean_res_mods_root: bool = False,
     internal_ids: dict[str, int] | None = None,
+    check_sha: bool = True,
+    prepared_lists_dir: Path | None = None,
 ) -> int:
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     res_mods_version = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)
@@ -406,7 +437,7 @@ def pack_all(
             temporary_root = Path(temporary)
             staging = temporary_root / "legacy_layout"
             staging.mkdir(parents=True, exist_ok=True)
-            count = _assemble_converted(converted_dir, staging, model_ids)
+            count = _assemble_converted(converted_dir, staging, model_ids, check_sha=check_sha)
             assigned_internal_ids = _assign_internal_ids(staging, internal_ids or {})
             print(f"[LIST IDS] assigned {assigned_internal_ids} internal vehicle IDs")
             if not count:
@@ -416,6 +447,7 @@ def pack_all(
             staged_version = staged_res_mods / res_mods_version.name
             hook_count = install_hook_files(staged_version)
             print(f"[HOOK] installed={hook_count}; modified XML files override original by filename")
+            _copy_prepared_lists(prepared_lists_dir, staged_version)
             result = pack_engine.run(
                 output_dir=staging,
                 res_mods_version=staged_version,
@@ -438,6 +470,7 @@ def pack_all(
         _clear_directory(res_mods_version)
         hook_count = install_hook_files(res_mods_version)
         print(f"[HOOK] installed={hook_count}; modified XML files override original by filename")
+        _copy_prepared_lists(prepared_lists_dir, res_mods_version)
         return pack_engine.run(
             output_dir=staging,
             res_mods_version=res_mods_version,

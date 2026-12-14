@@ -497,6 +497,40 @@ class AssetEditorFeatureTests(unittest.TestCase):
             self.assertEqual(result["notAssigned"], ["A01_Tank"])
             self.assertEqual(result["tableAssigned"], 256)
 
+    def test_prepared_nation_list_appends_new_vehicles_on_repeat(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(asset_server, "PREPARED_DIR", Path(temporary)):
+                first = asset_server.ET.fromstring("<Tank_A><id>1</id></Tank_A>")
+                second = asset_server.ET.fromstring("<Tank_B><id>2</id></Tank_B>")
+                asset_server._merge_prepared_nation_list("usa", [first])
+                result = asset_server._merge_prepared_nation_list("usa", [second])
+                prepared = asset_server._xml_root(
+                    asset_server._prepared_list_path("usa").read_bytes()
+                )
+            self.assertEqual(result["added"], 1)
+            self.assertEqual([node.tag for node in list(prepared)], ["Tank_A", "Tank_B"])
+
+    def test_converted_archive_can_be_assembled_without_sha_validation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = root / "A01_Tank.zip"
+            staging = root / "staging"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("editor.json", json.dumps({
+                    "technicalId": "A01_Tank", "nation": "usa"
+                }))
+                archive.writestr("vehicle.xml", "<vehicle/>")
+                archive.writestr("list.xml", "<A01_Tank><id>1</id></A01_Tank>")
+                archive.writestr("components/guns.xml", "<root/>")
+            assembled = packaging._assemble_converted_archive(
+                archive_path, staging, "A01_Tank", check_sha=False
+            )
+            self.assertTrue(assembled)
+            self.assertTrue(
+                (staging / "scripts" / "item_defs" / "vehicles" / "usa" / "A01_Tank.xml").is_file()
+            )
+            self.assertTrue((staging / "_lists" / "A01_Tank.xml").is_file())
+
     def test_assigned_internal_ids_are_written_to_list_fragments(self):
         with tempfile.TemporaryDirectory() as temporary:
             staging = Path(temporary)

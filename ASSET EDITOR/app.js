@@ -149,15 +149,15 @@
     $("#run-extract").disabled = !!job.running;
     $("#run-convert").disabled = !!job.running;
     $("#run-pack").disabled = !!job.running;
+    $("#prepare-pack").disabled = !!job.running || !state.packPreview || !state.packPreview.convertedArchives;
     $("#extract-tree-valid").disabled = !!job.running;
     $("#extract-tree-valid").textContent = job.running && job.name === "tree-extract-valid"
       ? "Обработка ветки…" : "Обработать ветку → VehicleRes + ID";
+    $("#prepare-pack").textContent = job.running && job.name === "prepare-pack"
+      ? "Подготовка листов…" : "Подготовить листы наций";
     $("#run-extract").textContent = job.running && job.name === "extract" ? "Экстракция…" :
       state.extractCsvExists ? "⌕  Извлечь машины из extract.csv" : "⌕  Создать extract.csv из RU + EU";
-    $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  PACK ID TABLE";
-    $("#add-trees-only").disabled = !!job.running;
-    $("#pack-all-trees").disabled = !!job.running;
-    $("#pack-all-trees").textContent = job.running && job.name === "pack-all-trees" ? "УПАКОВКА ВСЕХ ДЕРЕВЬЕВ…" : "Упаковать все деревья";
+    $("#run-pack").textContent = job.running && job.name === "pack" ? "УПАКОВКА…" : "▣  УПАКОВАТЬ";
     const key = String(job.name) + ":" + String(job.state) + ":" + String(job.finished || "");
     if (job.state && !job.running && key !== state.jobKey) {
       state.jobKey = key;
@@ -185,8 +185,8 @@
       renderIds();
       if (state.tab === "converted") await loadConverted();
     }
-    if (name === "pack") await loadPacking();
-    if (name === "pack-all-trees" || name === "add-trees-only") await loadTech();
+    if (name === "pack" || name === "prepare-pack") await loadPacking();
+    if (name === "prepare-pack") await loadTech();
     if (name === "tree-extract-valid") {
       await loadIds();
       await loadConverted();
@@ -1782,22 +1782,48 @@ const MODULE_OPTIONAL_FIELDS = {
   async function loadPacking() {
     try {
       const [status, preview] = await Promise.all([
-        request("/api/status"), request("/api/pack-preview")
+        request("/api/status"), request("/api/pack-prepare-preview")
       ]);
       state.packPreview = preview;
-      $("#packing-count").textContent = preview.ready;
-      $("#packing-ready-label").textContent = "готово из " + preview.assigned + " назначенных";
-      $("#packing-list").innerHTML = preview.entries.length ? preview.entries.map(row => {
-        const stageLabel = row.stage === "vehicle-res" ? "VehicleRes" :
-          row.stage === "converted" ? "Converted" :
-          row.stage === "missing" ? "Нет в Converted / VehicleRes" : "Ошибка";
-        const detail = row.error || (row.nation + " · ID " + row.internalId + " · " + stageLabel);
-        return '<div class="packing-list-item ' + (row.stage === "missing" || row.stage === "error" ? "error" : "") + '">' +
-          '<span>' + esc(row.archiveId) + ' · ' + esc(row.name || row.technicalId) + '</span>' +
-          '<span>' + esc(detail) + '</span></div>';
-      }).join("") : '<div class="empty-state">Таблицы 16×16 пока пусты.</div>';
+      $("#packing-count").textContent = preview.convertedArchives || 0;
+      $("#packing-ready-label").textContent = preview.prepared
+        ? (preview.stale ? "список устарел — подготовьте заново" : "архивов Converted · списки подготовлены")
+        : "архивов Converted · списки ещё не подготовлены";
+      $("#packing-list").innerHTML = (preview.nations || []).length
+        ? preview.nations.map(row => {
+            const detail = Number(row.entries || 0) + " записей · +" +
+              Number(row.added || 0) + " новых · обновлено " + Number(row.updated || 0);
+            return '<div class="packing-list-item"><span>' + esc(row.name || row.nation) +
+              '</span><span>' + esc(detail) + '</span></div>';
+          }).join("")
+        : '<div class="empty-state">Списки наций ещё не подготовлены.</div>';
+      if (preview.missingLists && preview.missingLists.length) {
+        $("#packing-list").innerHTML += '<div class="packing-list-item error"><span>Нет list.xml</span><span>' +
+          esc(preview.missingLists.join(", ")) + '</span></div>';
+      }
+      if (preview.skipped && preview.skipped.length) {
+        $("#packing-list").innerHTML += '<div class="packing-list-item error"><span>Пропущено</span><span>' +
+          esc(preview.skipped.map(item => item.id + ": " + item.reason).join("; ")) + '</span></div>';
+      }
       $("#packing-destination").textContent = status.settings.legacy_client + "/res_mods/0.9.22.0.1";
-      $("#run-pack").disabled = !!preview.errors || !preview.ready;
+      const running = !!(status.job && status.job.running);
+      $("#prepare-pack").disabled = running || !preview.convertedArchives;
+      $("#run-pack").disabled = running || !preview.prepared || preview.stale || !preview.convertedArchives;
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  async function preparePack() {
+    try {
+      const preview = await request("/api/pack-prepare-preview");
+      if (!preview.convertedArchives) {
+        toast("В Converted нет ZIP-архивов. Сначала выполните конвертацию.", "error");
+        return;
+      }
+      await post("/api/run/prepare-pack", {});
+      toast("Подготовка национальных list.xml запущена. Extract и Convert не запускаются.", "success");
+      await refreshStatus();
     } catch (error) {
       toast(error.message, "error");
     }
@@ -1805,18 +1831,21 @@ const MODULE_OPTIONAL_FIELDS = {
 
   async function runPack() {
     try {
-      const preview = await request("/api/pack-preview");
+      const preview = await request("/api/pack-prepare-preview");
       state.packPreview = preview;
-      if (!preview.assigned) {
-        toast("Таблицы 16×16 пусты. Сначала назначьте машины по нациям.", "error");
+      if (!preview.prepared) {
+        toast("Сначала нажмите «Подготовить листы наций».", "error");
         return;
       }
-      if (preview.errors) {
-        toast("Сначала устраните ошибки назначенных машин: отсутствующие или повреждённые архивы.", "error");
+      if (preview.stale) {
+        toast("Содержимое Converted изменилось. Повторно подготовьте листы наций.", "error");
         await loadPacking();
         return;
       }
-      if (!window.confirm("Упаковать " + preview.ready + " машин из таблиц 16×16? Содержимое res_mods/0.9.22.0.1 будет полностью заменено.")) return;
+      if (!window.confirm(
+        "Упаковать " + preview.convertedArchives +
+        " архивов из Converted? Содержимое res_mods будет полностью заменено: машины, национальные list.xml, деревья и хуки."
+      )) return;
       await post("/api/run/pack", {});
       toast("Упаковка запущена.", "success");
       await refreshStatus();
@@ -2198,26 +2227,8 @@ const MODULE_OPTIONAL_FIELDS = {
       renderIdGrid();
     });
 
+    $("#prepare-pack").addEventListener("click", preparePack);
     $("#run-pack").addEventListener("click", runPack);
-    $("#add-trees-only").addEventListener("click", async () => {
-      try {
-        await post("/api/run/add-trees-only", {});
-        toast("Добавление файлов деревьев запущено. Остальные файлы не затрагиваются.", "success");
-        await refreshStatus();
-      } catch (error) {
-        toast(error.message, "error");
-      }
-    });
-    $("#pack-all-trees").addEventListener("click", async () => {
-      try {
-        if (!window.confirm("Добавить все ZIP из Converted в модульные каталоги и list.xml? Существующее содержимое res_mods будет сохранено и дополнено.")) return;
-        await post("/api/run/pack-all-trees", {});
-        toast("Упаковка всех деревьев запущена.", "success");
-        await refreshStatus();
-      } catch (error) {
-        toast(error.message, "error");
-      }
-    });
     $("#refresh-all").addEventListener("click", async () => {
       await refreshStatus();
       if (state.tab === "sources") await loadIds();

@@ -224,7 +224,6 @@
             <button class="button button-secondary" id="refresh-tech">Обновить</button>
             <button class="button button-primary" id="save-tech">Сохранить изменения</button>
             <button class="button button-secondary" id="extract-tree-valid">Обработать ветку → VehicleRes + ID</button>
-            <button class="button button-secondary" id="add-trees-only">Добавить только деревья</button>
           </div>
         </div>
         <div class="nation-selector" id="nation-selector"></div>
@@ -311,20 +310,20 @@
             <div class="packing-illustration"><div class="pack-stack"><span></span><span></span><span></span><b>W</b></div></div>
             <div class="eyebrow">FINAL PIPELINE STAGE</div>
             <h2>Pack assigned vehicles</h2>
-            <p>Папка <code>res_mods/0.9.22.0.1</code> будет полностью очищена и собрана заново. В неё попадут ресурсы всех машин, назначенных в таблицах 16×16, обновлённые списки, деревья наций и штатные hook-файлы.</p>
+            <p>Сначала подготовьте национальные list.xml из уже готовых архивов Converted. Кнопка «Упаковать» затем полностью заменит res_mods: установит машины, листы наций, структуры деревьев и файлы из hook.</p>
             <div class="packing-checklist">
-              <div><span class="check-mark">✓</span><span>Converted / VehicleRes ZIP без сжатия</span></div>
+              <div><span class="check-mark">✓</span><span>Все ZIP из Converted; VehicleRes используется как приоритетная редакция</span></div>
               <div><span class="check-mark">✓</span><span>Обновлённые vehicle и list XML</span></div>
-              <div><span class="check-mark">✓</span><span>Пересборка связей дерева наций</span></div>
-              <div><span class="check-mark">✓</span><span>Полная замена целевой папки res_mods</span></div>
+              <div><span class="check-mark">✓</span><span>Структуры деревьев из hook/techtree</span></div>
+              <div><span class="check-mark">✓</span><span>Полная замена целевой папки res_mods и установка hook</span></div>
             </div>
-            <button class="button button-primary button-large button-full" id="run-pack"><span class="button-icon">▣</span> PACK ID TABLE</button>
-            <button class="button button-secondary button-large button-full" id="pack-all-trees">Упаковать все деревья</button>
+            <button class="button button-secondary button-large button-full" id="prepare-pack">Подготовить листы наций</button>
+            <button class="button button-primary button-large button-full" id="run-pack"><span class="button-icon">▣</span> УПАКОВАТЬ</button>
             <div class="packing-warning"><strong>Внимание.</strong> Существующее содержимое выбранной папки версии res_mods будет удалено перед установкой.</div>
           </div>
           <div class="packing-side">
             <div class="panel"><div class="panel-header"><div><h3>Путь назначения</h3><span class="muted">Настраивается в подключениях</span></div></div><div class="destination-path" id="packing-destination">Загрузка…</div></div>
-            <div class="panel"><div class="panel-header"><div><h3>Состав таблиц 16×16</h3><span class="muted">Машины, назначенные внутренним ID</span></div></div><div class="packing-count"><strong id="packing-count">0</strong><span id="packing-ready-label">назначено в таблице 16×16</span></div><div class="packing-list" id="packing-list"></div></div>
+            <div class="panel"><div class="panel-header"><div><h3>Национальные листы</h3><span class="muted">Результат подготовки из Converted</span></div></div><div class="packing-count"><strong id="packing-count">0</strong><span id="packing-ready-label">назначено в таблице 16×16</span></div><div class="packing-list" id="packing-list"></div></div>
           </div>
         </div>
       </section>
