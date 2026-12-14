@@ -729,3 +729,63 @@ p { color: var(--muted); line-height: 1.55; }
   .tech-relationship-grid { grid-template-columns: repeat(2,minmax(160px,1fr)); }
   .tech-link-form { grid-template-columns: repeat(2,minmax(160px,1fr)); }
 }
+
+
+/* Interactive nation tech tree */
+.tech-mode-toggle { flex: 0 0 auto; white-space: nowrap; }
+.tech-mode-toggle.mode-delete {
+  color: #ffd2d2;
+  border-color: #a64c55;
+  background: rgba(166,76,85,.18);
+}
+.tech-cell-vehicle { padding-left: 12px; padding-right: 12px; }
+.tech-node-port {
+  position: absolute;
+  top: 50%;
+  z-index: 6;
+  width: 13px;
+  height: 13px;
+  min-width: 13px;
+  min-height: 13px;
+  padding: 0;
+  border: 2px solid #d5e0e9;
+  border-radius: 50%;
+  background: #315a78;
+  box-shadow: 0 0 0 3px rgba(8,16,24,.82), 0 0 8px rgba(89,164,205,.55);
+  transform: translateY(-50%);
+  cursor: crosshair;
+}
+.tech-node-port-in { left: -7px; }
+.tech-node-port-out { right: -7px; background: #9c7845; }
+.tech-node-port-out.selected {
+  background: #5da77e;
+  border-color: #d3ffe2;
+  box-shadow: 0 0 0 4px rgba(74,157,107,.2), 0 0 12px rgba(93,167,126,.95);
+}
+.tech-node-port:hover {
+  border-color: #fff;
+  transform: translateY(-50%) scale(1.22);
+}
+.tech-grid.mode-delete .tech-node-port {
+  background: #a6424b;
+  border-color: #ffd4d7;
+  box-shadow: 0 0 0 3px rgba(8,16,24,.82), 0 0 8px rgba(214,87,98,.65);
+}
+.tech-grid.mode-delete .tech-cell-vehicle { cursor: pointer; }
+.tech-grid.mode-add .tech-cell-vehicle { cursor: default; }
+.tech-grid.mode-delete .tech-cell-vehicle:hover {
+  border-color: #d65b65;
+  box-shadow: 0 0 0 1px rgba(214,91,101,.35);
+}
+.tech-grid.mode-delete .tech-pool-card { cursor: pointer; }
+.tech-grid.mode-delete .tech-pool-card:hover {
+  border-color: #d65b65;
+  background: rgba(166,66,75,.18);
+}
+.tech-grid.mode-add .tech-pool-card { cursor: grab; }
+.tech-connectors path { pointer-events: none; }
+
+@media (max-width: 760px) {
+  .tech-mode-toggle { padding: 7px 8px; font-size: 9px; }
+  .tech-board-panel > .panel-header { align-items: flex-start; }
+}
