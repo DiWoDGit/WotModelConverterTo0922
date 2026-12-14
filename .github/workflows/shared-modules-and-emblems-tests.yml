@@ -9,6 +9,7 @@ on:
       - "tests/test_combat_component_resolution.py"
       - "tests/test_promote_shared_modules.py"
       - "tests/test_player_emblems.py"
+      - "tests/test_inline_legacy_components.py"
       - ".github/workflows/shared-modules-and-emblems-tests.yml"
   pull_request:
     paths:
@@ -32,6 +33,7 @@ jobs:
             tests/test_combat_component_resolution.py
             tests/test_promote_shared_modules.py
             tests/test_player_emblems.py
+            tests/test_inline_legacy_components.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -41,3 +43,5 @@ jobs:
         run: python -m unittest discover -s tests -p "test_promote_shared_modules.py" -v
       - name: Test legacy player emblem filtering
         run: python -m unittest discover -s tests -p "test_player_emblems.py" -v
+      - name: Test inline legacy chassis and turret definitions
+        run: python -m unittest discover -s tests -p "test_inline_legacy_components.py" -v
