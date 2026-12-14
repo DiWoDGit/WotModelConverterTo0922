@@ -3634,39 +3634,35 @@ def _run_pack():
         1 for item in archives if item.get("stage") == "vehicle-res"
     )
 
-    with tempfile.TemporaryDirectory(prefix="wot_pack_input_") as temporary:
-        package_dir = Path(temporary) / "archives"
-        package_dir.mkdir(parents=True, exist_ok=True)
+    pack_input_dir = config.OUTPUT_DIR / "PackInput"
+    if pack_input_dir.exists():
+        shutil.rmtree(pack_input_dir)
+    package_dir = pack_input_dir / "archives"
+    package_dir.mkdir(parents=True, exist_ok=True)
+    selected_csv = pack_input_dir / "selected.csv"
+    try:
         for record in archives:
             source = Path(record["source"])
             archive_id = _safe_id(record["archiveId"])
             shutil.copy2(source, package_dir / f"{archive_id}.zip")
 
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            newline="",
-            suffix=".csv",
-            delete=False,
-            dir=temporary,
-        ) as stream:
+        with selected_csv.open("w", encoding="utf-8", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(["model_id"])
             writer.writerows([[_safe_id(item["archiveId"])] for item in archives])
-            selected_csv = Path(stream.name)
-        try:
-            result = packaging.pack_all(
-                converted_dir=package_dir,
-                res_mods_version=config.LEGACY_RES_MODS_VERSION,
-                old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
-                input_csv=selected_csv,
-                clean_res_mods_root=True,
-                internal_ids=internal_ids,
-                check_sha=False,
-                prepared_lists_dir=PREPARED_DIR / "scripts" / "item_defs" / "vehicles",
-            )
-        finally:
-            selected_csv.unlink(missing_ok=True)
+
+        result = packaging.pack_all(
+            converted_dir=package_dir,
+            res_mods_version=config.LEGACY_RES_MODS_VERSION,
+            old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
+            input_csv=selected_csv,
+            clean_res_mods_root=True,
+            internal_ids=internal_ids,
+            check_sha=False,
+            prepared_lists_dir=PREPARED_DIR / "scripts" / "item_defs" / "vehicles",
+        )
+    finally:
+        shutil.rmtree(pack_input_dir, ignore_errors=True)
 
     return {
         "packResult": result,
