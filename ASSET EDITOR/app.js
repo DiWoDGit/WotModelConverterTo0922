@@ -1575,7 +1575,7 @@ const MODULE_OPTIONAL_FIELDS = {
 
   async function removeTechPortConnections(technicalId, side) {
     const key = String(technicalId || "").toLowerCase();
-    if (!key) return;
+    if (!key) return false;
     const affectedUnlocks = state.techRows.filter(row => {
       const targets = Object.values(row.moduleUnlocks || {}).flatMap(items =>
         items && typeof items === "object" ? Object.values(items) : []
@@ -1615,7 +1615,7 @@ const MODULE_OPTIONAL_FIELDS = {
         }
       } catch (error) {
         toast("Не удалось удалить связи прогрессии модулей: " + error.message, "error");
-        return;
+        return false;
       }
     }
 
@@ -1640,6 +1640,7 @@ const MODULE_OPTIONAL_FIELDS = {
     state.techConnectionSourceId = "";
     renderTechBoard();
     toast(side === "out" ? "Все исходящие связи удалены." : "Все входящие связи удалены.", "success");
+    return true;
   }
 
   async function removeTechAssignedNode(technicalId) {
@@ -1651,6 +1652,9 @@ const MODULE_OPTIONAL_FIELDS = {
       return;
     }
     try {
+      if (!(await removeTechPortConnections(technicalId, "out"))) return;
+      if (!(await removeTechPortConnections(technicalId, "in"))) return;
+      if (state.techDirty && !(await saveTech())) return;
       const grid = await request("/api/id-grid?nation=" + encodeURIComponent(state.selectedNation));
       const slots = (grid.slots || Array(256).fill(null)).slice();
       const index = slots.findIndex(value => String(value || "").toLowerCase() === String(archiveId).toLowerCase());
@@ -1700,7 +1704,10 @@ const MODULE_OPTIONAL_FIELDS = {
     const poolVehicle = state.techPoolRows.find(item => String(item.id).toLowerCase() === String(archiveId).toLowerCase());
     if (!poolVehicle) return;
     const technicalId = String(poolVehicle.technicalId || poolVehicle.id);
-    let vehicle = state.techRows.find(item => String(item.technicalId || "").toLowerCase() === technicalId.toLowerCase());
+    let vehicle = state.techRows.find(item =>
+      String(item.technicalId || "").toLowerCase() === technicalId.toLowerCase() ||
+      String(item.archiveId || item.id || "").toLowerCase() === String(poolVehicle.id).toLowerCase()
+    );
     const previousRow = vehicle ? Math.max(1, Number(vehicle.gridRow) || 1) : Math.max(1, Number(poolVehicle.gridRow) || 1);
     const previousColumn = vehicle ? Math.max(1, Number(vehicle.gridColumn) || 1) : Math.max(1, Number(poolVehicle.gridColumn) || 1);
     try {
@@ -2274,7 +2281,12 @@ const MODULE_OPTIONAL_FIELDS = {
       }
       const convert = event.target.closest("[data-tech-convert-id]");
       if (convert) {
-        convertTechVehicle(convert.dataset.techConvertId);
+        if (state.techMode === "delete") {
+          const node = convert.closest("[data-tech-select-id]");
+          if (node) removeTechAssignedNode(node.dataset.techSelectId);
+        } else {
+          convertTechVehicle(convert.dataset.techConvertId);
+        }
         return;
       }
       const node = event.target.closest("[data-tech-select-id]");
