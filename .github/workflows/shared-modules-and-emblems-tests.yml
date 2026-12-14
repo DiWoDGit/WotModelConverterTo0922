@@ -5,6 +5,8 @@ on:
     paths:
       - "modules/conversion.py"
       - "modules/pack_engine.py"
+      - "modules/xml_converter.py"
+      - "tests/test_combat_component_resolution.py"
       - "tests/test_promote_shared_modules.py"
       - "tests/test_player_emblems.py"
       - ".github/workflows/shared-modules-and-emblems-tests.yml"
@@ -25,11 +27,14 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             modules/
+            tests/test_combat_component_resolution.py
             tests/test_promote_shared_modules.py
             tests/test_player_emblems.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Test missing combat component detection
+        run: python -m unittest discover -s tests -p "test_combat_component_resolution.py" -v
       - name: Test full shared module promotion
         run: python -m unittest discover -s tests -p "test_promote_shared_modules.py" -v
       - name: Test legacy player emblem filtering
