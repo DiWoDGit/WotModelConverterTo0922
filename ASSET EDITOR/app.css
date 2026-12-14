@@ -823,8 +823,8 @@ p { color: var(--muted); line-height: 1.55; }
   max-height: none;
   padding: 8px 13px;
   overflow: auto;
-  white-space: pre;
-  overflow-wrap: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .packing-destination-panel { margin-bottom: 14px; }
 .packing-destination-panel .destination-path { font-size: 11px; }
