@@ -81,6 +81,7 @@ class PlayerEmblemVehicleFilterTests(unittest.TestCase):
                 [
                     ("group12/allow", "ussr:R95_Object_907"),
                     ("group12/deny", "usa:Missing_Vehicle"),
+                    ("group14/allow", "ussr:R95_Object_907"),
                 ],
             )
 
