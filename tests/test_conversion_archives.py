@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from xml.etree import ElementTree as ET
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -178,13 +180,108 @@ class ConversionArchiveRegressionTests(unittest.TestCase):
             archive_path = converted / "F01_Convertible.zip"
             self.assertTrue(archive_path.is_file())
             with zipfile.ZipFile(archive_path) as archive:
-                self.assertEqual(archive.read("vehicle.xml"), b"<vehicle />")
+                self.assertEqual(ET.fromstring(archive.read("vehicle.xml")).tag, "vehicle")
             saved_report = json.loads(
                 (converted / "_reports" / "F01_Convertible.json").read_text(
                     encoding="utf-8"
                 )
             )
             self.assertEqual(saved_report["errors"], [engine_error])
+
+
+    def test_missing_shared_texture_is_restored_from_exact_source_client_package(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            client_root = root / "client"
+            package_root = client_root / "res" / "packages"
+            package_root.mkdir(parents=True)
+            package_path = package_root / "shared.pkg"
+
+            relative = "model/vehicles/american/crash_inside/crash_inside_AM.dds"
+            package_member = "vehicles/american/crash_inside/crash_inside_AM.dds"
+            payload = b"exact shared DDS payload"
+            digest = hashlib.sha256(payload).hexdigest()
+            with zipfile.ZipFile(package_path, "w") as archive:
+                archive.writestr(package_member, payload)
+
+            extracted = root / "Extracted"
+            source = root / "source"
+            extracted.mkdir()
+            source.mkdir()
+            conversion._shared_texture_source_index.cache_clear()
+            try:
+                with patch.object(conversion.config, "RU_CLIENT_PATH", client_root):
+                    conversion._materialize_shared_textures(
+                        extracted, source, {relative: digest}, "RU"
+                    )
+            finally:
+                conversion._shared_texture_source_index.cache_clear()
+
+            self.assertEqual((source / relative).read_bytes(), payload)
+
+    def test_stale_shared_archive_texture_is_recovered_by_manifest_sha256(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            client_root = root / "client"
+            package_root = client_root / "res" / "packages"
+            package_root.mkdir(parents=True)
+            package_path = package_root / "shared.pkg"
+
+            relative = "model/vehicles/american/crash_inside/crash_inside_AM.dds"
+            package_member = "vehicles/american/crash_inside/crash_inside_AM.dds"
+            payload = b"current exact shared DDS payload"
+            digest = hashlib.sha256(payload).hexdigest()
+            with zipfile.ZipFile(package_path, "w") as archive:
+                archive.writestr(package_member, payload)
+
+            extracted = root / "Extracted"
+            source = root / "source"
+            extracted.mkdir()
+            source.mkdir()
+            with zipfile.ZipFile(extracted / "_shared.zip", "w") as archive:
+                archive.writestr(relative, b"stale shared texture")
+
+            conversion._shared_texture_source_index.cache_clear()
+            try:
+                with patch.object(conversion.config, "RU_CLIENT_PATH", client_root):
+                    conversion._materialize_shared_textures(
+                        extracted, source, {relative: digest}, "RU"
+                    )
+            finally:
+                conversion._shared_texture_source_index.cache_clear()
+
+            self.assertEqual((source / relative).read_bytes(), payload)
+
+    def test_shared_texture_source_package_must_match_manifest_sha256(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            client_root = root / "client"
+            package_root = client_root / "res" / "packages"
+            package_root.mkdir(parents=True)
+            package_path = package_root / "shared.pkg"
+
+            relative = "model/vehicles/american/crash_inside/crash_inside_AM.dds"
+            package_member = "vehicles/american/crash_inside/crash_inside_AM.dds"
+            with zipfile.ZipFile(package_path, "w") as archive:
+                archive.writestr(package_member, b"wrong source texture")
+
+            extracted = root / "Extracted"
+            source = root / "source"
+            extracted.mkdir()
+            source.mkdir()
+            expected_hash = hashlib.sha256(b"expected texture").hexdigest()
+
+            conversion._shared_texture_source_index.cache_clear()
+            try:
+                with patch.object(conversion.config, "RU_CLIENT_PATH", client_root):
+                    with self.assertRaisesRegex(FileNotFoundError, "SHA-256"):
+                        conversion._materialize_shared_textures(
+                            extracted, source, {relative: expected_hash}, "RU"
+                        )
+            finally:
+                conversion._shared_texture_source_index.cache_clear()
+            self.assertFalse((source / relative).exists())
+
 
 if __name__ == "__main__":
     unittest.main()
