@@ -149,6 +149,7 @@ def audit(bundle_dir: Path, limit: int, report_path: Path) -> dict:
         extracted_dir = temporary / "Extracted"
         converted_dir = temporary / "Converted"
         extracted_dir.mkdir(parents=True, exist_ok=True)
+        converted_dir.mkdir(parents=True, exist_ok=True)
 
         shared_path = extracted_dir / "_shared.zip"
         shared_members: set[str] = set()
