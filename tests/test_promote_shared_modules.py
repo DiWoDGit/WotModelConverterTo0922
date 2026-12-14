@@ -45,8 +45,13 @@ class PromoteSharedModulesTests(unittest.TestCase):
 """
             turrets_xml = b"""<root><ids><Turret_Test>11</Turret_Test></ids><shared /></root>"""
             (vehicle_dir / "vehicle.xml").write_bytes(vehicle_xml)
+            shells_xml = b"""<root>
+  <Shell_Test><id>30</id><caliber>130</caliber></Shell_Test>
+</root>
+"""
             (components / "guns.xml").write_bytes(guns_xml)
             (components / "turrets.xml").write_bytes(turrets_xml)
+            (components / "shells.xml").write_bytes(shells_xml)
 
             _promote_shared_modules(vehicle_dir)
 
@@ -70,6 +75,8 @@ class PromoteSharedModulesTests(unittest.TestCase):
             # Turret records are ID-only in the old component catalogue. Their
             # full configuration must remain inline in vehicle.xml.
             self.assertEqual((components / "turrets.xml").read_bytes(), turrets_xml)
+            # Shell catalogues in 0.9.22 use direct root records, never <shared>.
+            self.assertEqual((components / "shells.xml").read_bytes(), shells_xml)
 
     def test_complete_inline_gun_is_used_when_no_catalogue_record_exists(self):
         with tempfile.TemporaryDirectory() as temporary:
