@@ -461,7 +461,7 @@ def pack_all(
     with tempfile.TemporaryDirectory(prefix="wot_pack_") as temporary:
         staging = Path(temporary) / "legacy_layout"
         staging.mkdir(parents=True, exist_ok=True)
-        count = _assemble_converted(converted_dir, staging, model_ids)
+        count = _assemble_converted(converted_dir, staging, model_ids, check_sha=check_sha)
         assigned_internal_ids = _assign_internal_ids(staging, internal_ids or {})
         print(f"[LIST IDS] assigned {assigned_internal_ids} internal vehicle IDs")
         if not count:

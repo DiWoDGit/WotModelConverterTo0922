@@ -2720,6 +2720,40 @@ def _build_techtrees(include_all_converted: bool = False) -> dict:
             if include_all_converted else row.get("hasIdSlot")
         )
     ]
+    if include_all_converted:
+        existing_keys = {
+            (row["nation"], str(row["technicalId"]).casefold())
+            for row in rows
+        }
+        for nation, _label in NATIONS:
+            archives = _nation_archives(nation)
+            converted_by_archive = archives["converted_by_archive"]
+            vehicle_res_by_archive = archives["vehicle_res_by_archive"]
+            for archive_id in converted_ids:
+                summary = (
+                    vehicle_res_by_archive.get(archive_id)
+                    or converted_by_archive.get(archive_id)
+                )
+                if not summary:
+                    continue
+                technical_id = str(summary.get("technicalId") or summary.get("id") or "")
+                key = (nation, technical_id.casefold())
+                if not technical_id or key in existing_keys:
+                    continue
+                rows.append({
+                    "id": str(summary.get("id") or archive_id),
+                    "archiveId": str(summary.get("id") or archive_id),
+                    "technicalId": technical_id,
+                    "nation": nation,
+                    "name": summary.get("name") or technical_id,
+                    "tier": summary.get("tier") or 1,
+                    "gridRow": summary.get("gridRow") or summary.get("tier") or 1,
+                    "gridColumn": summary.get("gridColumn") or 1,
+                    "treeChildren": [],
+                    "nextVehicleId": summary.get("nextVehicleId") or "",
+                })
+                existing_keys.add(key)
+
     grouped = {}
     for row in rows:
         grouped.setdefault(row["nation"], []).append(row)
@@ -2744,6 +2778,25 @@ def _build_techtrees(include_all_converted: bool = False) -> dict:
         nodes = root.find("nodes")
         if nodes is None:
             nodes = ET.SubElement(root, "nodes")
+        if include_all_converted and modified_source.is_file() and original_source.is_file():
+            try:
+                stock_root = ET.fromstring(original_source.read_bytes())
+                stock_nodes = stock_root.find("nodes")
+            except ET.ParseError:
+                stock_nodes = None
+            if stock_nodes is not None:
+                existing_keys = {
+                    child.tag.rsplit("}", 1)[-1].casefold()
+                    for child in list(nodes)
+                    if isinstance(child.tag, str)
+                }
+                for stock_node in list(stock_nodes):
+                    if not isinstance(stock_node.tag, str):
+                        continue
+                    stock_key = stock_node.tag.rsplit("}", 1)[-1].casefold()
+                    if stock_key not in existing_keys:
+                        nodes.append(ET.fromstring(ET.tostring(stock_node, encoding="utf-8")))
+                        existing_keys.add(stock_key)
         # Retain original metadata for stock nodes and clone the stock template
         # when a technical ID was overridden. Only IDs assigned in the 16x16
         # nation table are written to the output tree.

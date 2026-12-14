@@ -497,6 +497,53 @@ class AssetEditorFeatureTests(unittest.TestCase):
             self.assertEqual(result["notAssigned"], ["A01_Tank"])
             self.assertEqual(result["tableAssigned"], 256)
 
+    def test_prepare_tree_restores_stock_nodes_and_adds_converted_nodes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            original = root / "original"
+            modified = root / "modified"
+            converted = root / "Converted"
+            original.mkdir()
+            modified.mkdir()
+            converted.mkdir()
+            (original / "usa-tree.xml").write_text(
+                "<root><nodes><Stock><row>1</row><column>1</column></Stock></nodes></root>",
+                encoding="utf-8",
+            )
+            (modified / "usa-tree.xml").write_text(
+                "<root><nodes><Existing><row>4</row><column>2</column></Existing></nodes></root>",
+                encoding="utf-8",
+            )
+            (converted / "CustomTank.zip").write_bytes(b"fixture")
+            archives = {
+                "extracted_by_tech": {}, "extracted_by_archive": {},
+                "converted_by_tech": {}, "converted_by_archive": {
+                    "customtank": {
+                        "id": "CustomTank", "technicalId": "CustomTank",
+                        "name": "Custom Tank", "nation": "usa",
+                        "tier": 3, "gridRow": 3, "gridColumn": 5,
+                    },
+                },
+                "vehicle_res_by_tech": {}, "vehicle_res_by_archive": {},
+            }
+            with (
+                patch.object(asset_server, "NATIONS", [("usa", "USA")]),
+                patch.object(asset_server.config, "CONVERTED_DIR", converted),
+                patch.object(asset_server.config, "ORIGINAL_TECHTREE_DIR", original),
+                patch.object(asset_server.config, "MODIFIED_TECHTREE_DIR", modified),
+                patch.object(asset_server, "_tree_data", return_value=[]),
+                patch.object(asset_server, "_nation_archives", return_value=archives),
+            ):
+                result = asset_server._build_techtrees(include_all_converted=True)
+            tree_root = asset_server.ET.fromstring((modified / "usa-tree.xml").read_bytes())
+            nodes = tree_root.find("nodes")
+            names = {node.tag for node in list(nodes)}
+            self.assertEqual(result["vehicles"], 1)
+            self.assertEqual(names, {"Existing", "Stock", "CustomTank"})
+            custom = nodes.find("CustomTank")
+            self.assertEqual(custom.findtext("row"), "3")
+            self.assertEqual(custom.findtext("column"), "5")
+
     def test_prepared_nation_list_appends_new_vehicles_on_repeat(self):
         with tempfile.TemporaryDirectory() as temporary:
             with patch.object(asset_server, "PREPARED_DIR", Path(temporary)):
