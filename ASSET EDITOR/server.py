@@ -512,7 +512,9 @@ def _vehicle_module_selections(
         selections.setdefault("turrets", turret_id)
         turret_definition = _component_definition(
             component_files, "turrets", selections["turrets"]
-        ) or turret_ref
+        )
+        if turret_definition is None or len(turret_definition) == 0:
+            turret_definition = turret_ref
         guns = child_named(turret_definition, "guns")
         if guns is None or not list(guns):
             continue
@@ -521,7 +523,9 @@ def _vehicle_module_selections(
         selections.setdefault("guns", gun_id)
         gun_definition = _component_definition(
             component_files, "guns", selections["guns"]
-        ) or gun_ref
+        )
+        if gun_definition is None or len(gun_definition) == 0:
+            gun_definition = gun_ref
         shell_section = child_named(gun_definition, "shells")
         if shell_section is not None and list(shell_section):
             selections.setdefault("shells", _module_id(list(shell_section)[0]))
