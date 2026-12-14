@@ -2549,9 +2549,6 @@ def _add_tree_to_id_grid(nation: str) -> dict:
     if nation_id not in {key for key, _label in NATIONS}:
         raise ValueError(f"Неизвестная нация: {nation_id}")
 
-    slots = _read_id_grid(nation_id)
-    assigned = {str(value).casefold() for value in slots if value}
-    free_slots = [index for index, value in enumerate(slots) if not value]
     rows = sorted(
         _tree_data(nation_id),
         key=lambda row: (
@@ -2560,45 +2557,44 @@ def _add_tree_to_id_grid(nation: str) -> dict:
             str(row.get("technicalId") or "").casefold(),
         ),
     )
-
-    added = []
-    already_assigned = []
-    archive_missing = []
-    no_capacity = []
-    free_index = 0
+    tree_vehicles = []
+    missing_archives = []
+    seen = set()
 
     for row in rows:
+        technical_id = str(row.get("technicalId") or row.get("id") or "")
         archive_id = str(row.get("archiveId") or "").strip()
-        if not archive_id or not row.get("converted"):
-            archive_missing.append(str(row.get("technicalId") or row.get("id") or ""))
-            continue
-
         key = archive_id.casefold()
-        if key in assigned:
-            already_assigned.append(archive_id)
+        if not archive_id or not row.get("converted"):
+            missing_archives.append(technical_id)
             continue
-
-        if free_index >= len(free_slots):
-            no_capacity.append(archive_id)
+        if key in seen:
             continue
+        seen.add(key)
+        tree_vehicles.append(archive_id)
 
-        slot = free_slots[free_index]
-        free_index += 1
-        slots[slot] = archive_id
-        assigned.add(key)
-        added.append({"id": archive_id, "slot": slot})
+    if missing_archives:
+        raise ValueError(
+            "Нельзя записать всё дерево: нет готового архива Converted/VehicleRes для: "
+            + ", ".join(missing_archives[:40])
+        )
+    if len(tree_vehicles) > 256:
+        raise ValueError(
+            f"В дереве {len(tree_vehicles)} машин, но таблица ID вмещает только 256"
+        )
 
-    if added:
-        _save_id_grid(nation_id, slots)
+    slots = [None] * 256
+    for index, archive_id in enumerate(tree_vehicles):
+        slots[index] = archive_id
 
+    result = _save_id_grid(nation_id, slots)
     return {
         "nation": nation_id,
-        "added": added,
-        "addedCount": len(added),
-        "alreadyAssigned": already_assigned,
-        "archiveMissing": archive_missing,
-        "noCapacity": no_capacity,
-        "assignedTotal": len(assigned),
+        "addedCount": len(tree_vehicles),
+        "assignedTotal": len(tree_vehicles),
+        "assigned": tree_vehicles,
+        "replacedPreviousAssignments": True,
+        "path": result["path"],
     }
 
 
@@ -3297,10 +3293,11 @@ def _assigned_pack_records() -> list[dict]:
             try:
                 data = _read_vehicle_data(stage, archive_id)
                 editor = data["editor"]
-                actual_nation = str(
-                    editor.get("nation") or data["metadata"].get("nation") or "ussr"
-                ).casefold()
-                if actual_nation != nation:
+                actual_nation_value = (
+                    editor.get("nation") or data["metadata"].get("nation") or ""
+                )
+                actual_nation = str(actual_nation_value).casefold()
+                if actual_nation and actual_nation != nation:
                     raise ValueError(
                         f"Архив относится к нации {actual_nation}, а назначен в {nation}"
                     )
@@ -3561,11 +3558,6 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
             + " | ".join(details)
         )
 
-    old_packages = config.LEGACY_CLIENT_PATH / "res" / "packages"
-    package_index = (
-        pack_engine.LegacyPackageIndex(old_packages)
-        if old_packages.is_dir() else None
-    )
     nation_results = []
     for nation, label in NATIONS:
         entries = [
@@ -3579,7 +3571,7 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
         # ID table authoritative: removed table assignments do not linger in
         # a previous Prepared/list.xml file.
         _prepared_list_path(nation).unlink(missing_ok=True)
-        result = _merge_prepared_nation_list(nation, entries, package_index)
+        result = _merge_prepared_nation_list(nation, entries)
         result["name"] = label
         nation_results.append(result)
 
