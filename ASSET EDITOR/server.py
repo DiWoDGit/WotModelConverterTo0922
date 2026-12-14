@@ -3302,7 +3302,41 @@ def _merge_prepared_nation_list(nation: str, entries: list[ET.Element], package_
         root = pack_engine._parse_xml(raw, member) if raw is not None else ET.Element("root")
 
     added = updated = unchanged = 0
+    reassigned = 0
     for entry in entries:
+        requested_id = pack_engine._numeric_id(
+            pack_engine._first_child_text(entry, "id")
+        )
+        entry_key = _local_name(entry.tag)
+        if requested_id is not None:
+            owner = next(
+                (
+                    node for node in list(root)
+                    if isinstance(node.tag, str)
+                    and _local_name(node.tag).casefold() != entry_key.casefold()
+                    and pack_engine._numeric_id(
+                        pack_engine._first_child_text(node, "id")
+                    ) == requested_id
+                ),
+                None,
+            )
+            if owner is not None:
+                used_ids = {
+                    value for node in list(root)
+                    if isinstance(node.tag, str)
+                    for value in [
+                        pack_engine._numeric_id(
+                            pack_engine._first_child_text(node, "id")
+                        )
+                    ]
+                    if value is not None
+                }
+                replacement_id = max(used_ids, default=-1) + 1
+                while replacement_id in used_ids:
+                    replacement_id += 1
+                pack_engine._set_child_text(owner, "id", str(replacement_id))
+                reassigned += 1
+
         status, _assigned_id = pack_engine._merge_list_entry(root, entry)
         if status == "added":
             added += 1
@@ -3315,6 +3349,7 @@ def _merge_prepared_nation_list(nation: str, entries: list[ET.Element], package_
     return {
         "nation": nation_id, "entries": len(list(root)),
         "added": added, "updated": updated, "unchanged": unchanged,
+        "reassignedIds": reassigned,
         "path": str(target),
     }
 
@@ -3437,6 +3472,17 @@ def _run_prepare_pack() -> dict:
                 internal_id = id_slots[nation].get(archive_id.casefold())
                 if internal_id is not None:
                     pack_engine._set_child_text(entry, "id", str(internal_id))
+                else:
+                    # Source-client IDs are not authoritative for this client.
+                    # Keep an existing legacy ID for matching vehicles, or let
+                    # the prepared list allocate a fresh one for new vehicles.
+                    source_id = next(
+                        (child for child in list(entry)
+                         if _local_name(child.tag) == "id"),
+                        None,
+                    )
+                    if source_id is not None:
+                        entry.remove(source_id)
                 tree_node = (
                     tree_nodes_by_nation[nation].get(technical_id.casefold())
                     or tree_nodes_by_nation[nation].get(archive_id.casefold())
