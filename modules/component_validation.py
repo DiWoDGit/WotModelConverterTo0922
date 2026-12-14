@@ -150,6 +150,22 @@ def validate_vehicle_component_references(
             "<ids>/<shared> are invalid"
         )
 
+    # A turret definition may not contain another node with its own name.
+    # This is emitted by newer wrapper layouts but is parsed by 0.9.22 as a
+    # nested installable component, producing "the component is not shared".
+    for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
+        section = _find_child(root, section_name)
+        if section is None:
+            continue
+        for turret in list(section):
+            nested_turret = _find_child(turret, _local_name(turret.tag))
+            if nested_turret is not None:
+                raise ValueError(
+                    f"{section_name}/{_local_name(turret.tag)}/"
+                    f"{_local_name(nested_turret.tag)}: nested self-referential turret "
+                    "wrapper must be flattened into one inline 0.9.22 definition"
+                )
+
     # These catalogue types are ID-only in 0.9.22 and must stay inline.
     for section_name, category in (
         ("chassis", "chassis"),
