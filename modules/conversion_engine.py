@@ -44,6 +44,7 @@ def main(
     external_packages: list[Path] | None = None,
     log_path: Path | None = None,
     audit_output: bool = True,
+    xml_only: bool = False,
 ) -> int:
     active_packages_dir = Path(packages_dir) if packages_dir is not None else NEW_PACKAGES_DIR
     active_output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
@@ -152,8 +153,12 @@ def main(
             "машин из input.csv."
         )
 
-    havok_parser = models.load_havok_parser()
-    print("Havok parser: встроен в model_converter.py")
+    havok_parser = None
+    if not xml_only:
+        havok_parser = models.load_havok_parser()
+        print("Havok parser: встроен в model_converter.py")
+    else:
+        print("XML-only: model/Havok conversion is disabled")
 
     # Clean output for the current input.csv. Lists are always written by
     # xml_converter to output/_lists/<VehicleID>.xml.
@@ -168,10 +173,12 @@ def main(
     external_index_packages = list(packages)
     if external_packages:
         external_index_packages.extend(Path(path) for path in external_packages)
-    external_resource_index = models.build_external_resource_index(external_index_packages)
+    external_resource_index = (
+        {} if xml_only else models.build_external_resource_index(external_index_packages)
+    )
     logger.info(
         "EXTERNAL_RESOURCE_PACKAGE_COUNT count=%d",
-        len(external_index_packages),
+        len(external_index_packages) if not xml_only else 0,
     )
     localization_catalog_index = xml.build_localization_catalog_index(
         packages, groups,
@@ -180,7 +187,9 @@ def main(
     print(f"Каталогов локализации найдено: {len(localization_catalog_index)}")
     localization_cache: dict[str, dict[str, str]] = {}
     written_localization_domains: set[str] = set()
-    vehicle_icon_index = models.build_vehicle_icon_index(external_index_packages, model_ids)
+    vehicle_icon_index = (
+        {} if xml_only else models.build_vehicle_icon_index(external_index_packages, model_ids)
+    )
     written_external_dependencies: set[str] = set()
 
     found_ids = {
@@ -218,18 +227,55 @@ def main(
                     f"{type(component_exc).__name__}: {component_exc}",
                     file=sys.stderr,
                 )
-            report = models.write_vehicle(
-                group,
-                active_output_dir,
-                havok_parser,
-                legacy_schema,
-                resource_index=external_resource_index,
-                written_external_dependencies=written_external_dependencies,
-                localization_index=localization_catalog_index,
-                localization_cache=localization_cache,
-                written_localization_domains=written_localization_domains,
-                vehicle_icon_index=vehicle_icon_index,
-            )
+            if xml_only:
+                report = {
+                    "model_id": group["model_id"],
+                    "status": "complete",
+                    "output_files": 0,
+                    "output_directory": str(active_output_dir),
+                    "errors": [],
+                    "warnings": [],
+                    "omitted": [],
+                    "config_xml_files": [],
+                    "component_xml_fragments": [],
+                    "source_track_files": [],
+                    "converted_track_files": [],
+                    "dds_conversions": [],
+                    "havok_conversions": [],
+                    "external_dependencies": [],
+                    "vehicle_icons": [],
+                }
+                xml.write_vehicle_config_xml(
+                    group, active_output_dir, report, legacy_schema
+                )
+                xml.write_vehicle_list_and_localization(
+                    group, active_output_dir, report, legacy_schema,
+                    localization_catalog_index, localization_cache,
+                    written_localization_domains,
+                )
+                if not report["config_xml_files"]:
+                    report["errors"].append({
+                        "resource": "vehicle.xml",
+                        "error": "XML-only conversion did not produce vehicle.xml",
+                    })
+                report["output_files"] = sum(
+                    1 for path in active_output_dir.rglob("*") if path.is_file()
+                )
+                if report["errors"]:
+                    report["status"] = "failed"
+            else:
+                report = models.write_vehicle(
+                    group,
+                    active_output_dir,
+                    havok_parser,
+                    legacy_schema,
+                    resource_index=external_resource_index,
+                    written_external_dependencies=written_external_dependencies,
+                    localization_index=localization_catalog_index,
+                    localization_cache=localization_cache,
+                    written_localization_domains=written_localization_domains,
+                    vehicle_icon_index=vehicle_icon_index,
+                )
             report["component_xml_fragments"] = component_fragments
             component_errors = list(group.get("component_resolution_errors", []))
             component_errors.extend(

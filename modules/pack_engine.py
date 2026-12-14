@@ -33,6 +33,7 @@ from pathlib import Path, PurePosixPath
 from typing import Optional
 
 from modules import config
+from modules.component_validation import validate_vehicle_component_references
 from modules.localization import read_po, read_po_file
 from modules.file_operation_log import (
     configure_file_logger,
@@ -1757,6 +1758,10 @@ def run(
             payload = _copy_config_with_module_refs(
                 source_config.stem, nation, config_root, owners, id_assignments,
                 source_mos, translations_by_vehicle, localization_warnings,
+            )
+            validate_vehicle_component_references(
+                payload,
+                RES_MODS_VERSION / VEHICLE_XML_ROOT / nation / "components",
             )
             # Update output copy and target res_mods copy to the same final XML.
             source_config.write_bytes(payload)

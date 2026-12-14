@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import multiprocessing
 import shutil
@@ -14,6 +15,7 @@ from xml.etree import ElementTree as ET
 
 from modules import config
 from modules import conversion_engine, xml_converter
+from modules.component_validation import validate_vehicle_component_references
 from modules.hashing import directory_hashes, read_json, write_json_atomic
 from modules.localization import read_po, write_po, domains_from_po
 
@@ -62,7 +64,13 @@ def _synthetic_model_resource_path(
     return relative
 
 
-def _write_synthetic_package(source: Path, destination: Path, model_id: str, metadata: dict) -> None:
+def _write_synthetic_package(
+    source: Path,
+    destination: Path,
+    model_id: str,
+    metadata: dict,
+    xml_only: bool = False,
+) -> None:
     nation_value = str(metadata.get("nation") or "common").replace("\\", "/")
     nation_parts = PurePosixPath(nation_value).parts
     if len(nation_parts) != 1 or nation_parts[0] in {"", ".", ".."}:
@@ -71,7 +79,7 @@ def _write_synthetic_package(source: Path, destination: Path, model_id: str, met
     vehicle_root = PurePosixPath("scripts", "item_defs", "vehicles", nation)
     with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         model_root = source / "model"
-        if model_root.is_dir():
+        if model_root.is_dir() and not xml_only:
             for path in sorted(model_root.rglob("*"), key=lambda item: item.as_posix().casefold()):
                 if path.is_file():
                     relative = PurePosixPath(path.relative_to(model_root).as_posix())
@@ -79,6 +87,17 @@ def _write_synthetic_package(source: Path, destination: Path, model_id: str, met
                         raise ValueError(f"Unsafe model resource path: {relative}")
                     member = _synthetic_model_resource_path(relative, model_id, nation)
                     archive.write(path, member.as_posix())
+
+        if xml_only:
+            # A sentinel only lets discovery create the selected vehicle group.
+            # The XML-only engine never reads or converts model resources.
+            archive.writestr(
+                PurePosixPath(
+                    "vehicles", nation, model_id, "normal",
+                    "__xml_reconvert__.model",
+                ).as_posix(),
+                b"",
+            )
 
         vehicle_xml = source / "vehicle.xml"
         if vehicle_xml.is_file():
@@ -502,6 +521,9 @@ def _promote_shared_modules(destination: Path) -> None:
     vehicle_path.write_bytes(
         ET.tostring(vehicle_root, encoding="utf-8", xml_declaration=True)
     )
+    validate_vehicle_component_references(
+        vehicle_path.read_bytes(), components_dir
+    )
 
 def _clear_directory(path: Path) -> None:
     """Remove only the generated output directory, never the Extracted source tree."""
@@ -907,4 +929,350 @@ def convert_all(
             str(item.get("model_id") or "").casefold(), len(input_order)
         )
     )
+    return summary
+
+
+
+def _reconversion_source(
+    extracted_dir: Path, model_id: str, workspace: Path
+) -> tuple[Path, dict, str]:
+    """Load one Extracted source without modifying its files or materializing model assets."""
+    source_archive = next(
+        (
+            path for path in extracted_dir.glob("*.zip")
+            if path.stem.casefold() == model_id.casefold()
+        ),
+        None,
+    )
+    source_folder = next(
+        (
+            path for path in extracted_dir.iterdir()
+            if path.is_dir() and path.name.casefold() == model_id.casefold()
+        ),
+        None,
+    )
+    if source_archive is None and source_folder is None:
+        raise FileNotFoundError(f"Extracted source for {model_id} was not found")
+
+    source = workspace / "extracted"
+    if source_archive is not None:
+        source_manifest = _read_zip_manifest(source_archive)
+        source_hashes = source_manifest.get("files", {})
+        metadata = source_manifest.get("metadata", {})
+        shared_textures = source_manifest.get("shared_textures", {})
+        if not isinstance(source_hashes, dict) or not source_hashes:
+            raise ValueError(f"{model_id}: Extracted archive has no valid sha.json files manifest")
+        if not isinstance(metadata, dict):
+            raise ValueError(f"{model_id}: Extracted archive metadata is invalid")
+        if not isinstance(shared_textures, dict):
+            shared_textures = {}
+        source.mkdir(parents=True, exist_ok=True)
+        _extract_zip_safely(source_archive, source)
+    else:
+        source_manifest = read_json(source_folder / config.EXTRACTED_SHA_NAME)
+        source_hashes = source_manifest.get("files", {})
+        metadata = source_manifest.get("metadata", {})
+        shared_textures = source_manifest.get("shared_textures", {})
+        if not isinstance(source_hashes, dict) or not source_hashes:
+            raise ValueError(f"{model_id}: Extracted folder has no valid sha.json files manifest")
+        if not isinstance(metadata, dict):
+            raise ValueError(f"{model_id}: Extracted folder metadata is invalid")
+        if not isinstance(shared_textures, dict):
+            shared_textures = {}
+        shutil.copytree(source_folder, source)
+
+    source_digest = _digest_from_hashes(
+        {**source_hashes, **shared_textures}, metadata
+    )
+    return source, metadata, source_digest
+
+
+def _read_archive_payloads(path: Path) -> dict[str, bytes]:
+    files: dict[str, bytes] = {}
+    with zipfile.ZipFile(path, "r") as archive:
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            member = PurePosixPath(info.filename)
+            if member.is_absolute() or ".." in member.parts:
+                raise ValueError(f"Unsafe path in {path.name}: {info.filename}")
+            files[info.filename] = archive.read(info)
+    return files
+
+
+def _reconversion_xml_updates(generated_dir: Path) -> dict[str, bytes]:
+    """Select only per-vehicle XML; never copy models, MO, PNG or binary resources."""
+    updates: dict[str, bytes] = {}
+    for path in sorted(
+        generated_dir.rglob("*.xml"),
+        key=lambda item: item.relative_to(generated_dir).as_posix().casefold(),
+    ):
+        relative = PurePosixPath(path.relative_to(generated_dir).as_posix())
+        is_vehicle_xml = (
+            len(relative.parts) == 1
+            and relative.name.casefold() in {"vehicle.xml", "list.xml"}
+        )
+        is_component_xml = (
+            len(relative.parts) == 2
+            and relative.parts[0].casefold() == "components"
+            and relative.suffix.casefold() == ".xml"
+        )
+        if is_vehicle_xml or is_component_xml:
+            updates[relative.as_posix()] = path.read_bytes()
+
+    if not any(name.casefold() == "vehicle.xml" for name in updates):
+        raise ValueError("XML reconversion did not produce vehicle.xml")
+    return updates
+
+
+def _merge_reconversion_archive(
+    existing_files: dict[str, bytes],
+    generated_dir: Path,
+    generated_manifest: dict | None = None,
+) -> tuple[dict[str, bytes], int]:
+    """Overlay XML on an existing archive and preserve every non-XML payload."""
+    files = dict(existing_files)
+    updates = _reconversion_xml_updates(generated_dir)
+    files.update(updates)
+
+    component_payloads = {
+        name: payload
+        for name, payload in files.items()
+        if PurePosixPath(name).parent.as_posix().casefold() == "components"
+        and PurePosixPath(name).suffix.casefold() == ".xml"
+    }
+    validate_vehicle_component_references(files["vehicle.xml"], component_payloads)
+
+    manifest: dict = {}
+    try:
+        stored = json.loads(files.get(config.CONVERTED_SHA_NAME, b"{}").decode("utf-8"))
+        if isinstance(stored, dict):
+            manifest = stored
+    except (UnicodeDecodeError, ValueError):
+        pass
+    if isinstance(generated_manifest, dict):
+        for key in ("sha256", "metadata"):
+            if key in generated_manifest:
+                manifest[key] = generated_manifest[key]
+    manifest["files"] = {
+        name: hashlib.sha256(payload).hexdigest()
+        for name, payload in files.items()
+        if name != config.CONVERTED_SHA_NAME
+    }
+    files[config.CONVERTED_SHA_NAME] = json.dumps(
+        manifest, ensure_ascii=False, sort_keys=True, indent=2
+    ).encode("utf-8")
+    return files, len(updates)
+
+
+def _write_archive_payloads_atomic(target: Path, files: dict[str, bytes]) -> None:
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.stem}.", suffix=".tmp", dir=target.parent
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        with zipfile.ZipFile(
+            temporary, "w", compression=zipfile.ZIP_STORED
+        ) as archive:
+            for name in sorted(files, key=str.casefold):
+                safe = PurePosixPath(name)
+                if safe.is_absolute() or ".." in safe.parts:
+                    raise ValueError(f"Unsafe archive path: {name}")
+                archive.writestr(
+                    name, files[name], compress_type=zipfile.ZIP_STORED
+                )
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _is_vehicle_archive(path: Path) -> bool:
+    try:
+        with zipfile.ZipFile(path, "r") as archive:
+            names = {
+                PurePosixPath(info.filename).as_posix().casefold()
+                for info in archive.infolist() if not info.is_dir()
+            }
+        return "vehicle.xml" in names
+    except (OSError, zipfile.BadZipFile, RuntimeError):
+        return False
+
+
+def reconvert_archives(
+    extracted_dir: Path | None = None,
+    converted_dir: Path | None = None,
+    vehicle_res_dir: Path | None = None,
+    model_ids: list[str] | None = None,
+    dry_run: bool = False,
+) -> dict:
+    """Refresh XML in existing Converted/VehicleRes archives without rebuilding model assets."""
+    extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
+    converted_dir = Path(converted_dir or config.CONVERTED_DIR)
+    vehicle_res_dir = Path(
+        vehicle_res_dir or (config.OUTPUT_DIR / "VehicleRes")
+    )
+
+    targets_by_id: dict[str, list[Path]] = {}
+    display_ids: dict[str, str] = {}
+    for directory in (converted_dir, vehicle_res_dir):
+        if not directory.is_dir():
+            continue
+        for archive in directory.glob("*.zip"):
+            if not archive.is_file() or not _is_vehicle_archive(archive):
+                continue
+            key = archive.stem.casefold()
+            targets_by_id.setdefault(key, []).append(archive)
+            display_ids.setdefault(key, archive.stem)
+
+    if model_ids:
+        requested = []
+        seen = set()
+        for value in model_ids:
+            model_id = str(value).strip()
+            key = model_id.casefold()
+            if model_id and key not in seen:
+                requested.append(model_id)
+                seen.add(key)
+    else:
+        requested = sorted(display_ids.values(), key=str.casefold)
+
+    summary = {
+        "requested": len(requested),
+        "updated_archives": 0,
+        "updated_xml_files": 0,
+        "dry_run": bool(dry_run),
+        "missing_archives": [],
+        "missing_sources": [],
+        "failed": [],
+    }
+    usable_ids: list[str] = []
+    package_data: dict[str, dict] = {}
+    with tempfile.TemporaryDirectory(prefix="wot_xml_reconvert_") as temporary_name:
+        workspace_root = Path(temporary_name)
+        package_root = workspace_root / "source_packages"
+        package_root.mkdir(parents=True, exist_ok=True)
+
+        for model_id in requested:
+            targets = targets_by_id.get(model_id.casefold(), [])
+            if not targets:
+                summary["missing_archives"].append(model_id)
+                continue
+            try:
+                source_workspace = workspace_root / "sources" / model_id
+                source_workspace.mkdir(parents=True, exist_ok=True)
+                source, metadata, source_digest = _reconversion_source(
+                    extracted_dir, model_id, source_workspace
+                )
+                package_path = package_root / f"{model_id}.zip"
+                _write_synthetic_package(
+                    source, package_path, model_id, metadata, xml_only=True
+                )
+                package_data[model_id.casefold()] = {
+                    "model_id": model_id,
+                    "source": source,
+                    "metadata": metadata,
+                    "source_digest": source_digest,
+                    "package": package_path,
+                    "targets": targets,
+                }
+                usable_ids.append(model_id)
+            except FileNotFoundError as exc:
+                summary["missing_sources"].append({
+                    "model_id": model_id, "reason": str(exc),
+                })
+            except Exception as exc:
+                summary["failed"].append({
+                    "model_id": model_id,
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+
+        if usable_ids:
+            engine_output = workspace_root / "xml_output"
+            engine_report = workspace_root / "xml_report.json"
+            engine_log = workspace_root / "xml_reconvert.log"
+            try:
+                engine_result = conversion_engine.main(
+                    model_ids=usable_ids,
+                    output_dir=engine_output,
+                    package_files=[
+                        package_data[model_id.casefold()]["package"]
+                        for model_id in usable_ids
+                    ],
+                    report_path=engine_report,
+                    log_path=engine_log,
+                    audit_output=False,
+                    xml_only=True,
+                )
+            except Exception as exc:
+                for model_id in usable_ids:
+                    summary["failed"].append({
+                        "model_id": model_id,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    })
+                engine_result = 1
+
+            report_payload = read_json(engine_report) if engine_report.is_file() else {}
+            report_by_id = {
+                str(item.get("model_id") or "").casefold(): item
+                for item in report_payload.get("vehicles", [])
+                if isinstance(item, dict)
+            }
+
+            reshaped_root = workspace_root / "reshaped"
+            reshaped_root.mkdir(parents=True, exist_ok=True)
+            for model_id in usable_ids:
+                item = package_data[model_id.casefold()]
+                vehicle_report = report_by_id.get(model_id.casefold())
+                if not vehicle_report or vehicle_report.get("status") != "complete":
+                    detail = (
+                        "; ".join(
+                            str(error.get("error") or error)
+                            for error in (vehicle_report or {}).get("errors", [])
+                        )
+                        or f"XML converter returned {engine_result}"
+                    )
+                    summary["failed"].append({
+                        "model_id": model_id,
+                        "error": detail,
+                    })
+                    continue
+
+                try:
+                    reshaped = reshaped_root / model_id
+                    _reshape_output(
+                        engine_output, reshaped, model_id,
+                        item["metadata"], item["source"],
+                        item["source_digest"],
+                    )
+                    _promote_shared_modules(reshaped)
+                    generated_manifest = read_json(
+                        reshaped / config.CONVERTED_SHA_NAME
+                    )
+
+                    # Validate every stage before replacing any target archive.
+                    prepared_targets = []
+                    for target in item["targets"]:
+                        existing_files = _read_archive_payloads(target)
+                        updated_files, changed_count = _merge_reconversion_archive(
+                            existing_files, reshaped, generated_manifest
+                        )
+                        prepared_targets.append((target, updated_files, changed_count))
+
+                    if not dry_run:
+                        for target, updated_files, _changed_count in prepared_targets:
+                            _write_archive_payloads_atomic(target, updated_files)
+                    summary["updated_archives"] += len(prepared_targets)
+                    summary["updated_xml_files"] += sum(
+                        changed_count for _target, _files, changed_count in prepared_targets
+                    )
+                except Exception as exc:
+                    summary["failed"].append({
+                        "model_id": model_id,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    })
+
+    summary["missing_archives"].sort(key=str.casefold)
+    summary["missing_sources"].sort(key=lambda item: item["model_id"].casefold())
+    summary["failed"].sort(key=lambda item: item["model_id"].casefold())
     return summary
