@@ -3327,6 +3327,14 @@ def _converted_archive_inventory() -> list[dict]:
     ] if config.CONVERTED_DIR.is_dir() else []
 
 
+def _vehicle_res_archive_inventory() -> list[dict]:
+    return [
+        {"name": path.name, "size": path.stat().st_size, "mtimeNs": path.stat().st_mtime_ns}
+        for path in sorted(VALIDATED_DIR.glob("*.zip"), key=lambda item: item.name.casefold())
+        if path.is_file()
+    ] if VALIDATED_DIR.is_dir() else []
+
+
 def _pack_prepare_preview() -> dict:
     inventory = _converted_archive_inventory()
     manifest_path = PREPARED_DIR / "manifest.json"
@@ -3337,7 +3345,11 @@ def _pack_prepare_preview() -> dict:
         except (OSError, ValueError):
             manifest = {}
     prepared = bool(manifest and manifest.get("nations"))
-    stale = not prepared or manifest.get("sourceArchives") != inventory
+    stale = (
+        not prepared
+        or manifest.get("sourceArchives") != inventory
+        or manifest.get("vehicleResArchives") != _vehicle_res_archive_inventory()
+    )
     return {
         "convertedArchives": len(inventory),
         "prepared": prepared,
@@ -3374,7 +3386,10 @@ def _run_prepare_pack() -> dict:
     for archive_path in archives:
         archive_id = _safe_id(archive_path.stem)
         try:
-            with zipfile.ZipFile(archive_path, "r") as archive:
+            source_path = VALIDATED_DIR / archive_path.name
+            if not source_path.is_file():
+                source_path = archive_path
+            with zipfile.ZipFile(source_path, "r") as archive:
                 manifest = _read_manifest(archive)
                 metadata = manifest.get("metadata", {}) if isinstance(manifest, dict) else {}
                 if not isinstance(metadata, dict):
@@ -3455,6 +3470,7 @@ def _run_prepare_pack() -> dict:
         "source": "Converted",
         "preparedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
         "sourceArchives": inventory,
+        "vehicleResArchives": _vehicle_res_archive_inventory(),
         "convertedArchives": len(archives),
         "preparedArchives": prepared_archives,
         "nations": nation_results,

@@ -544,6 +544,39 @@ class AssetEditorFeatureTests(unittest.TestCase):
             self.assertEqual(custom.findtext("row"), "3")
             self.assertEqual(custom.findtext("column"), "5")
 
+    def test_pack_prepare_preview_invalidates_when_vehicle_res_changes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            prepared = output / "Prepared"
+            vehicle_res = output / "VehicleRes"
+            converted = output / "Converted"
+            prepared.mkdir()
+            vehicle_res.mkdir()
+            converted.mkdir()
+            (converted / "Tank.zip").write_bytes(b"converted")
+            (vehicle_res / "Tank.zip").write_bytes(b"editable")
+            inventory = [
+                {"name": "Tank.zip", "size": (converted / "Tank.zip").stat().st_size,
+                 "mtimeNs": (converted / "Tank.zip").stat().st_mtime_ns}
+            ]
+            vehicle_inventory = [
+                {"name": "Tank.zip", "size": (vehicle_res / "Tank.zip").stat().st_size,
+                 "mtimeNs": (vehicle_res / "Tank.zip").stat().st_mtime_ns}
+            ]
+            (prepared / "manifest.json").write_text(json.dumps({
+                "nations": [{"entries": 1}],
+                "sourceArchives": inventory,
+                "vehicleResArchives": vehicle_inventory,
+            }), encoding="utf-8")
+            with (
+                patch.object(asset_server, "PREPARED_DIR", prepared),
+                patch.object(asset_server, "VALIDATED_DIR", vehicle_res),
+                patch.object(asset_server.config, "CONVERTED_DIR", converted),
+            ):
+                self.assertFalse(asset_server._pack_prepare_preview()["stale"])
+                (vehicle_res / "Tank.zip").write_bytes(b"changed vehicle-res")
+                self.assertTrue(asset_server._pack_prepare_preview()["stale"])
+
     def test_prepared_nation_list_appends_new_vehicles_on_repeat(self):
         with tempfile.TemporaryDirectory() as temporary:
             with patch.object(asset_server, "PREPARED_DIR", Path(temporary)):
