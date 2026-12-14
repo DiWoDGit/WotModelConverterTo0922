@@ -5,7 +5,7 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const state = {
     tab: "sources", extractCsvExists: false, ids: [], marked: new Set(), selectedSource: null,
-    sourceDetail: null, converted: [], validated: [], selectedValidated: null, packPreview: null,
+    sourceDetail: null, converted: [], validated: [], selectedValidated: null,
     pendingConvertIds: [],
     vehicle: null, editor: null, components: {}, moduleCategory: "chassis",
     moduleIndex: 0, moduleLibrary: [], selectedNation: "usa", techRows: [], techNation: "",
@@ -1707,9 +1707,6 @@ const MODULE_OPTIONAL_FIELDS = {
   }
 
   async function addTreeToIdGrid() {
-    if (state.techDirty && !window.confirm(
-      "Есть несохранённые изменения дерева. Сначала сохранить дерево?"
-    )) return;
     if (state.techDirty) {
       toast("Сначала сохраните изменения дерева.", "error");
       return;
