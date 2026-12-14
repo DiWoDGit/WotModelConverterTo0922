@@ -33,6 +33,53 @@ class ConvertedPackagingTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def test_clean_pack_writes_directly_to_res_mods(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            converted = root / "Output" / "Converted"
+            self._write_vehicle(converted, "R155_Object_277")
+            input_csv = root / "input.csv"
+            input_csv.write_text("model_id\\nR155_Object_277\\n", encoding="utf-8")
+
+            res_mods_root = root / "legacy" / "res_mods"
+            res_mods = res_mods_root / "0.9.22.0.1"
+            res_mods.mkdir(parents=True)
+            (res_mods_root / "stale.bin").write_bytes(b"old installation")
+            old_packages = root / "legacy" / "res" / "packages"
+            old_packages.mkdir(parents=True)
+
+            original_tree = root / "techtree" / "original"
+            modified_tree = root / "techtree" / "modified"
+            original_tree.mkdir(parents=True)
+            modified_tree.mkdir(parents=True)
+            (original_tree / "ussr-tree.xml").write_text("tree", encoding="utf-8")
+
+            captured = {}
+
+            def fake_pack_engine(**kwargs):
+                captured["res_mods_version"] = kwargs["res_mods_version"]
+                captured["stale_exists"] = (res_mods_root / "stale.bin").exists()
+                return 0
+
+            with (
+                patch.object(config, "OUTPUT_DIR", root / "Output"),
+                patch.object(config, "INPUT_CSV", input_csv),
+                patch.object(config, "ORIGINAL_TECHTREE_DIR", original_tree),
+                patch.object(config, "MODIFIED_TECHTREE_DIR", modified_tree),
+                patch.object(packaging.pack_engine, "run", side_effect=fake_pack_engine),
+            ):
+                result = packaging.pack_all(
+                    converted_dir=converted,
+                    res_mods_version=res_mods,
+                    old_packages_dir=old_packages,
+                    clean_res_mods_root=True,
+                )
+
+            self.assertEqual(result, 0)
+            self.assertEqual(captured["res_mods_version"], res_mods)
+            self.assertFalse(captured["stale_exists"])
+            self.assertFalse((root / "Output" / "PackWork").exists())
+
     def test_packs_only_input_ids_and_reads_po_from_converted(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
