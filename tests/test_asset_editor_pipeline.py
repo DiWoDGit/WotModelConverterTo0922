@@ -1248,6 +1248,7 @@ class AssetEditorFeatureTests(unittest.TestCase):
                 patch.object(asset_server.config, "CONVERTED_DIR", root / "Converted"),
                 patch.object(asset_server.config, "LEGACY_CLIENT_PATH", root / "legacy"),
                 patch.object(asset_server.config, "LEGACY_RES_MODS_VERSION", root / "res_mods" / "0.9.22.0.1"),
+                patch.object(asset_server.config, "OUTPUT_DIR", root / "Output"),
                 patch.object(asset_server.packaging, "pack_all", side_effect=fake_pack),
             ):
                 result = asset_server._run_pack()
@@ -1257,6 +1258,7 @@ class AssetEditorFeatureTests(unittest.TestCase):
             self.assertEqual(captured["prepared_lists"], ["usa/list.xml"])
             self.assertEqual(result["selectedArchives"], 1)
             self.assertEqual(result["preparedLists"], 1)
+            self.assertFalse((root / "Output" / "PackInput").exists())
 
     def test_id_grid_pool_keeps_converted_archives_outside_the_nation_tree(self):
         archive = {
