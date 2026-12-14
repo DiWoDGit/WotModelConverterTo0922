@@ -3567,9 +3567,8 @@ def _run_prepare_pack(records: list[dict] | None = None) -> dict:
                 key=lambda item: (item[0], item[1]),
             )
         ]
-        # Rebuild from the legacy client base on every pack. This keeps the
-        # ID table authoritative: removed table assignments do not linger in
-        # a previous Prepared/list.xml file.
+        # Rebuild from an empty list on every pack. The ID table is the
+        # complete source: no legacy or previous Prepared entries may linger.
         _prepared_list_path(nation).unlink(missing_ok=True)
         result = _merge_prepared_nation_list(nation, entries)
         result["name"] = label
