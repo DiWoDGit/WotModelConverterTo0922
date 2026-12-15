@@ -1218,8 +1218,8 @@ def _ensure_contour_hook(res_mods_version: Path, hook_source: Optional[Path] = N
 
 
 def _copy_gui_resources(output_dir: Path, res_mods_version: Path,
-                        logger=None) -> tuple[int, int, int]:
-    """Install PNG vehicle icon resources only."""
+                        logger=None, xml_only: bool = False) -> tuple[int, int, int]:
+    """Install GUI PNGs in full mode or every GUI XML in XML-only mode."""
     source_root = output_dir / "gui"
     if not source_root.is_dir():
         if logger:
@@ -1228,10 +1228,11 @@ def _copy_gui_resources(output_dir: Path, res_mods_version: Path,
 
     created = replaced = unchanged = 0
     target_root = res_mods_version / "gui"
+    resource_suffix = ".xml" if xml_only else ".png"
     for source_path in sorted(
         (
             path for path in source_root.rglob("*")
-            if path.is_file() and path.suffix.casefold() == ".png"
+            if path.is_file() and path.suffix.casefold() == resource_suffix
         ),
         key=lambda path: path.relative_to(source_root).as_posix().casefold(),
     ):
@@ -1257,23 +1258,26 @@ def _copy_gui_resources(output_dir: Path, res_mods_version: Path,
                 status, source_path, target_path, len(payload), digest,
             )
 
-    contour_source_root = source_root / "maps" / "icons" / "vehicle" / "contour"
-    contour_pngs = (
-        path for path in contour_source_root.rglob("*")
-        if path.is_file() and path.suffix.casefold() == ".png"
-    ) if contour_source_root.is_dir() else ()
-    if next(contour_pngs, None) is not None:
-        hook_status = _ensure_contour_hook(res_mods_version, logger=logger)
-        if hook_status == "source-missing":
-            print(
-                "[WARN] contour hook source is missing: "
-                + str(SCRIPT_DIR / "hook" / CONTOUR_HOOK_NAME),
-                file=sys.stderr,
-            )
-        elif hook_status == "copied":
-            print("[HOOK] contour fallback installed")
-        elif hook_status == "already-present":
-            print("[HOOK] contour fallback already installed")
+    # The contour hook is a Python payload, so it must never be installed by
+    # XML-only packaging.
+    if not xml_only:
+        contour_source_root = source_root / "maps" / "icons" / "vehicle" / "contour"
+        contour_pngs = (
+            path for path in contour_source_root.rglob("*")
+            if path.is_file() and path.suffix.casefold() == ".png"
+        ) if contour_source_root.is_dir() else ()
+        if next(contour_pngs, None) is not None:
+            hook_status = _ensure_contour_hook(res_mods_version, logger=logger)
+            if hook_status == "source-missing":
+                print(
+                    "[WARN] contour hook source is missing: "
+                    + str(SCRIPT_DIR / "hook" / CONTOUR_HOOK_NAME),
+                    file=sys.stderr,
+                )
+            elif hook_status == "copied":
+                print("[HOOK] contour fallback installed")
+            elif hook_status == "already-present":
+                print("[HOOK] contour fallback already installed")
 
     if logger:
         logger.info(
@@ -1281,7 +1285,6 @@ def _copy_gui_resources(output_dir: Path, res_mods_version: Path,
             created, replaced, unchanged,
         )
     return created, replaced, unchanged
-
 
 def _merge_vehicle_mos(output_dir: Path, res_mods_version: Path,
                        translations_by_vehicle: dict[str, dict[str, str]],
@@ -1884,17 +1887,13 @@ def run(
             f"[RESOURCES] vehicles: created={resource_created}; "
             f"replaced={resource_replaced}; unchanged={resource_unchanged}"
         )
-        if xml_only:
-            gui_created = gui_replaced = gui_unchanged = 0
-            print("[RESOURCES] gui: пропуск PNG и других бинарных ресурсов в режиме XML-only")
-        else:
-            gui_created, gui_replaced, gui_unchanged = _copy_gui_resources(
-                OUTPUT_DIR, RES_MODS_VERSION, logger=logger
-            )
-            print(
-                f"[RESOURCES] gui: created={gui_created}; "
-                f"replaced={gui_replaced}; unchanged={gui_unchanged}"
-            )
+        gui_created, gui_replaced, gui_unchanged = _copy_gui_resources(
+            OUTPUT_DIR, RES_MODS_VERSION, logger=logger, xml_only=xml_only
+        )
+        print(
+            f"[RESOURCES] gui: created={gui_created}; "
+            f"replaced={gui_replaced}; unchanged={gui_unchanged}"
+        )
 
         if xml_only:
             collision_checked, collision_errors = 0, []
