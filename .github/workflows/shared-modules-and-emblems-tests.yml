@@ -43,6 +43,7 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             modules/
+            hook/
             tests/test_combat_component_resolution.py
             tests/test_component_validation.py
             tests/test_promote_shared_modules.py
