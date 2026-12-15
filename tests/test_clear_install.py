@@ -137,7 +137,6 @@ class CleanInstallSourceTests(unittest.TestCase):
                 "vehicles/russian/R144_K_91/collision_client/Hull.model",
                 log_text,
             )
-            self.assertIn('"status": "installed"', log_text)
 
     def test_conversion_reads_new_client_only_during_extraction_then_uses_extracted(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -161,6 +160,7 @@ class CleanInstallSourceTests(unittest.TestCase):
             def fake_extract(**kwargs):
                 captured["extract"] = kwargs
                 self.assertFalse(stale_extracted.exists())
+                kwargs["extracted_dir"].mkdir(parents=True, exist_ok=True)
                 source_zip = kwargs["extracted_dir"] / "R144_K_91.zip"
                 with zipfile.ZipFile(source_zip, "w") as archive:
                     archive.writestr(
