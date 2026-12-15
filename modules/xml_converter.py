@@ -2142,8 +2142,46 @@ def _filter_node(node: ET.Element, parent_path: PathKey, kind: str,
     return out
 
 
-def _overlay_id_only_component(base: ET.Element, override: ET.Element) -> None:
-    """Apply vehicle-local values over a complete chassis/turret definition."""
+def _component_local_name(tag: object) -> str:
+    value = str(tag)
+    if value.startswith("{") and "}" in value:
+        value = value.rsplit("}", 1)[1]
+    return value.rsplit(":", 1)[-1].casefold()
+
+
+_COMPONENT_CONTAINER_CATEGORIES = {
+    "engines": "engines",
+    "guns": "guns",
+    "radios": "radios",
+    "fueltanks": "fueltanks",
+    "suspensions": "suspensions",
+    "shells": "shells",
+    "shelllist": "shells",
+    "ammo": "shells",
+    "ammunition": "shells",
+    "shots": "shells",
+}
+
+
+def _vehicle_component_container_category(tag: object) -> Optional[str]:
+    name = _component_local_name(tag)
+    if name == "chassis":
+        return "chassis"
+    if name.startswith("turrets") and name[7:].isdigit():
+        return "turrets"
+    return _COMPONENT_CONTAINER_CATEGORIES.get(name)
+
+
+def _has_component_definition(node: ET.Element) -> bool:
+    metadata = {"id", "userstring", "tags"}
+    return any(
+        _component_local_name(child.tag) not in metadata
+        for child in list(node)
+    )
+
+
+def _overlay_component_values(base: ET.Element, override: ET.Element) -> None:
+    """Overlay local XML values on a complete component definition."""
     for name, value in override.attrib.items():
         base.set(name, value)
 
@@ -2153,14 +2191,102 @@ def _overlay_id_only_component(base: ET.Element, override: ET.Element) -> None:
 
     occurrences: dict[str, int] = defaultdict(int)
     for child in list(override):
-        key = str(child.tag).casefold()
-        matches = [item for item in list(base) if str(item.tag).casefold() == key]
+        key = _component_local_name(child.tag)
+        matches = [
+            item for item in list(base)
+            if _component_local_name(item.tag) == key
+        ]
         occurrence = occurrences[key]
         occurrences[key] += 1
         if occurrence < len(matches):
-            _overlay_id_only_component(matches[occurrence], child)
+            _overlay_component_values(matches[occurrence], child)
         else:
             base.append(deepcopy(child))
+
+
+def _flatten_self_named_component_wrapper(
+    component: ET.Element, location: str, stats: dict
+) -> ET.Element:
+    """Collapse same-name wrappers around any installable component record.
+
+    Source XML dumps can contain a component nested inside another element
+    carrying the component's own name. The legacy client interprets that
+    child as another installable component rather than as a wrapper. Resolve
+    the structure from the XML payload itself, preserving definition fields,
+    attributes, local overrides and marker text.
+    """
+    while True:
+        component_name = _component_local_name(component.tag)
+        nested_nodes = [
+            child for child in list(component)
+            if _component_local_name(child.tag) == component_name
+        ]
+        if not nested_nodes:
+            return component
+        if len(nested_nodes) != 1:
+            raise ValueError(
+                f"{location}/{component_name}: ambiguous nested self-named "
+                "component wrappers; refusing to discard component data"
+            )
+
+        nested = nested_nodes[0]
+        outer = deepcopy(component)
+        outer_nested = next(
+            child for child in list(outer)
+            if _component_local_name(child.tag) == component_name
+        )
+        outer.remove(outer_nested)
+
+        if _has_component_definition(nested):
+            flattened = deepcopy(nested)
+            flattened.tag = component.tag
+            _overlay_component_values(flattened, outer)
+        else:
+            flattened = outer
+            _overlay_component_values(flattened, nested)
+
+        if not _has_component_definition(flattened):
+            has_shared_marker = any(
+                (value or "").strip().casefold() == "shared"
+                for value in (component.text, nested.text)
+            )
+            if not has_shared_marker:
+                raise ValueError(
+                    f"{location}/{component_name}: nested component wrapper "
+                    "contains no complete definition or resolvable shared marker"
+                )
+            flattened.text = "shared"
+
+        flattened.tail = component.tail
+        stats["aliases"][
+            f"{location}/{component_name}: nested component wrapper flattened"
+        ] += 1
+        component = flattened
+
+
+def _normalize_vehicle_component_wrappers(root: ET.Element, stats: dict) -> None:
+    """Normalize self-named wrappers in every recognized vehicle component slot."""
+    while True:
+        changed = False
+        # Work bottom-up so normalized nested component containers survive
+        # when an enclosing component definition is copied and overlaid.
+        for container in reversed(list(root.iter())):
+            category = _vehicle_component_container_category(container.tag)
+            if category is None:
+                continue
+            container_name = _component_local_name(container.tag)
+            for index, current in enumerate(list(container)):
+                location = f"{container_name}/{_component_local_name(current.tag)}"
+                flattened = _flatten_self_named_component_wrapper(
+                    current, location, stats
+                )
+                if flattened is current:
+                    continue
+                container.remove(current)
+                container.insert(index, flattened)
+                changed = True
+        if not changed:
+            return
 
 
 def _restore_inline_id_only_components(root: ET.Element, nation: str,
@@ -2173,18 +2299,14 @@ def _restore_inline_id_only_components(root: ET.Element, nation: str,
     'shared' marker makes the legacy client reject the component at startup.
     """
     component_definition_index = component_definition_index or {}
+    _normalize_vehicle_component_wrappers(root, stats)
 
-    sections = (
-        ("chassis", "chassis"),
-        ("turrets0", "turrets"),
-        ("turrets1", "turrets"),
-        ("turrets2", "turrets"),
-        ("turrets3", "turrets"),
-    )
-    for section_name, category in sections:
-        section = root.find(section_name)
-        if section is None:
+    for section in list(root):
+        category = _vehicle_component_container_category(section.tag)
+        if category not in {"chassis", "turrets"}:
             continue
+        section_name = _component_local_name(section.tag)
+
         for index, current in enumerate(list(section)):
             record = _lookup_component_definition(
                 component_definition_index, nation, category, current.tag
@@ -2206,21 +2328,29 @@ def _restore_inline_id_only_components(root: ET.Element, nation: str,
                         "complete source definition for 0.9.22"
                     )
                 continue
-            if shared_reference and not any(
-                child.tag.casefold() not in {"id", "userstring", "tags"}
-                for child in list(source)
-            ):
+            if shared_reference and not _has_component_definition(source):
                 raise ValueError(
                     f"{section_name}/{current.tag}: shared {category} source record "
                     "contains no full inline definition for 0.9.22"
                 )
+
             expanded = deepcopy(source)
             expanded.tag = current.tag
-            _overlay_id_only_component(expanded, current)
+            _overlay_component_values(expanded, current)
+            location = f"{section_name}/{_component_local_name(current.tag)}"
+            expanded = _flatten_self_named_component_wrapper(
+                expanded, location, stats
+            )
             expanded.tail = current.tail
             section.remove(current)
             section.insert(index, expanded)
-            stats["aliases"][f"{section_name}/{current.tag}: shared reference -> inline definition"] += 1
+            stats["aliases"][
+                f"{section_name}/{current.tag}: shared reference -> inline definition"
+            ] += 1
+
+    # A resolved catalogue record can itself contain a wrapper. Normalize
+    # once more after expansion so every emitted component follows one rule.
+    _normalize_vehicle_component_wrappers(root, stats)
 
 
 def transform_vehicle_xml(xml_data: bytes, schema: LegacySchema,

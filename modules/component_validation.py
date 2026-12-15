@@ -9,6 +9,18 @@ _SHARED_CATEGORIES = {"engines", "guns", "radios", "fueltanks"}
 _ID_ONLY_CATEGORIES = {"chassis", "turrets"}
 _METADATA_FIELDS = {"id", "userstring", "tags"}
 _SHELL_CONTAINERS = {"shells", "shelllist", "ammo", "ammunition", "shots"}
+_COMPONENT_CONTAINER_CATEGORIES = {
+    "engines": "engines",
+    "guns": "guns",
+    "radios": "radios",
+    "fueltanks": "fueltanks",
+    "suspensions": "suspensions",
+    "shells": "shells",
+    "shelllist": "shells",
+    "ammo": "shells",
+    "ammunition": "shells",
+    "shots": "shells",
+}
 
 
 def _local_name(tag: object) -> str:
@@ -53,7 +65,9 @@ def _catalog_sources(components: Path | Mapping[str, bytes]) -> dict[str, ET.Ele
     return catalogs
 
 
-def _find_child(parent: ET.Element, name: str) -> ET.Element | None:
+def _find_child(parent: ET.Element | None, name: str) -> ET.Element | None:
+    if parent is None:
+        return None
     return next(
         (child for child in list(parent) if _local_name(child.tag) == name.casefold()),
         None,
@@ -106,6 +120,26 @@ def _require_shared_definition(
     return record
 
 
+def _component_category_for_container(tag: object) -> str | None:
+    name = _local_name(tag)
+    if name == "chassis":
+        return "chassis"
+    if name.startswith("turrets") and name[7:].isdigit():
+        return "turrets"
+    return _COMPONENT_CONTAINER_CATEGORIES.get(name)
+
+
+def _iter_vehicle_component_entries(root: ET.Element):
+    for container in root.iter():
+        category = _component_category_for_container(container.tag)
+        if category is None:
+            continue
+        container_name = _local_name(container.tag)
+        for module in list(container):
+            location = f"{container_name}/{_local_name(module.tag)}"
+            yield category, module, location
+
+
 def _check_shell_references(
     gun: ET.Element,
     catalogs: dict[str, ET.Element],
@@ -115,11 +149,18 @@ def _check_shell_references(
         if _local_name(container.tag) not in _SHELL_CONTAINERS:
             continue
         for shell in list(container):
+            shell_name = _local_name(shell.tag)
+            nested_shell = _find_record(shell, shell_name)
+            shell_location = f"{location}/{_local_name(container.tag)}/{shell_name}"
+            if nested_shell is not None:
+                raise ValueError(
+                    f"{shell_location}/{_local_name(nested_shell.tag)}: nested "
+                    "self-named component wrapper was not normalized"
+                )
             if (shell.text or "").strip().casefold() != "shared":
                 continue
             _require_shared_definition(
-                catalogs, "shells", _local_name(shell.tag),
-                f"{location}/{_local_name(container.tag)}/{_local_name(shell.tag)}",
+                catalogs, "shells", shell_name, shell_location
             )
 
 
@@ -127,7 +168,7 @@ def validate_vehicle_component_references(
     vehicle_xml: bytes | ET.Element,
     components: Path | Mapping[str, bytes],
 ) -> None:
-    """Reject dangling shared module references before saving or installing a vehicle."""
+    """Reject invalid or dangling component references before saving a vehicle."""
     root = _parse_xml(vehicle_xml, "vehicle.xml")
     catalogs = _catalog_sources(components)
 
@@ -150,73 +191,55 @@ def validate_vehicle_component_references(
             "<ids>/<shared> are invalid"
         )
 
-    # These catalogue types are ID-only in 0.9.22 and must stay inline.
-    for section_name, category in (
-        ("chassis", "chassis"),
-        ("turrets0", "turrets"),
-        ("turrets1", "turrets"),
-        ("turrets2", "turrets"),
-        ("turrets3", "turrets"),
-    ):
-        section = _find_child(root, section_name)
-        if section is None:
-            continue
-        for module in list(section):
-            if (module.text or "").strip().casefold() == "shared":
+    # Validate all installable component slots discovered in the XML tree.
+    # This intentionally does not assume a fixed turret slot count or depth.
+    for category, module, location in _iter_vehicle_component_entries(root):
+        module_name = _local_name(module.tag)
+        nested = _find_record(module, module_name)
+        if nested is not None:
+            raise ValueError(
+                f"{location}/{_local_name(nested.tag)}: nested self-named "
+                "component wrapper was not normalized"
+            )
+
+        is_shared = (module.text or "").strip().casefold() == "shared"
+        if category in _ID_ONLY_CATEGORIES:
+            if is_shared:
                 raise ValueError(
-                    f"{section_name}/{_local_name(module.tag)}: {category} "
-                    "must keep its complete definition inline in vehicle.xml; "
-                    "'shared' is invalid for the 0.9.22 ID-only catalogue"
+                    f"{location}: {category} must keep its complete definition inline "
+                    "in vehicle.xml; 'shared' is invalid for the 0.9.22 ID-only catalogue"
                 )
+            continue
 
-    # 0.9.22 has no separate suspensions catalogue; never emit a shared ref.
-    suspensions = _find_child(root, "suspensions")
-    if suspensions is not None:
-        for module in list(suspensions):
-            if (module.text or "").strip().casefold() == "shared":
+        if category == "suspensions":
+            if is_shared:
                 raise ValueError(
-                    f"suspensions/{_local_name(module.tag)}: 0.9.22 has no "
-                    "separate suspensions catalogue; shared reference is invalid"
+                    f"{location}: 0.9.22 has no separate suspensions catalogue; "
+                    "shared reference is invalid"
                 )
-
-    # Engines, radios and fuel tanks may use the shared component catalogue.
-    for section_name, category in (
-        ("engines", "engines"),
-        ("radios", "radios"),
-        ("fueltanks", "fueltanks"),
-    ):
-        section = _find_child(root, section_name)
-        if section is None:
             continue
-        for module in list(section):
-            if (module.text or "").strip().casefold() == "shared":
-                _require_shared_definition(
-                    catalogs, category, _local_name(module.tag),
-                    f"{section_name}/{_local_name(module.tag)}",
-                )
 
-    # Guns are nested under turret definitions, not at the vehicle root.
-    for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
-        section = _find_child(root, section_name)
-        if section is None:
+        if category in _SHARED_CATEGORIES:
+            if is_shared:
+                record = _require_shared_definition(
+                    catalogs, category, module_name, location
+                )
+                if category == "guns":
+                    _check_shell_references(
+                        record, catalogs,
+                        f"components/guns.xml/shared/{module_name}",
+                    )
+            elif category == "guns":
+                _check_shell_references(module, catalogs, location)
             continue
-        for turret in list(section):
-            guns = _find_child(turret, "guns")
-            if guns is None:
-                continue
-            for gun in list(guns):
-                if (gun.text or "").strip().casefold() != "shared":
-                    continue
-                gun_record = _require_shared_definition(
-                    catalogs, "guns", _local_name(gun.tag),
-                    f"{section_name}/{_local_name(turret.tag)}/guns/{_local_name(gun.tag)}",
-                )
-                _check_shell_references(
-                    gun_record, catalogs,
-                    f"components/guns.xml/shared/{_local_name(gun.tag)}",
-                )
 
-    # Also inspect shell references in all exported shared and inline guns.
+        if category == "shells" and is_shared:
+            _require_shared_definition(
+                catalogs, "shells", module_name, location
+            )
+
+    # Also inspect every exported shared gun definition, including records
+    # that are not referenced by a particular vehicle in this run.
     guns_catalog = catalogs.get("guns")
     if guns_catalog is not None:
         shared = _find_child(guns_catalog, "shared")
@@ -225,19 +248,4 @@ def validate_vehicle_component_references(
                 _check_shell_references(
                     gun_record, catalogs,
                     f"components/guns.xml/shared/{_local_name(gun_record.tag)}",
-                )
-    for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
-        section = _find_child(root, section_name)
-        if section is None:
-            continue
-        for turret in list(section):
-            guns = _find_child(turret, "guns")
-            if guns is None:
-                continue
-            for gun in list(guns):
-                if (gun.text or "").strip().casefold() == "shared":
-                    continue
-                _check_shell_references(
-                    gun, catalogs,
-                    f"{section_name}/{_local_name(turret.tag)}/guns/{_local_name(gun.tag)}",
                 )

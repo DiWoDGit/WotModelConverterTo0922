@@ -1,5 +1,4 @@
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -45,11 +44,34 @@ class ComponentValidationTests(unittest.TestCase):
             (b"<root><radios><Radio_A>shared</Radio_A></radios></root>", "radios"),
             (b"<root><fuelTanks><Tank_A>shared</Tank_A></fuelTanks></root>", "fueltanks"),
             (b"<root><turrets0><Turret_A><guns><Gun_A>shared</Gun_A></guns></Turret_A></turrets0></root>", "guns"),
+            (b"<root><turrets8><Turret_A><guns><Gun_A>shared</Gun_A></guns></Turret_A></turrets8></root>", "guns"),
         )
         for vehicle, category in cases:
             with self.subTest(category=category):
                 with self.assertRaisesRegex(ValueError, category):
                     validate_vehicle_component_references(vehicle, {})
+
+    def test_nested_self_named_component_wrapper_is_rejected_for_all_slots(self):
+        cases = (
+            b"<root><chassis><Chassis_A><Chassis_A>shared</Chassis_A><id>1</id></Chassis_A></chassis></root>",
+            b"<root><turrets8><Turret_A><Turret_A>shared</Turret_A><id>2</id></Turret_A></turrets8></root>",
+            b"<root><engines><Engine_A><Engine_A>shared</Engine_A><power>300</power></Engine_A></engines></root>",
+            b"<root><turrets1><Turret_A><mount><guns><Gun_A><Gun_A>shared</Gun_A></Gun_A></guns></mount></Turret_A></turrets1></root>",
+            b"<root><turrets2><Turret_A><guns><Gun_A><shells><AP><AP>shared</AP></AP></shells></Gun_A></guns></Turret_A></turrets2></root>",
+        )
+        for vehicle in cases:
+            with self.subTest(vehicle=vehicle):
+                with self.assertRaisesRegex(ValueError, "nested self-named component wrapper"):
+                    validate_vehicle_component_references(vehicle, {})
+
+    def test_nested_gun_shared_reference_is_checked_independent_of_slot_and_depth(self):
+        vehicle = b"""<root><turrets8><Turret_A><mount><guns>
+          <Gun_A>shared</Gun_A>
+        </guns></mount></Turret_A></turrets8></root>"""
+        components = {
+            "components/guns.xml": b"<root><shared><Gun_A><caliber>100</caliber></Gun_A></shared></root>"
+        }
+        validate_vehicle_component_references(vehicle, components)
 
     def test_shared_reference_needs_full_not_id_only_record(self):
         vehicle = b"<root><engines><Engine_A>shared</Engine_A></engines></root>"
@@ -69,9 +91,9 @@ class ComponentValidationTests(unittest.TestCase):
         validate_vehicle_component_references(vehicle, components)
 
     def test_missing_shell_shared_reference_is_rejected(self):
-        vehicle = b"""<root><turrets0><Turret_A><guns>
+        vehicle = b"""<root><turrets1><Turret_A><guns>
           <Gun_A><shells><AP>shared</AP></shells></Gun_A>
-        </guns></Turret_A></turrets0></root>"""
+        </guns></Turret_A></turrets1></root>"""
         with self.assertRaisesRegex(ValueError, "shells:ap"):
             validate_vehicle_component_references(vehicle, {})
 
@@ -85,8 +107,12 @@ class ComponentValidationTests(unittest.TestCase):
 
     def test_inline_chassis_and_turrets_are_accepted(self):
         vehicle = b"""<root>
-          <chassis><Chassis_A><id>1</id><maxLoad>100</maxLoad></Chassis_A></chassis>
-          <turrets0><Turret_A><id>2</id><armor><front>50</front></armor></Turret_A></turrets0>
+          <chassis>
+            <Chassis_A><id>1</id><maxLoad>100</maxLoad></Chassis_A>
+          </chassis>
+          <turrets0>
+            <Turret_A><id>2</id><armor><front>50</front></armor></Turret_A>
+          </turrets0>
         </root>"""
         validate_vehicle_component_references(vehicle, {})
 

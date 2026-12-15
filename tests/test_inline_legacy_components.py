@@ -73,6 +73,76 @@ class InlineLegacyComponentTests(unittest.TestCase):
                 vehicle, "ussr", {}, xml_converter._make_stats()
             )
 
+    def test_self_named_component_wrappers_are_flattened_across_slots_and_depths(self):
+        vehicle = xml_converter._parse_xml(b"""
+        <root>
+          <chassis>
+            <Chassis_A>
+              <Chassis_A>shared</Chassis_A>
+              <id>11</id><weight>100</weight>
+            </Chassis_A>
+          </chassis>
+          <turrets1>
+            <Turret_B>
+              <Turret_B>
+                <Turret_B>
+                  <id>12</id>
+                  <armor><front>50</front></armor>
+                </Turret_B>
+              </Turret_B>
+              <weight>120</weight>
+            </Turret_B>
+          </turrets1>
+          <engines>
+            <Engine_A>
+              <Engine_A>shared</Engine_A>
+              <id>13</id><power>300</power>
+            </Engine_A>
+          </engines>
+        </root>
+        """)
+        stats = xml_converter._make_stats()
+
+        xml_converter._restore_inline_id_only_components(
+            vehicle, "ussr", {}, stats
+        )
+
+        chassis = vehicle.find("chassis/Chassis_A")
+        turret = vehicle.find("turrets1/Turret_B")
+        engine = vehicle.find("engines/Engine_A")
+        self.assertIsNotNone(chassis)
+        self.assertIsNotNone(turret)
+        self.assertIsNotNone(engine)
+        self.assertIsNone(chassis.find("Chassis_A"))
+        self.assertIsNone(turret.find("Turret_B"))
+        self.assertIsNone(engine.find("Engine_A"))
+        self.assertEqual(chassis.findtext("weight"), "100")
+        self.assertEqual(turret.findtext("id"), "12")
+        self.assertEqual(turret.findtext("weight"), "120")
+        self.assertEqual(turret.findtext("armor/front"), "50")
+        self.assertEqual(engine.findtext("power"), "300")
+        self.assertGreaterEqual(
+            len([key for key in stats["aliases"] if "nested component wrapper flattened" in key]),
+            4,
+        )
+
+    def test_shared_marker_inside_a_component_wrapper_is_lifted_to_the_slot(self):
+        vehicle = xml_converter._parse_xml(b"""
+        <root>
+          <engines>
+            <Engine_A><Engine_A>shared</Engine_A></Engine_A>
+          </engines>
+        </root>
+        """)
+        stats = xml_converter._make_stats()
+
+        xml_converter._restore_inline_id_only_components(
+            vehicle, "ussr", {}, stats
+        )
+
+        self.assertEqual(vehicle.findtext("engines/Engine_A"), "shared")
+        self.assertIsNone(vehicle.find("engines/Engine_A/Engine_A"))
+
     def test_legacy_gun_component_conversion_is_idempotent(self):
         fixture = (
             Path(__file__).parent
