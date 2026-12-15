@@ -24,6 +24,7 @@ on:
       - "modules/conversion.py"
       - "modules/conversion_engine.py"
       - "modules/pack_engine.py"
+      - "modules/packaging.py"
       - "modules/xml_converter.py"
       - "tests/test_combat_component_resolution.py"
       - "tests/test_component_validation.py"
