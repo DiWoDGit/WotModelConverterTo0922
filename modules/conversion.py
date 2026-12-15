@@ -749,17 +749,22 @@ def _convert_one_vehicle(
                 ):
                     blocking_conversion_errors.append(detail)
 
-            if blocking_conversion_errors:
+            if engine_errors:
+                report_errors = vehicle_report.get("errors", [])
+                if not report_errors:
+                    report_errors = [{"error": error} for error in engine_errors]
                 report_dir = converted_dir / "_reports"
                 report_dir.mkdir(parents=True, exist_ok=True)
                 write_json_atomic(report_dir / f"{model_id}.json", {
                     "model_id": model_id,
                     "status": vehicle_report.get("status", "failed"),
-                    "errors": vehicle_report.get("errors", []),
+                    "errors": report_errors,
                     "omitted": vehicle_report.get("omitted", []),
                     "warnings": vehicle_report.get("warnings", []),
                     "converted": vehicle_report.get("converted", []),
                 })
+
+            if blocking_conversion_errors:
                 return {
                     "model_id": model_id,
                     "status": "partial",

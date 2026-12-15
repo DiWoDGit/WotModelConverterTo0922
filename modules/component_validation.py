@@ -35,8 +35,18 @@ def _parse_xml(payload: bytes | ET.Element, description: str) -> ET.Element:
         return payload
     try:
         return ET.fromstring(payload)
-    except ET.ParseError as exc:
-        raise ValueError(f"{description}: invalid XML: {exc}") from exc
+    except ET.ParseError as first_error:
+        # Legacy client component catalogues may be stored as BigWorld Packed XML.
+        # Use the same decoder as the pack engine before treating the payload as invalid.
+        try:
+            from modules import xml_converter
+
+            readable, _representation = xml_converter.unpack_xml_with_namespace_recovery(payload)
+            return xml_converter.parse_xml_document(readable)
+        except Exception as fallback_error:
+            raise ValueError(
+                f"{description}: invalid XML: {first_error}; unpack fallback: {fallback_error}"
+            ) from fallback_error
 
 
 def _catalog_sources(components: Path | Mapping[str, bytes]) -> dict[str, ET.Element]:

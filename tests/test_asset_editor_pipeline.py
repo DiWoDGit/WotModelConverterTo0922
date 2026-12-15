@@ -167,7 +167,7 @@ class AssetEditorArchiveTests(unittest.TestCase):
             writer.flush()
         self.assertEqual(written, ["first line", "second line"])
 
-    def test_full_res_mods_replacement_removes_old_tree_after_success(self):
+    def test_full_res_mods_replacement_preserves_parent_assets_after_success(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             converted = root / "Output" / "Converted"
@@ -209,7 +209,7 @@ class AssetEditorArchiveTests(unittest.TestCase):
                 )
 
             self.assertEqual(result, 0)
-            self.assertFalse((res_mods_root / "old-mod.txt").exists())
+            self.assertTrue((res_mods_root / "old-mod.txt").is_file())
             self.assertEqual(
                 (res_mods_version / "hook.py").read_text(encoding="utf-8"),
                 "hook",
