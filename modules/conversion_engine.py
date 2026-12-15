@@ -17,36 +17,21 @@ from modules.file_operation_log import (
     install_path_audit,
 )
 
-NEW_CLIENT_DIR = config.RU_CLIENT_PATH
-OLD_CLIENT_DIR = config.LEGACY_CLIENT_PATH
-NEW_PACKAGES_DIR = config.RU_PACKAGES_PATH
-
 SCRIPT_DIR = config.PROJECT_ROOT
 INPUT_CSV = config.INPUT_CSV
 OUTPUT_DIR = config.CONVERTED_DIR
 
 
-def _list_packages(packages_dir: Path) -> list[Path]:
-    return sorted(
-        (path for path in packages_dir.rglob("*")
-         if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}),
-        key=lambda path: path.as_posix().casefold(),
-    )
-
-
 def main(
-    packages_dir: Path | None = None,
     model_ids: list[str] | None = None,
     output_dir: Path | None = None,
     package_files: list[Path] | None = None,
     extracted_res_root: Path | None = None,
     report_path: Path | None = None,
-    external_packages: list[Path] | None = None,
     log_path: Path | None = None,
     audit_output: bool = True,
     xml_only: bool = False,
 ) -> int:
-    active_packages_dir = Path(packages_dir) if packages_dir is not None else NEW_PACKAGES_DIR
     active_output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     active_model_ids = list(model_ids) if model_ids is not None else None
     active_log_path = Path(log_path) if log_path is not None else config.LOG_DIR / "convert.log"
@@ -54,23 +39,19 @@ def main(
     restore_console = install_console_tee(logger)
     restore_audit = install_path_audit(logger, [active_output_dir]) if audit_output else (lambda: None)
     logger.info("CONVERT_START script_dir=%s", SCRIPT_DIR)
-    logger.info("CONVERT_PATHS new_client=%s new_packages=%s old_client=%s output=%s",
-                NEW_CLIENT_DIR, active_packages_dir, OLD_CLIENT_DIR, active_output_dir)
+    logger.info("CONVERT_PATHS source=Extracted output=%s", active_output_dir)
 
-    if package_files is not None:
-        packages = sorted(
-            (Path(path) for path in package_files if Path(path).is_file()),
-            key=lambda path: path.as_posix().casefold(),
+    if package_files is None:
+        raise ValueError(
+            "Conversion engine accepts only package files materialized from "
+            "Output/Extracted; call modules.conversion.convert_all()."
         )
-    else:
-        if not active_packages_dir.is_dir():
-            raise SystemExit(
-                "Не найдена папка пакетов нового клиента:\n"
-                f"{active_packages_dir}"
-            )
-        packages = _list_packages(active_packages_dir)
+    packages = sorted(
+        (Path(path) for path in package_files if Path(path).is_file()),
+        key=lambda path: path.as_posix().casefold(),
+    )
     if not packages:
-        raise SystemExit(f"Не найдены исходные архивы .pkg/.zip: {active_packages_dir}")
+        raise SystemExit("В Extracted не найдены подготовленные архивы ресурсов.")
 
     if active_model_ids is None:
         if not INPUT_CSV.is_file():
@@ -86,18 +67,13 @@ def main(
     logger.info("SOURCE_PACKAGE_COUNT count=%d", len(packages))
     for package in packages:
         try:
-            try:
-                display_path = package.relative_to(NEW_CLIENT_DIR)
-            except ValueError:
-                display_path = package
-            logger.info("SOURCE_PACKAGE path=%s bytes=%d",
-                        display_path, package.stat().st_size)
+            logger.info("EXTRACTED_SOURCE_PACKAGE path=%s bytes=%d",
+                        package.name, package.stat().st_size)
         except OSError:
-            logger.exception("SOURCE_PACKAGE_STAT_FAILED path=%s", package)
+            logger.exception("EXTRACTED_SOURCE_PACKAGE_STAT_FAILED path=%s", package)
 
-    print(f"Новый клиент: {NEW_CLIENT_DIR}")
-    print(f"Целевой старый клиент (для merge_files.py): {OLD_CLIENT_DIR}")
-    print(f"Пакеты нового клиента: {active_packages_dir} ({len(packages)} архивов)")
+    print("Источник данных: Output/Extracted")
+    print(f"Подготовлено архивов из Extracted: {len(packages)}")
     print(f"Моделей в input.csv: {len(model_ids)}")
 
     # Static generic 0.9.22 schema is bundled in xml_converter.py.
@@ -149,7 +125,7 @@ def main(
     )
     if not groups:
         raise SystemExit(
-            "В pkg нового клиента не найдены деревья ресурсов или XML-описания "
+            "В Extracted не найдены деревья ресурсов или XML-описания "
             "машин из input.csv."
         )
 
@@ -170,25 +146,21 @@ def main(
     logger.info("OUTPUT_READY directory=%s", active_output_dir)
 
     reports = []
-    external_index_packages = list(packages)
-    if external_packages:
-        external_index_packages.extend(Path(path) for path in external_packages)
     external_resource_index = (
-        {} if xml_only else models.build_external_resource_index(external_index_packages)
+        {} if xml_only else models.build_external_resource_index(packages)
     )
     logger.info(
         "EXTERNAL_RESOURCE_PACKAGE_COUNT count=%d",
-        len(external_index_packages) if not xml_only else 0,
+        len(packages) if not xml_only else 0,
     )
     localization_catalog_index = xml.build_localization_catalog_index(
-        packages, groups,
-        extracted_res_root=(extracted_res_root if extracted_res_root is not None else (None if package_files is not None else NEW_CLIENT_DIR / "res")),
+        packages, groups, extracted_res_root=extracted_res_root,
     )
     print(f"Каталогов локализации найдено: {len(localization_catalog_index)}")
     localization_cache: dict[str, dict[str, str]] = {}
     written_localization_domains: set[str] = set()
     vehicle_icon_index = (
-        {} if xml_only else models.build_vehicle_icon_index(external_index_packages, model_ids)
+        {} if xml_only else models.build_vehicle_icon_index(packages, model_ids)
     )
     written_external_dependencies: set[str] = set()
 
@@ -367,9 +339,8 @@ def main(
             print(f"  [ERROR] {group['model_id']}: {exc}", file=sys.stderr)
 
     summary = {
-        "new_client": str(NEW_CLIENT_DIR),
-        "old_client": str(OLD_CLIENT_DIR),
-        "packages_path": str(active_packages_dir),
+        "data_source": "Extracted",
+        "source_archives": len(packages),
         "input_csv": str(INPUT_CSV),
         "output_dir": str(active_output_dir),
         "requested_models": len(model_ids),

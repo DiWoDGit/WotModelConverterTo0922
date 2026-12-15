@@ -4994,5 +4994,5 @@ def write_vehicle(
     else:
         report["status"] = "complete"
     report["output_directory"] = str(output_vehicle)
-    report["note_no_fallback"] = "Models, visuals, primitives, textures and Havok are built only from selected new-source resources. Old scripts.pkg XML is used only as a runtime schema/tag reference; no old vehicle model resources are copied."
+    report["note_no_fallback"] = "Models, visuals, primitives, textures and Havok are built only from selected Extracted resources. Legacy compatibility uses embedded 0.9.22 schema rules; no old-client packages or vehicle records are read or copied."
     return report

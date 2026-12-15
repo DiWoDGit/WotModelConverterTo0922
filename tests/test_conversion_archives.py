@@ -64,7 +64,7 @@ class ConversionArchiveRegressionTests(unittest.TestCase):
 
     def test_vehicle_without_model_does_not_abort_later_conversions(self):
         no_model_message = (
-            "В pkg нового клиента не найдены деревья ресурсов или XML-описания "
+            "В Extracted не найдены деревья ресурсов или XML-описания "
             "машин из input.csv."
         )
         with tempfile.TemporaryDirectory() as temporary:
@@ -189,49 +189,36 @@ class ConversionArchiveRegressionTests(unittest.TestCase):
             self.assertEqual(saved_report["errors"], [engine_error])
 
 
-    def test_missing_shared_texture_is_restored_from_exact_source_client_package(self):
+    def test_shared_texture_is_materialized_from_extracted_shared_archive(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            client_root = root / "client"
-            package_root = client_root / "res" / "packages"
-            package_root.mkdir(parents=True)
-            package_path = package_root / "shared.pkg"
-
             relative = "model/vehicles/american/crash_inside/crash_inside_AM.dds"
-            package_member = "vehicles/american/crash_inside/crash_inside_AM.dds"
             payload = b"exact shared DDS payload"
             digest = hashlib.sha256(payload).hexdigest()
-            with zipfile.ZipFile(package_path, "w") as archive:
-                archive.writestr(package_member, payload)
 
             extracted = root / "Extracted"
             source = root / "source"
             extracted.mkdir()
             source.mkdir()
-            conversion._shared_texture_source_index.cache_clear()
-            try:
-                with patch.object(conversion.config, "RU_CLIENT_PATH", client_root):
-                    conversion._materialize_shared_textures(
-                        extracted, source, {relative: digest}, "RU"
-                    )
-            finally:
-                conversion._shared_texture_source_index.cache_clear()
+            with zipfile.ZipFile(extracted / "_shared.zip", "w") as archive:
+                archive.writestr(relative, payload)
+
+            conversion._materialize_shared_textures(
+                extracted, source, {relative: digest}
+            )
 
             self.assertEqual((source / relative).read_bytes(), payload)
 
-    def test_stale_shared_archive_texture_is_recovered_by_manifest_sha256(self):
+    def test_stale_extracted_shared_texture_is_rejected_without_package_fallback(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            client_root = root / "client"
-            package_root = client_root / "res" / "packages"
-            package_root.mkdir(parents=True)
-            package_path = package_root / "shared.pkg"
-
+            client_packages = root / "old-client" / "res" / "packages"
+            client_packages.mkdir(parents=True)
             relative = "model/vehicles/american/crash_inside/crash_inside_AM.dds"
             package_member = "vehicles/american/crash_inside/crash_inside_AM.dds"
             payload = b"current exact shared DDS payload"
             digest = hashlib.sha256(payload).hexdigest()
-            with zipfile.ZipFile(package_path, "w") as archive:
+            with zipfile.ZipFile(client_packages / "shared.pkg", "w") as archive:
                 archive.writestr(package_member, payload)
 
             extracted = root / "Extracted"
@@ -241,45 +228,33 @@ class ConversionArchiveRegressionTests(unittest.TestCase):
             with zipfile.ZipFile(extracted / "_shared.zip", "w") as archive:
                 archive.writestr(relative, b"stale shared texture")
 
-            conversion._shared_texture_source_index.cache_clear()
-            try:
-                with patch.object(conversion.config, "RU_CLIENT_PATH", client_root):
-                    conversion._materialize_shared_textures(
-                        extracted, source, {relative: digest}, "RU"
-                    )
-            finally:
-                conversion._shared_texture_source_index.cache_clear()
+            with self.assertRaisesRegex(FileNotFoundError, "SHA-256 mismatch"):
+                conversion._materialize_shared_textures(
+                    extracted, source, {relative: digest}
+                )
+            self.assertFalse((source / relative).exists())
 
-            self.assertEqual((source / relative).read_bytes(), payload)
-
-    def test_shared_texture_source_package_must_match_manifest_sha256(self):
+    def test_missing_extracted_shared_texture_is_not_restored_from_client_packages(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            client_root = root / "client"
-            package_root = client_root / "res" / "packages"
-            package_root.mkdir(parents=True)
-            package_path = package_root / "shared.pkg"
-
+            client_packages = root / "old-client" / "res" / "packages"
+            client_packages.mkdir(parents=True)
             relative = "model/vehicles/american/crash_inside/crash_inside_AM.dds"
             package_member = "vehicles/american/crash_inside/crash_inside_AM.dds"
-            with zipfile.ZipFile(package_path, "w") as archive:
-                archive.writestr(package_member, b"wrong source texture")
+            payload = b"exact shared DDS payload"
+            digest = hashlib.sha256(payload).hexdigest()
+            with zipfile.ZipFile(client_packages / "shared.pkg", "w") as archive:
+                archive.writestr(package_member, payload)
 
             extracted = root / "Extracted"
             source = root / "source"
             extracted.mkdir()
             source.mkdir()
-            expected_hash = hashlib.sha256(b"expected texture").hexdigest()
 
-            conversion._shared_texture_source_index.cache_clear()
-            try:
-                with patch.object(conversion.config, "RU_CLIENT_PATH", client_root):
-                    with self.assertRaisesRegex(FileNotFoundError, "SHA-256"):
-                        conversion._materialize_shared_textures(
-                            extracted, source, {relative: expected_hash}, "RU"
-                        )
-            finally:
-                conversion._shared_texture_source_index.cache_clear()
+            with self.assertRaisesRegex(FileNotFoundError, "missing from Extracted"):
+                conversion._materialize_shared_textures(
+                    extracted, source, {relative: digest}
+                )
             self.assertFalse((source / relative).exists())
 
 
