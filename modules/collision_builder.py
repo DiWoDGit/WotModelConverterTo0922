@@ -680,6 +680,7 @@ def _bsp2_tree(triangles, leaf_size=10):
         )
 
         best_plane = None
+        best_plane_index = None
         best_score = None
         for plane_index, plane in enumerate(candidate_planes):
             counts = device_counts[plane_index]
@@ -700,6 +701,7 @@ def _bsp2_tree(triangles, leaf_size=10):
             )
             if best_score is None or score < best_score:
                 best_plane = plane
+                best_plane_index = plane_index
                 best_score = score
 
         if best_plane is None:
@@ -707,7 +709,7 @@ def _bsp2_tree(triangles, leaf_size=10):
             return node_index
 
         front, back, on = accelerator.split(
-            indices, best_plane, tolerance
+            indices, best_plane_index
         )
         node["plane"] = best_plane
         node["triangles"] = on
