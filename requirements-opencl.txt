@@ -1,0 +1,2 @@
+# Optional dependency for FP64 OpenCL acceleration of large BSP2 nodes.
+pyopencl>=2023.1
