@@ -16,7 +16,6 @@ _KERNEL_SOURCE = r"""
 #elif defined(cl_amd_fp64)
 #pragma OPENCL EXTENSION cl_amd_fp64 : enable
 #endif
-#pragma OPENCL EXTENSION cl_khr_global_int32_base_atomics : enable
 #pragma OPENCL FP_CONTRACT OFF
 
 inline uint classify_triangle(
@@ -54,30 +53,58 @@ __kernel void classify_candidates(
     const double tolerance,
     __global uint *counts)
 {
-    const size_t candidate_index = get_global_id(0);
-    const size_t local_triangle_index = get_global_id(1);
-    if (candidate_index >= candidate_count ||
-        local_triangle_index >= index_count) {
-        return;
+    // One 256-thread workgroup handles one candidate plane. Threads count
+    // disjoint subsets, then reduce their results in local memory.
+    const uint candidate_index = (uint)get_group_id(0);
+    const uint local_index = (uint)get_local_id(0);
+    const uint local_size = (uint)get_local_size(0);
+    if (candidate_index >= candidate_count) return;
+
+    uint front_count = 0;
+    uint back_count = 0;
+    uint on_count = 0;
+    uint crossing_count = 0;
+    const __global double *plane = planes + ((size_t)candidate_index * 4);
+
+    for (uint item = local_index; item < index_count; item += local_size) {
+        const uint triangle_index = indices[item];
+        const __global double *triangle =
+            triangles + ((size_t)triangle_index * 9);
+        const uint classification =
+            classify_triangle(triangle, plane, tolerance);
+        if (classification == 0) front_count++;
+        else if (classification == 1) back_count++;
+        else if (classification == 2) on_count++;
+        else {
+            front_count++;
+            back_count++;
+            crossing_count++;
+        }
     }
 
-    const uint triangle_index = indices[local_triangle_index];
-    const __global double *triangle =
-        triangles + ((size_t)triangle_index * 9);
-    const __global double *plane = planes + (candidate_index * 4);
-    const uint classification = classify_triangle(triangle, plane, tolerance);
-    const size_t base = candidate_index * 4;
+    __local uint partial[4 * 256];
+    partial[local_index] = front_count;
+    partial[256 + local_index] = back_count;
+    partial[512 + local_index] = on_count;
+    partial[768 + local_index] = crossing_count;
+    barrier(CLK_LOCAL_MEM_FENCE);
 
-    if (classification == 0) {
-        atomic_inc((volatile __global uint *)(counts + base));
-    } else if (classification == 1) {
-        atomic_inc((volatile __global uint *)(counts + base + 1));
-    } else if (classification == 2) {
-        atomic_inc((volatile __global uint *)(counts + base + 2));
-    } else {
-        atomic_inc((volatile __global uint *)(counts + base));
-        atomic_inc((volatile __global uint *)(counts + base + 1));
-        atomic_inc((volatile __global uint *)(counts + base + 3));
+    for (uint stride = 128; stride > 0; stride >>= 1) {
+        if (local_index < stride) {
+            partial[local_index] += partial[local_index + stride];
+            partial[256 + local_index] += partial[256 + local_index + stride];
+            partial[512 + local_index] += partial[512 + local_index + stride];
+            partial[768 + local_index] += partial[768 + local_index + stride];
+        }
+        barrier(CLK_LOCAL_MEM_FENCE);
+    }
+
+    if (local_index == 0) {
+        const size_t base = (size_t)candidate_index * 4;
+        counts[base] = partial[0];
+        counts[base + 1] = partial[256];
+        counts[base + 2] = partial[512];
+        counts[base + 3] = partial[768];
     }
 }
 
@@ -140,8 +167,7 @@ def _get_runtime():
                 has_fp64 = bool(
                     {"cl_khr_fp64", "cl_amd_fp64"} & extensions
                 )
-                has_global_atomics = "cl_khr_global_int32_base_atomics" in extensions
-                if is_compute_device and has_fp64 and has_global_atomics:
+                if is_compute_device and has_fp64:
                     devices.append((platform, device))
     except Exception as exc:
         raise RuntimeError("OpenCL GPU/accelerator discovery failed") from exc
@@ -149,7 +175,7 @@ def _get_runtime():
     if not devices:
         raise RuntimeError(
             "BSP2 conversion requires an OpenCL GPU/accelerator with FP64 "
-            "(cl_khr_fp64 or cl_amd_fp64) and 32-bit global atomics; "
+            "(cl_khr_fp64 or cl_amd_fp64); "
             "no compatible device was found."
         )
 
@@ -237,8 +263,8 @@ class OpenCLTriangleClassifier:
 
             runtime["program"].classify_candidates(
                 runtime["queue"],
-                (len(planes), len(indices)),
-                None,
+                (len(planes) * 256,),
+                (256,),
                 self.triangle_buffer,
                 plane_buffer,
                 index_buffer,
