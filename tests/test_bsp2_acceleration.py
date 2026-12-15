@@ -77,6 +77,26 @@ class _OpenCLTestDouble:
 
 class BSP2AccelerationTests(unittest.TestCase):
 
+    def test_bsp_tree_reuses_precomputed_triangle_planes(self):
+        triangles = [
+            ((0.0, 0.0, float(index)),
+             (1.0, 0.0, float(index)),
+             (0.0, 1.0, float(index)))
+            for index in range(12)
+        ]
+        planes = [(0.0, 0.0, 1.0, float(index)) for index in range(12)]
+        with mock.patch.object(
+            collision_builder, "_triangle_plane",
+            side_effect=AssertionError("triangle plane should come from cache"),
+        ), mock.patch.object(
+            bsp2_opencl, "create_classifier",
+            return_value=_OpenCLTestDouble(triangles),
+        ):
+            tree = collision_builder._bsp2_tree(
+                triangles, triangle_planes=planes
+            )
+        self.assertTrue(tree)
+
     def test_single_candidate_kernel_keeps_split_classifications_on_device(self):
         kernel = bsp2_opencl._KERNEL_SOURCE
         self.assertIn("__global uchar *classifications", kernel)
