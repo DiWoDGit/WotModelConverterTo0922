@@ -192,6 +192,8 @@ class ConvertedPackagingTests(unittest.TestCase):
                 )
                 archive.writestr("model/vehicles/russian/R155_Object_277/Hull.model", b"model")
                 archive.writestr("model/vehicles/russian/R155_Object_277/config.xml", b"<model />")
+                archive.writestr("model/gui/flash/techtree/ussr-extra.xml", b"<tree />")
+                archive.writestr("model/gui/maps/icons/vehicle/contour/icon.png", b"png")
                 archive.writestr("vehicle.xml", b"<root />")
                 archive.writestr("components/guns.xml", b"<root />")
                 archive.writestr("text/lc_messages/R155_Object_277.mo", b"mo")
@@ -208,6 +210,10 @@ class ConvertedPackagingTests(unittest.TestCase):
                 for path in staging.rglob("*") if path.is_file()
             }
             self.assertIn("vehicles/russian/R155_Object_277/config.xml", staged_files)
+            self.assertIn("gui/flash/techtree/ussr-extra.xml", staged_files)
+            self.assertNotIn(
+                "gui/maps/icons/vehicle/contour/icon.png", staged_files
+            )
             self.assertIn(
                 "scripts/item_defs/vehicles/ussr/R155_Object_277.xml", staged_files
             )
