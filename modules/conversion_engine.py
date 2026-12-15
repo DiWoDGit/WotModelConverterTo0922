@@ -7,6 +7,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from time import perf_counter
 
 from modules import config
 from modules import model_converter as models
@@ -37,6 +38,8 @@ def main(
     active_model_ids = list(model_ids) if model_ids is not None else None
     active_log_path = Path(log_path) if log_path is not None else config.LOG_DIR / "convert.log"
     logger = configure_file_logger(active_log_path, "wot-convert")
+    run_started = perf_counter()
+    phase_timings = {}
     restore_console = install_console_tee(logger)
     restore_audit = install_path_audit(logger, [active_output_dir]) if audit_output else (lambda: None)
     try:
@@ -80,9 +83,12 @@ def main(
 
         # Static generic 0.9.22 schema is bundled in xml_converter.py.
         # No same-ID vehicle/module lookups are performed.
+        phase_started = perf_counter()
         legacy_schema = xml.load_embedded_legacy_schema()
+        phase_timings["legacy_schema_seconds"] = perf_counter() - phase_started
         print("Legacy XML schema: embedded 0.9.22 rules (no old vehicle/module lookup)")
 
+        phase_started = perf_counter()
         selected = {vehicle_id.casefold() for vehicle_id in model_ids}
         groups = models.load_groups_from_package_files(packages, selected)
         logger.info("DISCOVERY_GROUPS count=%d", len(groups))
@@ -97,7 +103,9 @@ def main(
                                  hashlib.sha256(payload).hexdigest())
         xml.attach_vehicle_config_xml(groups, packages, model_ids)
         xml.attach_vehicle_list_entries(groups, packages, model_ids)
+        phase_timings["resource_discovery_seconds"] = perf_counter() - phase_started
 
+        phase_started = perf_counter()
         # Module weights are read from the current client's component XML catalogs;
         # no per-vehicle capacities or machine-ID tables are embedded in the code.
         component_weight_index = xml.build_component_weight_index(packages)
@@ -164,6 +172,7 @@ def main(
         vehicle_icon_index = (
             {} if xml_only else models.build_vehicle_icon_index(packages, model_ids)
         )
+        phase_timings["catalog_indexes_seconds"] = perf_counter() - phase_started
         written_external_dependencies: set[str] = set()
 
         found_ids = {
@@ -179,6 +188,7 @@ def main(
         vehicle_groups = sorted(
             groups.values(), key=lambda item: item["model_id"].casefold()
         )
+        vehicle_loop_started = perf_counter()
         if xml_only:
             from tqdm import tqdm
 
@@ -340,7 +350,10 @@ def main(
                 })
                 print(f"  [ERROR] {group['model_id']}: {exc}", file=sys.stderr)
 
+        phase_timings["vehicle_loop_seconds"] = perf_counter() - vehicle_loop_started
+        phase_timings["engine_total_seconds"] = perf_counter() - run_started
         summary = {
+            "performance_seconds": dict(phase_timings),
             "data_source": "Extracted",
             "source_archives": len(packages),
             "input_csv": str(INPUT_CSV),
