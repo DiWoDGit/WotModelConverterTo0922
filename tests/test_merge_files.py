@@ -75,10 +75,8 @@ class VehicleResourceInstallTests(unittest.TestCase):
             root = Path(temp_dir)
             output_dir = root / "output"
             res_mods = root / "res_mods" / "0.9.22.0.1"
-            packages = root / "packages"
             config = output_dir / "scripts" / "item_defs" / "vehicles" / "russian" / "R144_K_91.xml"
             config.parent.mkdir(parents=True)
-            packages.mkdir()
             config.write_text(
                 "<root><hull><hitTester><collisionModelClient>"
                 "vehicles/russian/R144_K_91/collision_client/Hull.model"
@@ -90,7 +88,7 @@ class VehicleResourceInstallTests(unittest.TestCase):
                 output_dir, res_mods
             )
 
-            self.assertEqual(checked, 0)
+            self.assertEqual(checked, 1)
             self.assertEqual(len(errors), 1)
             self.assertIn("Hull.model", errors[0])
             self.assertIn("missing from Extracted-derived conversion output", errors[0])
