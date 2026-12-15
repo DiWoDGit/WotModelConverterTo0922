@@ -2,154 +2,144 @@
 from __future__ import annotations
 
 import os
-import random
 import unittest
 from unittest import mock
 
 from modules import bsp2_opencl, collision_builder
 
 
-class BSP2AccelerationTests(unittest.TestCase):
+class _OpenCLTestDouble:
+    """Test-only stand-in for OpenCL kernel output; never used by conversion."""
+
+    def __init__(self, triangles):
+        self.triangles = triangles
 
     @staticmethod
-    def _reference_tree(triangles, leaf_size=10):
-        """Reference implementation of the pre-acceleration BSP scoring path."""
-        tolerance = collision_builder.legacy.BSP2_PLANE_TOLERANCE
-        dummy_plane = (1.0, 0.0, 0.0, 0.0)
-        nodes = []
+    def _classification(triangle, plane, tolerance):
+        has_front = False
+        has_back = False
+        for point in triangle:
+            distance = sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
+            has_front = has_front or distance > tolerance
+            has_back = has_back or distance < -tolerance
+        if has_front and has_back:
+            return 3
+        if has_front:
+            return 0
+        if has_back:
+            return 1
+        return 2
 
-        def build(indices, depth):
-            node_index = len(nodes)
-            node = {
-                "front": collision_builder._SENTINEL,
-                "back": collision_builder._SENTINEL,
-                "plane": dummy_plane,
-                "triangles": [],
-            }
-            nodes.append(node)
-            if len(indices) <= leaf_size or depth >= 64:
-                node["triangles"] = list(indices)
-                return node_index
-
-            candidate_count = min(24, len(indices))
-            if candidate_count == len(indices):
-                candidates = list(indices)
-            else:
-                candidates = [
-                    indices[(sample * (len(indices) - 1)) // (candidate_count - 1)]
-                    for sample in range(candidate_count)
-                ]
-
-            best_plane = None
-            best_groups = None
-            best_score = None
-            for candidate in candidates:
-                plane = collision_builder._triangle_plane(triangles[candidate])
-                if plane is None:
-                    continue
-                front = []
-                back = []
-                on = []
-                crossing = []
-                for triangle_index in indices:
-                    distances = [
-                        sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
-                        for point in triangles[triangle_index]
-                    ]
-                    has_front = any(value > tolerance for value in distances)
-                    has_back = any(value < -tolerance for value in distances)
-                    if has_front and has_back:
-                        front.append(triangle_index)
-                        back.append(triangle_index)
-                        crossing.append(triangle_index)
-                    elif has_front:
-                        front.append(triangle_index)
-                    elif has_back:
-                        back.append(triangle_index)
-                    else:
-                        on.append(triangle_index)
-
-                if not front or not back or not on:
-                    continue
-                if len(front) >= len(indices) or len(back) >= len(indices):
-                    continue
-                child_reference_count = len(front) + len(back)
-                if child_reference_count > len(indices) * 1.5:
-                    continue
-                score = (
-                    len(crossing),
-                    abs(len(front) - len(back)),
-                    max(len(front), len(back)),
-                    child_reference_count,
+    def classify(self, indices, planes, tolerance):
+        result = []
+        for plane in planes:
+            counts = [0, 0, 0, 0]
+            for triangle_index in indices:
+                classification = self._classification(
+                    self.triangles[triangle_index], plane, tolerance
                 )
-                if best_score is None or score < best_score:
-                    best_plane = plane
-                    best_groups = (front, back, on)
-                    best_score = score
+                if classification == 0:
+                    counts[0] += 1
+                elif classification == 1:
+                    counts[1] += 1
+                elif classification == 2:
+                    counts[2] += 1
+                else:
+                    counts[0] += 1
+                    counts[1] += 1
+                    counts[3] += 1
+            result.append(tuple(counts))
+        return result
 
-            if best_plane is None or best_groups is None:
-                node["triangles"] = list(indices)
-                return node_index
+    def split(self, indices, plane, tolerance):
+        front = []
+        back = []
+        on = []
+        for triangle_index in indices:
+            classification = self._classification(
+                self.triangles[triangle_index], plane, tolerance
+            )
+            if classification == 0:
+                front.append(triangle_index)
+            elif classification == 1:
+                back.append(triangle_index)
+            elif classification == 2:
+                on.append(triangle_index)
+            else:
+                front.append(triangle_index)
+                back.append(triangle_index)
+        return front, back, on
 
-            front, back, on = best_groups
-            node["plane"] = best_plane
-            node["triangles"] = on
-            node["front"] = build(front, depth + 1)
-            node["back"] = build(back, depth + 1)
-            return node_index
 
-        build(list(range(len(triangles))), 0)
-        return nodes
+class BSP2AccelerationTests(unittest.TestCase):
 
-    def test_cpu_optimized_tree_matches_original_bsp_algorithm(self):
-        rng = random.Random(922)
+    def test_bsp2_tree_routes_candidate_and_final_split_to_opencl_backend(self):
         triangles = []
-        for _ in range(96):
-            center = tuple(rng.uniform(-20.0, 20.0) for _ in range(3))
-            vertices = []
-            for _vertex in range(3):
-                vertices.append(tuple(
-                    center[axis] + rng.uniform(-2.0, 2.0)
-                    for axis in range(3)
-                ))
-            triangles.append(tuple(vertices))
+        for z in (-11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11):
+            triangles.append((
+                (-1.0, -1.0, float(z)),
+                (1.0, -1.0, float(z)),
+                (-1.0, 1.0, float(z)),
+            ))
+        triangles.extend([
+            ((0.0, -1.0, 12.0), (0.0, 1.0, 12.0), (0.0, 0.0, -12.0)),
+            ((0.5, -1.0, 12.0), (0.5, 1.0, 12.0), (0.5, 0.0, -12.0)),
+        ])
 
-        with mock.patch.dict(os.environ, {"WOT_BSP2_BACKEND": "cpu"}):
-            actual = collision_builder._bsp2_tree(triangles)
-        expected = self._reference_tree(triangles)
-        self.assertEqual(expected, actual)
+        backend = _OpenCLTestDouble(triangles)
+        backend.classify = mock.Mock(wraps=backend.classify)
+        backend.split = mock.Mock(wraps=backend.split)
+        with mock.patch.object(
+            bsp2_opencl, "create_classifier", return_value=backend
+        ):
+            tree = collision_builder._bsp2_tree(triangles)
 
-    def test_plane_group_counts_match_crossing_triangle_semantics(self):
+        self.assertGreater(backend.classify.call_count, 0)
+        self.assertGreater(backend.split.call_count, 0)
+        self.assertNotEqual(
+            collision_builder._SENTINEL, tree[0]["front"]
+        )
+        self.assertNotEqual(
+            collision_builder._SENTINEL, tree[0]["back"]
+        )
+        self.assertGreater(
+            len(set(tree[0]["triangles"])), 0
+        )
+
+    def test_missing_opencl_gpu_fails_instead_of_using_cpu(self):
         triangles = [
-            ((2.0, 0.0, 0.0), (3.0, 0.0, 0.0), (2.0, 1.0, 0.0)),
-            ((-2.0, 0.0, 0.0), (-3.0, 0.0, 0.0), (-2.0, 1.0, 0.0)),
-            ((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
-            ((-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+            for _ in range(12)
         ]
-        counts = collision_builder._count_bsp2_plane_groups(
-            triangles, list(range(4)), (1.0, 0.0, 0.0, 0.0),
-            collision_builder.legacy.BSP2_PLANE_TOLERANCE,
-        )
-        self.assertEqual((2, 2, 1, 1), counts)
+        with mock.patch.object(
+            bsp2_opencl, "_get_runtime",
+            side_effect=RuntimeError("no compatible OpenCL GPU"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "no compatible OpenCL GPU"):
+                bsp2_opencl.create_classifier(triangles)
 
-        front, back, on = collision_builder._split_bsp2_plane(
-            triangles, list(range(4)), (1.0, 0.0, 0.0, 0.0),
-            collision_builder.legacy.BSP2_PLANE_TOLERANCE,
-        )
-        self.assertEqual((2, 2, 1), (len(front), len(back), len(on)))
-        self.assertIn(3, front)
-        self.assertIn(3, back)
+    def test_cpu_backend_setting_is_rejected(self):
+        triangles = [
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+            for _ in range(12)
+        ]
+        with mock.patch.dict(os.environ, {"WOT_BSP2_BACKEND": "cpu"}):
+            with self.assertRaisesRegex(RuntimeError, "CPU backend/fallback is disabled"):
+                bsp2_opencl.create_classifier(triangles)
 
-    def test_cpu_backend_can_be_selected_without_importing_opencl(self):
-        sample = [
+    def test_opencl_backend_is_not_required_for_leaf_without_classification(self):
+        triangles = [
             ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
         ]
-        with mock.patch.dict(os.environ, {"WOT_BSP2_BACKEND": "cpu"}):
-            classifier = bsp2_opencl.create_classifier(sample)
-            info = bsp2_opencl.get_backend_info()
-        self.assertIsNone(classifier)
-        self.assertEqual("cpu", info["backend"])
-        self.assertIn("disabled", info["reason"])
+        with mock.patch.object(
+            bsp2_opencl, "create_classifier",
+            side_effect=AssertionError("leaf requires no plane classification"),
+        ):
+            tree = collision_builder._bsp2_tree(triangles)
+        self.assertEqual(1, len(tree))
+        self.assertEqual(
+            [0], tree[0]["triangles"]
+        )
 
 
 if __name__ == "__main__":

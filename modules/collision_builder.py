@@ -601,81 +601,26 @@ def _triangle_plane(triangle):
     return normal + (sum(normal[i] * p0[i] for i in range(3)),)
 
 
-def _count_bsp2_plane_groups(triangles, indices, plane, tolerance):
-    """Count BSP groups without allocating temporary triangle-index lists."""
-    front_count = 0
-    back_count = 0
-    on_count = 0
-    crossing_count = 0
-    for triangle_index in indices:
-        has_front = False
-        has_back = False
-        for point in triangles[triangle_index]:
-            distance = (
-                sum(plane[axis] * point[axis] for axis in range(3))
-                - plane[3]
-            )
-            if distance > tolerance:
-                has_front = True
-            elif distance < -tolerance:
-                has_back = True
-        if has_front and has_back:
-            front_count += 1
-            back_count += 1
-            crossing_count += 1
-        elif has_front:
-            front_count += 1
-        elif has_back:
-            back_count += 1
-        else:
-            on_count += 1
-    return front_count, back_count, on_count, crossing_count
-
-
-def _split_bsp2_plane(triangles, indices, plane, tolerance):
-    """Build the final child lists for the selected BSP plane on the CPU."""
-    front = []
-    back = []
-    on = []
-    for triangle_index in indices:
-        has_front = False
-        has_back = False
-        for point in triangles[triangle_index]:
-            distance = (
-                sum(plane[axis] * point[axis] for axis in range(3))
-                - plane[3]
-            )
-            if distance > tolerance:
-                has_front = True
-            elif distance < -tolerance:
-                has_back = True
-        if has_front and has_back:
-            front.append(triangle_index)
-            back.append(triangle_index)
-        elif has_front:
-            front.append(triangle_index)
-        elif has_back:
-            back.append(triangle_index)
-        else:
-            on.append(triangle_index)
-    return front, back, on
-
-
 def _bsp2_tree(triangles, leaf_size=10):
     """Build a BigWorld-compatible BSP; crossing triangles enter both children.
 
-    Candidate scoring uses allocation-free CPU counts by default. When an
-    optional FP64 OpenCL device is available, large candidate batches are
-    classified on that device; the selected split and all serialization stay
-    on the CPU. Ambiguous floating-point classifications always fall back to
-    the CPU to preserve deterministic BSP topology.
+    Candidate classification and selected-plane splitting require an FP64
+    OpenCL GPU/accelerator. There is no CPU classifier or CPU fallback.
+    Havok decoding, candidate-plane construction, BSP recursion, serialization,
+    and validation remain on the CPU.
     """
     if not triangles:
         raise ValueError("Cannot build BSP2 for an empty collision mesh")
     tolerance = legacy.BSP2_PLANE_TOLERANCE
     dummy_plane = (1.0, 0.0, 0.0, 0.0)
     nodes = []
-    accelerator = bsp2_opencl.create_classifier(triangles, leaf_size=leaf_size)
+    if len(triangles) > leaf_size:
+        accelerator = bsp2_opencl.create_classifier(
+            triangles, leaf_size=leaf_size
+        )
+    else:
+        bsp2_opencl.mark_no_partition()
+        accelerator = None
 
     def build(indices, depth):
         node_index = len(nodes)
@@ -705,21 +650,15 @@ def _bsp2_tree(triangles, leaf_size=10):
             if plane is not None:
                 candidate_planes.append(plane)
 
-        device_counts = None
-        if accelerator is not None and candidate_planes:
-            device_counts = accelerator.classify(
-                indices, candidate_planes, tolerance
-            )
+        device_counts = (
+            accelerator.classify(indices, candidate_planes, tolerance)
+            if candidate_planes else []
+        )
 
         best_plane = None
         best_score = None
         for plane_index, plane in enumerate(candidate_planes):
-            if device_counts is None:
-                counts = _count_bsp2_plane_groups(
-                    triangles, indices, plane, tolerance
-                )
-            else:
-                counts = device_counts[plane_index]
+            counts = device_counts[plane_index]
             front_count, back_count, on_count, crossing_count = counts
 
             if not front_count or not back_count or not on_count:
@@ -743,8 +682,8 @@ def _bsp2_tree(triangles, leaf_size=10):
             node["triangles"] = list(indices)
             return node_index
 
-        front, back, on = _split_bsp2_plane(
-            triangles, indices, best_plane, tolerance
+        front, back, on = accelerator.split(
+            indices, best_plane, tolerance
         )
         node["plane"] = best_plane
         node["triangles"] = on

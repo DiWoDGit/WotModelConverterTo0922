@@ -7,6 +7,70 @@ import unittest
 
 from modules import collision_builder
 from modules import model_converter
+from unittest import mock
+
+
+class _OpenCLTestDouble:
+    """Test-only stand-in for OpenCL kernel output; never used by conversion."""
+
+    def __init__(self, triangles):
+        self.triangles = triangles
+
+    @staticmethod
+    def _classification(triangle, plane, tolerance):
+        has_front = False
+        has_back = False
+        for point in triangle:
+            distance = sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
+            has_front = has_front or distance > tolerance
+            has_back = has_back or distance < -tolerance
+        if has_front and has_back:
+            return 3
+        if has_front:
+            return 0
+        if has_back:
+            return 1
+        return 2
+
+    def classify(self, indices, planes, tolerance):
+        result = []
+        for plane in planes:
+            counts = [0, 0, 0, 0]
+            for triangle_index in indices:
+                classification = self._classification(
+                    self.triangles[triangle_index], plane, tolerance
+                )
+                if classification == 0:
+                    counts[0] += 1
+                elif classification == 1:
+                    counts[1] += 1
+                elif classification == 2:
+                    counts[2] += 1
+                else:
+                    counts[0] += 1
+                    counts[1] += 1
+                    counts[3] += 1
+            result.append(tuple(counts))
+        return result
+
+    def split(self, indices, plane, tolerance):
+        front = []
+        back = []
+        on = []
+        for triangle_index in indices:
+            classification = self._classification(
+                self.triangles[triangle_index], plane, tolerance
+            )
+            if classification == 0:
+                front.append(triangle_index)
+            elif classification == 1:
+                back.append(triangle_index)
+            elif classification == 2:
+                on.append(triangle_index)
+            else:
+                front.append(triangle_index)
+                back.append(triangle_index)
+        return front, back, on
 
 
 class _FakeGraph:
@@ -17,6 +81,14 @@ class _FakeGraph:
 
 
 class CollisionBuilderTests(unittest.TestCase):
+
+    def setUp(self):
+        patcher = mock.patch(
+            "modules.collision_builder.bsp2_opencl.create_classifier",
+            side_effect=lambda triangles, leaf_size=10: _OpenCLTestDouble(triangles),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_nested_transform_chain_is_composed(self):
         body = collision_builder._matrix_from_fields({
