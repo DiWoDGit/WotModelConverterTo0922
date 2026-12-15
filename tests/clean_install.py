@@ -1,23 +1,20 @@
 # -*- coding: utf-8 -*-
-"""Build a clean USSR conversion and, on Windows, restore/merge the 0.9.22 baseline.
+"""Validate conversion from Extracted and install the generated USSR res_mods output.
 
-Collision resources follow the normal converter pipeline:
-run_legacy_convert -> model_converter -> collision_builder.
-
-Normal operation reads resources directly from --new-client/res/packages and
-writes converted resources to the neighbouring output/ directory. The explicit
-fixture mode is reserved for CI and never performs a game installation.
+The new-client package archives are read only by the extraction stage. The
+converter consumes only Output/Extracted. The old-client path is used only as
+the destination for res_mods/0.9.22.0.1; no old packages are read.
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import shutil
 import sys
 import tempfile
 import zipfile
-from collections import Counter
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as ET
 
@@ -26,20 +23,22 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from modules import config
+from modules import conversion as run_conversion
+from modules import extractor as run_extractor
 from modules import model_converter
-from modules import xml_converter
-from modules import conversion_engine as run_legacy_convert
 
 XML_SOURCE_ROOT = ROOT / "tests" / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
 MODEL_ARCHIVES_DIR = ROOT / "tests" / "fixtures" / "model_examples" / "all_ussr_actual_new"
 INPUT_CSV = config.INPUT_CSV
-OUTPUT_DIR = ROOT / "Output" / "Converted"
+EXTRACTED_DIR = config.EXTRACTED_DIR
+OUTPUT_DIR = config.CONVERTED_DIR
 CONVERSION_REPORT_PATH = config.LOG_DIR / "clean-install-conversion.json"
 DEFAULT_REPORT_PATH = config.LOG_DIR / "ussr-conversion-report.log"
 
-OLD_CLIENT_DIR = config.LEGACY_CLIENT_PATH
-RES_MODS_VERSION = config.LEGACY_RES_MODS_VERSION
-VEHICLE_XML_REL = PurePosixPath("scripts", "item_defs", "vehicles", "ussr")
+# This directory is an installation target only, never a conversion input.
+INSTALL_CLIENT_DIR = config.LEGACY_CLIENT_PATH
+OLD_CLIENT_DIR = INSTALL_CLIENT_DIR
+DEFAULT_NEW_CLIENT_DIR = config.RU_CLIENT_PATH
 
 
 def _local_name(tag: object) -> str:
@@ -47,17 +46,11 @@ def _local_name(tag: object) -> str:
     return value.rsplit("}", 1)[-1].rsplit(":", 1)[-1]
 
 
-def _parse_readable_xml(payload: bytes, description: str) -> ET.Element:
-    try:
-        readable, _representation = xml_converter.unpack_xml_with_namespace_recovery(payload)
-        return ET.fromstring(readable)
-    except Exception as exc:
-        raise ValueError(f"{description}: не удалось распаковать/прочитать XML: {exc}") from exc
-
-
 def _model_archive_index(model_archive_dir: Path) -> dict[str, Path]:
-    """Index model archives by their vehicle ID without opening unrelated ZIPs."""
+    """Index fixture model archives by their vehicle ID."""
     result = {}
+    if not model_archive_dir.is_dir():
+        return result
     for path in model_archive_dir.glob("*.zip"):
         if not path.is_file():
             continue
@@ -69,44 +62,24 @@ def _model_archive_index(model_archive_dir: Path) -> dict[str, Path]:
 
 def discover_requested_models(
     input_csv_path: Path,
-    packages_dir: Path,
+    source_packages_dir: Path,
 ) -> tuple[list[str], list[str]]:
-    """Read the input.csv allowlist and check it against the selected package directory."""
+    """Read the explicit ID allowlist; source availability is checked by Extractor."""
     requested_ids = model_converter.read_model_ids(input_csv_path)
     if not requested_ids:
-        raise ValueError(f"В {input_csv_path} нет ни одной корректной машины для конвертации.")
-    if not packages_dir.is_dir():
-        raise FileNotFoundError(f"Не найдена папка игровых пакетов: {packages_dir}")
-
-    groups = model_converter.load_groups_from_packages(
-        packages_dir,
-        {model_id.casefold() for model_id in requested_ids},
-    )
-    available = {
-        group["model_id"].casefold()
-        for group in groups.values()
-        if group.get("resources")
-    }
-    missing = [
-        model_id for model_id in requested_ids
-        if model_id.casefold() not in available
-    ]
-    return requested_ids, missing
+        raise ValueError(f"No valid vehicle IDs in {input_csv_path}")
+    if not source_packages_dir.is_dir():
+        raise FileNotFoundError(f"Source package directory not found: {source_packages_dir}")
+    return requested_ids, []
 
 
-
-def requested_models_without_archives(model_ids: list[str], model_archive_dir: Path) -> list[str]:
-    available = _model_archive_index(model_archive_dir)
-    return [
-        model_id for model_id in model_ids
-        if model_id.casefold() not in available
-    ]
-
-
-def make_source_scripts_package(work_dir: Path, source_root: Path = XML_SOURCE_ROOT) -> Path:
-    """Pack the supplied unpacked scripts.pkg tree for the normal converter pipeline."""
+def make_source_scripts_package(
+    work_dir: Path,
+    source_root: Path = XML_SOURCE_ROOT,
+) -> Path:
+    """Create the scripts source archive used by the fixture extraction pipeline."""
     if not source_root.is_dir():
-        raise FileNotFoundError(f"Не найдена папка исходных XML: {source_root}")
+        raise FileNotFoundError(f"Fixture XML source folder is missing: {source_root}")
     work_dir.mkdir(parents=True, exist_ok=True)
     destination = work_dir / "scripts.pkg"
     count = 0
@@ -116,12 +89,12 @@ def make_source_scripts_package(work_dir: Path, source_root: Path = XML_SOURCE_R
                 archive.write(path, path.relative_to(source_root).as_posix())
                 count += 1
     if not count:
-        raise ValueError(f"В папке исходных XML пусто: {source_root}")
+        raise ValueError(f"Fixture XML source folder is empty: {source_root}")
     return destination
 
 
 def build_source_package_list(work_dir: Path, model_ids: list[str]) -> list[Path]:
-    """Pass only model ZIPs explicitly named in input.csv to the converter."""
+    """Return only the selected new-format vehicle archives plus fixture XML."""
     scripts_package = make_source_scripts_package(work_dir, XML_SOURCE_ROOT)
     available = _model_archive_index(MODEL_ARCHIVES_DIR)
     model_packages = [
@@ -129,74 +102,112 @@ def build_source_package_list(work_dir: Path, model_ids: list[str]) -> list[Path
         for model_id in model_ids
         if model_id.casefold() in available
     ]
-    if not model_packages:
+    if len(model_packages) != len(model_ids):
+        missing = [
+            model_id for model_id in model_ids
+            if model_id.casefold() not in available
+        ]
         raise FileNotFoundError(
-            "Не найдены ZIP для машин из input.csv: "
-            + ", ".join(model_ids)
+            "Fixture model archives are missing: " + ", ".join(missing)
         )
     return [*model_packages, scripts_package]
 
 
 def _clear_output_directory(output_dir: Path) -> None:
-    """Remove stale conversion output before every clean conversion."""
     if output_dir.is_symlink() or output_dir.is_file():
         output_dir.unlink()
     elif output_dir.exists():
         shutil.rmtree(output_dir)
 
 
-def _run_conversion(
-    packages_dir: Path,
-    model_ids: list[str],
-    extracted_res_root: Path,
-    package_files: list[Path] | None = None,
-    external_packages: list[Path] | None = None,
-) -> tuple[int, dict]:
-    """Run conversion into the stable, script-adjacent output directory."""
-    _clear_output_directory(OUTPUT_DIR)
-    CONVERSION_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CONVERSION_REPORT_PATH.unlink(missing_ok=True)
-
-    kwargs = {
-        "packages_dir": packages_dir,
-        "model_ids": model_ids,
-        "output_dir": OUTPUT_DIR,
-        "extracted_res_root": extracted_res_root,
-        "report_path": CONVERSION_REPORT_PATH,
-    }
-    if package_files is not None:
-        kwargs["package_files"] = package_files
-    if external_packages:
-        kwargs["external_packages"] = external_packages
-
-    previous_new_client = run_legacy_convert.NEW_CLIENT_DIR
-    run_legacy_convert.NEW_CLIENT_DIR = extracted_res_root.parent
-    try:
-        result = run_legacy_convert.main(**kwargs)
-    finally:
-        run_legacy_convert.NEW_CLIENT_DIR = previous_new_client
-
-    conversion_report = (
-        json.loads(CONVERSION_REPORT_PATH.read_text(encoding="utf-8"))
-        if CONVERSION_REPORT_PATH.is_file()
-        else {"summary": {}, "vehicles": []}
-    )
-    return result, conversion_report
+def _write_pipeline_inputs(work_dir: Path, model_ids: list[str]) -> tuple[Path, Path]:
+    """Write transient extraction and conversion allowlists for this run."""
+    extraction_csv = work_dir / "extract.csv"
+    conversion_csv = work_dir / "input.csv"
+    with extraction_csv.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("ID", "Client"))
+        writer.writerows((model_id, "RU") for model_id in model_ids)
+    with conversion_csv.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("ID",))
+        writer.writerows((model_id,) for model_id in model_ids)
+    return extraction_csv, conversion_csv
 
 
-def convert_from_installed_packages(
+def convert_from_extracted(
     new_client_dir: Path,
     model_ids: list[str],
+    extracted_dir: Path | None = None,
+    converted_dir: Path | None = None,
 ) -> tuple[int, dict]:
-    """Convert from the real client's res/packages directory, never model ZIP examples."""
+    """Extract the new client first, then convert strictly from Extracted."""
+    new_client_dir = Path(new_client_dir)
     packages_dir = new_client_dir / "res" / "packages"
     if not packages_dir.is_dir():
-        raise FileNotFoundError(f"Не найдена папка пакетов нового клиента: {packages_dir}")
-    return _run_conversion(
-        packages_dir=packages_dir,
-        model_ids=model_ids,
-        extracted_res_root=new_client_dir / "res",
+        raise FileNotFoundError(f"New-client packages directory not found: {packages_dir}")
+
+    extracted_dir = Path(extracted_dir or EXTRACTED_DIR)
+    converted_dir = Path(converted_dir or OUTPUT_DIR)
+    _clear_output_directory(extracted_dir)
+    _clear_output_directory(converted_dir)
+
+    with tempfile.TemporaryDirectory(prefix="wot-extracted-source-") as work_name:
+        extraction_csv, conversion_csv = _write_pipeline_inputs(
+            Path(work_name), model_ids
+        )
+
+        extraction_summary = run_extractor.extract_all(
+            extracted_dir=extracted_dir,
+            client_paths={"RU": new_client_dir},
+            priority="RU",
+            input_csv=extraction_csv,
+        )
+
+        conversion_summary = run_conversion.convert_all(
+            extracted_dir=extracted_dir,
+            converted_dir=converted_dir,
+            input_csv=conversion_csv,
+            clean_output=True,
+            force=True,
+            workers=1,
+        )
+
+    partial_ids = {
+        str(item.get("model_id", "")).casefold()
+        for item in conversion_summary.get("partial", [])
+    }
+    vehicles = []
+    for model_id in model_ids:
+        archive_path = converted_dir / f"{model_id}.zip"
+        if archive_path.is_file():
+            status = "partial" if model_id.casefold() in partial_ids else "complete"
+        else:
+            status = "failed"
+        vehicles.append({"model_id": model_id, "status": status})
+
+    missing_ids = sorted({
+        str(value) for value in extraction_summary.get("missing", [])
+    }, key=str.casefold)
+    extraction_errors = extraction_summary.get("errors", [])
+    conversion_errors = conversion_summary.get("failed", [])
+    failed = [item["model_id"] for item in vehicles if item["status"] == "failed"]
+    result_code = 1 if missing_ids or extraction_errors or conversion_errors or failed else 0
+    report = {
+        "summary": {
+            **conversion_summary,
+            "extraction": extraction_summary,
+            "missing_extracted_sources": missing_ids,
+            "extraction_errors": extraction_errors,
+        },
+        "vehicles": vehicles,
+    }
+    CONVERSION_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CONVERSION_REPORT_PATH.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True),
+        encoding="utf-8",
     )
+    return result_code, report
 
 
 def _vehicle_root_for(output_dir: Path, model_id: str) -> tuple[Path, PurePosixPath]:
@@ -207,14 +218,29 @@ def _vehicle_root_for(output_dir: Path, model_id: str) -> tuple[Path, PurePosixP
     )
     if len(candidates) != 1:
         raise FileNotFoundError(
-            f"{model_id}: ожидалась одна папка vehicles/<nation>/<ID>, найдено {len(candidates)}"
+            f"{model_id}: expected one vehicles/<nation>/<ID> folder, found {len(candidates)}"
         )
     relative = candidates[0].relative_to(output_dir)
     return candidates[0], PurePosixPath("vehicles", *relative.parts[1:])
 
 
-def audit_collision_outputs(output_dir: Path, model_ids: list[str]) -> tuple[int, list[str]]:
-    """Validate own collision chains and explicit links to other selected vehicles."""
+def _vehicle_config_path(output_dir: Path, model_id: str) -> Path:
+    root = output_dir / "scripts" / "item_defs" / "vehicles"
+    matches = sorted(
+        root.glob(f"*/{model_id}.xml"),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    if len(matches) != 1:
+        raise FileNotFoundError(
+            f"{model_id}: expected one Extracted-derived vehicle config, found {len(matches)}"
+        )
+    return matches[0]
+
+
+def audit_collision_outputs(
+    output_dir: Path, model_ids: list[str]
+) -> tuple[int, list[str]]:
+    """Validate only the collision resources generated for selected Extracted vehicles."""
     errors = []
     vehicle_roots = {}
     allowed_roots = {}
@@ -223,45 +249,40 @@ def audit_collision_outputs(output_dir: Path, model_ids: list[str]) -> tuple[int
         try:
             vehicle_root, canonical_root = _vehicle_root_for(output_dir, model_id)
             vehicle_roots[model_id] = (vehicle_root, canonical_root)
-            allowed_roots[canonical_root.as_posix().casefold()] = (vehicle_root, canonical_root)
+            allowed_roots[canonical_root.as_posix().casefold()] = (
+                vehicle_root, canonical_root
+            )
         except Exception as exc:
             errors.append(f"{model_id}: {type(exc).__name__}: {exc}")
 
     checked = 0
-    visited_roots = set()
-    for model_id in model_ids:
-        if model_id not in vehicle_roots:
-            continue
-        config_path = output_dir / VEHICLE_XML_REL.as_posix() / f"{model_id}.xml"
-        if not config_path.is_file():
-            errors.append(f"{model_id}: converted vehicle XML is missing: {config_path}")
-            continue
-
-        vehicle_root, canonical_root = vehicle_roots[model_id]
-        references, reference_errors = model_converter.validate_collision_model_client_references(
-            config_path.read_bytes(),
-            vehicle_root,
-            canonical_root,
-            require_local=True,
-            allowed_vehicle_roots=allowed_roots,
-        )
-        errors.extend(f"{model_id}: {detail}" for detail in reference_errors)
-        if not references or not any(record.get("status") == "ok" for record in references):
-            errors.append(f"{model_id}: no valid collisionModelClient reference resolves to a selected vehicle output")
-
     for model_id, (vehicle_root, canonical_root) in vehicle_roots.items():
-        root_key = canonical_root.as_posix().casefold()
-        if root_key in visited_roots:
-            continue
-        visited_roots.add(root_key)
-        collision_model_paths = sorted(
+        try:
+            config_path = _vehicle_config_path(output_dir, model_id)
+            references, reference_errors = model_converter.validate_collision_model_client_references(
+                config_path.read_bytes(),
+                vehicle_root,
+                canonical_root,
+                require_local=True,
+                allowed_vehicle_roots=allowed_roots,
+            )
+            errors.extend(f"{model_id}: {detail}" for detail in reference_errors)
+            if not any(record.get("status") == "ok" for record in references):
+                errors.append(
+                    f"{model_id}: no valid collisionModelClient reference resolves "
+                    "to the selected Extracted-derived output"
+                )
+        except Exception as exc:
+            errors.append(f"{model_id}: {type(exc).__name__}: {exc}")
+
+        collision_models = sorted(
             (
                 path for path in vehicle_root.rglob("*.model")
                 if "collision_client" in {part.casefold() for part in path.parts}
             ),
             key=lambda path: path.as_posix().casefold(),
         )
-        for model_path in collision_model_paths:
+        for model_path in collision_models:
             relative_model = model_path.relative_to(vehicle_root)
             try:
                 model_converter.validate_collision_model_resource_chain(
@@ -279,69 +300,12 @@ def audit_collision_outputs(output_dir: Path, model_ids: list[str]) -> tuple[int
     return checked, errors
 
 
-def _normal_member_name(value: str) -> str:
-    parts = [part for part in value.replace("\\", "/").split("/") if part not in ("", ".")]
-    if parts and parts[0].casefold() == "res":
-        parts = parts[1:]
-    return "/".join(parts)
-
-
-def read_original_ussr_baseline(scripts_pkg: Path) -> tuple[bytes, dict[str, bytes]]:
-    """Read the actual original scripts.pkg list.xml and every USSR component XML."""
-    if not scripts_pkg.is_file():
-        raise FileNotFoundError(f"Не найден оригинальный scripts.pkg: {scripts_pkg}")
-    expected_list = "scripts/item_defs/vehicles/ussr/list.xml"
-    expected_components = "scripts/item_defs/vehicles/ussr/components/"
-    raw_list = None
-    raw_components: dict[str, bytes] = {}
-    with zipfile.ZipFile(scripts_pkg, "r") as archive:
-        for info in archive.infolist():
-            if info.is_dir():
-                continue
-            member = _normal_member_name(info.filename)
-            if member.casefold() == expected_list:
-                raw_list = archive.read(info)
-            elif member.casefold().startswith(expected_components) and "/" not in member[len(expected_components):]:
-                name = PurePosixPath(member).name
-                if PurePosixPath(name).suffix.casefold() == ".xml":
-                    raw_components[name] = archive.read(info)
-    if raw_list is None:
-        raise FileNotFoundError(f"В {scripts_pkg} нет {expected_list}")
-    if not raw_components:
-        raise FileNotFoundError(f"В {scripts_pkg} нет XML в {expected_components}")
-
-    readable_list = xml_converter.unpack_xml_with_namespace_recovery(raw_list)[0]
-    ET.fromstring(readable_list)
-    readable_components = {}
-    for name, payload in raw_components.items():
-        readable = xml_converter.unpack_xml_with_namespace_recovery(payload)[0]
-        ET.fromstring(readable)
-        readable_components[name] = readable
-    return readable_list, readable_components
-
-
 def _direct_entry_names(root: ET.Element) -> set[str]:
     return {
         _local_name(child.tag).casefold()
         for child in list(root)
         if isinstance(child.tag, str)
     }
-
-
-def _catalogue_key_names(root: ET.Element) -> set[str]:
-    result = set()
-    for section_name in ("ids", "shared"):
-        section = root.find(section_name)
-        if section is not None:
-            result.update(
-                f"{section_name}/{_local_name(child.tag).casefold()}"
-                for child in list(section)
-                if isinstance(child.tag, str)
-            )
-    for child in list(root):
-        if isinstance(child.tag, str) and _local_name(child.tag).casefold() not in {"ids", "shared"}:
-            result.add("root/" + _local_name(child.tag).casefold())
-    return result
 
 
 def _duplicate_list_ids(root: ET.Element) -> list[str]:
@@ -352,14 +316,20 @@ def _duplicate_list_ids(root: ET.Element) -> list[str]:
         identifier = (entry.findtext("id") or "").strip()
         if identifier:
             values.append(identifier)
-    return sorted((value for value, count in Counter(values).items() if count > 1), key=str.casefold)
+    return sorted(
+        (value for value in set(values) if values.count(value) > 1),
+        key=str.casefold,
+    )
 
 
 def _tree_digest(root: Path) -> str:
     digest = hashlib.sha256()
     if not root.exists():
         return digest.hexdigest()
-    for path in sorted((p for p in root.rglob("*") if p.is_file()), key=lambda p: p.as_posix().casefold()):
+    for path in sorted(
+        (item for item in root.rglob("*") if item.is_file()),
+        key=lambda item: item.as_posix().casefold(),
+    ):
         digest.update(path.relative_to(root).as_posix().encode("utf-8"))
         digest.update(b"\0")
         digest.update(path.read_bytes())
@@ -367,11 +337,14 @@ def _tree_digest(root: Path) -> str:
     return digest.hexdigest()
 
 
-def validate_merged_component_keys(output_dir: Path, target_components: Path) -> list[str]:
+def validate_merged_component_keys(
+    output_dir: Path, target_components: Path
+) -> list[str]:
     errors = []
     ids_only = {"chassis", "turrets"}
     from modules.pack_engine import CATEGORY_FILES
-    for category_dir in sorted(output_dir.glob("_*"), key=lambda p: p.name.casefold()):
+
+    for category_dir in sorted(output_dir.glob("_*"), key=lambda path: path.name.casefold()):
         if not category_dir.is_dir() or category_dir.name.casefold() == "_lists":
             continue
         category = category_dir.name[1:].casefold()
@@ -379,23 +352,25 @@ def validate_merged_component_keys(output_dir: Path, target_components: Path) ->
             continue
         destination = target_components / CATEGORY_FILES[category]
         if not destination.is_file():
-            errors.append(f"{category}: installed component catalogue is missing: {destination.name}")
+            errors.append(
+                f"{category}: installed Extracted-derived catalogue is missing: {destination.name}"
+            )
             continue
         try:
             target_root = ET.fromstring(destination.read_bytes())
         except ET.ParseError as exc:
             errors.append(f"{destination.name}: cannot parse installed catalogue: {exc}")
             continue
-        if category in ids_only:
-            parent = target_root.find("ids")
-        elif category == "shells":
-            parent = target_root
-        else:
-            parent = target_root.find("shared")
+
+        parent = (
+            target_root.find("ids") if category in ids_only
+            else target_root if category == "shells"
+            else target_root.find("shared")
+        )
         if parent is None:
-            errors.append(f"{destination.name}: required key section is missing")
+            errors.append(f"{destination.name}: required legacy section is missing")
             continue
-        for fragment in sorted(category_dir.glob("*.xml"), key=lambda p: p.name.casefold()):
+        for fragment in sorted(category_dir.glob("*.xml"), key=lambda path: path.name.casefold()):
             try:
                 fragment_root = ET.fromstring(fragment.read_bytes())
             except ET.ParseError as exc:
@@ -403,22 +378,22 @@ def validate_merged_component_keys(output_dir: Path, target_components: Path) ->
                 continue
             for node in list(fragment_root):
                 if isinstance(node.tag, str) and parent.find(node.tag) is None:
-                    errors.append(f"{destination.name}: converted component key {node.tag} was not installed")
+                    errors.append(
+                        f"{destination.name}: converted component key {node.tag} was not installed"
+                    )
     return errors
 
 
-def install_clean_ussr_baseline(
+def install_clean_ussr_output(
     output_dir: Path,
     selected_ids: list[str],
-    old_client_dir: Path,
+    extracted_dir: Path,
     res_mods_version: Path,
 ) -> dict:
-    """Replace only vehicle assets and USSR list/components, then run normal merge."""
-    scripts_pkg = old_client_dir / "res" / "packages" / "scripts.pkg"
-    old_packages_dir = old_client_dir / "res" / "packages"
-    baseline_list, baseline_components = read_original_ussr_baseline(scripts_pkg)
-
-    version_root = res_mods_version
+    """Install a clean Extracted-derived output without reading old client packages."""
+    output_dir = Path(output_dir)
+    extracted_dir = Path(extracted_dir)
+    version_root = Path(res_mods_version)
     target_vehicles = version_root / "vehicles"
     target_ussr = version_root / "scripts" / "item_defs" / "vehicles" / "ussr"
     target_components = target_ussr / "components"
@@ -426,80 +401,60 @@ def install_clean_ussr_baseline(
     techtree_dir = version_root / "gui" / "flash" / "techtree"
     before_techtree = _tree_digest(techtree_dir)
 
-    if not old_packages_dir.is_dir():
-        raise FileNotFoundError(f"Не найдена папка оригинальных пакетов: {old_packages_dir}")
+    if not extracted_dir.is_dir():
+        raise FileNotFoundError(f"Extracted source folder not found: {extracted_dir}")
     version_root.mkdir(parents=True, exist_ok=True)
     target_ussr.mkdir(parents=True, exist_ok=True)
 
-    # These are the only paths the clean phase removes. The neighbouring
-    # gui/flash/techtree directory and other nations are not touched.
     if target_vehicles.exists():
         shutil.rmtree(target_vehicles)
     if target_components.exists():
         shutil.rmtree(target_components)
     target_components.mkdir(parents=True, exist_ok=True)
-    if target_list.exists():
-        target_list.unlink()
+    target_list.unlink(missing_ok=True)
+    for model_id in selected_ids:
+        (target_ussr / f"{model_id}.xml").unlink(missing_ok=True)
 
-    target_list.write_bytes(baseline_list)
-    for name, payload in baseline_components.items():
-        (target_components / name).write_bytes(payload)
+    from modules import pack_engine
 
-    from modules import pack_engine as merge_files
-    previous_settings = {
-        "OLD_CLIENT_DIR": merge_files.OLD_CLIENT_DIR,
-        "OLD_PACKAGES_DIR": merge_files.OLD_PACKAGES_DIR,
-        "RES_MODS_VERSION": merge_files.RES_MODS_VERSION,
-        "OUTPUT_DIR": merge_files.OUTPUT_DIR,
-    }
-    try:
-        merge_files.OLD_CLIENT_DIR = old_client_dir
-        merge_files.OLD_PACKAGES_DIR = old_packages_dir
-        merge_files.RES_MODS_VERSION = version_root
-        merge_files.OUTPUT_DIR = output_dir
-        merge_result = merge_files.run()
-    finally:
-        for setting, value in previous_settings.items():
-            setattr(merge_files, setting, value)
-    if merge_result != 0:
-        raise RuntimeError(f"merge_files.run() завершился с кодом {merge_result}")
+    result = pack_engine.run(
+        output_dir=output_dir,
+        res_mods_version=version_root,
+        extracted_dir=extracted_dir,
+        xml_only=False,
+    )
+    if result != 0:
+        raise RuntimeError(f"pack_engine.run() finished with exit code {result}")
 
     if _tree_digest(techtree_dir) != before_techtree:
-        raise RuntimeError("В процессе clean install изменились файлы gui/flash/techtree")
+        raise RuntimeError("Clean install changed gui/flash/techtree files")
 
+    if not target_list.is_file():
+        raise FileNotFoundError(f"Generated USSR list.xml is missing: {target_list}")
     installed_root = ET.fromstring(target_list.read_bytes())
-    original_root = ET.fromstring(baseline_list)
-    missing_original_entries = sorted(_direct_entry_names(original_root) - _direct_entry_names(installed_root))
-    if missing_original_entries:
-        raise RuntimeError("После merge потеряны оригинальные записи list.xml: " + ", ".join(missing_original_entries))
+    installed_names = _direct_entry_names(installed_root)
+    expected_names = {model_id.casefold() for model_id in selected_ids}
+    if installed_names != expected_names:
+        missing = sorted(expected_names - installed_names)
+        unexpected = sorted(installed_names - expected_names)
+        raise RuntimeError(
+            f"Generated list.xml does not match the selected IDs; "
+            f"missing={missing}, unexpected={unexpected}"
+        )
     duplicate_ids = _duplicate_list_ids(installed_root)
     if duplicate_ids:
-        raise RuntimeError("В установленном USSR list.xml повторяются numeric id: " + ", ".join(duplicate_ids))
-    missing_new_entries = sorted(
-        (model_id for model_id in selected_ids if model_id.casefold() not in _direct_entry_names(installed_root)),
-        key=str.casefold,
-    )
-    if missing_new_entries:
-        raise RuntimeError("Новые машины не попали в USSR list.xml: " + ", ".join(missing_new_entries))
+        raise RuntimeError(
+            "Generated list.xml has duplicate numeric IDs: " + ", ".join(duplicate_ids)
+        )
 
-    component_errors = []
-    for name, original_payload in baseline_components.items():
-        destination = target_components / name
-        if not destination.is_file():
-            component_errors.append(f"потерян оригинальный каталог компонентов {name}")
-            continue
-        original_root = ET.fromstring(original_payload)
-        installed_root = ET.fromstring(destination.read_bytes())
-        missing_keys = sorted(_catalogue_key_names(original_root) - _catalogue_key_names(installed_root))
-        if missing_keys:
-            component_errors.append(f"{name}: потеряны оригинальные ключи {', '.join(missing_keys)}")
-    component_errors.extend(validate_merged_component_keys(output_dir, target_components))
+    component_errors = validate_merged_component_keys(output_dir, target_components)
     if component_errors:
-        raise RuntimeError("Ошибка проверки компонентов: " + "; ".join(component_errors))
+        raise RuntimeError("Extracted-derived component merge failed: " + "; ".join(component_errors))
 
     collision_count, collision_errors = audit_collision_outputs(version_root, selected_ids)
     if collision_errors:
-        raise RuntimeError("После установки найдены ошибки collision: " + "; ".join(collision_errors))
+        raise RuntimeError("Installed Extracted-derived collision resources failed: " + "; ".join(collision_errors))
+
     installed_collision_resources = []
     collision_extensions = {".model", ".visual_processed", ".primitives_processed"}
     for model_id in selected_ids:
@@ -517,13 +472,14 @@ def install_clean_ussr_baseline(
                     installed_collision_resources.append(
                         path.relative_to(version_root).as_posix()
                     )
-
     installed_collision_resources.sort(key=str.casefold)
+
     return {
-        "cleaned_vehicle_dir": str(target_vehicles),
-        "restored_list": str(target_list),
-        "restored_component_catalogues": sorted(baseline_components),
-        "installed_list_entries": len(_direct_entry_names(installed_root)),
+        "installed_list": str(target_list),
+        "installed_component_catalogues": sorted(
+            path.name for path in target_components.glob("*.xml")
+        ),
+        "installed_list_entries": len(installed_names),
         "installed_collision_models_validated": collision_count,
         "installed_collision_resources": installed_collision_resources,
         "tech_tree_unchanged": True,
@@ -534,72 +490,69 @@ def record_external_dependency_warning(report: dict, missing_external: int) -> N
     if missing_external <= 0:
         return
     report.setdefault("warnings", []).append(
-        f"Не найдены внешние DDS/track ресурсы: {missing_external}; "
-        "проверь путь --new-client и наличие соответствующих .pkg. "
-        "Отсутствие этих дополнительных ресурсов не отменяет установку "
-        "проверенных vehicle/collision ресурсов."
+        f"Найдено внешних зависимостей без локальной копии: {missing_external}; "
+        "это предупреждение не отменяет установку."
     )
 
 
 def write_report(report_path: Path, report: dict) -> None:
-    """Write JSON reports for CI and readable .log reports for normal local runs."""
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    json_report = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
-    if report_path.suffix.casefold() != ".log":
-        report_path.write_text(json_report, encoding="utf-8")
-        return
-
-    installation = report.get("installation", {})
-    lines = [
-        "USSR clean-install report",
-        f"Source packages: {report.get('source_packages_dir', '<unknown>')}",
-        f"Selected vehicles ({report.get('selected_vehicles', 0)}): {', '.join(report.get('selected_model_ids', []))}",
-        f"Converted vehicles: {report.get('converted_vehicles', 0)}",
-        f"Failed vehicles: {report.get('failed_vehicles', 0)}",
-        f"Collision models validated: {report.get('collision_models_validated', 0)}",
-        f"Installation: {installation.get('status', 'unknown')}",
-    ]
-    if installation.get("reason"):
-        lines.append(f"Installation reason: {installation['reason']}")
-    for resource in installation.get("installed_collision_resources", []):
-        lines.append(f"INSTALLED_COLLISION_RESOURCE {resource}")
+    lines = ["# USSR Extracted conversion report", ""]
+    lines.append(f"- Selected vehicles: {report.get('selected_vehicles', 0)}")
+    lines.append(f"- Converted vehicles: {report.get('converted_vehicles', 0)}")
+    lines.append(f"- Failed vehicles: {report.get('failed_vehicles', 0)}")
+    lines.append(f"- Collision models validated: {report.get('collision_models_validated', 0)}")
+    lines.append(f"- Installation: {report.get('installation', {}).get('status', 'not_run')}")
+    lines.append("")
+    for resource in report.get("installation", {}).get("installed_collision_resources", []):
+        lines.append(f"- INSTALLED_COLLISION_RESOURCE {resource}")
     for warning in report.get("warnings", []):
-        lines.append(f"WARNING: {warning}")
+        lines.append(f"- WARNING: {warning}")
     for error in report.get("errors", []):
-        lines.append(f"ERROR: {error}")
-    lines.extend(["", "Full report (JSON):", json_report])
+        lines.append(f"- ERROR: {error}")
     report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--validate-only", action="store_true", help="конвертировать и проверить исходники, не изменяя клиент")
-    parser.add_argument("--fixture-source", action="store_true", help="только для CI: использовать ZIP/XML-примеры из репозитория вместо клиента")
-    parser.add_argument("--old-client", type=Path, default=OLD_CLIENT_DIR, help="путь к оригинальному клиенту 0.9.22")
-    parser.add_argument("--new-client", type=Path, default=run_legacy_convert.NEW_CLIENT_DIR, help="путь к новому клиенту")
-    parser.add_argument("--report", type=Path, default=DEFAULT_REPORT_PATH, help="куда записать отчёт (по умолчанию errors/ussr-conversion-report.log)")
+    parser.add_argument(
+        "--validate-only", action="store_true",
+        help="extract and convert source data without installing it",
+    )
+    parser.add_argument(
+        "--fixture-source", action="store_true",
+        help="CI only: populate Extracted from the repository's new-format fixtures",
+    )
+    parser.add_argument(
+        "--install-client", "--old-client", dest="install_client",
+        type=Path, default=INSTALL_CLIENT_DIR,
+        help="installation target containing res_mods/0.9.22.0.1; never read as a source",
+    )
+    parser.add_argument(
+        "--new-client", type=Path, default=DEFAULT_NEW_CLIENT_DIR,
+        help="new client whose packages are used only by the extraction stage",
+    )
+    parser.add_argument(
+        "--report", type=Path, default=DEFAULT_REPORT_PATH,
+        help="where to write the conversion report",
+    )
     args = parser.parse_args()
 
     if args.fixture_source and not args.validate_only:
-        raise SystemExit("--fixture-source разрешён только вместе с --validate-only")
+        raise SystemExit("--fixture-source is allowed only with --validate-only")
 
     source_packages_dir = (
         MODEL_ARCHIVES_DIR if args.fixture_source
         else args.new_client / "res" / "packages"
     )
     if not source_packages_dir.is_dir():
-        raise SystemExit(f"Не найдена папка исходных пакетов: {source_packages_dir}")
-    if args.fixture_source and not XML_SOURCE_ROOT.is_dir():
-        raise SystemExit(f"Не найдены тестовые XML: {XML_SOURCE_ROOT}")
-
-    selected_ids, missing_requested = discover_requested_models(
-        INPUT_CSV,
-        source_packages_dir,
-    )
+        raise SystemExit(f"Source packages directory not found: {source_packages_dir}")
+    selected_ids, missing_requested = discover_requested_models(INPUT_CSV, source_packages_dir)
 
     report = {
         "source_packages_dir": str(source_packages_dir),
-        "source_xml": str(XML_SOURCE_ROOT) if args.fixture_source else None,
+        "source_data_flow": "new-client packages -> Extracted -> Converted -> res_mods",
+        "old_client_role": "installation destination and embedded compatibility knowledge only",
         "selected_vehicles": len(selected_ids),
         "selected_model_ids": selected_ids,
         "missing_requested_models": missing_requested,
@@ -610,40 +563,28 @@ def main() -> int:
         "warnings": [],
         "errors": [],
     }
-    if missing_requested:
-        report["warnings"].append(
-            "Для машин из input.csv не найдены исходные ресурсы в выбранных пакетах: "
-            + ", ".join(missing_requested)
-        )
-        if not args.validate_only:
-            report["errors"].append(
-                "Установка запрещена: отсутствуют ресурсы для машин "
-                + ", ".join(missing_requested)
-            )
 
     if args.fixture_source:
-        with tempfile.TemporaryDirectory(prefix="wot-ussr-clean-fixture-") as temp_name:
-            packages = build_source_package_list(Path(temp_name), selected_ids)
-            new_packages_dir = args.new_client / "res" / "packages"
-            external_packages = sorted(
-                (
-                    path for path in new_packages_dir.rglob("*.pkg")
-                    if path.is_file()
-                ),
-                key=lambda path: path.as_posix().casefold(),
-            ) if new_packages_dir.is_dir() else []
-            convert_result, conversion_report = _run_conversion(
-                packages_dir=MODEL_ARCHIVES_DIR,
-                model_ids=selected_ids,
-                extracted_res_root=XML_SOURCE_ROOT.parent,
-                package_files=packages,
-                external_packages=external_packages,
+        with tempfile.TemporaryDirectory(prefix="wot-extracted-fixture-client-") as temporary:
+            fixture_client = Path(temporary) / "Client"
+            fixture_packages = fixture_client / "res" / "packages"
+            fixture_packages.mkdir(parents=True)
+            for package in build_source_package_list(Path(temporary) / "fixture-work", selected_ids):
+                shutil.copy2(package, fixture_packages / package.name)
+            convert_result, conversion_report = convert_from_extracted(
+                fixture_client,
+                selected_ids,
+                extracted_dir=EXTRACTED_DIR,
+                converted_dir=OUTPUT_DIR,
             )
     else:
-        convert_result, conversion_report = convert_from_installed_packages(
+        convert_result, conversion_report = convert_from_extracted(
             args.new_client,
             selected_ids,
+            extracted_dir=EXTRACTED_DIR,
+            converted_dir=OUTPUT_DIR,
         )
+
     failed_ids = [
         item.get("model_id", "<unknown>")
         for item in conversion_report.get("vehicles", [])
@@ -654,21 +595,26 @@ def main() -> int:
         for item in conversion_report.get("vehicles", [])
     )
     report["failed_vehicles"] = len(failed_ids)
+    report["missing_requested_models"] = (
+        conversion_report.get("summary", {}).get("missing_extracted_sources", [])
+    )
+    report["conversion_summary"] = conversion_report.get("summary", {})
     if convert_result != 0:
-        report["errors"].append(f"run_legacy_convert.main завершился с кодом {convert_result}")
+        report["errors"].append("Extracted extraction or conversion finished with errors")
     if failed_ids:
-        report["errors"].append("Не конвертированы машины: " + ", ".join(failed_ids))
+        report["errors"].append("Vehicles were not converted: " + ", ".join(failed_ids))
     if report["converted_vehicles"] != len(selected_ids):
         report["errors"].append(
-            f"Ожидалось {len(selected_ids)} машин, сконвертировано {report['converted_vehicles']}"
+            f"Expected {len(selected_ids)} converted vehicles, "
+            f"got {report['converted_vehicles']}"
         )
-    output_dir = OUTPUT_DIR
-    collision_count, collision_errors = audit_collision_outputs(output_dir, selected_ids)
+
+    collision_count, collision_errors = audit_collision_outputs(OUTPUT_DIR, selected_ids)
     report["collision_models_validated"] = collision_count
     report["errors"].extend(collision_errors)
     if collision_count == 0:
-        report["errors"].append("Не найдено ни одной проверенной collision-модели")
-    report["conversion_summary"] = conversion_report.get("summary", {})
+        report["errors"].append("No collision models were structurally validated")
+
     report["source_packages_indexed"] = sum(
         1 for path in source_packages_dir.rglob("*")
         if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}
@@ -681,25 +627,25 @@ def main() -> int:
     if args.validate_only:
         report["installation"] = {
             "status": "not_run",
-            "reason": "--validate-only checks conversion output but does not modify res_mods",
+            "reason": "--validate-only checks Extracted-derived output without changing res_mods",
         }
     elif report["errors"]:
         report["installation"] = {
             "status": "skipped",
-            "reason": "conversion or collision validation reported errors",
+            "reason": "extraction, conversion or collision validation reported errors",
         }
     else:
         try:
-            install_result = install_clean_ussr_baseline(
-                output_dir,
+            install_result = install_clean_ussr_output(
+                OUTPUT_DIR,
                 selected_ids,
-                old_client_dir=args.old_client,
-                res_mods_version=args.old_client / "res_mods" / "0.9.22.0.1",
+                extracted_dir=EXTRACTED_DIR,
+                res_mods_version=args.install_client / "res_mods" / "0.9.22.0.1",
             )
             report["installation"] = {"status": "installed", **install_result}
         except Exception as exc:
             detail = f"{type(exc).__name__}: {exc}"
-            report["errors"].append("Установка в res_mods не завершена: " + detail)
+            report["errors"].append("Installation was not completed: " + detail)
             report["installation"] = {"status": "failed", "error": detail}
 
     if args.report is not None:
