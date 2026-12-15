@@ -701,6 +701,18 @@ def _convert_one_vehicle(
                 item.get("bsp2_acceleration", {})
                 for item in vehicle_report.get("havok_conversions", [])
             ]
+            timings["resource_performance_counts"] = vehicle_report.get(
+                "performance_counts", {}
+            )
+            timings["slowest_dds"] = vehicle_report.get(
+                "dds_performance", []
+            )[:5]
+            timings["slowest_models"] = vehicle_report.get(
+                "model_performance", []
+            )[:5]
+            timings["slowest_tracks"] = vehicle_report.get(
+                "track_performance", []
+            )[:5]
             engine_errors = [
                 str(error.get("error") or error.get("reason") or error)
                 for error in vehicle_report.get("errors", [])
@@ -878,7 +890,9 @@ def convert_all(
             )
             print(f"  [TIME] {model_id}: {compact}")
             for key in ("engine_phases_seconds", "vehicle_stages_seconds",
-                        "collision_stages_seconds", "opencl"):
+                        "collision_stages_seconds", "opencl",
+                        "resource_performance_counts", "slowest_dds",
+                        "slowest_models", "slowest_tracks"):
                 detail = timings.get(key)
                 if detail:
                     print(

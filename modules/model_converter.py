@@ -1738,18 +1738,21 @@ def validate_legacy_model_payload(payload: bytes) -> ET.Element:
     return root
 
 
-def repack_legacy_model_payload(payload: bytes) -> bytes:
-    """Pack an accepted model tree as a BigWorld DataSection for the legacy client.
-
-    Source packages may store .model DataSections as readable XML. Writing those
-    bytes unchanged leaves the old client trying to parse XML as a binary model.
-    Decode either form and always emit the packed representation.
-    """
+def _repack_legacy_model_payload_with_root(
+    payload: bytes,
+) -> tuple[bytes, ET.Element]:
+    """Pack and validate a model once, returning its validated normalized tree."""
     root = validate_legacy_model_payload(payload)
     packed = encode_datasection(root)
     normalized = validate_legacy_model_payload(packed)
     if _datasection_signature(root) != _datasection_signature(normalized):
         raise ValueError("model DataSection repack changed a value, type or child")
+    return packed, normalized
+
+
+def repack_legacy_model_payload(payload: bytes) -> bytes:
+    """Pack an accepted model tree as a BigWorld DataSection for the legacy client."""
+    packed, _normalized = _repack_legacy_model_payload_with_root(payload)
     return packed
 
 
@@ -2613,21 +2616,27 @@ def _external_dds_transcode(data: bytes, source_format: str) -> Optional[tuple[b
 
 
 def convert_dds_to_legacy(data: bytes) -> tuple[bytes, Optional[dict]]:
-    """Convert unsupported DDS encodings to a classic DXT1 or DXT5 resource.
+    """Convert unsupported DDS encodings to a classic DXT1 or DXT5 resource."""
+    from time import perf_counter
 
-    DXT1/DXT5 files are copied byte-for-byte. DXT3, ATI1/ATI2 (BC4/BC5),
-    DX10 BC1-BC5 and common uncompressed RGB(A) layouts are decoded and
-    recompressed in pure Python, preserving all mip levels. BC7 mode 6 is also
-    decoded internally. Other exotic formats can use texconv or ImageMagick if
-    either tool is installed next to this script or on PATH.
-    """
+    total_started = perf_counter()
     if dds_is_legacy_supported(data):
         return data, None
+
+    parse_started = perf_counter()
     info = _parse_dds(data)
+    parse_seconds = perf_counter() - parse_started
     source_format = info["format"]
+    decode_seconds = 0.0
+    encode_seconds = 0.0
     try:
+        decode_started = perf_counter()
         _info, mips = _decode_dds_mips(data)
+        decode_seconds = perf_counter() - decode_started
+
+        encode_started = perf_counter()
         converted, target_format = _encode_dds_from_mips(mips)
+        encode_seconds = perf_counter() - encode_started
         if not dds_is_legacy_supported(converted):
             raise DDSConversionError("internal encoder did not produce DXT1/DXT5")
         return converted, {
@@ -2636,11 +2645,24 @@ def convert_dds_to_legacy(data: bytes) -> tuple[bytes, Optional[dict]]:
             "target_format": target_format,
             "mip_levels": len(mips),
             "mipmaps_preserved": True,
+            "parse_seconds": parse_seconds,
+            "decode_seconds": decode_seconds,
+            "encode_seconds": encode_seconds,
+            "total_seconds": perf_counter() - total_started,
         }
     except DDSConversionError as internal_error:
+        external_started = perf_counter()
         external = _external_dds_transcode(data, source_format)
+        external_seconds = perf_counter() - external_started
         if external is not None:
             converted, details = external
+            details.update({
+                "parse_seconds": parse_seconds,
+                "decode_seconds": decode_seconds,
+                "encode_seconds": encode_seconds,
+                "external_seconds": external_seconds,
+                "total_seconds": perf_counter() - total_started,
+            })
             return converted, details
         raise DDSConversionError(
             f"cannot transcode DDS format {source_format}: {internal_error}. "
@@ -3803,6 +3825,7 @@ def find_primitive_source(
 def validate_vehicle_resource_module_completeness(
     source_resources: dict,
     output_vehicle: Path,
+    output_files: Optional[list[Path]] = None,
 ) -> tuple[dict, list[str]]:
     """Require each source model module to export a local model/visual/primitive trio.
 
@@ -3834,8 +3857,12 @@ def validate_vehicle_resource_module_completeness(
 
     errors: list[str] = []
     output_modules: dict[tuple[str, str], set[str]] = {}
-    for path in output_vehicle.rglob("*"):
-        if not path.is_file() or path.suffix.casefold() not in MODEL_RESOURCE_SUFFIXES:
+    candidate_files = (
+        output_files if output_files is not None
+        else [path for path in output_vehicle.rglob("*") if path.is_file()]
+    )
+    for path in candidate_files:
+        if path.suffix.casefold() not in MODEL_RESOURCE_SUFFIXES:
             continue
         rel = PurePosixPath(path.relative_to(output_vehicle).as_posix())
         key = (rel.parent.as_posix().casefold(), rel.stem.casefold())
@@ -4642,6 +4669,9 @@ def write_vehicle(
         },
         "visual_primitive_links": [],
         "vehicle_icons": [],
+        "model_performance": [],
+        "dds_performance": [],
+        "track_performance": [],
     }
 
     # Tank configuration lives outside vehicles/<nation>/<ID>; export it at
@@ -4744,17 +4774,18 @@ def write_vehicle(
     # Then model DataSections. Model roots are validated against old EXE schema;
     # internal visual links must resolve to converted visuals.
     accepted_models: set[str] = set()
+    model_started = perf_counter()
     for key, (rel, payload, source_name) in sorted(resources.items(), key=lambda x: x[1][0].as_posix().casefold()):
         if rel.suffix.casefold() != ".model":
             continue
+        item_started = perf_counter()
         try:
             source_model_encoding = (
                 "packed" if len(payload) >= 4
                 and struct.unpack_from("<I", payload, 0)[0] == BIGWORLD_PACKED_MAGIC
                 else "xml"
             )
-            legacy_model_payload = repack_legacy_model_payload(payload)
-            model_root = validate_legacy_model_payload(legacy_model_payload)
+            legacy_model_payload, model_root = _repack_legacy_model_payload_with_root(payload)
             missing_links = []
             for field in ("nodefullVisual", "nodelessVisual"):
                 link = (model_root.findtext(field) or "").strip()
@@ -4780,15 +4811,30 @@ def write_vehicle(
             })
         except Exception as exc:
             report["omitted"].append({"resource": rel.as_posix(), "reason": f"model not supported by old client: {type(exc).__name__}: {exc}"})
+        finally:
+            report["model_performance"].append({
+                "resource": rel.as_posix(),
+                "seconds": perf_counter() - item_started,
+                "source_bytes": len(payload),
+            })
+    phase_timings["model_conversion_seconds"] = perf_counter() - model_started
+    report["model_performance"].sort(
+        key=lambda item: item["seconds"], reverse=True
+    )
 
     # Some new packages ship a legacy-compatible static track visual and its
     # primitive geometry but omit the trivial same-stem .model wrapper. The old
     # format uses a nodelessVisual wrapper for track/segment.model; synthesize
     # that wrapper only when the new visual + valid primitive geometry exist.
     generated_track_models = []
+    visual_rel_by_key = {
+        rel.as_posix().casefold(): rel
+        for rel, _payload, _src in resources.values()
+        if rel.suffix.casefold() == ".visual_processed"
+    }
+    track_model_started = perf_counter()
     for visual_key in sorted(accepted_visuals):
-        visual_rel = next(rel for rel, _payload, _src in resources.values()
-                          if rel.as_posix().casefold() == visual_key)
+        visual_rel = visual_rel_by_key[visual_key]
         if "track" not in {part.casefold() for part in visual_rel.parts[:-1]}:
             continue
         model_rel = visual_rel.with_suffix(".model")
@@ -4829,11 +4875,19 @@ def write_vehicle(
                 "reason": f"could not build legacy track model wrapper: {type(exc).__name__}: {exc}",
             })
     report["generated_track_segment_models"] = generated_track_models
+    phase_timings["track_model_generation_seconds"] = (
+        perf_counter() - track_model_started
+    )
 
     # Other old-client resource types: track DataSections and legacy DDS textures.
+    resource_conversion_started = perf_counter()
+    track_seconds_total = 0.0
+    dds_seconds_total = 0.0
+    dds_bytes_total = 0
     for key, (rel, payload, source_name) in sorted(resources.items(), key=lambda x: x[1][0].as_posix().casefold()):
         suffix = rel.suffix.casefold()
         if suffix == ".track":
+            item_started = perf_counter()
             try:
                 decode_datasection(payload)
                 dst = output_vehicle.joinpath(*rel.parts)
@@ -4843,12 +4897,25 @@ def write_vehicle(
                 report["converted_track_files"].append(rel.as_posix())
             except Exception as exc:
                 report["omitted"].append({"resource": rel.as_posix(), "reason": f"track DataSection invalid: {exc}"})
+            finally:
+                elapsed = perf_counter() - item_started
+                track_seconds_total += elapsed
+                report["track_performance"].append({
+                    "resource": rel.as_posix(),
+                    "seconds": elapsed,
+                    "source_bytes": len(payload),
+                })
         elif suffix == ".dds":
+            item_started = perf_counter()
+            dds_details = None
+            legacy_payload = None
+            dds_success = False
             try:
                 legacy_payload, dds_details = convert_dds_to_legacy(payload)
                 dst = output_vehicle.joinpath(*rel.parts)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(legacy_payload)
+                dds_success = True
                 if dds_details:
                     report["dds_conversions"].append({
                         "resource": rel.as_posix(), "source": source_name, **dds_details,
@@ -4864,15 +4931,72 @@ def write_vehicle(
                     "resource": rel.as_posix(),
                     "reason": f"DDS conversion to legacy DXT1/DXT5 failed: {type(exc).__name__}: {exc}",
                 })
-        elif suffix in {".vt", ".texformat"}:
-            report["omitted"].append({"resource": rel.as_posix(), "reason": f"{suffix} is a new-only resource type"})
+            finally:
+                elapsed = perf_counter() - item_started
+                dds_seconds_total += elapsed
+                dds_bytes_total += len(payload)
+                report["dds_performance"].append({
+                    "resource": rel.as_posix(),
+                    "seconds": elapsed,
+                    "source_bytes": len(payload),
+                    "output_bytes": len(legacy_payload) if legacy_payload is not None else 0,
+                    "success": dds_success,
+                    "parse_seconds": (
+                        float(dds_details.get("parse_seconds", 0.0))
+                        if isinstance(dds_details, dict) else 0.0
+                    ),
+                    "decode_seconds": (
+                        float(dds_details.get("decode_seconds", 0.0))
+                        if isinstance(dds_details, dict) else 0.0
+                    ),
+                    "encode_seconds": (
+                        float(dds_details.get("encode_seconds", 0.0))
+                        if isinstance(dds_details, dict) else 0.0
+                    ),
+                    "external_seconds": (
+                        float(dds_details.get("external_seconds", 0.0))
+                        if isinstance(dds_details, dict) else 0.0
+                    ),
+                    "source_format": (
+                        str(dds_details.get("source_format", ""))
+                        if isinstance(dds_details, dict)
+                        else payload[84:88].decode("ascii", errors="replace")
+                        if len(payload) >= 88 else "unknown"
+                    ),
+                    "method": (
+                        dds_details.get("method", "copied")
+                        if isinstance(dds_details, dict)
+                        else "copied" if dds_success else "failed"
+                    ),
+                })
+    phase_timings["resource_conversion_loop_seconds"] = (
+        perf_counter() - resource_conversion_started
+    )
+    phase_timings["track_conversion_seconds"] = track_seconds_total
+    phase_timings["dds_conversion_seconds"] = dds_seconds_total
+    report["dds_performance"].sort(
+        key=lambda item: item["seconds"], reverse=True
+    )
+    report["track_performance"].sort(
+        key=lambda item: item["seconds"], reverse=True
+    )
+    report["performance_counts"] = {
+        "source_resources": len(resources),
+        "visual_resources": len(visual_records),
+        "model_resources": len(report["model_performance"]),
+        "track_resources": len(report["track_performance"]),
+        "dds_resources": len(report["dds_performance"]),
+        "dds_source_bytes": dds_bytes_total,
+    }
 
+    phase_started = perf_counter()
     if resource_index is not None:
         copy_external_dependencies(
             group, output_dir, resource_index,
             written_external_dependencies if written_external_dependencies is not None else set(),
             report,
         )
+    phase_timings["external_dependencies_seconds"] = perf_counter() - phase_started
 
     if not report["source_track_files"]:
         report["warnings"].append({
@@ -4894,6 +5018,7 @@ def write_vehicle(
         report["warnings"].append({
             "warning": "no .havok resource under collision_client in the selected new source; no legacy collision files were fabricated"
         })
+    phase_started = perf_counter()
     for rel, payload, source in sorted(havok_files, key=lambda x: x[0].as_posix().casefold()):
         if "collision_client" not in {p.casefold() for p in rel.parts}:
             report["omitted"].append({"resource": rel.as_posix(), "reason": "Havok file is not located under collision_client"})
@@ -4916,6 +5041,7 @@ def write_vehicle(
     # repeatedly raises ModelHitTester.loadBspModel("wrong collision model").
     report["collision_model_client_resources"] = []
     report["collision_model_client_validation_errors"] = []
+    phase_started = perf_counter()
     for config_record in report.get("config_xml_files", []):
         config_relative = PurePosixPath(config_record["resource"])
         config_path = output_dir.joinpath(*config_relative.parts)
@@ -4952,12 +5078,21 @@ def write_vehicle(
                 "resource": config_relative.as_posix(),
                 "error": "collisionModelClient validation failed: " + detail,
             })
+    phase_timings["collision_reference_validation_seconds"] = perf_counter() - phase_started
+
+    # One tree walk supplies visual validation, module completeness, and output audit.
+    output_scan_started = perf_counter()
+    files = [path for path in output_vehicle.rglob("*") if path.is_file()]
+    visual_paths = sorted(
+        (path for path in files if path.suffix.casefold() == ".visual_processed"),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    phase_timings["output_tree_scan_seconds"] = perf_counter() - output_scan_started
 
     # Verify generated / copied native resources and every model -> visual -> primitive link.
     validation_started = perf_counter()
-    validation_errors = []
     primitive_validation_cache: dict[Path, list[PrimitiveSection]] = {}
-    for visual_path in sorted(output_vehicle.rglob("*.visual_processed"), key=lambda p: p.as_posix().casefold()):
+    for visual_path in visual_paths:
         rel = PurePosixPath(visual_path.relative_to(output_vehicle).as_posix())
         try:
             visual_key = rel.as_posix().casefold()
@@ -4981,14 +5116,16 @@ def write_vehicle(
         except Exception as exc:
             validation_errors.append({"visual": rel.as_posix(), "error": f"{type(exc).__name__}: {exc}"})
     report["visual_primitive_validation_errors"] = validation_errors
+    phase_timings["visual_validation_seconds"] = perf_counter() - validation_started
 
     # Ensure no skin/new-only resources leaked into the game resource tree.
-    files = [p for p in output_vehicle.rglob("*") if p.is_file()]
+    audit_started = perf_counter()
     report["output_files"] = len(files)
-    report["output_bytes"] = sum(p.stat().st_size for p in files)
+    report["output_bytes"] = sum(path.stat().st_size for path in files)
     module_summary, module_errors = validate_vehicle_resource_module_completeness(
-        resources, output_vehicle
+        resources, output_vehicle, output_files=files
     )
+    phase_timings["output_module_audit_seconds"] = perf_counter() - audit_started
     report["resource_module_validation"] = module_summary
     for detail in module_errors:
         report["errors"].append({

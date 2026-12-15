@@ -13,6 +13,7 @@ from modules.model_converter import (
     make_collision_model,
     make_collision_visual,
     repack_legacy_model_payload,
+    _repack_legacy_model_payload_with_root,
     visual_geometry_refs,
 )
 
@@ -62,6 +63,25 @@ class BigWorldDataSectionBinaryTests(unittest.TestCase):
         )
         self.assertEqual(_leaf_type(parsed_world_space), 4)
         self.assertEqual(visual_geometry_refs(parsed), {"vertices", "indices"})
+
+    def test_repack_helper_returns_the_validated_packed_tree(self):
+        root = ET.Element("root")
+        ET.SubElement(root, "nodelessVisual").text = (
+            "vehicles/russian/Test/collision_client/Hull"
+        )
+        source = ET.tostring(root, encoding="utf-8")
+
+        packed, normalized = _repack_legacy_model_payload_with_root(source)
+
+        self.assertEqual(packed, repack_legacy_model_payload(source))
+        self.assertEqual(
+            "vehicles/russian/Test/collision_client/Hull",
+            normalized.findtext("nodelessVisual"),
+        )
+        self.assertEqual(
+            normalized.findtext("nodelessVisual"),
+            decode_datasection(packed, preserve_types=True).findtext("nodelessVisual"),
+        )
 
     def test_xml_model_is_repacked_as_a_legacy_bigworld_datasection(self):
         root = ET.Element("root")
