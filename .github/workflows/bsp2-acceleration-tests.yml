@@ -32,7 +32,7 @@ jobs:
           python-version: "3.11"
       - name: Install converter dependencies
         run: python -m pip install -r requirements.txt
-      - name: Test BSP2 acceleration and deterministic CPU fallback
+      - name: Test mandatory PyOpenCL routing and no-CPU-fallback behavior
         run: python -m unittest discover -s tests -p "test_bsp2_acceleration.py" -v
       - name: Test collision builder
         run: python -m unittest discover -s tests -p "test_collision_builder.py" -v
