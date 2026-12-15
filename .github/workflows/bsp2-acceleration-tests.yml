@@ -3,6 +3,11 @@ name: BSP2 acceleration tests
 on:
   push:
     paths:
+      - "modules/conversion.py"
+      - "modules/conversion_engine.py"
+      - "modules/model_converter.py"
+      - "tests/test_conversion_*.py"
+      - "tests/test_reconvert_archives.py"
       - "modules/bsp2_opencl.py"
       - "modules/collision_builder.py"
       - "tests/test_bsp2_acceleration.py"
@@ -36,3 +41,7 @@ jobs:
         run: python -m unittest discover -s tests -p "test_bsp2_acceleration.py" -v
       - name: Test collision builder
         run: python -m unittest discover -s tests -p "test_collision_builder.py" -v
+      - name: Test vehicle conversion workers and archive handling
+        run: python -m unittest discover -s tests -p "test_conversion_*.py" -v
+      - name: Test XML reconversion archive preservation
+        run: python -m unittest discover -s tests -p "test_reconvert_archives.py" -v
