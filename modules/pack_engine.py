@@ -48,7 +48,6 @@ EXTRACTED_DIR = config.EXTRACTED_DIR
 CONTOUR_HOOK_NAME = "mod_contour_png_fallback.pyc"
 
 VEHICLE_XML_ROOT = Path("scripts") / "item_defs" / "vehicles"
-PLAYER_EMBLEMS_MEMBER = "scripts/item_defs/vehicles/common/player_emblems.xml"
 LOCALIZATION_RE = re.compile(r"#([A-Za-z0-9_.-]+):([^\s<>\"']+)")
 
 # Export folder -> old client's catalogue filename.
@@ -1089,12 +1088,13 @@ def _installed_vehicle_refs(res_mods_version: Path, logger=None) -> set[tuple[st
     return installed
 
 
-def _filter_player_emblems_vehicle_refs(
+def _filter_catalogue_vehicle_refs(
     payload: bytes,
     installed_vehicles: set[tuple[str, str]],
-    description: str = PLAYER_EMBLEMS_MEMBER,
+    description: str,
+    default_nation: Optional[str] = None,
 ) -> tuple[bytes, int, int]:
-    """Remove player-emblem groups that allow only vehicles absent from list.xml."""
+    """Remove allow/deny references that are absent from generated national lists."""
     root = _parse_xml(payload, description)
     available = {
         (nation.casefold(), vehicle.casefold())
@@ -1106,123 +1106,153 @@ def _filter_player_emblems_vehicle_refs(
         for child in list(parent)
         if isinstance(child.tag, str)
     }
-    groups = [
-        node for node in root.iter()
-        if isinstance(node.tag, str)
-        and re.fullmatch(r"group\d+", _local_name(node.tag), flags=re.IGNORECASE)
-    ]
-    grouped_allow_ids = {
-        id(node)
-        for group in groups
-        for node in group.iter()
-        if node is not group and isinstance(node.tag, str)
-        and _local_name(node.tag).casefold() == "allow"
-    }
+    allow_groups: dict[ET.Element, dict[str, int]] = {}
     removed_refs = 0
-    removed_groups = 0
 
-    def filter_allow(node: ET.Element) -> int:
-        nonlocal removed_refs
+    for node in list(root.iter()):
+        if not isinstance(node.tag, str):
+            continue
+        kind = _local_name(node.tag).casefold()
+        if kind not in {"allow", "deny"}:
+            continue
+
+        tokens = (node.text or "").split()
+        if kind == "allow" and tokens:
+            group = parent_map.get(node)
+            if group is not None and group is not root:
+                state = allow_groups.setdefault(group, {"original": 0, "kept": 0})
+                state["original"] += len(tokens)
+
         kept: list[str] = []
-        for token in (node.text or "").split():
+        for token in tokens:
             nation, separator, vehicle = token.partition(":")
+            if not separator:
+                nation, vehicle = default_nation or "", token
             if (
-                separator
-                and nation
+                nation
                 and vehicle
                 and (nation.casefold(), vehicle.casefold()) in available
             ):
                 kept.append(token)
             else:
                 removed_refs += 1
-        if kept:
-            node.text = " ".join(kept)
-            return len(kept)
-        parent = parent_map.get(node)
-        if parent is not None and node in list(parent):
-            parent.remove(node)
-        return 0
 
-    for group in groups:
-        allow_nodes = [
-            node for node in group.iter()
-            if node is not group and isinstance(node.tag, str)
-            and _local_name(node.tag).casefold() == "allow"
-        ]
-        if not allow_nodes:
-            continue
-        kept_count = sum(filter_allow(node) for node in allow_nodes)
-        if kept_count == 0:
+        if tokens:
+            node.text = " ".join(kept)
+        if kind == "allow" and tokens:
+            group = parent_map.get(node)
+            if group in allow_groups:
+                allow_groups[group]["kept"] += len(kept)
+
+    removed_groups = 0
+    for group, state in allow_groups.items():
+        if state["original"] and not state["kept"]:
             parent = parent_map.get(group)
             if parent is not None and group in list(parent):
                 parent.remove(group)
                 removed_groups += 1
-
-    # Be defensive about valid <allow> nodes outside a numbered group.
-    for node in list(root.iter()):
-        if (
-            isinstance(node.tag, str)
-            and _local_name(node.tag).casefold() == "allow"
-            and id(node) not in grouped_allow_ids
-        ):
-            filter_allow(node)
 
     if not removed_refs and not removed_groups:
         return payload, 0, 0
     return _serialize_xml(root), removed_refs, removed_groups
 
 
-def _install_filtered_player_emblems(
+def _install_filtered_vehicle_catalogues(
     res_mods_version: Path,
-    legacy_client_path: Optional[Path] = None,
+    extracted_dir: Path,
+    legacy_schema,
     logger=None,
-) -> tuple[str, int, int]:
-    """Install the target 0.9.22 emblem rules filtered to the generated vehicle lists."""
-    client_root = Path(
-        legacy_client_path if legacy_client_path is not None else config.LEGACY_CLIENT_PATH
-    )
-    scripts_package = client_root / "res" / "packages" / "scripts.pkg"
-    if not scripts_package.is_file():
-        message = f"skipped: target scripts.pkg not found ({scripts_package})"
-        if logger:
-            logger.warning("PLAYER_EMBLEMS_SKIP reason=%s", message)
-        return message, 0, 0
+) -> tuple[int, int, int, int]:
+    """Install legacy-compatible customization catalogues materialized in Extracted."""
+    from modules import xml_converter
 
-    with zipfile.ZipFile(scripts_package, "r") as archive:
-        members = {
-            name.casefold(): name
-            for name in archive.namelist()
-        }
-        member = members.get(PLAYER_EMBLEMS_MEMBER.casefold())
-        if member is None:
-            raise FileNotFoundError(
-                f"{PLAYER_EMBLEMS_MEMBER} not found in {scripts_package}"
-            )
-        source_payload = archive.read(member)
+    source_root = Path(extracted_dir) / "_catalogues"
+    if not source_root.is_dir():
+        raise FileNotFoundError(
+            f"Extracted shared catalogue directory not found: {source_root}"
+        )
 
     installed_vehicles = _installed_vehicle_refs(res_mods_version, logger=logger)
-    filtered_payload, removed_refs, removed_groups = (
-        _filter_player_emblems_vehicle_refs(
-            source_payload, installed_vehicles, description=f"{scripts_package}:{member}"
-        )
-    )
-    destination = (
-        Path(res_mods_version) / VEHICLE_XML_ROOT / "common" / "player_emblems.xml"
-    )
-    previous = destination.read_bytes() if destination.is_file() else None
-    if previous == filtered_payload:
-        status = "unchanged"
-    else:
-        _atomic_write(destination, filtered_payload)
-        status = "updated" if previous is not None else "created"
+    if not installed_vehicles:
+        raise ValueError("generated national list.xml files contain no installed vehicles")
 
-    if logger:
-        logger.info(
-            "PLAYER_EMBLEMS_INSTALL status=%s source=%s target=%s "
-            "removed_vehicle_refs=%d removed_groups=%d",
-            status, scripts_package, destination, removed_refs, removed_groups,
+    nations = sorted(
+        {nation for nation, _vehicle in installed_vehicles},
+        key=str.casefold,
+    )
+    expected_members = [
+        "scripts/item_defs/vehicles/common/customization.xml",
+        "scripts/item_defs/vehicles/common/player_emblems.xml",
+    ]
+    expected_members.extend(
+        f"scripts/item_defs/vehicles/{nation}/customization.xml"
+        for nation in nations
+    )
+
+    missing = [
+        member for member in expected_members
+        if not source_root.joinpath(*PurePosixPath(member).parts).is_file()
+    ]
+    if missing:
+        raise FileNotFoundError(
+            "required source catalogues are missing from Extracted/_catalogues: "
+            + ", ".join(missing)
         )
-    return status, removed_refs, removed_groups
+
+    created = updated = unchanged = removed_refs = removed_groups = 0
+    for member in expected_members:
+        relative = PurePosixPath(member)
+        source = source_root.joinpath(*relative.parts)
+        source_payload = source.read_bytes()
+
+        transformed = xml_converter.transform_vehicle_xml(
+            source_payload, legacy_schema, member.as_posix()
+        )
+        validation = xml_converter.validate_legacy_xml(
+            transformed.xml_bytes, legacy_schema, member.as_posix()
+        )
+        if not validation.get("valid"):
+            raise ValueError(
+                f"legacy catalogue validation failed for {member}: {validation}"
+            )
+
+        default_nation = None
+        if len(relative.parts) >= 5 and relative.parts[-2].casefold() != "common":
+            default_nation = relative.parts[-2]
+
+        filtered_payload, refs_removed, groups_removed = (
+            _filter_catalogue_vehicle_refs(
+                transformed.xml_bytes,
+                installed_vehicles,
+                description=member,
+                default_nation=default_nation,
+            )
+        )
+        destination = Path(res_mods_version).joinpath(*relative.parts)
+        previous = destination.read_bytes() if destination.is_file() else None
+        if previous == filtered_payload:
+            unchanged += 1
+            status = "unchanged"
+        else:
+            _atomic_write(destination, filtered_payload)
+            if previous is None:
+                created += 1
+                status = "created"
+            else:
+                updated += 1
+                status = "updated"
+
+        removed_refs += refs_removed
+        removed_groups += groups_removed
+        if logger:
+            logger.info(
+                "VEHICLE_CATALOGUE_INSTALL status=%s source=%s target=%s "
+                "removed_vehicle_refs=%d removed_groups=%d",
+                status, source, destination, refs_removed, groups_removed,
+            )
+
+    return created, updated, unchanged, removed_refs, removed_groups
+
 
 def _merge_vehicle_mos(output_dir: Path, res_mods_version: Path,
                        translations_by_vehicle: dict[str, dict[str, str]],
@@ -1681,9 +1711,8 @@ def run(
     else:
         print(f"[WARN] no per-vehicle list fragments found: {lists_dir}")
 
-    # Other customization catalogues retain target-client defaults.
-    # player_emblems.xml is installed separately below and filtered against the
-    # actual generated national vehicle lists.
+    # Customization catalogues are sourced only from Extracted/_catalogues.
+    # The installed legacy client's scripts.pkg is never read during packaging.
 
     # Install all converted vehicle assets before reporting the merge result.
     try:
@@ -1710,19 +1739,26 @@ def run(
         )
 
         try:
-            emblems_status, emblems_removed_refs, emblems_removed_groups = (
-                _install_filtered_player_emblems(RES_MODS_VERSION, logger=logger)
+            (
+                catalogues_created,
+                catalogues_updated,
+                catalogues_unchanged,
+                catalogues_removed_refs,
+                catalogues_removed_groups,
+            ) = _install_filtered_vehicle_catalogues(
+                RES_MODS_VERSION, EXTRACTED_DIR, component_schema, logger=logger
             )
             print(
-                f"[PLAYER EMBLEMS] {emblems_status}; "
-                f"удалено ссылок на отсутствующую технику={emblems_removed_refs}; "
-                f"удалено групп={emblems_removed_groups}"
+                f"[VEHICLE CATALOGUES] created={catalogues_created}; "
+                f"updated={catalogues_updated}; unchanged={catalogues_unchanged}; "
+                f"removed_vehicle_refs={catalogues_removed_refs}; "
+                f"removed_groups={catalogues_removed_groups}"
             )
         except Exception as exc:
             failures += 1
-            logger.exception("PLAYER_EMBLEMS_INSTALL_FAILED")
+            logger.exception("VEHICLE_CATALOGUES_INSTALL_FAILED")
             print(
-                f"[ERROR] player_emblems.xml: {type(exc).__name__}: {exc}",
+                f"[ERROR] vehicle catalogues: {type(exc).__name__}: {exc}",
                 file=sys.stderr,
             )
 
