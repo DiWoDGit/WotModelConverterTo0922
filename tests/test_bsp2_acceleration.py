@@ -13,6 +13,7 @@ class _OpenCLTestDouble:
 
     def __init__(self, triangles):
         self.triangles = triangles
+        self.last_planes = []
 
     @staticmethod
     def _classification(triangle, plane, tolerance):
@@ -31,6 +32,7 @@ class _OpenCLTestDouble:
         return 2
 
     def classify(self, indices, planes, tolerance):
+        self.last_planes = list(planes)
         result = []
         for plane in planes:
             counts = [0, 0, 0, 0]
@@ -51,7 +53,9 @@ class _OpenCLTestDouble:
             result.append(tuple(counts))
         return result
 
-    def split(self, indices, plane, tolerance):
+    def split(self, indices, candidate_index):
+        plane = self.last_planes[candidate_index]
+        tolerance = collision_builder.legacy.BSP2_PLANE_TOLERANCE
         front = []
         back = []
         on = []
