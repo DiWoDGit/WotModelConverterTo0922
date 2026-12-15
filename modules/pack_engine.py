@@ -1183,7 +1183,7 @@ def _install_filtered_vehicle_catalogues(
     expected_members = [
         f"scripts/item_defs/vehicles/{nation}/customization.xml"
         for nation in nations
-    )
+    ]
 
     missing = [
         member for member in expected_members
