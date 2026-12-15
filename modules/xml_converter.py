@@ -612,6 +612,20 @@ def _component_kind_is_ids_only(kind: str) -> bool:
     return kind.rsplit("/", 1)[-1].casefold() in {"chassis.xml", "turrets.xml"}
 
 
+def _restore_required_gun_armor(record: ET.Element, schema: LegacySchema,
+                                stats: Optional[dict] = None) -> bool:
+    """Restore the minimum legacy armor record required by new shared guns."""
+    armor = record.find("armor")
+    if armor is None:
+        armor = ET.SubElement(record, "armor")
+    if armor.find("gun") is not None:
+        return False
+    ET.SubElement(armor, "gun").text = schema.legacy_defaults.get("gun_armor", "10")
+    if stats is not None:
+        stats["restored_required_fields"]["armor/gun <- embedded legacy default"] += 1
+    return True
+
+
 def _restore_component_required_fields(root: ET.Element, kind: str, schema: LegacySchema,
                                        stats: dict, nation: str) -> None:
     """Restore only required legacy fields with generic, data-driven defaults.
@@ -624,6 +638,9 @@ def _restore_component_required_fields(root: ET.Element, kind: str, schema: Lega
     if not kind.startswith("components/") or _component_kind_is_ids_only(kind):
         return
     records = _component_records_from_root(root, kind)
+    if kind.casefold() == "components/guns.xml":
+        for record in records:
+            _restore_required_gun_armor(record, schema, stats)
     required_paths = schema.component_required_paths.get(kind, set())
     for record in records:
         record_base = ("root", "*") if _component_kind_is_shells(kind) else ("root", "*", "*")
@@ -2612,7 +2629,11 @@ def transform_component_definition(node: ET.Element, category: str, nation: str,
     # Component fragments inside Converted/VehicleRes are already converted.
     # Packaging may encounter them again; preserve an already-valid legacy
     # definition instead of applying the new-to-legacy filter a second time.
-    if validate_legacy_xml(source_payload, schema, source_path).get("valid"):
+    # New shared guns also need the legacy armor subsection even when every
+    # other field already matches the old XML schema.
+    already_legacy_valid = validate_legacy_xml(source_payload, schema, source_path).get("valid")
+    missing_gun_armor = kind.casefold() == "components/guns.xml" and node.find("armor/gun") is None
+    if already_legacy_valid and not missing_gun_armor:
         return deepcopy(node)
 
     transformed = transform_vehicle_xml(source_payload, schema, source_path)

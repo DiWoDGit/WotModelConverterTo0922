@@ -2,10 +2,16 @@ import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from modules.component_validation import validate_vehicle_component_references
+from modules.xml_converter import (
+    _make_stats,
+    _restore_component_required_fields,
+    load_embedded_legacy_schema,
+)
 
 
 class ComponentValidationTests(unittest.TestCase):
@@ -43,6 +49,38 @@ class ComponentValidationTests(unittest.TestCase):
             "components/guns.xml": b"<root><shared><Gun_A><caliber>100</caliber></Gun_A></shared></root>",
         }
         validate_vehicle_component_references(vehicle, components)
+
+    def test_new_shared_gun_gets_minimum_legacy_armor(self):
+        schema = load_embedded_legacy_schema()
+        root = ET.fromstring(
+            "<root><shared><Gun_New><effects>shot_main_mb</effects></Gun_New></shared></root>"
+        )
+        stats = _make_stats()
+
+        _restore_component_required_fields(root, "components/guns.xml", schema, stats, "ussr")
+
+        self.assertEqual(
+            root.findtext("./shared/Gun_New/armor/gun"),
+            schema.legacy_defaults.get("gun_armor", "10"),
+        )
+        self.assertEqual(
+            stats["restored_required_fields"]["armor/gun <- embedded legacy default"],
+            1,
+        )
+
+    def test_existing_shared_gun_armor_is_preserved(self):
+        schema = load_embedded_legacy_schema()
+        root = ET.fromstring(
+            "<root><shared><Gun_New><armor><gun>30</gun></armor></Gun_New></shared></root>"
+        )
+        stats = _make_stats()
+
+        _restore_component_required_fields(root, "components/guns.xml", schema, stats, "ussr")
+
+        self.assertEqual(root.findtext("./shared/Gun_New/armor/gun"), "30")
+        self.assertEqual(stats["restored_required_fields"].get(
+            "armor/gun <- embedded legacy default", 0
+        ), 0)
 
     def test_shared_chassis_is_rejected(self):
         vehicle = b"<root><chassis><Chassis_A>shared</Chassis_A></chassis></root>"
