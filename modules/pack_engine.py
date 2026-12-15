@@ -1160,12 +1160,9 @@ def _filter_catalogue_vehicle_refs(
 def _install_filtered_vehicle_catalogues(
     res_mods_version: Path,
     extracted_dir: Path,
-    legacy_schema,
     logger=None,
 ) -> tuple[int, int, int, int, int]:
-    """Install legacy-compatible customization catalogues materialized in Extracted."""
-    from modules import xml_converter
-
+    """Install Extracted national customization XML after filtering unavailable vehicle references."""
     source_root = Path(extracted_dir) / "_catalogues"
     if not source_root.is_dir():
         raise FileNotFoundError(
@@ -1201,24 +1198,13 @@ def _install_filtered_vehicle_catalogues(
         source = source_root.joinpath(*relative.parts)
         source_payload = source.read_bytes()
 
-        transformed = xml_converter.transform_vehicle_xml(
-            source_payload, legacy_schema, relative.as_posix()
-        )
-        validation = xml_converter.validate_legacy_xml(
-            transformed.xml_bytes, legacy_schema, relative.as_posix()
-        )
-        if not validation.get("valid"):
-            raise ValueError(
-                f"legacy catalogue validation failed for {member}: {validation}"
-            )
-
         default_nation = None
         if len(relative.parts) >= 5 and relative.parts[-2].casefold() != "common":
             default_nation = relative.parts[-2]
 
         filtered_payload, refs_removed, groups_removed = (
             _filter_catalogue_vehicle_refs(
-                transformed.xml_bytes,
+                source_payload,
                 installed_vehicles,
                 description=member,
                 default_nation=default_nation,
@@ -1742,7 +1728,7 @@ def run(
                 catalogues_removed_refs,
                 catalogues_removed_groups,
             ) = _install_filtered_vehicle_catalogues(
-                RES_MODS_VERSION, EXTRACTED_DIR, component_schema, logger=logger
+                RES_MODS_VERSION, EXTRACTED_DIR, logger=logger
             )
             print(
                 f"[VEHICLE CATALOGUES] created={catalogues_created}; "
