@@ -372,7 +372,7 @@ class ConvertedPackagingTests(unittest.TestCase):
             translations = SourceMOIndex(captured["extracted_dir"]).get(
                 "vehicle", "R155_Object_277"
             )
-            self.assertEqual(translations.get("Vehicle name"), "Edited vehicle name")
+            self.assertEqual(translations.get("Vehicle name"), "Edited extracted name")
 
 
 if __name__ == "__main__":
