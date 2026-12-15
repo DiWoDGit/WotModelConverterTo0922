@@ -325,7 +325,7 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
     section_start = graph.data.start + sections["offset"]
     output_vertices = []
     vertex_ids = {}
-    triangles = []
+    triangle_vertex_indices = []
     primitive_record_count = 0
     custom_primitive_count = 0
     dead_primitive_count = 0
@@ -410,10 +410,10 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
                 custom_primitive_count += 1
                 continue
             a, b, c = (store_vertex(decode_vertex(index)) for index in record[:3])
-            triangles.append((output_vertices[a], output_vertices[b], output_vertices[c]))
+            triangle_vertex_indices.append((a, b, c))
             if record[2] != record[3]:
                 d = store_vertex(decode_vertex(record[3]))
-                triangles.append((output_vertices[a], output_vertices[c], output_vertices[d]))
+                triangle_vertex_indices.append((a, c, d))
 
     if custom_primitive_count:
         raise ValueError(
@@ -421,7 +421,8 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
             % custom_primitive_count
         )
     return {
-        "triangles": triangles,
+        "vertices": output_vertices,
+        "triangle_vertex_indices": triangle_vertex_indices,
         "sections": sections["count"],
         "primitive_records": primitive_record_count,
         "custom_primitives": custom_primitive_count,
@@ -568,8 +569,14 @@ def _body_triangles(graph, body, compressed_cache, convex_by_vertices):
             for data_id in _shape_data_refs(shape, graph):
                 if data_id not in compressed_cache:
                     compressed_cache[data_id] = _decode_compressed_mesh_data(graph, data_id)
-                for triangle in compressed_cache[data_id]["triangles"]:
-                    output.append(tuple(_transform_point(world, point) for point in triangle))
+                mesh = compressed_cache[data_id]
+                transformed_vertices = tuple(
+                    _transform_point(world, point) for point in mesh["vertices"]
+                )
+                output.extend(
+                    tuple(transformed_vertices[index] for index in face)
+                    for face in mesh["triangle_vertex_indices"]
+                )
         elif shape_type in ("hknpConvexShape", "hknpTriangleShape"):
             entries = shape.get("entries") or [shape.get("first_entry", {})]
             if not entries:
@@ -598,9 +605,13 @@ def _body_triangles(graph, body, compressed_cache, convex_by_vertices):
                         "Havok %s references convex vertices that were not decoded"
                         % shape_type
                     )
-                for face in piece.triangles:
-                    points = tuple(piece.vertices[index] for index in face)
-                    output.append(tuple(_transform_point(world, point) for point in points))
+                transformed_vertices = tuple(
+                    _transform_point(world, point) for point in piece.vertices
+                )
+                output.extend(
+                    tuple(transformed_vertices[index] for index in face)
+                    for face in piece.triangles
+                )
         elif shape_type == "hknpCompoundShape":
             # Compound nodes only describe instance transforms; their child
             # shapes are already expanded into shape_graph by the Havok reader.
@@ -1291,7 +1302,7 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
         "compressed_mesh_sections": sum(value["sections"] for value in compressed_cache.values()),
         "compressed_mesh_primitive_records": sum(value["primitive_records"] for value in compressed_cache.values()),
         "compressed_mesh_triangles": len(triangles),
-        "decoded_compressed_mesh_triangles": sum(len(value["triangles"]) for value in compressed_cache.values()),
+        "decoded_compressed_mesh_triangles": sum(len(value["triangle_vertex_indices"]) for value in compressed_cache.values()),
         "compressed_mesh_decode_errors": [],
         "compressed_mesh_custom_primitives_not_emitted": sum(value["custom_primitives"] for value in compressed_cache.values()),
         "compressed_mesh_dead_primitives_not_emitted": sum(value["dead_primitives"] for value in compressed_cache.values()),
