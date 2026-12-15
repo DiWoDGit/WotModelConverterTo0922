@@ -77,6 +77,15 @@ class _OpenCLTestDouble:
 
 class BSP2AccelerationTests(unittest.TestCase):
 
+    def test_single_candidate_kernel_keeps_split_classifications_on_device(self):
+        kernel = bsp2_opencl._KERNEL_SOURCE
+        self.assertIn("__global uchar *classifications", kernel)
+        self.assertIn("candidate_index * index_count + item", kernel)
+        self.assertIn("__local uint partial", kernel)
+        self.assertIn("barrier(CLK_LOCAL_MEM_FENCE)", kernel)
+        self.assertNotIn("atomic_inc", kernel)
+        self.assertNotIn("split_selected_plane", kernel)
+
     def test_bsp2_tree_routes_candidate_and_final_split_to_opencl_backend(self):
         triangles = []
         for z in (-11, -9, -7, -5, -3, -1, 1, 3, 5, 7, 9, 11):
