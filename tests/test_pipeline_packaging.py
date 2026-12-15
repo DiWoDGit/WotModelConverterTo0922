@@ -252,9 +252,9 @@ class ConvertedPackagingTests(unittest.TestCase):
             vehicle_source = extracted / "R155_Object_277"
             vehicle_source.mkdir(parents=True)
             (vehicle_source / "text.po").write_text(
-                'msgctxt "vehicle"\\n'
-                'msgid "Vehicle name"\\n'
-                'msgstr "From Extracted"\\n',
+                'msgctxt "vehicle"\n'
+                'msgid "Vehicle name"\n'
+                'msgstr "From Extracted"\n',
                 encoding="utf-8",
             )
             # Stock client package values are deliberately different. They are
@@ -264,7 +264,7 @@ class ConvertedPackagingTests(unittest.TestCase):
             with zipfile.ZipFile(stock_packages / "scripts.pkg", "w") as archive:
                 archive.writestr(
                     "scripts/item_defs/vehicles/ussr/R155_Object_277.po",
-                    'msgctxt "vehicle"\\nmsgid "Vehicle name"\\nmsgstr "Stock value"\\n',
+                    'msgctxt "vehicle"\nmsgid "Vehicle name"\nmsgstr "Stock value"\n',
                 )
 
             translations = SourceMOIndex(extracted).get(
