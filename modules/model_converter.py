@@ -4912,10 +4912,10 @@ def write_vehicle(
             dds_success = False
             try:
                 legacy_payload, dds_details = convert_dds_to_legacy(payload)
-                dds_success = True
                 dst = output_vehicle.joinpath(*rel.parts)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(legacy_payload)
+                dds_success = True
                 if dds_details:
                     report["dds_conversions"].append({
                         "resource": rel.as_posix(), "source": source_name, **dds_details,
