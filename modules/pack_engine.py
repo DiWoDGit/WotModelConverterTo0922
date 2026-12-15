@@ -1177,14 +1177,16 @@ def _restore_vehicle_gun_resources(config_root: ET.Element,
             # list, not just against the shared guns catalogue. Restore only
             # explicitly referenced guns that also exist in the same legacy
             # turret; never guess across turrets or vehicles.
-            unlock_targets = {
-                (unlock.text or "").strip()
-                for gun in current_guns
-                for unlocks in [_find_direct(gun, "unlocks")]
-                if unlocks is not None
-                for unlock in list(unlocks)
-                if unlock.tag.casefold() == "gun" and (unlock.text or "").strip()
-            }
+            unlock_targets: set[str] = set()
+            for gun in current_guns:
+                unlocks = _find_direct(gun, "unlocks")
+                if unlocks is None:
+                    continue
+                for unlock in list(unlocks):
+                    if unlock.tag.casefold() == "gun":
+                        target_name = (unlock.text or "").strip()
+                        if target_name:
+                            unlock_targets.add(target_name)
             for target_name in sorted(unlock_targets, key=str.casefold):
                 if _find_direct(current_guns_section, target_name) is not None:
                     continue
