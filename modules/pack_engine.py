@@ -1181,10 +1181,6 @@ def _install_filtered_vehicle_catalogues(
         key=str.casefold,
     )
     expected_members = [
-        "scripts/item_defs/vehicles/common/customization.xml",
-        "scripts/item_defs/vehicles/common/player_emblems.xml",
-    ]
-    expected_members.extend(
         f"scripts/item_defs/vehicles/{nation}/customization.xml"
         for nation in nations
     )
