@@ -17,8 +17,17 @@ jobs:
   source-archive:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout Python sources only
         uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.py
+            /modules/*.py
+            /ASSET EDITOR/*.py
+            /SPECIAL/*.py
+            /hook/*.py
+            /tests/*.py
       - name: Build Python source archive
         run: |
           python - <<'PY'
