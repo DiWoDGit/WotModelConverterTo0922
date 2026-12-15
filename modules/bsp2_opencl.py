@@ -369,18 +369,18 @@ def create_classifier(triangles, leaf_size=10):
             "WOT_BSP2_BACKEND must be 'opencl'. CPU backend/fallback is disabled."
         )
 
-    runtime = _get_runtime()
-    classifier = OpenCLTriangleClassifier(runtime, triangles)
     _LAST_BACKEND_INFO.update({
         "backend": "opencl",
-        "device": runtime["device_name"],
+        "device": "",
         "opencl_nodes": 0,
         "opencl_split_nodes": 0,
         "triangle_upload_seconds": 0.0,
         "candidate_classification_seconds": 0.0,
         "selected_split_seconds": 0.0,
     })
-    return classifier
+    runtime = _get_runtime()
+    _LAST_BACKEND_INFO["device"] = runtime["device_name"]
+    return OpenCLTriangleClassifier(runtime, triangles)
 
 
 
