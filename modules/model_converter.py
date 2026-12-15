@@ -4909,8 +4909,10 @@ def write_vehicle(
             item_started = perf_counter()
             dds_details = None
             legacy_payload = None
+            dds_success = False
             try:
                 legacy_payload, dds_details = convert_dds_to_legacy(payload)
+                dds_success = True
                 dst = output_vehicle.joinpath(*rel.parts)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(legacy_payload)
@@ -4938,6 +4940,23 @@ def write_vehicle(
                     "seconds": elapsed,
                     "source_bytes": len(payload),
                     "output_bytes": len(legacy_payload) if legacy_payload is not None else 0,
+                    "success": dds_success,
+                    "parse_seconds": (
+                        float(dds_details.get("parse_seconds", 0.0))
+                        if isinstance(dds_details, dict) else 0.0
+                    ),
+                    "decode_seconds": (
+                        float(dds_details.get("decode_seconds", 0.0))
+                        if isinstance(dds_details, dict) else 0.0
+                    ),
+                    "encode_seconds": (
+                        float(dds_details.get("encode_seconds", 0.0))
+                        if isinstance(dds_details, dict) else 0.0
+                    ),
+                    "external_seconds": (
+                        float(dds_details.get("external_seconds", 0.0))
+                        if isinstance(dds_details, dict) else 0.0
+                    ),
                     "source_format": (
                         str(dds_details.get("source_format", ""))
                         if isinstance(dds_details, dict)
@@ -4946,7 +4965,8 @@ def write_vehicle(
                     ),
                     "method": (
                         dds_details.get("method", "copied")
-                        if isinstance(dds_details, dict) else "copied"
+                        if isinstance(dds_details, dict)
+                        else "copied" if dds_success else "failed"
                     ),
                 })
     phase_timings["resource_conversion_loop_seconds"] = (
