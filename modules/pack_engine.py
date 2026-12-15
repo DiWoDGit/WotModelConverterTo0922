@@ -1088,6 +1088,72 @@ def _enrich_chassis_turret_records(records: list[dict], output_dir: Path,
     return configs
 
 
+def _restore_vehicle_gun_resources(config_root: ET.Element,
+                                   legacy_root: ET.Element) -> int:
+    """Restore per-vehicle gun model/collision paths from the matching legacy turret.
+
+    Gun model paths are vehicle/turret-specific in 0.9.22 and are not present in
+    the shared gun catalogue. New client versions can also rename a gun while
+    leaving it in the same turret slot. Prefer exact names, then use the same
+    slot only when both turret definitions have the same number of guns and
+    the legacy gun has not already been matched to another current slot.
+    """
+    restored_guns = 0
+
+    for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
+        current_section = _find_direct(config_root, section_name)
+        legacy_section = _find_direct(legacy_root, section_name)
+        if current_section is None or legacy_section is None:
+            continue
+
+        for turret in list(current_section):
+            legacy_turret = _find_direct(legacy_section, turret.tag)
+            if legacy_turret is None:
+                continue
+
+            current_guns_section = _find_direct(turret, "guns")
+            legacy_guns_section = _find_direct(legacy_turret, "guns")
+            if current_guns_section is None or legacy_guns_section is None:
+                continue
+
+            current_guns = list(current_guns_section)
+            legacy_guns = list(legacy_guns_section)
+            exact_matches: dict[int, ET.Element] = {}
+            used_legacy_guns: set[int] = set()
+
+            for gun in current_guns:
+                exact = _find_direct(legacy_guns_section, gun.tag)
+                if exact is not None:
+                    exact_matches[id(gun)] = exact
+                    used_legacy_guns.add(id(exact))
+
+            positional_match_is_safe = len(current_guns) == len(legacy_guns)
+            for index, gun in enumerate(current_guns):
+                legacy_gun = exact_matches.get(id(gun))
+                if legacy_gun is None and positional_match_is_safe:
+                    candidate = legacy_guns[index]
+                    if id(candidate) not in used_legacy_guns:
+                        legacy_gun = candidate
+                        used_legacy_guns.add(id(candidate))
+                if legacy_gun is None:
+                    continue
+
+                restored = False
+                for resource_name in ("models", "hitTester"):
+                    if _find_direct(gun, resource_name) is not None:
+                        continue
+                    legacy_resource = _find_direct(legacy_gun, resource_name)
+                    if legacy_resource is None:
+                        continue
+                    gun.append(_clone(legacy_resource))
+                    restored = True
+
+                if restored:
+                    restored_guns += 1
+
+    return restored_guns
+
+
 def _inline_module_nodes(config_root: ET.Element) -> list[tuple[str, ET.Element]]:
     result: list[tuple[str, ET.Element]] = []
     for section_name, category in (("chassis", "chassis"), ("engines", "engines"),
@@ -1819,6 +1885,16 @@ def run(
             continue
         try:
             config_root = _parse_xml(source_config.read_bytes(), str(source_config))
+            legacy_member = (VEHICLE_XML_ROOT / nation / source_config.name).as_posix()
+            legacy_payload = package_index.read(legacy_member)
+            if legacy_payload is not None:
+                legacy_root = _parse_xml(legacy_payload, f"stock:{legacy_member}")
+                restored_guns = _restore_vehicle_gun_resources(config_root, legacy_root)
+                if restored_guns:
+                    print(
+                        f"[VEHICLE GUN RESOURCES] {source_config.stem}: "
+                        f"restored models/hitTester for {restored_guns} gun(s)"
+                    )
             payload = _copy_config_with_module_refs(
                 source_config.stem, nation, config_root, owners, id_assignments,
                 source_mos, translations_by_vehicle, localization_warnings,
