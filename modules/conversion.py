@@ -127,6 +127,8 @@ def _write_synthetic_package(
 
 def _link_or_copy_file(source: Path, destination: Path) -> None:
     """Avoid copying large immutable resources between temporary directories."""
+    source = Path(source)
+    destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.link(source, destination)
