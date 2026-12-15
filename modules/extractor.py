@@ -34,6 +34,94 @@ def _packages(client_path: Path) -> list[Path]:
     )
 
 
+def _vehicle_catalogue_member(member_name: str) -> str | None:
+    """Return a supported shared vehicle catalogue path inside a source package."""
+    parts = models.clean_parts(member_name)
+    lowered = tuple(part.casefold() for part in parts)
+    for index in range(len(parts) - 4):
+        if lowered[index:index + 3] != ("scripts", "item_defs", "vehicles"):
+            continue
+        tail = parts[index + 3:]
+        if len(tail) != 2:
+            continue
+        nation, filename = tail
+        nation_key = nation.casefold()
+        filename_key = filename.casefold()
+        if filename_key == "customization.xml" or (
+            nation_key == "common" and filename_key == "player_emblems.xml"
+        ):
+            return PurePosixPath(
+                "scripts", "item_defs", "vehicles", nation_key, filename_key
+            ).as_posix()
+    return None
+
+
+def _extract_catalogue_sources(
+    extracted_dir: Path,
+    packages_by_client: dict[str, list[Path]],
+    client_order: list[str],
+) -> dict[str, dict]:
+    """Materialize shared source catalogues into Extracted; never read the legacy client."""
+    catalogue_root = Path(extracted_dir) / "_catalogues"
+    if catalogue_root.is_symlink() or catalogue_root.is_file():
+        catalogue_root.unlink()
+    elif catalogue_root.exists():
+        shutil.rmtree(catalogue_root)
+    catalogue_root.mkdir(parents=True, exist_ok=True)
+
+    sources: dict[str, dict] = {}
+    for client_name in client_order:
+        for package in packages_by_client.get(client_name, []):
+            try:
+                with zipfile.ZipFile(package, "r") as archive:
+                    for info in archive.infolist():
+                        if info.is_dir():
+                            continue
+                        relative = _vehicle_catalogue_member(info.filename)
+                        if relative is None or relative.casefold() in sources:
+                            continue
+                        try:
+                            packed = archive.read(info)
+                            readable, representation = xml.unpack_xml_with_namespace_recovery(packed)
+                        except Exception as exc:
+                            print(
+                                f"[WARN] Не удалось извлечь каталог {package.name}::{info.filename}: "
+                                f"{type(exc).__name__}: {exc}"
+                            )
+                            continue
+
+                        relative_path = PurePosixPath(relative)
+                        if relative_path.is_absolute() or ".." in relative_path.parts:
+                            raise ValueError(f"Unsafe catalogue path in source package: {relative}")
+                        destination = catalogue_root.joinpath(*relative_path.parts)
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        destination.write_bytes(readable)
+                        sources[relative.casefold()] = {
+                            "path": relative,
+                            "client": client_name,
+                            "package": package.name,
+                            "member": info.filename,
+                            "representation": representation,
+                            "sha256": sha256_bytes(readable),
+                        }
+            except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+                print(
+                    f"[WARN] Не удалось просканировать каталоги {package}: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+
+    manifest = {
+        "source": "configured new-client packages, materialized during extraction",
+        "files": sorted(sources.values(), key=lambda item: item["path"].casefold()),
+    }
+    (catalogue_root / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2),
+        encoding="utf-8",
+    )
+    print(f"[CATALOGUES] Extracted shared vehicle catalogues: {len(sources)}")
+    return sources
+
+
 VEHICLE_CLASS_TAGS = {"lighttank", "mediumtank", "heavytank", "at-spg", "spg"}
 
 
@@ -1475,12 +1563,16 @@ def extract_all(
         for name in order if name in requested_by_client
     }
     extracted_dir.mkdir(parents=True, exist_ok=True)
+    catalogue_sources = _extract_catalogue_sources(
+        extracted_dir, packages_by_client, order
+    )
     shared_builder = IncrementalSharedTextureBuilder(extracted_dir)
     summary = {
         "requested": len(requested),
         "found": 0,
         "missing": [],
         "extracted": 0,
+        "catalogues": len(catalogue_sources),
         "unchanged": 0,
         "preserved": 0,
         "clients": {},
