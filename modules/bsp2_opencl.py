@@ -7,6 +7,8 @@ stops conversion with an explicit error.
 """
 from __future__ import annotations
 
+import os
+
 _KERNEL_SOURCE = r"""
 #if defined(cl_khr_fp64)
 #pragma OPENCL EXTENSION cl_khr_fp64 : enable
@@ -321,7 +323,7 @@ class OpenCLTriangleClassifier:
 
 def create_classifier(triangles, leaf_size=10):
     """Create the required OpenCL classifier; never return a CPU backend."""
-    mode = __import__("os").environ.get("WOT_BSP2_BACKEND", "opencl").strip().casefold()
+    mode = os.environ.get("WOT_BSP2_BACKEND", "opencl").strip().casefold()
     if mode != "opencl":
         raise RuntimeError(
             "WOT_BSP2_BACKEND must be 'opencl'. CPU backend/fallback is disabled."
