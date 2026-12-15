@@ -6,13 +6,16 @@ This project converts World of Tanks vehicle XML data from the **new format to t
 
 Work only with XML data related to vehicles and their vehicle lists. XML files placed directly in the archive/project root are demonstration or test files; do not use them as the source of truth for matching the old and new vehicle schemas.
 
-## Source data and matching rules
+## Source data and compatibility rules
 
-- Derive compatibility from the old and new XML data supplied with the current game data. Inspect the actual vehicle records, list definitions, element names, attributes, and values.
-- Re-read the current source XML data on each run. Game updates can change the vehicle set and schema.
-- Do **not** create or depend on a pre-generated vehicle table, per-vehicle mapping file, CSV, static inventory, or hardcoded vehicle IDs/names. Do not add special cases for individual vehicles.
-- Use general transformation rules and infer vehicle-specific legacy values from the corresponding old-format XML/list context available at runtime.
-- Never guess a legacy equivalent. If the matching old-format record does not provide enough evidence to determine a value, remove the unsupported value and record why.
+- The only source of vehicle, module, list, localization, texture and model values during conversion and packaging is `Output/Extracted`.
+- The extraction stage may read the configured **new** RU/EU client packages, but it must materialize the selected source data into `Extracted` before conversion starts.
+- Conversion, reconversion and packaging must not read the new client's package archives directly after extraction. Missing data must be reported from `Extracted`; do not recover it from an installed client.
+- The old 0.9.22 client is a compatibility reference only. Use its knowledge through the embedded legacy schema: supported element paths, attributes, enum vocabularies, required structure and generic compatibility defaults.
+- Never copy old-client vehicle records, module records, list entries, assets, translations or per-vehicle values into converted output. Never use a same-name or same-slot stock record to fill missing fields.
+- The configured old-client directory is an installation destination for `res_mods/0.9.22.0.1`, not a conversion input. Its `res/packages` directory must never be scanned by conversion or packaging.
+- Do not create or depend on a pre-generated vehicle table, per-vehicle mapping file, CSV, static inventory or hardcoded vehicle IDs/names. Vehicle discovery and extraction selection remain dynamic.
+- Never guess a per-vehicle value. If the matching value is absent from `Extracted`, omit it where the legacy format permits, or report the affected vehicle/resource as incomplete.
 
 ## XML conversion policy
 
@@ -54,8 +57,7 @@ The previous analysis found new mechanics such as `physicalTracks`, `trackDebris
 
 ## Missing source records and reporting
 
-- If a new-format vehicle has no corresponding old-format source record, skip that vehicle rather than guessing or declaring it compatible.
-- Record skipped vehicles and the reason.
+- If a required new-format vehicle, module, list entry or resource is absent from Extracted, skip only the affected conversion unit where safe and record the reason. No matching old-client vehicle or module record is required.
 - Produce a conversion report that records removed elements/attributes/tag values, their source vehicle/file, and the reason (no legacy equivalent, ambiguous mapping, or missing old source). Record replacements where useful for auditing.
 - Unsupported features must be reported, but their presence must not stop conversion of otherwise convertible vehicles.
 - Historical counts from previous data sets (including the earlier 32 missing old-format records) are not constants. Recalculate all counts from the current input data.
@@ -75,7 +77,7 @@ Keep these public function names stable unless a change is necessary and all cal
 - Add or update unit tests for tag transformations and XML transformations.
 - Cover confirmed replacements, unsupported-value removal, ambiguous values, missing old-format source records, list filename selection, and duplicate entry names.
 - Test both XML structure and tag semantics. A test that checks only element names is insufficient.
-- Validate generated XML against the legacy structure and values evidenced by the current old-format source data.
+- Validate generated XML against the embedded legacy compatibility schema and generic legacy enum/default knowledge. Do not copy per-vehicle values from old-client packages.
 - Unsupported tags/features should be removed and reported without causing a conversion-wide failure.
 - Keep test fixtures minimal and synthetic where possible. Do not package generated vehicle XML or full conversion outputs as test deliverables.
 - Do not claim 100% compatibility with the actual game client based only on XML comparison. State clearly that client-level compatibility requires testing in the legacy game client.

@@ -41,17 +41,13 @@ from modules.file_operation_log import (
     install_path_audit,
 )
 
-NEW_CLIENT_DIR = config.RU_CLIENT_PATH
-OLD_CLIENT_DIR = config.LEGACY_CLIENT_PATH
 RES_MODS_VERSION = config.LEGACY_RES_MODS_VERSION
 SCRIPT_DIR = config.PROJECT_ROOT
 OUTPUT_DIR = config.CONVERTED_DIR
-SOURCE_CATALOG_DIR = config.CONVERTED_DIR
-OLD_PACKAGES_DIR = config.LEGACY_CLIENT_PATH / "res" / "packages"
+EXTRACTED_DIR = config.EXTRACTED_DIR
 CONTOUR_HOOK_NAME = "mod_contour_png_fallback.pyc"
 
 VEHICLE_XML_ROOT = Path("scripts") / "item_defs" / "vehicles"
-PLAYER_EMBLEMS_MEMBER = (VEHICLE_XML_ROOT / "common" / "player_emblems.xml").as_posix()
 LOCALIZATION_RE = re.compile(r"#([A-Za-z0-9_.-]+):([^\s<>\"']+)")
 
 # Export folder -> old client's catalogue filename.
@@ -185,269 +181,14 @@ def _clone(node: ET.Element) -> ET.Element:
     return ET.fromstring(ET.tostring(node, encoding="utf-8"))
 
 
-# ---------------------------------------------------------------------------
-# Old-package reader: only used to preserve the stock catalogue/list contents
-# when the corresponding res_mods override does not exist yet.
-# ---------------------------------------------------------------------------
-class LegacyPackageIndex:
-    def __init__(self, packages_dir: Path):
-        self.packages_dir = packages_dir
-        self._entries: Optional[dict[str, list[tuple[Path, str]]]] = None
-        self._component_catalogs: dict[str, Optional[ET.Element]] = {}
-
-    def _build(self) -> None:
-        entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
-        packages = sorted(
-            (p for p in self.packages_dir.rglob("*.pkg") if p.is_file()),
-            key=lambda p: (0 if p.name.casefold() == "scripts.pkg" else 1, p.as_posix().casefold()),
-        )
-        for package in packages:
-            try:
-                with zipfile.ZipFile(package, "r") as archive:
-                    for info in archive.infolist():
-                        if info.is_dir():
-                            continue
-                        normalized = _norm_path(info.filename)
-                        marker = "scripts/item_defs/vehicles/"
-                        position = normalized.find(marker)
-                        if position < 0 or not normalized.endswith(".xml"):
-                            continue
-                        relative = normalized[position:]
-                        entries[relative].append((package, info.filename))
-            except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
-                print(f"[WARN] Cannot scan old package {package}: {exc}", file=sys.stderr)
-        self._entries = entries
-
-    def read(self, member_path: str) -> Optional[bytes]:
-        if self._entries is None:
-            self._build()
-        assert self._entries is not None
-        candidates = self._entries.get(_norm_path(member_path), [])
-        for package, inner_name in candidates:
-            try:
-                with zipfile.ZipFile(package, "r") as archive:
-                    return archive.read(inner_name)
-            except (OSError, KeyError, zipfile.BadZipFile, RuntimeError) as exc:
-                print(f"[WARN] Cannot read {package}::{inner_name}: {exc}", file=sys.stderr)
-        return None
-
-    def component_record(self, nation: str, category: str,
-                         component_key: str) -> Optional[ET.Element]:
-        """Read an exact same-name component from the selected 0.9.22 client.
-
-        The old client's shared records contain the authoritative legacy fields.
-        Reusing the record by exact nation/category/key preserves those values
-        instead of trying to reconstruct them from an incomplete generic schema.
-        """
-        normalized = category.lstrip("_").casefold()
-        if normalized in IDS_ONLY_CATEGORIES:
-            return None
-        filename = CATEGORY_FILES.get(normalized)
-        if not filename:
-            return None
-
-        member = (VEHICLE_XML_ROOT / nation / "components" / filename).as_posix()
-        cache_key = _norm_path(member)
-        if cache_key not in self._component_catalogs:
-            payload = self.read(member)
-            self._component_catalogs[cache_key] = (
-                _parse_xml(payload, f"stock:{member}") if payload is not None else None
-            )
-
-        root = self._component_catalogs[cache_key]
-        if root is None:
-            return None
-        section = root if normalized == "shells" else _find_direct(root, "shared")
-        if section is None:
-            return None
-        record = _find_direct(section, component_key)
-        return _clone(record) if record is not None else None
-
-
-def _base_xml_for_target(destination: Path, package_index: LegacyPackageIndex,
-                         package_relative_path: str) -> Optional[ET.Element]:
-    if destination.exists():
+def _base_xml_for_target(destination: Path) -> ET.Element:
+    """Start a catalogue from converted Extracted data, not from stock packages."""
+    if destination.is_file():
         return _parse_xml(destination.read_bytes(), str(destination))
-    raw = package_index.read(package_relative_path)
-    if raw is not None:
-        print(f"  [BASE] restored original file from old packages: {package_relative_path}")
-        return _parse_xml(raw, package_relative_path)
-    print(
-        f"[ERROR] base XML not found in res_mods or old packages: {package_relative_path}; skipped",
-        file=sys.stderr,
-    )
-    return None
+    return ET.Element("root")
 
 
 # ---------------------------------------------------------------------------
-def _active_vehicle_names(res_mods_version: Path) -> set[str]:
-    """Return qualified and unqualified names registered in national lists."""
-    vehicle_root = Path(res_mods_version) / VEHICLE_XML_ROOT
-    list_paths = sorted(
-        vehicle_root.glob("*/list.xml"),
-        key=lambda path: path.as_posix().casefold(),
-    )
-    if not list_paths:
-        raise ValueError(
-            f"No national vehicle list.xml files found under {vehicle_root}"
-        )
-
-    active_names: set[str] = set()
-    for list_path in list_paths:
-        nation = list_path.parent.name.strip()
-        if not nation or nation.casefold() == "common":
-            continue
-        root = _parse_xml(list_path.read_bytes(), str(list_path))
-        for entry in list(root):
-            if not isinstance(entry.tag, str):
-                continue
-            vehicle_name = _local_name(entry.tag).strip()
-            if vehicle_name:
-                active_names.add(f"{nation}:{vehicle_name}".casefold())
-                # Nation customization.xml stores vehicle names without a
-                # nation prefix; common customization.xml uses qualified names.
-                active_names.add(vehicle_name.casefold())
-
-    if not any(":" in name for name in active_names):
-        raise ValueError(
-            f"National vehicle lists contain no vehicle entries under {vehicle_root}"
-        )
-    return active_names
-
-
-def _filter_vehicle_name_sections(
-    root: ET.Element, active_vehicle_names: set[str]
-) -> tuple[list[tuple[str, str]], list[str]]:
-    """Remove unavailable vehicle references without making allow groups unrestricted."""
-    removed: list[tuple[str, str]] = []
-    removed_groups: list[str] = []
-
-    def filter_node(node: ET.Element, parents: tuple[str, ...]) -> None:
-        for child in list(node):
-            if not isinstance(child.tag, str):
-                continue
-
-            name = _local_name(child.tag)
-            folded_name = name.casefold()
-            path = (*parents, name)
-
-            if folded_name in {"allow", "deny"}:
-                original_names = (child.text or "").split()
-                kept = []
-                for vehicle_name in original_names:
-                    if vehicle_name.casefold() in active_vehicle_names:
-                        kept.append(vehicle_name)
-                    else:
-                        removed.append(("/".join(path), vehicle_name))
-                if folded_name == "deny" and original_names and not kept:
-                    # An empty deny section is equivalent to no deny section.
-                    node.remove(child)
-                else:
-                    child.text = " ".join(kept) or None
-                continue
-
-            allow_nodes = [
-                candidate for candidate in list(child)
-                if isinstance(candidate.tag, str)
-                and _local_name(candidate.tag).casefold() == "allow"
-            ]
-            had_allow_restriction = any(
-                (candidate.text or "").split() for candidate in allow_nodes
-            )
-
-            filter_node(child, path)
-
-            if had_allow_restriction and not any(
-                (candidate.text or "").split() for candidate in allow_nodes
-            ):
-                # An empty allow list means "unrestricted" in the client.
-                # Remove the owning inscription/camouflage/emblem group instead
-                # of accidentally making it available to every vehicle.
-                node.remove(child)
-                removed_groups.append("/".join(path))
-
-    filter_node(root, ())
-    return removed, removed_groups
-
-
-def _install_vehicle_customizations(
-    res_mods_version: Path, package_index: LegacyPackageIndex
-) -> tuple[list[str], list[tuple[str, str]], list[str]]:
-    """Install legacy customization XML with vehicle references limited to the roster."""
-    active_vehicle_names = _active_vehicle_names(res_mods_version)
-    vehicle_root = Path(res_mods_version) / VEHICLE_XML_ROOT
-    nations = sorted(
-        {
-            path.parent.name.strip()
-            for path in vehicle_root.glob("*/list.xml")
-            if path.parent.name.strip()
-            and path.parent.name.casefold() != "common"
-        },
-        key=str.casefold,
-    )
-    members = [
-        (VEHICLE_XML_ROOT / "common" / "customization.xml").as_posix(),
-        *(
-            (VEHICLE_XML_ROOT / nation / "customization.xml").as_posix()
-            for nation in nations
-        ),
-    ]
-
-    installed: list[str] = []
-    removed: list[tuple[str, str]] = []
-    removed_groups: list[str] = []
-    for member in members:
-        payload = package_index.read(member)
-        if payload is None:
-            # Nations absent from the selected legacy client have no matching
-            # customization source and are not loaded by that client.
-            if member.endswith("/common/customization.xml"):
-                raise FileNotFoundError(
-                    f"Legacy client package does not contain {member}"
-                )
-            continue
-
-        root = _parse_xml(payload, member)
-        file_removed, file_removed_groups = _filter_vehicle_name_sections(
-            root, active_vehicle_names
-        )
-        destination = Path(res_mods_version) / Path(*PurePosixPath(member).parts)
-        _atomic_write(destination, _serialize_xml(root))
-        installed.append(member)
-        removed.extend(
-            (f"{member}:{section_path}", vehicle_name)
-            for section_path, vehicle_name in file_removed
-        )
-        removed_groups.extend(
-            f"{member}:{group}" for group in file_removed_groups
-        )
-
-    return installed, removed, removed_groups
-
-
-def _install_player_emblems(
-    res_mods_version: Path, package_index: LegacyPackageIndex
-) -> tuple[list[tuple[str, str]], list[str]]:
-    """Install the legacy emblem catalogue with references limited to installed vehicles.
-
-    The source is re-read from the selected 0.9.22 client packages on every run.
-    This keeps the original emblem groups and assets while preventing an allow/deny
-    restriction from referring to a vehicle absent from the generated national lists.
-    """
-    payload = package_index.read(PLAYER_EMBLEMS_MEMBER)
-    if payload is None:
-        raise FileNotFoundError(
-            f"Legacy client package does not contain {PLAYER_EMBLEMS_MEMBER}"
-        )
-
-    root = _parse_xml(payload, PLAYER_EMBLEMS_MEMBER)
-    active_vehicle_names = _active_vehicle_names(res_mods_version)
-    removed, removed_groups = _filter_vehicle_name_sections(root, active_vehicle_names)
-    destination = Path(res_mods_version) / PLAYER_EMBLEMS_MEMBER
-    _atomic_write(destination, _serialize_xml(root))
-    return removed, removed_groups
-
-
 # GNU gettext MO helpers. These preserve all existing singular messages.
 # ---------------------------------------------------------------------------
 def _read_mo(payload: bytes) -> dict[str, str]:
@@ -734,71 +475,39 @@ def _component_catalog_destination(nation: str, category: str) -> Optional[Path]
 
 
 
-def _ensure_component_catalog_structure(target_root: ET.Element, category: str,
-                                        package_index: LegacyPackageIndex,
-                                        package_relative_path: str) -> list[str]:
-    """Repair the legacy root layout and restore missing stock catalogue rows.
-
-    An existing res_mods file shadows the package version as a whole. A
-    previous partial installer run can therefore leave a structurally valid
-    XML document that has lost required root sections or vanilla entries.
-    Reconcile the required sections against the original 0.9.22 catalogue:
-      * chassis/turrets: <ids> and an intentionally empty <shared/>
-      * engines/guns/radios/fuelTanks: <ids> plus populated <shared>
-      * shells: root-direct shell records plus <icons>
-    Existing rows win by key; missing stock rows are restored without
-    replacing IDs or user overrides.
-    """
+def _ensure_component_catalog_structure(target_root: ET.Element,
+                                        category: str) -> list[str]:
+    """Create only the legacy catalogue containers required by the 0.9.22 schema."""
     normalized = category.casefold()
-    required = ("icons",) if normalized == "shells" else ("ids", "shared")
-    stock_root = None
-    stock_payload = package_index.read(package_relative_path)
-    if stock_payload is not None:
-        stock_root = _parse_xml(stock_payload, f"stock:{package_relative_path}")
-
     repaired: list[str] = []
-    for name in required:
-        stock_section = _find_direct(stock_root, name) if stock_root is not None else None
-        target_section = _find_direct(target_root, name)
-        if target_section is None:
-            target_section = _clone(stock_section) if stock_section is not None else ET.Element(name)
-            if name in {"ids", "icons"}:
-                target_root.insert(0, target_section)
-            elif name == "shared":
-                ids_section = _find_direct(target_root, "ids")
-                if ids_section is not None:
-                    target_root.insert(list(target_root).index(ids_section) + 1, target_section)
-                else:
-                    target_root.append(target_section)
-            else:
-                target_root.append(target_section)
-            repaired.append(f"<{name}>")
-            continue
 
-        # Restore missing stock keys inside an existing section. For chassis
-        # and turrets the stock <shared/> is empty by design, so this is a no-op.
-        restored_rows = 0
-        if stock_section is not None:
-            for stock_row in list(stock_section):
-                if _find_direct(target_section, _local_name(stock_row.tag)) is None:
-                    target_section.append(_clone(stock_row))
-                    restored_rows += 1
-        if restored_rows:
-            repaired.append(f"<{name}> +{restored_rows} stock rows")
+    if normalized == "shells":
+        for name in ("ids", "shared"):
+            node = _find_direct(target_root, name)
+            if node is not None:
+                target_root.remove(node)
+                repaired.append(f"removed invalid <{name}>")
+        if _find_direct(target_root, "icons") is None:
+            target_root.insert(0, ET.Element("icons"))
+            repaired.append("created <icons>")
+        return repaired
 
-    # shells.xml stores its shell definitions directly below <root>, not under
-    # ids/shared. Restore missing stock shell entries too, while retaining any
-    # existing override with the same shell key.
-    if normalized == "shells" and stock_root is not None:
-        restored_shells = 0
-        for stock_shell in list(stock_root):
-            if _local_name(stock_shell.tag).casefold() == "icons":
-                continue
-            if _find_direct(target_root, _local_name(stock_shell.tag)) is None:
-                target_root.append(_clone(stock_shell))
-                restored_shells += 1
-        if restored_shells:
-            repaired.append(f"root +{restored_shells} stock shells")
+    ids_section = _find_direct(target_root, "ids")
+    if ids_section is None:
+        ids_section = ET.Element("ids")
+        target_root.insert(0, ids_section)
+        repaired.append("created <ids>")
+
+    shared_section = _find_direct(target_root, "shared")
+    if shared_section is None:
+        shared_section = ET.Element("shared")
+        target_root.insert(list(target_root).index(ids_section) + 1, shared_section)
+        repaired.append("created <shared>")
+
+    if normalized in IDS_ONLY_CATEGORIES and len(shared_section):
+        shared_section.clear()
+        repaired.append("cleared ID-only <shared>")
+
     return repaired
 
 
@@ -1087,116 +796,6 @@ def _enrich_chassis_turret_records(records: list[dict], output_dir: Path,
             print(f"[ERROR] cannot parse converted vehicle XML {config_path}: {exc}", file=sys.stderr)
     return configs
 
-
-def _restore_missing_gun_local_children(current: ET.Element,
-                                          legacy: ET.Element) -> bool:
-    """Fill missing descendants without overwriting fields from the new client."""
-    restored = False
-    for legacy_child in list(legacy):
-        current_child = _find_direct(current, legacy_child.tag)
-        if current_child is None:
-            current.append(_clone(legacy_child))
-            restored = True
-            continue
-
-        for name, value in legacy_child.attrib.items():
-            if name not in current_child.attrib:
-                current_child.set(name, value)
-                restored = True
-
-        if (current_child.text is None or not current_child.text.strip()) and legacy_child.text:
-            current_child.text = legacy_child.text
-            restored = True
-
-        if len(legacy_child):
-            restored = (
-                _restore_missing_gun_local_children(current_child, legacy_child)
-                or restored
-            )
-    return restored
-
-
-def _restore_vehicle_gun_resources(config_root: ET.Element,
-                                   legacy_root: ET.Element) -> int:
-    """Restore missing vehicle-specific gun data from the matching legacy turret.
-
-    Gun-local configuration in 0.9.22 contains more than model and collision
-    paths: it can also carry armor, ammunition, reload and aiming parameters,
-    unlocks, emblem slots and camouflage. New clients can rename a gun while
-    leaving it in the same turret slot. Prefer exact names, then use the same
-    slot only when both turret definitions have the same number of guns and
-    the legacy gun has not already been matched to another current slot.
-    Existing current-client values are never overwritten.
-    """
-    restored_guns = 0
-
-    for section_name in ("turrets0", "turrets1", "turrets2", "turrets3"):
-        current_section = _find_direct(config_root, section_name)
-        legacy_section = _find_direct(legacy_root, section_name)
-        if current_section is None or legacy_section is None:
-            continue
-
-        for turret in list(current_section):
-            legacy_turret = _find_direct(legacy_section, turret.tag)
-            if legacy_turret is None:
-                continue
-
-            current_guns_section = _find_direct(turret, "guns")
-            legacy_guns_section = _find_direct(legacy_turret, "guns")
-            if current_guns_section is None or legacy_guns_section is None:
-                continue
-
-            current_guns = list(current_guns_section)
-            legacy_guns = list(legacy_guns_section)
-            exact_matches: dict[int, ET.Element] = {}
-            used_legacy_guns: set[int] = set()
-
-            for gun in current_guns:
-                exact = _find_direct(legacy_guns_section, gun.tag)
-                if exact is not None:
-                    exact_matches[id(gun)] = exact
-                    used_legacy_guns.add(id(exact))
-
-            positional_match_is_safe = len(current_guns) == len(legacy_guns)
-            for index, gun in enumerate(current_guns):
-                legacy_gun = exact_matches.get(id(gun))
-                if legacy_gun is None and positional_match_is_safe:
-                    candidate = legacy_guns[index]
-                    if id(candidate) not in used_legacy_guns:
-                        legacy_gun = candidate
-                        used_legacy_guns.add(id(candidate))
-                if legacy_gun is None:
-                    continue
-
-                if _restore_missing_gun_local_children(gun, legacy_gun):
-                    restored_guns += 1
-
-            # Older clients may keep a gun referenced by an unlock in the
-            # turret's local gun list even when the newer vehicle XML omits
-            # that entry. 0.9.22 validates <unlocks><gun> against this local
-            # list, not just against the shared guns catalogue. Restore only
-            # explicitly referenced guns that also exist in the same legacy
-            # turret; never guess across turrets or vehicles.
-            unlock_targets: set[str] = set()
-            for gun in current_guns:
-                unlocks = _find_direct(gun, "unlocks")
-                if unlocks is None:
-                    continue
-                for unlock in list(unlocks):
-                    if unlock.tag.casefold() == "gun":
-                        target_name = (unlock.text or "").strip()
-                        if target_name:
-                            unlock_targets.add(target_name)
-            for target_name in sorted(unlock_targets, key=str.casefold):
-                if _find_direct(current_guns_section, target_name) is not None:
-                    continue
-                legacy_target = _find_direct(legacy_guns_section, target_name)
-                if legacy_target is None:
-                    continue
-                current_guns_section.append(_clone(legacy_target))
-                restored_guns += 1
-
-    return restored_guns
 
 def _inline_module_nodes(config_root: ET.Element) -> list[tuple[str, ET.Element]]:
     result: list[tuple[str, ET.Element]] = []
@@ -1564,84 +1163,27 @@ def _validate_installed_collision_resources(output_dir: Path,
 def _validate_installed_collision_references(
     output_dir: Path,
     res_mods_version: Path,
-    old_packages_dir: Path,
     logger=None,
 ) -> tuple[int, list[str]]:
-    """Validate every converted vehicle's collisionModelClient reference as the client will resolve it.
-
-    Resource lookup follows BigWorld's overlay order: res_mods first, then the
-    original 0.9.22 package archives. All three resources are staged together
-    before validating the model -> visual -> primitives -> BSP2 chain.
-    """
-    import tempfile
-
-    from modules.model_converter import (
-        decode_datasection,
-        resource_link_relative,
-        validate_collision_model_resource_chain,
-    )
+    """Validate referenced collision files using only converted Extracted-derived output."""
+    from modules.model_converter import validate_collision_model_resource_chain
 
     config_root = output_dir / "scripts" / "item_defs" / "vehicles"
     if not config_root.is_dir():
         return 0, []
 
-    package_entries = None
-
-    def build_package_index():
-        nonlocal package_entries
-        if package_entries is not None:
-            return
-        entries: dict[str, list[tuple[Path, str]]] = defaultdict(list)
-        packages = sorted(
-            (path for path in old_packages_dir.rglob("*.pkg") if path.is_file()),
-            key=lambda path: (
-                0 if path.name.casefold() == "scripts.pkg" else 1,
-                path.as_posix().casefold(),
-            ),
-        )
-        for package in packages:
-            try:
-                with zipfile.ZipFile(package, "r") as archive:
-                    for info in archive.infolist():
-                        if info.is_dir():
-                            continue
-                        name = _norm_path(info.filename)
-                        if name.startswith("res/"):
-                            name = name[4:]
-                        if name.startswith("vehicles/"):
-                            entries[name].append((package, info.filename))
-            except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
-                if logger:
-                    logger.warning("COLLISION_PACKAGE_INDEX_SKIP package=%s error=%s", package, exc)
-        package_entries = entries
-
-    def read_resource(resource_name: str):
-        path = res_mods_version.joinpath(*PurePosixPath(resource_name).parts)
-        if path.is_file():
-            return path.read_bytes(), "res_mods"
-        build_package_index()
-        for package, member in package_entries.get(_norm_path(resource_name), []):
-            try:
-                with zipfile.ZipFile(package, "r") as archive:
-                    return archive.read(member), package.name
-            except (OSError, KeyError, zipfile.BadZipFile, RuntimeError) as exc:
-                if logger:
-                    logger.warning(
-                        "COLLISION_PACKAGE_READ_SKIP package=%s member=%s error=%s",
-                        package, member, exc,
-                    )
-        raise FileNotFoundError("resource is absent from res_mods and 0.9.22 packages: " + resource_name)
-
-    checked = 0
-    errors = []
-    checked_models = set()
+    checked: set[str] = set()
+    errors: list[str] = []
     for config_path in sorted(config_root.glob("*/*.xml"), key=lambda path: path.as_posix().casefold()):
         if config_path.name.casefold() == "list.xml":
             continue
         try:
             root = _parse_xml(config_path.read_bytes(), str(config_path))
         except Exception as exc:
-            detail = f"{config_path.relative_to(output_dir).as_posix()}: cannot inspect collision references: {type(exc).__name__}: {exc}"
+            detail = (
+                f"{config_path.relative_to(output_dir).as_posix()}: "
+                f"cannot inspect collision references: {type(exc).__name__}: {exc}"
+            )
             errors.append(detail)
             if logger:
                 logger.exception("COLLISION_REFERENCE_CONFIG_FAILED %s", detail)
@@ -1655,8 +1197,7 @@ def _validate_installed_collision_references(
         ]
         for reference in references:
             if not reference:
-                detail = f"{config_path.name}: hitTester/collisionModelClient is empty"
-                errors.append(detail)
+                errors.append(f"{config_path.name}: hitTester/collisionModelClient is empty")
                 continue
 
             normalized = reference.replace("\\", "/").strip()
@@ -1664,66 +1205,49 @@ def _validate_installed_collision_references(
                 normalized = normalized[4:]
             parts = tuple(part for part in normalized.split("/") if part not in ("", "."))
             if not parts or any(part == ".." for part in parts):
-                detail = f"{config_path.name}: unsafe collisionModelClient path: {reference}"
-                errors.append(detail)
+                errors.append(f"{config_path.name}: unsafe collisionModelClient path: {reference}")
                 continue
             if parts[0].casefold() != "vehicles" or len(parts) < 5:
                 if logger:
                     logger.info(
-                        "COLLISION_REFERENCE_EXTERNAL config=%s resource=%s status=not-a-vehicle-resource",
+                        "COLLISION_REFERENCE_EXTERNAL config=%s resource=%s status=outside-converted-vehicles",
                         config_path.name, reference,
                     )
                 continue
             if PurePosixPath(parts[-1]).suffix.casefold() != ".model":
-                detail = f"{config_path.name}: collisionModelClient must reference a .model file: {reference}"
-                errors.append(detail)
+                errors.append(
+                    f"{config_path.name}: collisionModelClient must reference a .model file: {reference}"
+                )
                 continue
 
             resource_name = PurePosixPath(*parts).as_posix()
             resource_key = resource_name.casefold()
-            if resource_key in checked_models:
+            if resource_key in checked:
                 continue
-            checked_models.add(resource_key)
+            checked.add(resource_key)
 
             canonical_root = PurePosixPath(*parts[:3])
+            source_model = output_dir.joinpath(*PurePosixPath(resource_name).parts)
+            target_model = res_mods_version.joinpath(*PurePosixPath(resource_name).parts)
             try:
-                model_payload, model_origin = read_resource(resource_name)
-                model_root = decode_datasection(model_payload)
-                visual_link = (model_root.findtext("nodelessVisual") or "").strip().replace("\\", "/")
-                if visual_link.casefold().startswith("res/"):
-                    visual_link = visual_link[4:]
-                visual_relative = resource_link_relative(visual_link, canonical_root)
-                if visual_relative is None or PurePosixPath(visual_link).suffix:
-                    raise ValueError(
-                        "collision model nodelessVisual does not resolve inside "
-                        f"{canonical_root.as_posix()}: {visual_link!r}"
+                if not source_model.is_file():
+                    raise FileNotFoundError(
+                        "resource is missing from Extracted-derived conversion output: " + resource_name
                     )
-
-                visual_name = (canonical_root / visual_relative.with_suffix(".visual_processed")).as_posix()
-                primitive_name = (canonical_root / visual_relative.with_suffix(".primitives_processed")).as_posix()
-                visual_payload, visual_origin = read_resource(visual_name)
-                primitive_payload, primitive_origin = read_resource(primitive_name)
-
-                with tempfile.TemporaryDirectory(prefix="wot_collision_check_") as temp_name:
-                    vehicle_root = Path(temp_name).joinpath(*canonical_root.parts)
-                    visual_path = vehicle_root.joinpath(*visual_relative.with_suffix(".visual_processed").parts)
-                    primitive_path = vehicle_root.joinpath(*visual_relative.with_suffix(".primitives_processed").parts)
-                    visual_path.parent.mkdir(parents=True, exist_ok=True)
-                    primitive_path.parent.mkdir(parents=True, exist_ok=True)
-                    visual_path.write_bytes(visual_payload)
-                    primitive_path.write_bytes(primitive_payload)
-                    summary = validate_collision_model_resource_chain(
-                        model_payload, vehicle_root, canonical_root
-                    )
-
-                checked += 1
+                if not target_model.is_file():
+                    raise FileNotFoundError("installed collision model is missing: " + resource_name)
+                model_payload = source_model.read_bytes()
+                if target_model.read_bytes() != model_payload:
+                    raise ValueError("installed collision model differs from converted output")
+                vehicle_root = res_mods_version.joinpath(*canonical_root.parts)
+                summary = validate_collision_model_resource_chain(
+                    model_payload, vehicle_root, canonical_root
+                )
                 if logger:
                     logger.info(
-                        "COLLISION_REFERENCE_OK config=%s model=%s origins=%s/%s/%s "
-                        "triangles=%d nodes=%d shared=%d",
-                        config_path.name, resource_name, model_origin, visual_origin,
-                        primitive_origin, summary["bsp2"]["triangles"],
-                        summary["bsp2"]["nodes"], summary["bsp2"]["shared_triangle_pointers"],
+                        "COLLISION_REFERENCE_OK config=%s model=%s triangles=%d nodes=%d",
+                        config_path.name, resource_name,
+                        summary["bsp2"]["triangles"], summary["bsp2"]["nodes"],
                     )
             except Exception as exc:
                 detail = f"{resource_name}: {type(exc).__name__}: {exc}"
@@ -1732,33 +1256,29 @@ def _validate_installed_collision_references(
                     logger.exception("COLLISION_REFERENCE_FAILED config=%s %s", config_path.name, detail)
 
     if logger:
-        logger.info("COLLISION_REFERENCE_CHECK_END checked=%d failed=%d", checked, len(errors))
-    return checked, errors
+        logger.info("COLLISION_REFERENCE_CHECK_END checked=%d failed=%d", len(checked) - len(errors), len(errors))
+    return len(checked), errors
 
 def run(
     output_dir: Optional[Path] = None,
     res_mods_version: Optional[Path] = None,
-    old_packages_dir: Optional[Path] = None,
-    source_catalog_dir: Optional[Path] = None,
+    extracted_dir: Optional[Path] = None,
     xml_only: bool = False,
 ) -> int:
-    global OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, SOURCE_CATALOG_DIR
+    global OUTPUT_DIR, RES_MODS_VERSION, EXTRACTED_DIR
     OUTPUT_DIR = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     RES_MODS_VERSION = Path(res_mods_version) if res_mods_version is not None else RES_MODS_VERSION
-    OLD_PACKAGES_DIR = Path(old_packages_dir) if old_packages_dir is not None else OLD_PACKAGES_DIR
-    SOURCE_CATALOG_DIR = Path(source_catalog_dir) if source_catalog_dir is not None else SOURCE_CATALOG_DIR
+    EXTRACTED_DIR = Path(extracted_dir) if extracted_dir is not None else EXTRACTED_DIR
     logger = configure_file_logger(config.LOG_DIR / "pack.log", "wot-merge")
     restore_console = install_console_tee(logger)
     restore_audit = install_path_audit(logger, [OUTPUT_DIR, RES_MODS_VERSION])
     logger.info("MERGE_START script_dir=%s", SCRIPT_DIR)
-    logger.info("MERGE_PATHS output=%s res_mods=%s old_client=%s old_packages=%s",
-                OUTPUT_DIR, RES_MODS_VERSION, OLD_CLIENT_DIR, OLD_PACKAGES_DIR)
+    logger.info("MERGE_PATHS output=%s res_mods=%s extracted=%s",
+                OUTPUT_DIR, RES_MODS_VERSION, EXTRACTED_DIR)
 
     print(f"Папка output: {OUTPUT_DIR}")
-    print(f"Новый клиент: {NEW_CLIENT_DIR}")
-    print(f"Старый клиент: {OLD_CLIENT_DIR}")
+    print(f"Extracted (единственный источник данных): {EXTRACTED_DIR}")
     print(f"Целевая папка res_mods: {RES_MODS_VERSION}")
-    print(f"Источник PO-каталогов: {SOURCE_CATALOG_DIR}")
     print(f"Режим упаковки: {'ТОЛЬКО XML' if xml_only else 'ПОЛНЫЙ'}")
 
     if not OUTPUT_DIR.is_dir():
@@ -1767,30 +1287,23 @@ def run(
     if not RES_MODS_VERSION.is_dir():
         print(f"[FATAL] res_mods version folder not found: {RES_MODS_VERSION}", file=sys.stderr)
         return 2
-    if not OLD_PACKAGES_DIR.is_dir():
-        print(f"[FATAL] old packages folder not found: {OLD_PACKAGES_DIR}", file=sys.stderr)
+    if not EXTRACTED_DIR.is_dir():
+        print(f"[FATAL] Extracted folder not found: {EXTRACTED_DIR}", file=sys.stderr)
         return 2
 
     try:
         from modules.xml_converter import load_embedded_legacy_schema, transform_component_definition
         component_schema = load_embedded_legacy_schema()
-        print("Legacy component schema: embedded filters; exact same-name module records are restored from old client packages")
+        print("Legacy compatibility rules: embedded 0.9.22 schema; all component values come from Extracted")
     except Exception as exc:
-        # Production clients always have vehicle/list XML alongside component
-        # catalogues. Tiny synthetic fixture packages used by integrators may
-        # contain only a few component XMLs; in that case fragments have
-        # already been converted by run_legacy_convert.py and can be merged
-        # without performing a second schema pass here.
-        component_schema = None
-        transform_component_definition = None
-        print(f"[WARN] component re-validation skipped (legacy vehicle schema unavailable): {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[FATAL] legacy compatibility schema unavailable: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
 
     nation_by_vehicle = _vehicle_nation_map(OUTPUT_DIR)
     print(f"Найдено преобразованных машин: {len(nation_by_vehicle)}")
-    package_index = LegacyPackageIndex(OLD_PACKAGES_DIR)
-    source_mos = SourceMOIndex(SOURCE_CATALOG_DIR)
+    source_mos = SourceMOIndex(EXTRACTED_DIR)
     if not source_mos._paths and not source_mos._archives:
-        print(f"[WARN] Russian PO source folder/ZIP archives are empty or missing: {SOURCE_CATALOG_DIR}", file=sys.stderr)
+        print(f"[WARN] Extracted contains no vehicle text.po catalogs: {EXTRACTED_DIR}", file=sys.stderr)
 
     records, owners = _component_fragment_records(OUTPUT_DIR, nation_by_vehicle)
     configs = _enrich_chassis_turret_records(records, OUTPUT_DIR, nation_by_vehicle)
@@ -1814,13 +1327,9 @@ def run(
         owner = owners.get(key_tuple)
         if owner is None or record["vehicle_id"].casefold() != owner.casefold():
             continue
+        # The converted fragment originates in Extracted. Never complete it
+        # by borrowing a same-name component from the installed legacy client.
         node = _clone(record["node"])
-        legacy_node = package_index.component_record(nation, category, record["key"])
-        has_legacy_node = legacy_node is not None
-        if legacy_node is not None:
-            # Start with a complete original 0.9.22 module and overlay the
-            # already-converted values. Missing new-client fields are preserved.
-            node = _overlay_inline_module_definition(legacy_node, node)
 
         config_root = configs.get(owner.casefold())
         if component_schema is not None and config_root is not None and category in {
@@ -1842,7 +1351,7 @@ def run(
         # richest source record. This is essential for inline gun definitions:
         # they may be richer than the component catalogue and otherwise bypass
         # the shared/gun schema filter used by run_legacy_convert.py.
-        if category not in IDS_ONLY_CATEGORIES and component_schema is not None and not has_legacy_node:
+        if category not in IDS_ONLY_CATEGORIES:
             try:
                 node = transform_component_definition(node, category, nation, component_schema)
             except Exception as exc:
@@ -1870,12 +1379,9 @@ def run(
             continue
         member = (VEHICLE_XML_ROOT / nation / "components" / destination.name).as_posix()
         try:
-            target_root = _base_xml_for_target(destination, package_index, member)
-            if target_root is None:
-                failures += 1
-                continue
+            target_root = _base_xml_for_target(destination)
             repaired_sections = _ensure_component_catalog_structure(
-                target_root, category, package_index, member
+                target_root, category
             )
             if repaired_sections:
                 print(
@@ -1929,16 +1435,7 @@ def run(
             continue
         try:
             config_root = _parse_xml(source_config.read_bytes(), str(source_config))
-            legacy_member = (VEHICLE_XML_ROOT / nation / source_config.name).as_posix()
-            legacy_payload = package_index.read(legacy_member)
-            if legacy_payload is not None:
-                legacy_root = _parse_xml(legacy_payload, f"stock:{legacy_member}")
-                restored_guns = _restore_vehicle_gun_resources(config_root, legacy_root)
-                if restored_guns:
-                    print(
-                        f"[VEHICLE GUN RESOURCES] {source_config.stem}: "
-                        f"restored legacy gun-local fields for {restored_guns} gun(s)"
-                    )
+            # Keep vehicle-local values exactly as converted from Extracted.
             payload = _copy_config_with_module_refs(
                 source_config.stem, nation, config_root, owners, id_assignments,
                 source_mos, translations_by_vehicle, localization_warnings,
@@ -1952,13 +1449,8 @@ def run(
                 member = (
                     VEHICLE_XML_ROOT / nation / "components" / filename
                 ).as_posix()
-                catalog_payload = (
-                    installed_catalog.read_bytes()
-                    if installed_catalog.is_file()
-                    else package_index.read(member)
-                )
-                if catalog_payload is not None:
-                    component_catalogs[f"components/{filename}"] = catalog_payload
+                if installed_catalog.is_file():
+                    component_catalogs[f"components/{filename}"] = installed_catalog.read_bytes()
             validate_vehicle_component_references(payload, component_catalogs)
             # Update output copy and target res_mods copy to the same final XML.
             source_config.write_bytes(payload)
@@ -2000,10 +1492,7 @@ def run(
                 source_entries = [child for child in list(fragment_root) if isinstance(child.tag, str)]
                 if len(source_entries) != 1:
                     raise ValueError(f"expected exactly one vehicle entry, found {len(source_entries)}")
-                target_root = _base_xml_for_target(destination, package_index, member)
-                if target_root is None:
-                    failures += 1
-                    continue
+                target_root = _base_xml_for_target(destination)
                 status, assigned_id = _merge_list_entry(target_root, _clone(source_entries[0]))
                 if status != "unchanged":
                     had_target = destination.exists()
@@ -2023,55 +1512,8 @@ def run(
     else:
         print(f"[WARN] no per-vehicle list fragments found: {lists_dir}")
 
-    # The legacy client resolves every vehicle name in customization allow/deny
-    # lists during startup. Install the stock 0.9.22 files and retain only names
-    # present in the final national list.xml roster.
-    try:
-        customization_files, removed_customization_vehicles, removed_customization_groups = (
-            _install_vehicle_customizations(RES_MODS_VERSION, package_index)
-        )
-        print(
-            f"[CUSTOMIZATION] installed {len(customization_files)} legacy files; "
-            f"removed {len(removed_customization_vehicles)} unavailable vehicle references "
-            f"and {len(removed_customization_groups)} fully restricted groups"
-        )
-        for section_path, vehicle_name in removed_customization_vehicles:
-            print(f"[CUSTOMIZATION] removed {vehicle_name} from {section_path}")
-        for group_name in removed_customization_groups:
-            print(f"[CUSTOMIZATION] removed {group_name}: no allowed vehicles remain")
-    except Exception as exc:
-        failures += 1
-        print(
-            f"[ERROR] vehicle customization catalogues: {type(exc).__name__}: {exc}",
-            file=sys.stderr,
-        )
-
-    # Some shared 0.9.22 catalogues restrict entries to named vehicles.
-    # The client resolves every name during startup, so remove restrictions for
-    # vehicles that are not present in the final national list.xml files.
-    try:
-        removed_emblem_vehicles, removed_emblem_groups = _install_player_emblems(
-            RES_MODS_VERSION, package_index
-        )
-        print(
-            f"[PLAYER EMBLEMS] installed legacy catalogue; "
-            f"removed {len(removed_emblem_vehicles)} unavailable vehicle references "
-            f"and {len(removed_emblem_groups)} fully restricted groups"
-        )
-        for section_path, vehicle_name in removed_emblem_vehicles:
-            print(
-                f"[PLAYER EMBLEMS] removed {vehicle_name} from {section_path}"
-            )
-        for group_name in removed_emblem_groups:
-            print(
-                f"[PLAYER EMBLEMS] removed {group_name}: no allowed vehicles remain"
-            )
-    except Exception as exc:
-        failures += 1
-        print(
-            f"[ERROR] player emblem catalogue: {type(exc).__name__}: {exc}",
-            file=sys.stderr,
-        )
+    # Customization/emblem catalogues are not copied from the old client.
+    # The client keeps its own defaults; mod data is assembled from Extracted.
 
     # Install all converted vehicle assets before reporting the merge result.
     try:
@@ -2109,7 +1551,7 @@ def run(
                 OUTPUT_DIR, RES_MODS_VERSION, logger=logger
             )
             reference_checked, reference_errors = _validate_installed_collision_references(
-                OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, logger=logger
+                OUTPUT_DIR, RES_MODS_VERSION, logger=logger
             )
         if collision_errors:
             failures += len(collision_errors)

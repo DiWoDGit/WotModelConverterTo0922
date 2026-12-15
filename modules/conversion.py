@@ -10,7 +10,6 @@ import tempfile
 import zipfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
-from functools import lru_cache
 from xml.etree import ElementTree as ET
 
 from modules import config
@@ -226,41 +225,12 @@ def _reshape_output(
 
 
 
-@lru_cache(maxsize=4)
-def _shared_texture_source_index(package_root: str) -> dict[str, tuple[tuple[str, str], ...]]:
-    """Index exact DDS paths in the selected client's packages for SHA-verified recovery."""
-    root = Path(package_root)
-    if not root.is_dir():
-        return {}
-
-    index: dict[str, list[tuple[str, str]]] = {}
-    packages = sorted(
-        (
-            path for path in root.rglob("*")
-            if path.is_file() and path.suffix.casefold() in {".pkg", ".zip"}
-        ),
-        key=lambda path: path.as_posix().casefold(),
-    )
-    for package in packages:
-        try:
-            with zipfile.ZipFile(package, "r") as archive:
-                for info in archive.infolist():
-                    if info.is_dir() or PurePosixPath(info.filename).suffix.casefold() != ".dds":
-                        continue
-                    for key in conversion_engine.models._resource_lookup_keys(info.filename):
-                        index.setdefault(key, []).append((str(package), info.filename))
-        except (OSError, zipfile.BadZipFile, RuntimeError):
-            continue
-    return {key: tuple(entries) for key, entries in index.items()}
-
-
 def _materialize_shared_textures(
     extracted_dir: Path,
     source: Path,
     shared_textures: dict[str, str],
-    client: str | None = None,
 ) -> None:
-    """Materialize exact shared DDS inputs, recovering missing entries from client packages."""
+    """Materialize shared DDS files exclusively from the Extracted directory."""
     if not shared_textures:
         return
 
@@ -292,94 +262,40 @@ def _materialize_shared_textures(
                 for member, expected_hash in shared_textures.items():
                     archive_member = archive_members.get(str(member).casefold())
                     if archive_member is None:
-                        unresolved[str(member)] = "missing from shared texture archive"
+                        unresolved[str(member)] = "missing from Extracted/_shared.zip"
                         continue
                     payload = archive.read(archive_member)
                     actual_hash = hashlib.sha256(payload).hexdigest()
                     if expected_hash and actual_hash.casefold() != str(expected_hash).casefold():
-                        unresolved[str(member)] = "shared archive SHA-256 mismatch"
+                        unresolved[str(member)] = "Extracted shared archive SHA-256 mismatch"
                         continue
                     resolved[str(member)] = payload
         except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
             unresolved = {
-                str(member): f"shared texture archive could not be read: {type(exc).__name__}: {exc}"
+                str(member): f"Extracted shared archive could not be read: {type(exc).__name__}: {exc}"
                 for member in shared_textures
             }
     else:
         unresolved = {
-            str(member): "shared texture archive _shared.zip is missing"
+            str(member): "Extracted/_shared.zip is missing"
             for member in shared_textures
         }
 
-    if unresolved:
-        configured_clients = {
-            "RU": Path(config.RU_CLIENT_PATH),
-            "EU": Path(config.EU_CLIENT_PATH),
-        }
-        client_name = str(client or "").upper()
-        client_order = (
-            [client_name] if client_name in configured_clients
-            else [str(config.PRIORITY).upper(), "EU" if str(config.PRIORITY).upper() == "RU" else "RU"]
-        )
-        package_roots = {
-            name: configured_clients[name] / config.PACKAGES_RELATIVE_PATH
-            for name in client_order
-        }
-        indexes = {
-            name: _shared_texture_source_index(str(package_root))
-            for name, package_root in package_roots.items()
-        }
-
-        with contextlib.ExitStack() as stack:
-            archive_cache: dict[str, zipfile.ZipFile] = {}
-            for member in list(unresolved):
-                relative = safe_members[member]
-                resource = (
-                    PurePosixPath(*relative.parts[1:])
-                    if relative.parts and relative.parts[0].casefold() == "model"
-                    else relative
-                )
-                lookup_keys = sorted(
-                    conversion_engine.models._resource_lookup_keys(resource.as_posix())
-                )
-                expected_hash = str(shared_textures[member] or "")
-                if not expected_hash:
-                    unresolved[member] = "manifest does not provide a SHA-256 for recovery"
-                    continue
-
-                recovered = False
-                for client_key in client_order:
-                    candidate_index = indexes[client_key]
-                    candidates: list[tuple[str, str]] = []
-                    for lookup_key in lookup_keys:
-                        candidates.extend(candidate_index.get(lookup_key, ()))
-                    for package_name, package_member in candidates:
-                        try:
-                            archive = archive_cache.get(package_name)
-                            if archive is None:
-                                archive = stack.enter_context(zipfile.ZipFile(package_name, "r"))
-                                archive_cache[package_name] = archive
-                            payload = archive.read(package_member)
-                        except (OSError, KeyError, RuntimeError, zipfile.BadZipFile):
-                            continue
-                        actual_hash = hashlib.sha256(payload).hexdigest()
-                        if actual_hash.casefold() != expected_hash.casefold():
-                            continue
-                        resolved[member] = payload
-                        recovered = True
-                        break
-                    if recovered:
-                        break
-                if recovered:
-                    unresolved.pop(member, None)
-                elif not any(indexes.values()):
-                    unresolved[member] = (
-                        "not found in the configured RU/EU client package directories"
-                    )
-                else:
-                    unresolved[member] = (
-                        "no client-package copy matched the manifest SHA-256"
-                    )
+    # Older Extracted layouts may keep a shared DDS inside the vehicle archive
+    # or folder. This is still the same extracted source, not a package lookup.
+    for member in list(unresolved):
+        relative = safe_members[member]
+        candidate = source.joinpath(*relative.parts)
+        if not candidate.is_file():
+            continue
+        payload = candidate.read_bytes()
+        expected_hash = str(shared_textures.get(member) or "")
+        actual_hash = hashlib.sha256(payload).hexdigest()
+        if expected_hash and actual_hash.casefold() != expected_hash.casefold():
+            unresolved[member] = "inline Extracted resource SHA-256 mismatch"
+            continue
+        resolved[member] = payload
+        unresolved.pop(member, None)
 
     if unresolved:
         details = "; ".join(
@@ -388,8 +304,8 @@ def _materialize_shared_textures(
             )
         )
         raise FileNotFoundError(
-            "Unable to restore shared DDS resources from _shared.zip or the "
-            f"selected RU/EU client packages: {details}"
+            "Shared resources are missing from Extracted; conversion does not "
+            f"read client packages directly: {details}"
         )
 
     for member, payload in resolved.items():
@@ -397,6 +313,7 @@ def _materialize_shared_textures(
         target = source.joinpath(*relative.parts)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(payload)
+
 
 def _overlay_module_override(target: ET.Element, override: ET.Element) -> None:
     """Apply a vehicle-local module override without replacing the full shared record."""
@@ -671,7 +588,7 @@ def _convert_one_vehicle(
                 source = temporary_root / "extracted"
                 source.mkdir(parents=True, exist_ok=True)
                 _extract_zip_safely(source_archive, source)
-                _materialize_shared_textures(extracted_dir, source, shared_textures, metadata.get("client"))
+                _materialize_shared_textures(extracted_dir, source, shared_textures)
             else:
                 source_sha_data = read_json(source_folder / config.EXTRACTED_SHA_NAME)
                 if not source_sha_data.get("files"):

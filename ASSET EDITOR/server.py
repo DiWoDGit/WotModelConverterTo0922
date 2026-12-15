@@ -3680,7 +3680,6 @@ def _run_pack(xml_only: bool = False):
     print(f"[PACK][PATH] res_mods: {config.LEGACY_RES_MODS_VERSION}")
     print(f"[PACK][PATH] Converted: {config.CONVERTED_DIR}")
     print(f"[PACK][PATH] VehicleRes: {VALIDATED_DIR}")
-    print(f"[PACK][PATH] old packages: {config.LEGACY_CLIENT_PATH / 'res' / 'packages'}")
 
     records = _assigned_pack_records()
     print(f"[PACK][ID GRID] записей в таблицах всех наций: {len(records)}")
@@ -3763,7 +3762,6 @@ def _run_pack(xml_only: bool = False):
         result = packaging.pack_all(
             converted_dir=package_dir,
             res_mods_version=config.LEGACY_RES_MODS_VERSION,
-            old_packages_dir=config.LEGACY_CLIENT_PATH / "res" / "packages",
             input_csv=selected_csv,
             internal_ids=internal_ids,
             check_sha=False,

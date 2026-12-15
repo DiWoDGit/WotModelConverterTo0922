@@ -478,7 +478,7 @@ def _copy_prepared_lists(source_dir: Path | None, destination: Path) -> int:
 def pack_all(
     converted_dir: Path | None = None,
     res_mods_version: Path | None = None,
-    old_packages_dir: Path | None = None,
+    extracted_dir: Path | None = None,
     input_csv: Path | None = None,
     clean_res_mods_root: bool = False,
     internal_ids: dict[str, int] | None = None,
@@ -493,12 +493,12 @@ def pack_all(
     """
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     res_mods_version = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)
-    old_packages_dir = Path(old_packages_dir or (config.LEGACY_CLIENT_PATH / "res" / "packages"))
+    extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
     input_csv = Path(input_csv or config.INPUT_CSV)
     print("[PACK][ENGINE] Подготовка упаковщика")
     print(f"[PACK][ENGINE][PATH] selected CSV: {input_csv}")
     print(f"[PACK][ENGINE][PATH] converted archives: {converted_dir}")
-    print(f"[PACK][ENGINE][PATH] old packages: {old_packages_dir}")
+    print(f"[PACK][ENGINE][PATH] Extracted source: {extracted_dir}")
     print(f"[PACK][ENGINE][PATH] target res_mods: {res_mods_version}")
     print(
         f"[PACK][ENGINE][OPTIONS] mode={'xml-only' if xml_only else 'full'}, "
@@ -516,8 +516,8 @@ def pack_all(
 
     if not converted_dir.is_dir():
         raise FileNotFoundError(f"Converted directory not found: {converted_dir}")
-    if not old_packages_dir.is_dir():
-        raise FileNotFoundError(f"Legacy packages directory not found: {old_packages_dir}")
+    if not extracted_dir.is_dir():
+        raise FileNotFoundError(f"Extracted directory not found: {extracted_dir}")
     tree_files = _selected_techtree_files()
     print(f"[PACK][ENGINE][INPUT] файлов дерева для установки: {len(tree_files)}")
     _validate_technical_ids(converted_dir, model_ids)
@@ -573,8 +573,7 @@ def pack_all(
         result = pack_engine.run(
             output_dir=staging,
             res_mods_version=res_mods_version,
-            old_packages_dir=old_packages_dir,
-            source_catalog_dir=converted_dir,
+            extracted_dir=extracted_dir,
             xml_only=xml_only,
         )
         print(f"[PACK][ENGINE][DONE] pack_engine result={result}")
