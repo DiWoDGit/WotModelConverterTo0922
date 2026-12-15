@@ -636,7 +636,7 @@ def _triangle_plane(triangle):
     return normal + (sum(normal[i] * p0[i] for i in range(3)),)
 
 
-def _bsp2_tree(triangles, leaf_size=10):
+def _bsp2_tree(triangles, leaf_size=10, triangle_planes=None):
     """Build a BigWorld-compatible BSP; crossing triangles enter both children.
 
     Candidate classification and selected-plane splitting require an FP64
@@ -647,6 +647,10 @@ def _bsp2_tree(triangles, leaf_size=10):
     if not triangles:
         raise ValueError("Cannot build BSP2 for an empty collision mesh")
     tolerance = legacy.BSP2_PLANE_TOLERANCE
+    if triangle_planes is None:
+        triangle_planes = [_triangle_plane(triangle) for triangle in triangles]
+    elif len(triangle_planes) != len(triangles):
+        raise ValueError("BSP2 triangle-plane cache does not match triangle count")
     dummy_plane = (1.0, 0.0, 0.0, 0.0)
     nodes = []
     if len(triangles) > leaf_size:
@@ -679,11 +683,11 @@ def _bsp2_tree(triangles, leaf_size=10):
                 for sample in range(candidate_count)
             ]
 
-        candidate_planes = []
-        for candidate in candidates:
-            plane = _triangle_plane(triangles[candidate])
-            if plane is not None:
-                candidate_planes.append(plane)
+        candidate_planes = [
+            triangle_planes[candidate]
+            for candidate in candidates
+            if triangle_planes[candidate] is not None
+        ]
 
         device_counts = (
             accelerator.classify(indices, candidate_planes, tolerance)
@@ -731,7 +735,7 @@ def _bsp2_tree(triangles, leaf_size=10):
     build(list(range(len(triangles))), 0)
     return nodes
 
-def write_bsp2_v2(triangles, bounds, triangle_material_indices):
+def write_bsp2_v2(triangles, bounds, triangle_material_indices, triangle_planes=None):
     """Serialize BSP2 v2 with direct triangles and shared references."""
     if not triangles:
         raise ValueError("Cannot write an empty BSP2 collision mesh")
@@ -740,7 +744,7 @@ def write_bsp2_v2(triangles, bounds, triangle_material_indices):
     if any(not 0 <= int(value) <= 0xFFFF for value in triangle_material_indices):
         raise ValueError("BSP2 material index is outside uint16 range")
 
-    nodes = _bsp2_tree(triangles)
+    nodes = _bsp2_tree(triangles, triangle_planes=triangle_planes)
     for node_index, node in enumerate(nodes):
         if node["front"] == _SENTINEL and node["back"] == _SENTINEL:
             continue
@@ -1066,15 +1070,19 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
     if not triangles:
         raise ValueError("%s: collision mesh has no triangles" % source_name)
     valid_triangles = []
+    valid_triangle_planes = []
     valid_material_indices = []
     degenerate = 0
     for triangle, material_index in zip(triangles, triangle_material_indices):
-        if _triangle_plane(triangle) is None:
+        plane = _triangle_plane(triangle)
+        if plane is None:
             degenerate += 1
             continue
         valid_triangles.append(triangle)
+        valid_triangle_planes.append(plane)
         valid_material_indices.append(material_index)
     triangles = valid_triangles
+    triangle_planes = valid_triangle_planes
     triangle_material_indices = valid_material_indices
     if not triangles:
         raise ValueError("%s: all decoded collision faces are degenerate" % source_name)
@@ -1091,7 +1099,10 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
     )
     phase_timings["collision_geometry_prepare_seconds"] = perf_counter() - phase_started
     phase_started = perf_counter()
-    bsp_payload = write_bsp2_v2(triangles, bounds, triangle_material_indices)
+    bsp_payload = write_bsp2_v2(
+        triangles, bounds, triangle_material_indices,
+        triangle_planes=triangle_planes,
+    )
     phase_timings["bsp2_build_seconds"] = perf_counter() - phase_started
     phase_started = perf_counter()
     material_payload = legacy.make_bsp2_materials(material_names)
