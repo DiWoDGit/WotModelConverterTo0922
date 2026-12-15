@@ -81,6 +81,14 @@ class ParallelConversionTests(unittest.TestCase):
                         "metadata": metadata,
                     },
                 ),
+                patch(
+                    "modules.conversion.shutil.copytree",
+                    side_effect=AssertionError("unchanged source folders must not be copied"),
+                ) as copytree,
+                patch(
+                    "modules.conversion._materialize_shared_textures",
+                    side_effect=AssertionError("unchanged source folders need no texture staging"),
+                ) as materialize,
                 patch.object(conversion.conversion_engine, "main") as engine_main,
             ):
                 result = conversion._convert_one_vehicle(
@@ -88,8 +96,42 @@ class ParallelConversionTests(unittest.TestCase):
                 )
 
             engine_main.assert_not_called()
+            copytree.assert_not_called()
+            materialize.assert_not_called()
             self.assertEqual(result["status"], "unchanged")
             self.assertEqual(output_archive.read_bytes(), b"existing converted data")
+
+
+    def test_explicit_model_ids_skip_the_full_input_csv_selection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            extracted = root / "Extracted"
+            converted = root / "Converted"
+            extracted.mkdir()
+            input_csv = root / "input.csv"  # Deliberately absent.
+            requested = ["A01_Tank", "A01_Tank.xml", "B02_Tank"]
+
+            def unchanged(_extracted, _converted, model_id, _force):
+                return {"model_id": model_id, "status": "unchanged"}
+
+            with patch(
+                "modules.conversion._convert_one_vehicle",
+                side_effect=unchanged,
+            ) as worker:
+                summary = conversion.convert_all(
+                    extracted_dir=extracted,
+                    converted_dir=converted,
+                    input_csv=input_csv,
+                    workers=1,
+                    model_ids=requested,
+                )
+
+            self.assertEqual(summary["requested"], 2)
+            self.assertEqual(summary["unchanged"], 2)
+            self.assertEqual(
+                [call.args[2] for call in worker.call_args_list],
+                ["A01_Tank", "B02_Tank"],
+            )
 
     def test_failed_conversion_keeps_previous_archive_and_does_not_publish_partial_xml(self):
         with tempfile.TemporaryDirectory() as temporary:

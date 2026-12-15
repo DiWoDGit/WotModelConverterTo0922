@@ -62,6 +62,59 @@ class ConversionArchiveRegressionTests(unittest.TestCase):
                 group = next(iter(groups.values()))
                 self.assertIn("normal/lod0/hull.model", group["resource_refs"])
 
+
+    def test_matching_zip_manifest_skips_extracting_large_source_archive(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            extracted = root / "Extracted"
+            converted = root / "Converted"
+            extracted.mkdir()
+            converted.mkdir()
+            model_id = "R155_Object_277"
+            metadata = {"nation": "ussr"}
+            source_hashes = {
+                "model/normal/lod0/Hull.model": "source-model-hash",
+                "model/collision_client/Hull.havok": "source-collision-hash",
+            }
+            source_digest = conversion._digest_from_hashes(source_hashes, metadata)
+            source_manifest = {
+                "files": source_hashes,
+                "shared_textures": {},
+                "metadata": metadata,
+            }
+            with zipfile.ZipFile(extracted / f"{model_id}.zip", "w") as archive:
+                archive.writestr("sha.json", json.dumps(source_manifest))
+                archive.writestr("model/normal/lod0/Hull.model", b"large model payload")
+                archive.writestr("model/collision_client/Hull.havok", b"large collision payload")
+
+            with zipfile.ZipFile(converted / f"{model_id}.zip", "w") as archive:
+                archive.writestr(
+                    "sha.json",
+                    json.dumps({"sha256": source_digest, "metadata": metadata}),
+                )
+
+            with (
+                patch.object(
+                    conversion,
+                    "_extract_zip_safely",
+                    side_effect=AssertionError("unchanged source ZIP must not be unpacked"),
+                ) as extract,
+                patch.object(
+                    conversion,
+                    "_materialize_shared_textures",
+                    side_effect=AssertionError("unchanged source ZIP needs no texture staging"),
+                ) as materialize,
+                patch.object(conversion.conversion_engine, "main") as engine_main,
+            ):
+                result = conversion._convert_one_vehicle(
+                    str(extracted), str(converted), model_id, False
+                )
+
+            extract.assert_not_called()
+            materialize.assert_not_called()
+            engine_main.assert_not_called()
+            self.assertEqual(result, {"model_id": model_id, "status": "unchanged"})
+
     def test_vehicle_without_model_does_not_abort_later_conversions(self):
         no_model_message = (
             "В Extracted не найдены деревья ресурсов или XML-описания "
