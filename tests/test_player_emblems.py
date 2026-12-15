@@ -12,7 +12,6 @@ from modules.pack_engine import (
     _filter_catalogue_vehicle_refs,
     _install_filtered_vehicle_catalogues,
 )
-from modules.xml_converter import load_embedded_legacy_schema
 
 
 class ExtractedCatalogueSourceTests(unittest.TestCase):
@@ -95,7 +94,7 @@ class CatalogueInstallTests(unittest.TestCase):
             )
 
             stats = _install_filtered_vehicle_catalogues(
-                res_mods, extracted, load_embedded_legacy_schema()
+                res_mods, extracted
             )
 
             self.assertEqual(stats[0] + stats[1] + stats[2], 1)
