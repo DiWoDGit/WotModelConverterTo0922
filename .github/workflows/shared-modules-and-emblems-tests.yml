@@ -63,12 +63,12 @@ jobs:
         run: python -m unittest discover -s tests -p "test_component_validation.py" -v
       - name: Test full shared module promotion
         run: python -m unittest discover -s tests -p "test_promote_shared_modules.py" -v
-      - name: Test legacy player emblem filtering
+      - name: Test Extracted-only compatibility sources
         run: python -m unittest discover -s tests -p "test_player_emblems.py" -v
       - name: Test inline legacy chassis and turret definitions
         run: python -m unittest discover -s tests -p "test_inline_legacy_components.py" -v
 
-      - name: Test vehicle-specific gun model restoration
+      - name: Test Extracted vehicle gun resources
         run: python -m unittest discover -s tests -p "test_vehicle_gun_model_restoration.py" -v
       - name: Test XML-only archive packaging and installation
         run: |

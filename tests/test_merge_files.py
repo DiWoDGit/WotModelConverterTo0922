@@ -87,13 +87,13 @@ class VehicleResourceInstallTests(unittest.TestCase):
             )
 
             checked, errors = _validate_installed_collision_references(
-                output_dir, res_mods, packages
+                output_dir, res_mods
             )
 
             self.assertEqual(checked, 0)
             self.assertEqual(len(errors), 1)
             self.assertIn("Hull.model", errors[0])
-            self.assertIn("resource is absent", errors[0])
+            self.assertIn("missing from Extracted-derived conversion output", errors[0])
 
     def test_collision_reference_validator_ignores_configs_without_hit_tester(self):
         from modules.pack_engine import _validate_installed_collision_references
@@ -106,7 +106,7 @@ class VehicleResourceInstallTests(unittest.TestCase):
             config.write_text("<root><vehicleType>mediumTank</vehicleType></root>", encoding="utf-8")
 
             checked, errors = _validate_installed_collision_references(
-                output_dir, root / "res_mods", root / "packages"
+                output_dir, root / "res_mods"
             )
 
             self.assertEqual((checked, errors), (0, []))
@@ -161,10 +161,10 @@ class VehicleResourceInstallTests(unittest.TestCase):
             root = Path(temp_dir)
             output_dir = root / "output"
             res_mods = root / "res_mods" / "0.9.22.0.1"
-            packages = root / "packages"
+            extracted = root / "Extracted"
             output_dir.mkdir()
             res_mods.mkdir(parents=True)
-            packages.mkdir()
+            extracted.mkdir()
 
             logger = MagicMock()
             with (
@@ -174,8 +174,6 @@ class VehicleResourceInstallTests(unittest.TestCase):
                 patch.object(pack_engine, "_vehicle_nation_map", return_value={}),
                 patch.object(pack_engine, "_component_fragment_records", return_value=([], {})),
                 patch.object(pack_engine, "_enrich_chassis_turret_records", return_value={}),
-                patch.object(pack_engine, "_install_vehicle_customizations", return_value=([], [], [])),
-                patch.object(pack_engine, "_install_player_emblems", return_value=([], [])),
                 patch.object(
                     pack_engine, "_validate_installed_collision_resources",
                     side_effect=AssertionError("binary collision validation must be skipped"),
@@ -188,8 +186,7 @@ class VehicleResourceInstallTests(unittest.TestCase):
                 result = pack_engine.run(
                     output_dir=output_dir,
                     res_mods_version=res_mods,
-                    old_packages_dir=packages,
-                    source_catalog_dir=root / "source",
+                    extracted_dir=extracted,
                     xml_only=True,
                 )
 

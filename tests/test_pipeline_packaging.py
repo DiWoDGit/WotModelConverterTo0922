@@ -10,7 +10,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from modules import packaging, config
-from modules.pack_engine import LegacyPackageIndex, SourceMOIndex
+from modules.pack_engine import SourceMOIndex
 
 
 class ConvertedPackagingTests(unittest.TestCase):
@@ -53,8 +53,8 @@ class ConvertedPackagingTests(unittest.TestCase):
             git_objects = res_mods_root / ".git" / "objects"
             git_objects.mkdir(parents=True)
             (git_objects / "test-object").write_bytes(b"git metadata")
-            old_packages = root / "legacy" / "res" / "packages"
-            old_packages.mkdir(parents=True)
+            extracted = root / "Output" / "Extracted"
+            extracted.mkdir(parents=True)
 
             original_tree = root / "techtree" / "original"
             modified_tree = root / "techtree" / "modified"
@@ -81,7 +81,7 @@ class ConvertedPackagingTests(unittest.TestCase):
                 result = packaging.pack_all(
                     converted_dir=converted,
                     res_mods_version=res_mods,
-                    old_packages_dir=old_packages,
+                    extracted_dir=extracted,
                     clean_res_mods_root=True,  # legacy option must not widen cleanup scope
                 )
 
@@ -111,8 +111,8 @@ class ConvertedPackagingTests(unittest.TestCase):
             unrelated = res_mods / "other" / "preserve.bin"
             unrelated.parent.mkdir(parents=True)
             unrelated.write_bytes(b"preserve-binary")
-            old_packages = root / "legacy" / "res" / "packages"
-            old_packages.mkdir(parents=True)
+            extracted = root / "Output" / "Extracted"
+            extracted.mkdir(parents=True)
 
             hook_root = root / "hook"
             (hook_root / "gui").mkdir(parents=True)
@@ -157,7 +157,7 @@ class ConvertedPackagingTests(unittest.TestCase):
                 result = packaging.pack_all(
                     converted_dir=converted,
                     res_mods_version=res_mods,
-                    old_packages_dir=old_packages,
+                    extracted_dir=extracted,
                     input_csv=input_csv,
                     xml_only=True,
                 )
@@ -245,32 +245,35 @@ class ConvertedPackagingTests(unittest.TestCase):
             self.assertTrue(installed_mo.is_file())
             self.assertEqual(installed_mo.read_bytes(), mo_payload)
 
-    def test_legacy_package_index_reads_exact_component_record(self):
+    def test_source_mo_index_reads_only_extracted_vehicle_translations(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            packages = root / "packages"
-            packages.mkdir()
-            package_path = packages / "scripts.pkg"
-            catalog = (
-                b"<?xml version='1.0' encoding='utf-8'?>"
-                b"<root><ids><ExampleGun>7</ExampleGun></ids><shared>"
-                b"<ExampleGun><weight>1234</weight><power>900</power></ExampleGun>"
-                b"</shared></root>"
+            extracted = root / "Extracted"
+            vehicle_source = extracted / "R155_Object_277"
+            vehicle_source.mkdir(parents=True)
+            (vehicle_source / "text.po").write_text(
+                'msgctxt "vehicle"\\n'
+                'msgid "Vehicle name"\\n'
+                'msgstr "From Extracted"\\n',
+                encoding="utf-8",
             )
-            with zipfile.ZipFile(package_path, "w") as archive:
+            # Stock client package values are deliberately different. They are
+            # not passed to SourceMOIndex and must never override Extracted.
+            stock_packages = root / "legacy" / "res" / "packages"
+            stock_packages.mkdir(parents=True)
+            with zipfile.ZipFile(stock_packages / "scripts.pkg", "w") as archive:
                 archive.writestr(
-                    "scripts/item_defs/vehicles/usa/components/guns.xml",
-                    catalog,
+                    "scripts/item_defs/vehicles/ussr/R155_Object_277.po",
+                    'msgctxt "vehicle"\\nmsgid "Vehicle name"\\nmsgstr "Stock value"\\n',
                 )
 
-            index = LegacyPackageIndex(packages)
-            record = index.component_record("usa", "guns", "ExampleGun")
-            self.assertIsNotNone(record)
-            self.assertEqual(record.findtext("weight"), "1234")
-            self.assertEqual(record.findtext("power"), "900")
-            self.assertIsNone(index.component_record("usa", "guns", "MissingGun"))
+            translations = SourceMOIndex(extracted).get(
+                "vehicle", "R155_Object_277"
+            )
 
-    def test_packs_only_input_ids_and_reads_po_from_converted(self):
+        self.assertEqual(translations.get("Vehicle name"), "From Extracted")
+
+    def test_packs_only_input_ids_and_reads_po_from_extracted(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             converted = root / "Output" / "Converted"
@@ -296,7 +299,7 @@ class ConvertedPackagingTests(unittest.TestCase):
                     for path in staging.rglob("*")
                     if path.is_file()
                 }
-                captured["source_catalog_dir"] = kwargs["source_catalog_dir"]
+                captured["extracted_dir"] = kwargs["extracted_dir"]
                 return 0
 
             original_tree = root / "techtree" / "original"
@@ -323,7 +326,7 @@ class ConvertedPackagingTests(unittest.TestCase):
                     for path in staging.rglob("*")
                     if path.is_file()
                 }
-                captured["source_catalog_dir"] = kwargs["source_catalog_dir"]
+                captured["extracted_dir"] = kwargs["extracted_dir"]
                 return 0
 
             with patch.object(config, "OUTPUT_DIR", root / "Output"), patch.object(
@@ -336,11 +339,11 @@ class ConvertedPackagingTests(unittest.TestCase):
                 result = packaging.pack_all(
                     converted_dir=converted,
                     res_mods_version=res_mods,
-                    old_packages_dir=old_packages,
+                    extracted_dir=extracted,
                 )
 
             self.assertEqual(result, 0)
-            self.assertEqual(captured["source_catalog_dir"], converted)
+            self.assertEqual(captured["extracted_dir"], extracted)
             self.assertEqual(
                 captured["tree"],
                 {
@@ -359,7 +362,7 @@ class ConvertedPackagingTests(unittest.TestCase):
                 "scripts/item_defs/vehicles/ussr/R144_K_91.xml",
                 captured["files"],
             )
-            translations = SourceMOIndex(captured["source_catalog_dir"]).get(
+            translations = SourceMOIndex(captured["extracted_dir"]).get(
                 "vehicle", "R155_Object_277"
             )
             self.assertEqual(translations.get("Vehicle name"), "Edited vehicle name")
