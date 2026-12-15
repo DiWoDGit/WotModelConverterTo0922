@@ -43,6 +43,28 @@ class VehicleGunModelRestorationTests(unittest.TestCase):
                   <hitTester><collisionModelServer>Gun_04.model</collisionModelServer></hitTester>
                 </_85mm_D5T-85BM>
                 <_100mm_D10T>
+                  <unlocks>
+                    <gun>_100mm_LB-1<cost>19100</cost></gun>
+                  </unlocks>
+                  <maxAmmo>56</maxAmmo>
+                  <pitchLimits>
+                    <minPitch>0 -23 1 -23</minPitch>
+                    <maxPitch>0 7 0.380783 7 0.444444 5 0.555556 5 0.619218 7 1 7</maxPitch>
+                  </pitchLimits>
+                  <armor>
+                    <armor_1>190<vehicleDamageFactor>0.0</vehicleDamageFactor></armor_1>
+                    <armor_2>180<vehicleDamageFactor>0.0</vehicleDamageFactor></armor_2>
+                    <gun>40</gun>
+                  </armor>
+                  <shotDispersionRadius>0.42</shotDispersionRadius>
+                  <reloadTime>9.1</reloadTime>
+                  <shotDispersionFactors>
+                    <turretRotation>0.14</turretRotation>
+                    <afterShot>4.0</afterShot>
+                    <whileGunDamaged>2.0</whileGunDamaged>
+                  </shotDispersionFactors>
+                  <aimingTime>2.9</aimingTime>
+                  <invisibilityFactorAtShot>0.22</invisibilityFactorAtShot>
                   <models>
                     <undamaged>vehicles/russian/R20_T-44/normal/lod0/Gun_05.model</undamaged>
                     <destroyed>vehicles/russian/R20_T-44/crash/lod0/Gun_05.model</destroyed>
@@ -82,6 +104,40 @@ class VehicleGunModelRestorationTests(unittest.TestCase):
         self.assertEqual(
             gun.findtext("hitTester/collisionModelClient"),
             "vehicles/russian/R20_T-44/collision_client/Gun_05.model",
+        )
+        self.assertEqual(gun.findtext("maxAmmo"), "56")
+        self.assertEqual(gun.findtext("armor/armor_1"), "190")
+        self.assertEqual(gun.findtext("armor/armor_1/vehicleDamageFactor"), "0.0")
+        self.assertEqual(gun.findtext("armor/armor_2"), "180")
+        self.assertEqual(gun.findtext("armor/gun"), "40")
+        self.assertEqual(gun.findtext("reloadTime"), "9.1")
+        self.assertEqual(gun.findtext("shotDispersionFactors/afterShot"), "4.0")
+
+    def test_merges_missing_children_into_an_existing_legacy_section(self):
+        current = ET.fromstring(b"""
+        <root><turrets0><Turret_A><guns>
+          <Gun><armor><armor_1>190</armor_1></armor></Gun>
+        </guns></Turret_A></turrets0></root>
+        """)
+        legacy = ET.fromstring(b"""
+        <root><turrets0><Turret_A><guns>
+          <Gun><armor>
+            <armor_1>190<vehicleDamageFactor>0.0</vehicleDamageFactor></armor_1>
+            <armor_2>180<vehicleDamageFactor>0.0</vehicleDamageFactor></armor_2>
+          </armor></Gun>
+        </guns></Turret_A></turrets0></root>
+        """)
+
+        restored = _restore_vehicle_gun_resources(current, legacy)
+
+        self.assertEqual(restored, 1)
+        self.assertEqual(
+            current.findtext("./turrets0/Turret_A/guns/Gun/armor/armor_1/vehicleDamageFactor"),
+            "0.0",
+        )
+        self.assertEqual(
+            current.findtext("./turrets0/Turret_A/guns/Gun/armor/armor_2"),
+            "180",
         )
 
     def test_exact_name_matches_take_priority_over_positional_fallback(self):
