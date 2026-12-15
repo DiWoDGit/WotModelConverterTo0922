@@ -15,8 +15,14 @@ class VehicleGunModelRestorationTests(unittest.TestCase):
           <turrets0>
             <T-44-100>
               <guns>
-                <_85mm_ZiS_S-53>shared</_85mm_ZiS_S-53>
-                <_85mm_D5T-85BM>shared</_85mm_D5T-85BM>
+                <_85mm_ZiS_S-53>shared
+                  <models><undamaged>Gun_03.model</undamaged></models>
+                  <hitTester><collisionModelServer>Gun_03.model</collisionModelServer></hitTester>
+                </_85mm_ZiS_S-53>
+                <_85mm_D5T-85BM>shared
+                  <models><undamaged>Gun_04.model</undamaged></models>
+                  <hitTester><collisionModelServer>Gun_04.model</collisionModelServer></hitTester>
+                </_85mm_D5T-85BM>
                 <_100mm_D10T_T_44>shared</_100mm_D10T_T_44>
               </guns>
             </T-44-100>
