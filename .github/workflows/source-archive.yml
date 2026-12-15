@@ -1,0 +1,59 @@
+name: Build source-only converter archive
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**/*.py"
+      - "*.py"
+      - ".github/workflows/source-archive.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build Python source archive
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile
+
+          root = Path(".")
+          excluded = {
+              ".git", ".venv", "venv", "__pycache__", "Output",
+              "Extracted", "Converted", "VehicleRes", "PackWork",
+              "build", "dist", "node_modules",
+          }
+          files = sorted(
+              path for path in root.rglob("*.py")
+              if path.is_file()
+              and not any(part in excluded for part in path.relative_to(root).parts)
+          )
+          if not files:
+              raise SystemExit("No Python source files were found")
+
+          archive_path = Path("wot-model-converter-source.zip")
+          with zipfile.ZipFile(
+              archive_path, "w", compression=zipfile.ZIP_DEFLATED,
+              compresslevel=9,
+          ) as archive:
+              for path in files:
+                  archive.write(path, path.relative_to(root).as_posix())
+
+          print(f"Archived {len(files)} Python source and test files.")
+          print(f"Archive size: {archive_path.stat().st_size} bytes")
+          PY
+      - name: Upload source-only archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: wot-model-converter-source
+          path: wot-model-converter-source.zip
+          if-no-files-found: error
+          retention-days: 30
