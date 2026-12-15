@@ -182,9 +182,12 @@ def _clone(node: ET.Element) -> ET.Element:
 
 
 def _base_xml_for_target(destination: Path) -> ET.Element:
-    """Start a catalogue from converted Extracted data, not from stock packages."""
-    if destination.is_file():
-        return _parse_xml(destination.read_bytes(), str(destination))
+    """Always build lists/catalogues from current converted Extracted records.
+
+    Existing files in res_mods are output from an earlier install, not source
+    data. Reusing them would retain stock or stale entries that are absent from
+    the current Extracted selection.
+    """
     return ET.Element("root")
 
 
