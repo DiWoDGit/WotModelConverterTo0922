@@ -2616,21 +2616,27 @@ def _external_dds_transcode(data: bytes, source_format: str) -> Optional[tuple[b
 
 
 def convert_dds_to_legacy(data: bytes) -> tuple[bytes, Optional[dict]]:
-    """Convert unsupported DDS encodings to a classic DXT1 or DXT5 resource.
+    """Convert unsupported DDS encodings to a classic DXT1 or DXT5 resource."""
+    from time import perf_counter
 
-    DXT1/DXT5 files are copied byte-for-byte. DXT3, ATI1/ATI2 (BC4/BC5),
-    DX10 BC1-BC5 and common uncompressed RGB(A) layouts are decoded and
-    recompressed in pure Python, preserving all mip levels. BC7 mode 6 is also
-    decoded internally. Other exotic formats can use texconv or ImageMagick if
-    either tool is installed next to this script or on PATH.
-    """
+    total_started = perf_counter()
     if dds_is_legacy_supported(data):
         return data, None
+
+    parse_started = perf_counter()
     info = _parse_dds(data)
+    parse_seconds = perf_counter() - parse_started
     source_format = info["format"]
+    decode_seconds = 0.0
+    encode_seconds = 0.0
     try:
+        decode_started = perf_counter()
         _info, mips = _decode_dds_mips(data)
+        decode_seconds = perf_counter() - decode_started
+
+        encode_started = perf_counter()
         converted, target_format = _encode_dds_from_mips(mips)
+        encode_seconds = perf_counter() - encode_started
         if not dds_is_legacy_supported(converted):
             raise DDSConversionError("internal encoder did not produce DXT1/DXT5")
         return converted, {
@@ -2639,11 +2645,24 @@ def convert_dds_to_legacy(data: bytes) -> tuple[bytes, Optional[dict]]:
             "target_format": target_format,
             "mip_levels": len(mips),
             "mipmaps_preserved": True,
+            "parse_seconds": parse_seconds,
+            "decode_seconds": decode_seconds,
+            "encode_seconds": encode_seconds,
+            "total_seconds": perf_counter() - total_started,
         }
     except DDSConversionError as internal_error:
+        external_started = perf_counter()
         external = _external_dds_transcode(data, source_format)
+        external_seconds = perf_counter() - external_started
         if external is not None:
             converted, details = external
+            details.update({
+                "parse_seconds": parse_seconds,
+                "decode_seconds": decode_seconds,
+                "encode_seconds": encode_seconds,
+                "external_seconds": external_seconds,
+                "total_seconds": perf_counter() - total_started,
+            })
             return converted, details
         raise DDSConversionError(
             f"cannot transcode DDS format {source_format}: {internal_error}. "
@@ -4861,8 +4880,8 @@ def write_vehicle(
     )
 
     # Other old-client resource types: track DataSections and legacy DDS textures.
-    track_resource_started = perf_counter()
-    dds_resource_started = perf_counter()
+    resource_conversion_started = perf_counter()
+    track_seconds_total = 0.0
     dds_seconds_total = 0.0
     dds_bytes_total = 0
     for key, (rel, payload, source_name) in sorted(resources.items(), key=lambda x: x[1][0].as_posix().casefold()):
@@ -4879,14 +4898,17 @@ def write_vehicle(
             except Exception as exc:
                 report["omitted"].append({"resource": rel.as_posix(), "reason": f"track DataSection invalid: {exc}"})
             finally:
+                elapsed = perf_counter() - item_started
+                track_seconds_total += elapsed
                 report["track_performance"].append({
                     "resource": rel.as_posix(),
-                    "seconds": perf_counter() - item_started,
+                    "seconds": elapsed,
                     "source_bytes": len(payload),
                 })
         elif suffix == ".dds":
             item_started = perf_counter()
             dds_details = None
+            legacy_payload = None
             try:
                 legacy_payload, dds_details = convert_dds_to_legacy(payload)
                 dst = output_vehicle.joinpath(*rel.parts)
@@ -4915,7 +4937,7 @@ def write_vehicle(
                     "resource": rel.as_posix(),
                     "seconds": elapsed,
                     "source_bytes": len(payload),
-                    "output_bytes": len(legacy_payload) if "legacy_payload" in locals() else 0,
+                    "output_bytes": len(legacy_payload) if legacy_payload is not None else 0,
                     "source_format": (
                         str(dds_details.get("source_format", ""))
                         if isinstance(dds_details, dict)
@@ -4927,11 +4949,11 @@ def write_vehicle(
                         if isinstance(dds_details, dict) else "copied"
                     ),
                 })
-    phase_timings["track_resource_conversion_seconds"] = (
-        perf_counter() - track_resource_started
+    phase_timings["resource_conversion_loop_seconds"] = (
+        perf_counter() - resource_conversion_started
     )
-    phase_timings["dds_conversion_seconds"] = perf_counter() - dds_resource_started
-    phase_timings["dds_cpu_time_seconds"] = dds_seconds_total
+    phase_timings["track_conversion_seconds"] = track_seconds_total
+    phase_timings["dds_conversion_seconds"] = dds_seconds_total
     report["dds_performance"].sort(
         key=lambda item: item["seconds"], reverse=True
     )
