@@ -1286,6 +1286,66 @@ def _copy_gui_resources(output_dir: Path, res_mods_version: Path,
         )
     return created, replaced, unchanged
 
+
+def _copy_remaining_xml_resources(
+    output_dir: Path, res_mods_version: Path, logger=None
+) -> tuple[int, int, int]:
+    """Copy staged XML outside the vehicle, GUI and merge-managed XML trees."""
+    if not output_dir.is_dir():
+        return 0, 0, 0
+
+    internal_roots = {
+        "_lists", "_chassis", "_turrets", "_guns", "_engines",
+        "_radios", "_fueltanks", "_shells",
+    }
+    created = replaced = unchanged = 0
+    for source_path in sorted(
+        (
+            path for path in output_dir.rglob("*")
+            if path.is_file() and path.suffix.casefold() == ".xml"
+        ),
+        key=lambda path: path.relative_to(output_dir).as_posix().casefold(),
+    ):
+        relative = source_path.relative_to(output_dir)
+        parts = relative.parts
+        folded = tuple(part.casefold() for part in parts)
+        if not parts:
+            continue
+        if folded[0] in {"vehicles", "gui"} or folded[0] in internal_roots:
+            continue
+        # Direct per-nation vehicle configs are normalized and installed by
+        # the merge below. Nested XML beside them is still a normal resource.
+        if folded[:3] == ("scripts", "item_defs", "vehicles") and len(parts) == 5:
+            continue
+
+        target_path = res_mods_version.joinpath(*parts)
+        payload = source_path.read_bytes()
+        if target_path.is_file():
+            if target_path.read_bytes() == payload:
+                unchanged += 1
+                status = "unchanged"
+            else:
+                _atomic_write(target_path, payload)
+                replaced += 1
+                status = "replaced"
+        else:
+            _atomic_write(target_path, payload)
+            created += 1
+            status = "created"
+        if logger:
+            logger.info(
+                "XML_RESOURCE_COPY status=%s source=%s target=%s bytes=%d",
+                status, source_path, target_path, len(payload),
+            )
+
+    if logger:
+        logger.info(
+            "XML_RESOURCE_COPY_SUMMARY created=%d replaced=%d unchanged=%d",
+            created, replaced, unchanged,
+        )
+    return created, replaced, unchanged
+
+
 def _merge_vehicle_mos(output_dir: Path, res_mods_version: Path,
                        translations_by_vehicle: dict[str, dict[str, str]],
                        display_names: Optional[dict[str, str]] = None) -> tuple[int, int]:
@@ -1632,6 +1692,7 @@ def run(
     localization_warnings: list[str] = []
     module_added = module_updated = module_unchanged = list_added = list_updated = 0
     files_created = files_updated = failures = 0
+    vehicle_configs_created = vehicle_configs_updated = vehicle_configs_unchanged = 0
     id_assignments: dict[tuple[str, str, str], int] = {}
 
     # Group owned module nodes by nation/category/catalogue.
@@ -1782,8 +1843,22 @@ def run(
             # Update output copy and target res_mods copy to the same final XML.
             source_config.write_bytes(payload)
             target_config = RES_MODS_VERSION / VEHICLE_XML_ROOT / nation / source_config.name
-            _atomic_write(target_config, payload)
-            print(f"[VEHICLE XML] {nation}/{source_config.name}: installed and module domains aligned")
+            if target_config.is_file():
+                if target_config.read_bytes() == payload:
+                    vehicle_configs_unchanged += 1
+                    status = "unchanged"
+                else:
+                    _atomic_write(target_config, payload)
+                    vehicle_configs_updated += 1
+                    status = "updated"
+            else:
+                _atomic_write(target_config, payload)
+                vehicle_configs_created += 1
+                status = "created"
+            print(
+                f"[VEHICLE XML] {nation}/{source_config.name}: {status}; "
+                "module domains aligned"
+            )
         except Exception as exc:
             failures += 1
             print(f"[ERROR] vehicle XML {source_config}: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -1894,13 +1969,27 @@ def run(
             f"[RESOURCES] gui: created={gui_created}; "
             f"replaced={gui_replaced}; unchanged={gui_unchanged}"
         )
+        xml_created, xml_replaced, xml_unchanged = _copy_remaining_xml_resources(
+            OUTPUT_DIR, RES_MODS_VERSION, logger=logger
+        )
+        print(
+            f"[RESOURCES] other XML: created={xml_created}; "
+            f"replaced={xml_replaced}; unchanged={xml_unchanged}"
+        )
 
         if xml_only:
             collision_checked, collision_errors = 0, []
-            print("[COLLISION INSTALL VALIDATION] пропуск копирования бинарных collision-моделей в XML-only")
+            reference_checked, reference_errors = 0, []
+            print(
+                "[COLLISION VALIDATION] пропуск обеих проверок в XML-only: "
+                "бинарные collision-ресурсы не устанавливаются"
+            )
         else:
             collision_checked, collision_errors = _validate_installed_collision_resources(
                 OUTPUT_DIR, RES_MODS_VERSION, logger=logger
+            )
+            reference_checked, reference_errors = _validate_installed_collision_references(
+                OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, logger=logger
             )
         if collision_errors:
             failures += len(collision_errors)
@@ -1908,9 +1997,6 @@ def run(
                 print(f"[COLLISION INSTALL ERROR] {detail}", file=sys.stderr)
         logger.info("MERGED_COLLISION_VALIDATION checked=%d failed=%d",
                     collision_checked, len(collision_errors))
-        reference_checked, reference_errors = _validate_installed_collision_references(
-            OUTPUT_DIR, RES_MODS_VERSION, OLD_PACKAGES_DIR, logger=logger
-        )
         if reference_errors:
             failures += len(reference_errors)
             for detail in reference_errors:
@@ -1943,8 +2029,12 @@ def run(
         print(f"[MO WARN] {warning}", file=sys.stderr)
 
     print("\nИтог merge:")
-    print(f"  Файлов компонентов/конфигов/списков создано: {files_created}")
-    print(f"  Файлов обновлено: {files_updated}")
+    print(f"  Файлов каталогов компонентов/списков создано: {files_created}")
+    print(f"  Файлов каталогов компонентов/списков обновлено: {files_updated}")
+    print(
+        f"  vehicle.xml: создано={vehicle_configs_created}; "
+        f"обновлено={vehicle_configs_updated}; без изменений={vehicle_configs_unchanged}"
+    )
     print(f"  Определений компонентов добавлено: {module_added}")
     print(f"  Определений компонентов обновлено: {module_updated}")
     print(f"  Определений без изменений: {module_unchanged}")

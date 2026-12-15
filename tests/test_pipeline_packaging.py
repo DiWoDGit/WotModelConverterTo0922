@@ -101,7 +101,7 @@ class ConvertedPackagingTests(unittest.TestCase):
             converted = root / "Output" / "Converted"
             self._write_vehicle(converted, "R155_Object_277")
             input_csv = root / "input.csv"
-            input_csv.write_text("model_id\\nR155_Object_277\\n", encoding="utf-8")
+            input_csv.write_text("model_id\nR155_Object_277\n", encoding="utf-8")
 
             res_mods_root = root / "legacy" / "res_mods"
             res_mods = res_mods_root / "0.9.22.0.1"
@@ -193,6 +193,7 @@ class ConvertedPackagingTests(unittest.TestCase):
                 archive.writestr("model/vehicles/russian/R155_Object_277/Hull.model", b"model")
                 archive.writestr("model/vehicles/russian/R155_Object_277/config.xml", b"<model />")
                 archive.writestr("model/gui/flash/techtree/ussr-extra.xml", b"<tree />")
+                archive.writestr("scripts/auxiliary/feature.xml", b"<feature />")
                 archive.writestr("model/gui/maps/icons/vehicle/contour/icon.png", b"png")
                 archive.writestr("vehicle.xml", b"<root />")
                 archive.writestr("components/guns.xml", b"<root />")
@@ -211,6 +212,7 @@ class ConvertedPackagingTests(unittest.TestCase):
             }
             self.assertIn("vehicles/russian/R155_Object_277/config.xml", staged_files)
             self.assertIn("gui/flash/techtree/ussr-extra.xml", staged_files)
+            self.assertIn("scripts/auxiliary/feature.xml", staged_files)
             self.assertNotIn(
                 "gui/maps/icons/vehicle/contour/icon.png", staged_files
             )

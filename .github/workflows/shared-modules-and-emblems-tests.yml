@@ -7,12 +7,15 @@ on:
       - "modules/conversion.py"
       - "modules/conversion_engine.py"
       - "modules/pack_engine.py"
+      - "modules/packaging.py"
       - "modules/xml_converter.py"
       - "tests/test_combat_component_resolution.py"
       - "tests/test_component_validation.py"
       - "tests/test_promote_shared_modules.py"
       - "tests/test_player_emblems.py"
       - "tests/test_inline_legacy_components.py"
+      - "tests/test_merge_files.py"
+      - "tests/test_pipeline_packaging.py"
       - "tests/fixtures/xml_demo/**"
       - ".github/workflows/shared-modules-and-emblems-tests.yml"
   pull_request:
@@ -21,11 +24,14 @@ on:
       - "modules/conversion.py"
       - "modules/conversion_engine.py"
       - "modules/pack_engine.py"
+      - "modules/packaging.py"
       - "modules/xml_converter.py"
       - "tests/test_combat_component_resolution.py"
       - "tests/test_component_validation.py"
       - "tests/test_promote_shared_modules.py"
       - "tests/test_player_emblems.py"
+      - "tests/test_merge_files.py"
+      - "tests/test_pipeline_packaging.py"
       - ".github/workflows/shared-modules-and-emblems-tests.yml"
 
 jobs:
@@ -37,11 +43,14 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             modules/
+            hook/
             tests/test_combat_component_resolution.py
             tests/test_component_validation.py
             tests/test_promote_shared_modules.py
             tests/test_player_emblems.py
             tests/test_inline_legacy_components.py
+            tests/test_merge_files.py
+            tests/test_pipeline_packaging.py
             tests/fixtures/xml_demo/
       - uses: actions/setup-python@v5
         with:
@@ -56,3 +65,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_player_emblems.py" -v
       - name: Test inline legacy chassis and turret definitions
         run: python -m unittest discover -s tests -p "test_inline_legacy_components.py" -v
+
+      - name: Test XML-only archive packaging and installation
+        run: |
+          python -m unittest discover -s tests -p "test_merge_files.py" -v
+          python -m unittest discover -s tests -p "test_pipeline_packaging.py" -v
