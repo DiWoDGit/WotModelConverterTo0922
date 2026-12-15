@@ -13,6 +13,7 @@ _KERNEL_SOURCE = r"""
 #elif defined(cl_amd_fp64)
 #pragma OPENCL EXTENSION cl_amd_fp64 : enable
 #endif
+#pragma OPENCL EXTENSION cl_khr_global_int32_base_atomics : enable
 #pragma OPENCL FP_CONTRACT OFF
 
 inline uint classify_triangle(
@@ -98,7 +99,7 @@ __kernel void split_selected_plane(
 
 _RUNTIME = None
 _LAST_BACKEND_INFO = {
-    "backend": "opencl-required",
+    "backend": "not-required",
     "device": "",
     "opencl_nodes": 0,
     "opencl_split_nodes": 0,
@@ -133,7 +134,8 @@ def _get_runtime():
                 has_fp64 = bool(
                     {"cl_khr_fp64", "cl_amd_fp64"} & extensions
                 )
-                if is_compute_device and has_fp64:
+                has_global_atomics = "cl_khr_global_int32_base_atomics" in extensions
+                if is_compute_device and has_fp64 and has_global_atomics:
                     devices.append((platform, device))
     except Exception as exc:
         raise RuntimeError("OpenCL GPU/accelerator discovery failed") from exc
@@ -141,7 +143,8 @@ def _get_runtime():
     if not devices:
         raise RuntimeError(
             "BSP2 conversion requires an OpenCL GPU/accelerator with FP64 "
-            "(cl_khr_fp64 or cl_amd_fp64); no compatible device was found."
+            "(cl_khr_fp64 or cl_amd_fp64) and 32-bit global atomics; "
+            "no compatible device was found."
         )
 
     errors = []
@@ -333,6 +336,17 @@ def create_classifier(triangles, leaf_size=10):
         "opencl_split_nodes": 0,
     })
     return classifier
+
+
+
+def mark_no_partition():
+    """Record that this mesh is a single leaf and requires no plane kernel."""
+    _LAST_BACKEND_INFO.update({
+        "backend": "not-required",
+        "device": "",
+        "opencl_nodes": 0,
+        "opencl_split_nodes": 0,
+    })
 
 
 def get_backend_info():
