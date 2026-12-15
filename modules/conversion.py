@@ -722,11 +722,13 @@ def _convert_one_vehicle(
                 })
 
             if blocking_conversion_errors:
+                timings["total_seconds"] = perf_counter() - total_started
                 return {
                     "model_id": model_id,
                     "status": "partial",
                     "error_count": len(engine_errors),
                     "errors": engine_errors[:10],
+                    "timings": timings,
                 }
 
             phase_started = perf_counter()
@@ -849,6 +851,15 @@ def convert_all(
                 f"[{index}/{len(model_ids)}] {model_id}: FAILED — "
                 f"{result.get('error', 'unknown conversion worker error')}"
             )
+        timings = result.get("timings") or {}
+        if timings:
+            summary.setdefault("vehicle_timings", {})[model_id] = timings
+            compact = ", ".join(
+                f"{name}={value:.2f}s"
+                for name, value in timings.items()
+                if isinstance(value, (int, float))
+            )
+            print(f"  [TIME] {model_id}: {compact}")
 
     tasks = [
         (str(extracted_dir), str(converted_dir), model_id, force)
