@@ -63,64 +63,6 @@ class InlineLegacyComponentTests(unittest.TestCase):
         self.assertEqual(vehicle.findtext("turrets0/Turret_Test/guns/Gun_Test"), "shared")
         self.assertEqual(len(stats["aliases"]), 2)
 
-    def test_nested_shared_turret_self_reference_is_flattened(self):
-        vehicle = xml_converter._parse_xml(b"""
-        <root>
-          <turrets0>
-            <T-18_mod>
-              <T-18_mod>shared</T-18_mod>
-              <id>24</id>
-              <weight>240</weight>
-              <armor><front>16</front></armor>
-              <guns />
-            </T-18_mod>
-          </turrets0>
-        </root>
-        """)
-        stats = xml_converter._make_stats()
-
-        xml_converter._restore_inline_id_only_components(
-            vehicle, "ussr", {}, stats
-        )
-
-        turret = vehicle.find("turrets0/T-18_mod")
-        self.assertIsNotNone(turret)
-        self.assertIsNone(turret.find("T-18_mod"))
-        self.assertEqual(turret.findtext("id"), "24")
-        self.assertEqual(turret.findtext("weight"), "240")
-        self.assertEqual(turret.findtext("armor/front"), "16")
-        self.assertTrue(any("nested turret wrapper flattened" in key for key in stats["aliases"]))
-
-    def test_nested_full_turret_definition_is_unwrapped(self):
-        vehicle = xml_converter._parse_xml(b"""
-        <root>
-          <turrets0>
-            <T-18_mod>
-              <userString>#ussr_vehicles:T-18_mod</userString>
-              <T-18_mod>
-                <id>24</id>
-                <weight>240</weight>
-                <armor><front>16</front><side>8</side></armor>
-              </T-18_mod>
-            </T-18_mod>
-          </turrets0>
-        </root>
-        """)
-        stats = xml_converter._make_stats()
-
-        xml_converter._restore_inline_id_only_components(
-            vehicle, "ussr", {}, stats
-        )
-
-        turret = vehicle.find("turrets0/T-18_mod")
-        self.assertIsNotNone(turret)
-        self.assertIsNone(turret.find("T-18_mod"))
-        self.assertEqual(turret.findtext("userString"), "#ussr_vehicles:T-18_mod")
-        self.assertEqual(turret.findtext("id"), "24")
-        self.assertEqual(turret.findtext("weight"), "240")
-        self.assertEqual(turret.findtext("armor/front"), "16")
-        self.assertEqual(turret.findtext("armor/side"), "8")
-
     def test_unresolved_shared_turret_is_rejected_instead_of_emitted_as_a_marker(self):
         vehicle = xml_converter._parse_xml(
             b"<root><turrets0><Turret_Test>shared</Turret_Test></turrets0></root>"

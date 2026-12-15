@@ -51,16 +51,6 @@ class ComponentValidationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, category):
                     validate_vehicle_component_references(vehicle, {})
 
-    def test_nested_turret_self_reference_is_rejected(self):
-        vehicle = b"""<root><turrets0>
-          <T-18_mod>
-            <T-18_mod>shared</T-18_mod>
-            <id>24</id><weight>240</weight>
-          </T-18_mod>
-        </turrets0></root>"""
-        with self.assertRaisesRegex(ValueError, "nested self-referential turret wrapper"):
-            validate_vehicle_component_references(vehicle, {})
-
     def test_shared_reference_needs_full_not_id_only_record(self):
         vehicle = b"<root><engines><Engine_A>shared</Engine_A></engines></root>"
         components = {

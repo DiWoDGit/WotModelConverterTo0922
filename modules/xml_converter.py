@@ -2163,69 +2163,6 @@ def _overlay_id_only_component(base: ET.Element, override: ET.Element) -> None:
             base.append(deepcopy(child))
 
 
-def _has_id_only_component_definition(node: ET.Element) -> bool:
-    metadata = {"id", "userstring", "tags"}
-    return any(
-        child.tag.rsplit("}", 1)[-1].casefold() not in metadata
-        for child in list(node)
-    )
-
-
-def _flatten_self_named_turret_wrapper(
-    turret: ET.Element, section_name: str, stats: dict
-) -> ET.Element:
-    """Flatten a duplicate turret-name wrapper before emitting 0.9.22 XML.
-
-    Some source dumps wrap a turret record in another element with the same
-    name. Leaving that node in place makes the 0.9.22 reader interpret it as a
-    second installable component (for example
-    turrets0/T-18_mod/T-18_mod), which is not valid for its ID-only turret
-    catalogue.
-    """
-    while True:
-        nested = next(
-            (
-                child for child in list(turret)
-                if child.tag.rsplit("}", 1)[-1].casefold()
-                == turret.tag.rsplit("}", 1)[-1].casefold()
-            ),
-            None,
-        )
-        if nested is None:
-            return turret
-
-        outer = deepcopy(turret)
-        outer_nested = next(
-            child for child in list(outer)
-            if child.tag.rsplit("}", 1)[-1].casefold()
-            == outer.tag.rsplit("}", 1)[-1].casefold()
-        )
-        outer.remove(outer_nested)
-
-        if _has_id_only_component_definition(nested):
-            # The inner node is the wrapped definition. Keep its fields, then
-            # apply any vehicle-local values carried by the outer node.
-            flattened = deepcopy(nested)
-            flattened.tag = turret.tag
-            _overlay_id_only_component(flattened, outer)
-        else:
-            # The inner node is only a self-reference/marker. The outer node
-            # is already the inline definition; remove the invalid child. If
-            # neither level contains a definition, preserve "shared" so the
-            # regular resolver fails the conversion rather than emitting an
-            # empty turret.
-            flattened = outer
-            _overlay_id_only_component(flattened, nested)
-            if not _has_id_only_component_definition(flattened):
-                flattened.text = "shared"
-
-        flattened.tail = turret.tail
-        stats["aliases"][
-            f"{section_name}/{turret.tag}/{nested.tag}: nested turret wrapper flattened"
-        ] += 1
-        turret = flattened
-
-
 def _restore_inline_id_only_components(root: ET.Element, nation: str,
                                        component_definition_index: Optional[dict],
                                        stats: dict) -> None:
@@ -2249,15 +2186,6 @@ def _restore_inline_id_only_components(root: ET.Element, nation: str,
         if section is None:
             continue
         for index, current in enumerate(list(section)):
-            if category == "turrets":
-                flattened = _flatten_self_named_turret_wrapper(
-                    current, section_name, stats
-                )
-                if flattened is not current:
-                    section.remove(current)
-                    section.insert(index, flattened)
-                    current = flattened
-
             record = _lookup_component_definition(
                 component_definition_index, nation, category, current.tag
             )
@@ -2289,10 +2217,6 @@ def _restore_inline_id_only_components(root: ET.Element, nation: str,
             expanded = deepcopy(source)
             expanded.tag = current.tag
             _overlay_id_only_component(expanded, current)
-            if category == "turrets":
-                expanded = _flatten_self_named_turret_wrapper(
-                    expanded, section_name, stats
-                )
             expanded.tail = current.tail
             section.remove(current)
             section.insert(index, expanded)
