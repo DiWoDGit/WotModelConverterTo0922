@@ -62,6 +62,14 @@ class VehicleGunModelRestorationTests(unittest.TestCase):
             "vehicles/russian/R20_T-44/normal/lod0/Gun_05.model",
         )
         self.assertEqual(
+            gun.findtext("models/destroyed"),
+            "vehicles/russian/R20_T-44/crash/lod0/Gun_05.model",
+        )
+        self.assertEqual(
+            gun.findtext("models/exploded"),
+            "vehicles/russian/R20_T-44/crash/lod0/Gun_05.model",
+        )
+        self.assertEqual(
             gun.findtext("hitTester/collisionModelServer"),
             "vehicles/russian/R20_T-44/collision/Gun_05.model",
         )
