@@ -1681,8 +1681,9 @@ def run(
     else:
         print(f"[WARN] no per-vehicle list fragments found: {lists_dir}")
 
-    # Customization/emblem catalogues are not copied from the old client.
-    # The client keeps its own defaults; mod data is assembled from Extracted.
+    # Other customization catalogues retain target-client defaults.
+    # player_emblems.xml is installed separately below and filtered against the
+    # actual generated national vehicle lists.
 
     # Install all converted vehicle assets before reporting the merge result.
     try:
