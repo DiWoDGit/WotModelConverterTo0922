@@ -1206,10 +1206,10 @@ def _install_filtered_vehicle_catalogues(
         source_payload = source.read_bytes()
 
         transformed = xml_converter.transform_vehicle_xml(
-            source_payload, legacy_schema, member.as_posix()
+            source_payload, legacy_schema, relative.as_posix()
         )
         validation = xml_converter.validate_legacy_xml(
-            transformed.xml_bytes, legacy_schema, member.as_posix()
+            transformed.xml_bytes, legacy_schema, relative.as_posix()
         )
         if not validation.get("valid"):
             raise ValueError(
