@@ -17,6 +17,15 @@ Work only with XML data related to vehicles and their vehicle lists. XML files p
 - Do not create or depend on a pre-generated vehicle table, per-vehicle mapping file, CSV, static inventory or hardcoded vehicle IDs/names. Vehicle discovery and extraction selection remain dynamic.
 - Never guess a per-vehicle value. If the matching value is absent from `Extracted`, omit it where the legacy format permits, or report the affected vehicle/resource as incomplete.
 
+## Absolute prohibition: installed legacy client is never a data source
+
+- Never read, scan, open, parse, extract, hash, compare or copy data from the installed 0.9.22/legacy client. This is a hard prohibition, not a preference.
+- This includes every file under the legacy client's `res/packages` (especially `scripts.pkg`), `res/scripts`, `res/gui`, vehicle catalogs, customization catalogs, vehicle lists, module catalogs, localization, textures and models.
+- `config.LEGACY_CLIENT_PATH` is an installation destination only. Its `res_mods/0.9.22.0.1` directory may be written by packaging; its `res` directory must never be used as an input or traversed to recover missing data.
+- Never fill gaps by copying a stock XML/catalogue/list/vehicle/module/resource from the installed legacy client. Missing source data must be reported, not recovered from that client.
+- The configured new RU/EU source clients may be read only during extraction. Any shared source catalogues needed later (including `vehicles/<nation>/customization.xml`, `vehicles/common/customization.xml` and `vehicles/common/player_emblems.xml`) must first be materialized under `Output/Extracted/_catalogues`. Conversion and packaging must consume those files only from `Output/Extracted`; they must never reopen new-client package archives.
+- The embedded legacy schema is the only allowed source of legacy compatibility knowledge. It contains generic structure and vocabulary, not installed-client vehicle records.
+
 ## XML conversion policy
 
 For every vehicle XML being converted, check both:
