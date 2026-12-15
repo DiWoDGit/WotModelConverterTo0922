@@ -12,6 +12,7 @@ import math
 import struct
 from pathlib import PurePosixPath
 from typing import Any
+from time import perf_counter
 
 from modules import model_converter as legacy
 from modules import bsp2_opencl
@@ -1052,7 +1053,11 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
     indices_payload, index_count = _write_index_section(
         vertex_count, visual_material_indices, len(material_names)
     )
+    phase_timings["collision_geometry_prepare_seconds"] = perf_counter() - phase_started
+    phase_started = perf_counter()
     bsp_payload = write_bsp2_v2(triangles, bounds, triangle_material_indices)
+    phase_timings["bsp2_build_seconds"] = perf_counter() - phase_started
+    phase_started = perf_counter()
     material_payload = legacy.make_bsp2_materials(material_names)
     visual_payload = legacy.make_collision_visual(
         bounds, vertex_count, index_count, material_names, material_properties,
@@ -1113,13 +1118,17 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
 def build_collision_resources(havok_payload: bytes, source_name: str,
                               rel_havok: PurePosixPath, output_vehicle,
                               canonical_root: PurePosixPath, havok_parser=None) -> dict:
+    build_started = perf_counter()
+    phase_timings = {}
     if havok_parser is not None and b"TAG0" not in havok_payload[:16]:
         return _build_fixture_resources(
             havok_payload, source_name, rel_havok, output_vehicle,
             canonical_root, havok_parser,
         )
+    phase_started = perf_counter()
     graph = legacy.HavokTag0Graph(havok_payload)
     inventory = graph.collision_inventory()
+    phase_timings["havok_graph_inventory_seconds"] = perf_counter() - phase_started
     collision_modules = [
         module for module in inventory.get("modules", [])
         if str(module.get("resource_name", "")).casefold() == "collision physics data"
@@ -1142,8 +1151,10 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
     flags_by_name = _material_flag_map(inventory)
     material_indices = {name.casefold(): index for index, name in enumerate(material_names)}
 
+    phase_started = perf_counter()
     convex_pieces, convex_metadata = legacy.extract_convex_pieces(havok_payload)
     convex_by_vertices = {piece.source_item: piece for piece in convex_pieces}
+    phase_timings["havok_metadata_decode_seconds"] = perf_counter() - phase_started
     compressed_cache = {}
     triangles = []
     triangle_material_indices = []
@@ -1151,6 +1162,7 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
     body_count = 0
     shape_instance_count = 0
 
+    phase_started = perf_counter()
     for module in collision_modules:
         for system in module.get("systems", []):
             for body in system.get("bodies", []):
@@ -1172,9 +1184,11 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
                     "triangles": len(body_triangles),
                 })
 
+    phase_timings["collision_geometry_decode_seconds"] = perf_counter() - phase_started
     if not triangles:
         raise ValueError("%s: no collision triangles were decoded from Collision Physics Data" % source_name)
 
+    phase_started = perf_counter()
     # Reject degenerate faces rather than serializing unusable collision records.
     valid_triangles = []
     valid_material_indices = []
@@ -1241,6 +1255,8 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
         resources[model_rel], output_vehicle, canonical_root
     )
     bsp_stats = legacy.validate_bsp2_v2(bsp_payload, strict_partition_planes=True)
+    phase_timings["collision_serialize_validate_seconds"] = perf_counter() - phase_started
+    phase_timings["collision_total_seconds"] = perf_counter() - build_started
     return {
         "builder": "collision_builder.py/v1",
         "havok_source": rel_havok.as_posix(),
@@ -1262,6 +1278,8 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
         "bounds_min": bounds[0],
         "bounds_max": bounds[1],
         "bsp2_v2": bsp_stats,
+        "bsp2_acceleration": bsp2_opencl.get_backend_info(),
+        "timings_seconds": phase_timings,
         "collision_model_validation": model_validation,
         "material_ids": material_names,
         "material_properties": material_properties,
