@@ -1313,8 +1313,9 @@ def _copy_remaining_xml_resources(
             continue
         if folded[0] in {"vehicles", "gui"} or folded[0] in internal_roots:
             continue
-        # Vehicle configs are normalized and installed by the merge below.
-        if folded[:3] == ("scripts", "item_defs", "vehicles"):
+        # Direct per-nation vehicle configs are normalized and installed by
+        # the merge below. Nested XML beside them is still a normal resource.
+        if folded[:3] == ("scripts", "item_defs", "vehicles") and len(parts) == 5:
             continue
 
         target_path = res_mods_version.joinpath(*parts)
