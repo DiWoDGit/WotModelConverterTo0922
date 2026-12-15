@@ -123,7 +123,7 @@ _LAST_BACKEND_INFO = {
 
 
 def _get_runtime():
-    """Load an OpenCL GPU/accelerator with FP64 and compile both kernels."""
+    """Load an OpenCL GPU/accelerator with FP64 and compile the BSP2 kernel."""
     global _RUNTIME
     if _RUNTIME is not None:
         return _RUNTIME
