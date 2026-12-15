@@ -22,6 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /modules/
+            /tests/test_conversion_archives.py
+            /tests/test_conversion_parallel.py
+            /tests/test_reconvert_archives.py
+            /requirements.txt
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
