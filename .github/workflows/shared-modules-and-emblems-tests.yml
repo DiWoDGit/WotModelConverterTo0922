@@ -16,6 +16,7 @@ on:
       - "tests/test_inline_legacy_components.py"
       - "tests/test_merge_files.py"
       - "tests/test_pipeline_packaging.py"
+      - "tests/test_vehicle_gun_model_restoration.py"
       - "tests/fixtures/xml_demo/**"
       - ".github/workflows/shared-modules-and-emblems-tests.yml"
   pull_request:
@@ -51,6 +52,7 @@ jobs:
             tests/test_inline_legacy_components.py
             tests/test_merge_files.py
             tests/test_pipeline_packaging.py
+            tests/test_vehicle_gun_model_restoration.py
             tests/fixtures/xml_demo/
       - uses: actions/setup-python@v5
         with:
@@ -66,6 +68,8 @@ jobs:
       - name: Test inline legacy chassis and turret definitions
         run: python -m unittest discover -s tests -p "test_inline_legacy_components.py" -v
 
+      - name: Test vehicle-specific gun model restoration
+        run: python -m unittest discover -s tests -p "test_vehicle_gun_model_restoration.py" -v
       - name: Test XML-only archive packaging and installation
         run: |
           python -m unittest discover -s tests -p "test_merge_files.py" -v
