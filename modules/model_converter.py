@@ -4603,6 +4603,9 @@ def write_vehicle(
     written_localization_domains: Optional[set[str]] = None,
     vehicle_icon_index: Optional[dict[str, list[tuple[Path, str, str]]]] = None,
 ) -> dict:
+    from time import perf_counter
+    vehicle_started = perf_counter()
+    phase_timings = {}
     model_id = group["model_id"]
     canonical_root = infer_canonical_root(group)
     raw_root = output_vehicle_resource_root(group)
@@ -4652,9 +4655,12 @@ def write_vehicle(
         written_localization_domains if written_localization_domains is not None else set(),
     )
     write_vehicle_icons(model_id, output_dir, vehicle_icon_index or {}, report)
+    phase_timings["config_export_seconds"] = perf_counter() - vehicle_started
+    visual_started = perf_counter()
 
     # First build native primitive resources referenced by new visuals.
     accepted_visuals: set[str] = set()
+    validated_visual_refs: dict[str, Optional[set[str]]] = {}
     primitive_outputs: dict[str, set[str]] = {}
     visual_records = []
     for key, (rel, payload, source_name) in sorted(resources.items(), key=lambda x: x[1][0].as_posix().casefold()):
@@ -4720,7 +4726,9 @@ def write_vehicle(
         destination = output_vehicle.joinpath(*rel.parts)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(visual_payload)
-        accepted_visuals.add(rel.as_posix().casefold())
+        visual_key = rel.as_posix().casefold()
+        accepted_visuals.add(visual_key)
+        validated_visual_refs[visual_key] = refs
         report["converted"].append({
             "resource": rel.as_posix(), "kind": "legacy_bigworld_visual_processed",
             "source": source_name, "effects": effects, "material_properties": properties,
@@ -4732,6 +4740,7 @@ def write_vehicle(
             "geometry_reference_mode": "opaque-binary-sibling" if refs is None else "named-sections",
         })
 
+    phase_timings["visual_conversion_seconds"] = perf_counter() - visual_started
     # Then model DataSections. Model roots are validated against old EXE schema;
     # internal visual links must resolve to converted visuals.
     accepted_models: set[str] = set()
@@ -4945,17 +4954,25 @@ def write_vehicle(
             })
 
     # Verify generated / copied native resources and every model -> visual -> primitive link.
+    validation_started = perf_counter()
     validation_errors = []
+    primitive_validation_cache: dict[Path, list[PrimitiveSection]] = {}
     for visual_path in sorted(output_vehicle.rglob("*.visual_processed"), key=lambda p: p.as_posix().casefold()):
         rel = PurePosixPath(visual_path.relative_to(output_vehicle).as_posix())
         try:
-            root, _effects, _props = validate_visual_payload(visual_path.read_bytes())
-            refs = visual_geometry_refs(root, allow_opaque=True)
+            visual_key = rel.as_posix().casefold()
+            refs = validated_visual_refs.get(visual_key)
+            if visual_key not in validated_visual_refs:
+                root, _effects, _props = validate_visual_payload(visual_path.read_bytes())
+                refs = visual_geometry_refs(root, allow_opaque=True)
             if refs is None or refs:
                 prim_path = visual_path.with_suffix(".primitives_processed")
                 if not prim_path.is_file():
                     raise ValueError("matching .primitives_processed is missing")
-                sections = parse_primitive_file(prim_path.read_bytes())
+                sections = primitive_validation_cache.get(prim_path)
+                if sections is None:
+                    sections = parse_primitive_file(prim_path.read_bytes())
+                    primitive_validation_cache[prim_path] = sections
                 selected, section_errors = select_referenced_sections(sections, refs)
                 if section_errors:
                     raise ValueError("invalid sibling primitive geometry: " + "; ".join(section_errors))
@@ -4993,6 +5010,8 @@ def write_vehicle(
         report["status"] = "partial"
     else:
         report["status"] = "complete"
+    phase_timings["write_vehicle_total_seconds"] = perf_counter() - vehicle_started
+    report["timings_seconds"] = phase_timings
     report["output_directory"] = str(output_vehicle)
     report["note_no_fallback"] = "Models, visuals, primitives, textures and Havok are built only from selected Extracted resources. Legacy compatibility uses embedded 0.9.22 schema rules; no old-client packages or vehicle records are read or copied."
     return report

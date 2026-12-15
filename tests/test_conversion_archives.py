@@ -54,6 +54,10 @@ class ConversionArchiveRegressionTests(unittest.TestCase):
                 )
                 with zipfile.ZipFile(package) as archive:
                     self.assertIn(expected, archive.namelist())
+                    self.assertEqual(
+                        zipfile.ZIP_STORED,
+                        archive.getinfo(expected).compress_type,
+                    )
 
                 groups = conversion.conversion_engine.models.index_group_resources_from_package_files(
                     [package], {model_id.casefold()}

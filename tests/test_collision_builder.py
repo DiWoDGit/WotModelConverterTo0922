@@ -15,6 +15,7 @@ class _OpenCLTestDouble:
 
     def __init__(self, triangles):
         self.triangles = triangles
+        self.last_planes = []
 
     @staticmethod
     def _classification(triangle, plane, tolerance):
@@ -33,6 +34,7 @@ class _OpenCLTestDouble:
         return 2
 
     def classify(self, indices, planes, tolerance):
+        self.last_planes = list(planes)
         result = []
         for plane in planes:
             counts = [0, 0, 0, 0]
@@ -53,7 +55,9 @@ class _OpenCLTestDouble:
             result.append(tuple(counts))
         return result
 
-    def split(self, indices, plane, tolerance):
+    def split(self, indices, candidate_index):
+        plane = self.last_planes[candidate_index]
+        tolerance = collision_builder.legacy.BSP2_PLANE_TOLERANCE
         front = []
         back = []
         on = []
@@ -173,6 +177,50 @@ class CollisionBuilderTests(unittest.TestCase):
         self.assertEqual(
             [41, 42],
             collision_builder._shape_data_refs(shape, _FakeGraph()),
+        )
+
+    def test_compressed_mesh_vertices_are_transformed_once_per_shape(self):
+        vertices = [
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0),
+            (1.0, 1.0, 0.0),
+        ]
+        decoded = {
+            "vertices": vertices,
+            "triangle_vertex_indices": [(0, 1, 2), (1, 3, 2)],
+            "sections": 1,
+            "primitive_records": 2,
+            "custom_primitives": 0,
+            "dead_primitives": 0,
+        }
+        body = {
+            "pose_fields": {},
+            "shape_graph": [{
+                "type": "hknpCompressedMeshShape",
+                "entries": [{"data": {"item_ref": 41}}],
+                "instance_path": [],
+            }],
+        }
+        transform = mock.Mock(side_effect=collision_builder._transform_point)
+        with mock.patch.object(
+            collision_builder, "_decode_compressed_mesh_data",
+            return_value=decoded,
+        ), mock.patch.object(
+            collision_builder, "_transform_point", side_effect=transform
+        ):
+            triangles = collision_builder._body_triangles(
+                _FakeGraph(), body, {}, {}
+            )
+        self.assertEqual(4, transform.call_count)
+        self.assertEqual(2, len(triangles))
+        self.assertEqual(
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            triangles[0],
+        )
+        self.assertEqual(
+            ((1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)),
+            triangles[1],
         )
 
     def test_index_groups_store_contiguous_material_vertex_ranges(self):

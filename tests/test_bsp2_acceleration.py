@@ -13,6 +13,7 @@ class _OpenCLTestDouble:
 
     def __init__(self, triangles):
         self.triangles = triangles
+        self.last_planes = []
 
     @staticmethod
     def _classification(triangle, plane, tolerance):
@@ -31,6 +32,7 @@ class _OpenCLTestDouble:
         return 2
 
     def classify(self, indices, planes, tolerance):
+        self.last_planes = list(planes)
         result = []
         for plane in planes:
             counts = [0, 0, 0, 0]
@@ -51,7 +53,9 @@ class _OpenCLTestDouble:
             result.append(tuple(counts))
         return result
 
-    def split(self, indices, plane, tolerance):
+    def split(self, indices, candidate_index):
+        plane = self.last_planes[candidate_index]
+        tolerance = collision_builder.legacy.BSP2_PLANE_TOLERANCE
         front = []
         back = []
         on = []
@@ -72,6 +76,35 @@ class _OpenCLTestDouble:
 
 
 class BSP2AccelerationTests(unittest.TestCase):
+
+    def test_bsp_tree_reuses_precomputed_triangle_planes(self):
+        triangles = [
+            ((0.0, 0.0, float(index)),
+             (1.0, 0.0, float(index)),
+             (0.0, 1.0, float(index)))
+            for index in range(12)
+        ]
+        planes = [(0.0, 0.0, 1.0, float(index)) for index in range(12)]
+        with mock.patch.object(
+            collision_builder, "_triangle_plane",
+            side_effect=AssertionError("triangle plane should come from cache"),
+        ), mock.patch.object(
+            bsp2_opencl, "create_classifier",
+            return_value=_OpenCLTestDouble(triangles),
+        ):
+            tree = collision_builder._bsp2_tree(
+                triangles, triangle_planes=planes
+            )
+        self.assertTrue(tree)
+
+    def test_single_candidate_kernel_keeps_split_classifications_on_device(self):
+        kernel = bsp2_opencl._KERNEL_SOURCE
+        self.assertIn("__global uchar *classifications", kernel)
+        self.assertIn("candidate_index * index_count + item", kernel)
+        self.assertIn("__local uint partial", kernel)
+        self.assertIn("barrier(CLK_LOCAL_MEM_FENCE)", kernel)
+        self.assertNotIn("atomic_inc", kernel)
+        self.assertNotIn("split_selected_plane", kernel)
 
     def test_bsp2_tree_routes_candidate_and_final_split_to_opencl_backend(self):
         triangles = []

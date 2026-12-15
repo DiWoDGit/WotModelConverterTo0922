@@ -142,7 +142,7 @@ class ParallelConversionTests(unittest.TestCase):
                     str(extracted), str(converted), "R11_MS-1", True
                 )
 
-            self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["status"], "partial", msg=repr(result))
             self.assertEqual(previous_archive.read_bytes(), b"previous-good-archive")
             self.assertTrue((converted / "_reports" / "R11_MS-1.json").is_file())
 

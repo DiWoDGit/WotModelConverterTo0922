@@ -12,6 +12,7 @@ import math
 import struct
 from pathlib import PurePosixPath
 from typing import Any
+from time import perf_counter
 
 from modules import model_converter as legacy
 from modules import bsp2_opencl
@@ -247,9 +248,21 @@ def _read_array(graph, item_index: int, code: str, expected_types=()):
         raise ValueError("Havok ITEM %d array exceeds DATA" % item_index)
     if not item["count"]:
         return []
+    numpy_dtypes = {"H": "<u2", "I": "<u4", "Q": "<u8"}
+    dtype = numpy_dtypes.get(code)
+    if dtype is not None:
+        try:
+            import numpy as np
+            return np.frombuffer(
+                graph.buf, dtype=dtype, count=item["count"], offset=start
+            )
+        except ImportError:
+            pass
     return [
-        struct.unpack_from("<" + code, graph.buf, start + index * element_size)[0]
-        for index in range(item["count"])
+        value[0]
+        for value in struct.iter_unpack(
+            "<" + code, memoryview(graph.buf)[start:end]
+        )
     ]
 
 
@@ -298,10 +311,10 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
     packed_vertices = _read_array(graph, packed_vertex_id, "I", ("unsigned int", "hkUint32"))
     shared_vertices = _read_array(graph, shared_vertex_id, "Q", ("unsigned long long", "hkUint64"))
     primitive_start = graph.data.start + primitives["offset"]
-    primitive_records = [
-        struct.unpack_from("<4B", graph.buf, primitive_start + index * 4)
-        for index in range(primitives["count"])
-    ]
+    primitive_end = primitive_start + primitives["count"] * 4
+    primitive_records = list(struct.iter_unpack(
+        "<4B", memoryview(graph.buf)[primitive_start:primitive_end]
+    ))
 
     domain_min = struct.unpack_from("<3f", graph.buf, shape_offset + 0x10)
     domain_max = struct.unpack_from("<3f", graph.buf, shape_offset + 0x20)
@@ -312,7 +325,7 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
     section_start = graph.data.start + sections["offset"]
     output_vertices = []
     vertex_ids = {}
-    triangles = []
+    triangle_vertex_indices = []
     primitive_record_count = 0
     custom_primitive_count = 0
     dead_primitive_count = 0
@@ -353,11 +366,16 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
         if first_run > runs["count"]:
             raise ValueError("Compressed-mesh run index exceeds its array")
 
+        decoded_local_vertices = [None] * (packed_count + shared_count)
+
         def decode_vertex(local_index):
             if local_index < 0 or local_index >= packed_count + shared_count:
                 raise ValueError("Compressed-mesh local vertex index is out of range")
+            cached = decoded_local_vertices[local_index]
+            if cached is not None:
+                return cached
             if local_index < packed_count:
-                code = packed_vertices[first_packed + local_index]
+                code = int(packed_vertices[first_packed + local_index])
                 point = (
                     codec[0] + (code & 0x7FF) * codec[3],
                     codec[1] + ((code >> 11) & 0x7FF) * codec[4],
@@ -365,11 +383,11 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
                 )
             else:
                 local_shared = local_index - packed_count
-                shared_ref = shared_indices[first_shared + local_shared]
+                shared_ref = int(shared_indices[first_shared + local_shared])
                 global_ref = page * 65536 + shared_ref
                 if global_ref >= len(shared_vertices):
                     raise ValueError("Compressed-mesh shared vertex index is out of range")
-                code = shared_vertices[global_ref]
+                code = int(shared_vertices[global_ref])
                 point = (
                     domain_min[0] + (code & 0x1FFFFF) / 2097151.0 * domain_span[0],
                     domain_min[1] + ((code >> 21) & 0x1FFFFF) / 2097151.0 * domain_span[1],
@@ -377,7 +395,9 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
                 )
             if not all(math.isfinite(value) for value in point):
                 raise ValueError("Compressed-mesh vertex decoded to a non-finite value")
-            return tuple(float(value) for value in point)
+            decoded = tuple(float(value) for value in point)
+            decoded_local_vertices[local_index] = decoded
+            return decoded
 
         for primitive_index in range(first_primitive, first_primitive + primitive_count):
             record = primitive_records[primitive_index]
@@ -390,10 +410,10 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
                 custom_primitive_count += 1
                 continue
             a, b, c = (store_vertex(decode_vertex(index)) for index in record[:3])
-            triangles.append((output_vertices[a], output_vertices[b], output_vertices[c]))
+            triangle_vertex_indices.append((a, b, c))
             if record[2] != record[3]:
                 d = store_vertex(decode_vertex(record[3]))
-                triangles.append((output_vertices[a], output_vertices[c], output_vertices[d]))
+                triangle_vertex_indices.append((a, c, d))
 
     if custom_primitive_count:
         raise ValueError(
@@ -401,7 +421,8 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
             % custom_primitive_count
         )
     return {
-        "triangles": triangles,
+        "vertices": output_vertices,
+        "triangle_vertex_indices": triangle_vertex_indices,
         "sections": sections["count"],
         "primitive_records": primitive_record_count,
         "custom_primitives": custom_primitive_count,
@@ -431,7 +452,11 @@ def _resolve_body_material(body, flags_by_name, material_index):
         None,
     )
     material_name = str((flag or {}).get("name") or (candidates[-1] if candidates else "")).strip()
-    lookup = {name.casefold(): index for index, name in enumerate(material_index)}
+    lookup = (
+        material_index
+        if isinstance(material_index, dict)
+        else {name.casefold(): index for index, name in enumerate(material_index)}
+    )
     target = material_name.casefold()
     if target not in lookup and target.startswith("gun_") and "gun" in lookup:
         target = "gun"
@@ -544,8 +569,14 @@ def _body_triangles(graph, body, compressed_cache, convex_by_vertices):
             for data_id in _shape_data_refs(shape, graph):
                 if data_id not in compressed_cache:
                     compressed_cache[data_id] = _decode_compressed_mesh_data(graph, data_id)
-                for triangle in compressed_cache[data_id]["triangles"]:
-                    output.append(tuple(_transform_point(world, point) for point in triangle))
+                mesh = compressed_cache[data_id]
+                transformed_vertices = tuple(
+                    _transform_point(world, point) for point in mesh["vertices"]
+                )
+                output.extend(
+                    tuple(transformed_vertices[index] for index in face)
+                    for face in mesh["triangle_vertex_indices"]
+                )
         elif shape_type in ("hknpConvexShape", "hknpTriangleShape"):
             entries = shape.get("entries") or [shape.get("first_entry", {})]
             if not entries:
@@ -574,9 +605,13 @@ def _body_triangles(graph, body, compressed_cache, convex_by_vertices):
                         "Havok %s references convex vertices that were not decoded"
                         % shape_type
                     )
-                for face in piece.triangles:
-                    points = tuple(piece.vertices[index] for index in face)
-                    output.append(tuple(_transform_point(world, point) for point in points))
+                transformed_vertices = tuple(
+                    _transform_point(world, point) for point in piece.vertices
+                )
+                output.extend(
+                    tuple(transformed_vertices[index] for index in face)
+                    for face in piece.triangles
+                )
         elif shape_type == "hknpCompoundShape":
             # Compound nodes only describe instance transforms; their child
             # shapes are already expanded into shape_graph by the Havok reader.
@@ -601,7 +636,7 @@ def _triangle_plane(triangle):
     return normal + (sum(normal[i] * p0[i] for i in range(3)),)
 
 
-def _bsp2_tree(triangles, leaf_size=10):
+def _bsp2_tree(triangles, leaf_size=10, triangle_planes=None):
     """Build a BigWorld-compatible BSP; crossing triangles enter both children.
 
     Candidate classification and selected-plane splitting require an FP64
@@ -612,6 +647,10 @@ def _bsp2_tree(triangles, leaf_size=10):
     if not triangles:
         raise ValueError("Cannot build BSP2 for an empty collision mesh")
     tolerance = legacy.BSP2_PLANE_TOLERANCE
+    if triangle_planes is None:
+        triangle_planes = [_triangle_plane(triangle) for triangle in triangles]
+    elif len(triangle_planes) != len(triangles):
+        raise ValueError("BSP2 triangle-plane cache does not match triangle count")
     dummy_plane = (1.0, 0.0, 0.0, 0.0)
     nodes = []
     if len(triangles) > leaf_size:
@@ -644,11 +683,11 @@ def _bsp2_tree(triangles, leaf_size=10):
                 for sample in range(candidate_count)
             ]
 
-        candidate_planes = []
-        for candidate in candidates:
-            plane = _triangle_plane(triangles[candidate])
-            if plane is not None:
-                candidate_planes.append(plane)
+        candidate_planes = [
+            triangle_planes[candidate]
+            for candidate in candidates
+            if triangle_planes[candidate] is not None
+        ]
 
         device_counts = (
             accelerator.classify(indices, candidate_planes, tolerance)
@@ -656,6 +695,7 @@ def _bsp2_tree(triangles, leaf_size=10):
         )
 
         best_plane = None
+        best_plane_index = None
         best_score = None
         for plane_index, plane in enumerate(candidate_planes):
             counts = device_counts[plane_index]
@@ -676,6 +716,7 @@ def _bsp2_tree(triangles, leaf_size=10):
             )
             if best_score is None or score < best_score:
                 best_plane = plane
+                best_plane_index = plane_index
                 best_score = score
 
         if best_plane is None:
@@ -683,7 +724,7 @@ def _bsp2_tree(triangles, leaf_size=10):
             return node_index
 
         front, back, on = accelerator.split(
-            indices, best_plane, tolerance
+            indices, best_plane_index
         )
         node["plane"] = best_plane
         node["triangles"] = on
@@ -694,7 +735,7 @@ def _bsp2_tree(triangles, leaf_size=10):
     build(list(range(len(triangles))), 0)
     return nodes
 
-def write_bsp2_v2(triangles, bounds, triangle_material_indices):
+def write_bsp2_v2(triangles, bounds, triangle_material_indices, triangle_planes=None):
     """Serialize BSP2 v2 with direct triangles and shared references."""
     if not triangles:
         raise ValueError("Cannot write an empty BSP2 collision mesh")
@@ -703,7 +744,7 @@ def write_bsp2_v2(triangles, bounds, triangle_material_indices):
     if any(not 0 <= int(value) <= 0xFFFF for value in triangle_material_indices):
         raise ValueError("BSP2 material index is outside uint16 range")
 
-    nodes = _bsp2_tree(triangles)
+    nodes = _bsp2_tree(triangles, triangle_planes=triangle_planes)
     for node_index, node in enumerate(nodes):
         if node["front"] == _SENTINEL and node["back"] == _SENTINEL:
             continue
@@ -1029,15 +1070,19 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
     if not triangles:
         raise ValueError("%s: collision mesh has no triangles" % source_name)
     valid_triangles = []
+    valid_triangle_planes = []
     valid_material_indices = []
     degenerate = 0
     for triangle, material_index in zip(triangles, triangle_material_indices):
-        if _triangle_plane(triangle) is None:
+        plane = _triangle_plane(triangle)
+        if plane is None:
             degenerate += 1
             continue
         valid_triangles.append(triangle)
+        valid_triangle_planes.append(plane)
         valid_material_indices.append(material_index)
     triangles = valid_triangles
+    triangle_planes = valid_triangle_planes
     triangle_material_indices = valid_material_indices
     if not triangles:
         raise ValueError("%s: all decoded collision faces are degenerate" % source_name)
@@ -1052,7 +1097,14 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
     indices_payload, index_count = _write_index_section(
         vertex_count, visual_material_indices, len(material_names)
     )
-    bsp_payload = write_bsp2_v2(triangles, bounds, triangle_material_indices)
+    phase_timings["collision_geometry_prepare_seconds"] = perf_counter() - phase_started
+    phase_started = perf_counter()
+    bsp_payload = write_bsp2_v2(
+        triangles, bounds, triangle_material_indices,
+        triangle_planes=triangle_planes,
+    )
+    phase_timings["bsp2_build_seconds"] = perf_counter() - phase_started
+    phase_started = perf_counter()
     material_payload = legacy.make_bsp2_materials(material_names)
     visual_payload = legacy.make_collision_visual(
         bounds, vertex_count, index_count, material_names, material_properties,
@@ -1113,13 +1165,17 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
 def build_collision_resources(havok_payload: bytes, source_name: str,
                               rel_havok: PurePosixPath, output_vehicle,
                               canonical_root: PurePosixPath, havok_parser=None) -> dict:
+    build_started = perf_counter()
+    phase_timings = {}
     if havok_parser is not None and b"TAG0" not in havok_payload[:16]:
         return _build_fixture_resources(
             havok_payload, source_name, rel_havok, output_vehicle,
             canonical_root, havok_parser,
         )
+    phase_started = perf_counter()
     graph = legacy.HavokTag0Graph(havok_payload)
     inventory = graph.collision_inventory()
+    phase_timings["havok_graph_inventory_seconds"] = perf_counter() - phase_started
     collision_modules = [
         module for module in inventory.get("modules", [])
         if str(module.get("resource_name", "")).casefold() == "collision physics data"
@@ -1142,8 +1198,10 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
     flags_by_name = _material_flag_map(inventory)
     material_indices = {name.casefold(): index for index, name in enumerate(material_names)}
 
+    phase_started = perf_counter()
     convex_pieces, convex_metadata = legacy.extract_convex_pieces(havok_payload)
     convex_by_vertices = {piece.source_item: piece for piece in convex_pieces}
+    phase_timings["havok_metadata_decode_seconds"] = perf_counter() - phase_started
     compressed_cache = {}
     triangles = []
     triangle_material_indices = []
@@ -1151,6 +1209,7 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
     body_count = 0
     shape_instance_count = 0
 
+    phase_started = perf_counter()
     for module in collision_modules:
         for system in module.get("systems", []):
             for body in system.get("bodies", []):
@@ -1172,9 +1231,11 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
                     "triangles": len(body_triangles),
                 })
 
+    phase_timings["collision_geometry_decode_seconds"] = perf_counter() - phase_started
     if not triangles:
         raise ValueError("%s: no collision triangles were decoded from Collision Physics Data" % source_name)
 
+    phase_started = perf_counter()
     # Reject degenerate faces rather than serializing unusable collision records.
     valid_triangles = []
     valid_material_indices = []
@@ -1241,6 +1302,8 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
         resources[model_rel], output_vehicle, canonical_root
     )
     bsp_stats = legacy.validate_bsp2_v2(bsp_payload, strict_partition_planes=True)
+    phase_timings["collision_serialize_validate_seconds"] = perf_counter() - phase_started
+    phase_timings["collision_total_seconds"] = perf_counter() - build_started
     return {
         "builder": "collision_builder.py/v1",
         "havok_source": rel_havok.as_posix(),
@@ -1250,7 +1313,7 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
         "compressed_mesh_sections": sum(value["sections"] for value in compressed_cache.values()),
         "compressed_mesh_primitive_records": sum(value["primitive_records"] for value in compressed_cache.values()),
         "compressed_mesh_triangles": len(triangles),
-        "decoded_compressed_mesh_triangles": sum(len(value["triangles"]) for value in compressed_cache.values()),
+        "decoded_compressed_mesh_triangles": sum(len(value["triangle_vertex_indices"]) for value in compressed_cache.values()),
         "compressed_mesh_decode_errors": [],
         "compressed_mesh_custom_primitives_not_emitted": sum(value["custom_primitives"] for value in compressed_cache.values()),
         "compressed_mesh_dead_primitives_not_emitted": sum(value["dead_primitives"] for value in compressed_cache.values()),
@@ -1262,6 +1325,8 @@ def build_collision_resources(havok_payload: bytes, source_name: str,
         "bounds_min": bounds[0],
         "bounds_max": bounds[1],
         "bsp2_v2": bsp_stats,
+        "bsp2_acceleration": bsp2_opencl.get_backend_info(),
+        "timings_seconds": phase_timings,
         "collision_model_validation": model_validation,
         "material_ids": material_names,
         "material_properties": material_properties,
