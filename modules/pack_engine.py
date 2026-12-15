@@ -48,6 +48,7 @@ EXTRACTED_DIR = config.EXTRACTED_DIR
 CONTOUR_HOOK_NAME = "mod_contour_png_fallback.pyc"
 
 VEHICLE_XML_ROOT = Path("scripts") / "item_defs" / "vehicles"
+PLAYER_EMBLEMS_MEMBER = "scripts/item_defs/vehicles/common/player_emblems.xml"
 LOCALIZATION_RE = re.compile(r"#([A-Za-z0-9_.-]+):([^\s<>\"']+)")
 
 # Export folder -> old client's catalogue filename.
@@ -1058,6 +1059,171 @@ def _copy_remaining_xml_resources(
     return created, replaced, unchanged
 
 
+
+def _installed_vehicle_refs(res_mods_version: Path, logger=None) -> set[tuple[str, str]]:
+    """Read the actual vehicle IDs exposed by the generated national list.xml files."""
+    vehicles_root = Path(res_mods_version) / VEHICLE_XML_ROOT
+    installed: set[tuple[str, str]] = set()
+    if not vehicles_root.is_dir():
+        return installed
+
+    for nation_dir in sorted(vehicles_root.iterdir(), key=lambda path: path.name.casefold()):
+        if not nation_dir.is_dir():
+            continue
+        list_path = nation_dir / "list.xml"
+        if not list_path.is_file():
+            continue
+        try:
+            root = _parse_xml(list_path.read_bytes(), str(list_path))
+        except Exception as exc:
+            raise ValueError(f"cannot read installed vehicle list {list_path}: {exc}") from exc
+        for vehicle_node in list(root):
+            if not isinstance(vehicle_node.tag, str):
+                continue
+            vehicle_id = _local_name(vehicle_node.tag).strip()
+            if vehicle_id and vehicle_id.casefold() not in {"ids", "shared"}:
+                installed.add((nation_dir.name.casefold(), vehicle_id.casefold()))
+
+    if logger:
+        logger.info("PLAYER_EMBLEMS_INSTALLED_VEHICLES count=%d", len(installed))
+    return installed
+
+
+def _filter_player_emblems_vehicle_refs(
+    payload: bytes,
+    installed_vehicles: set[tuple[str, str]],
+    description: str = PLAYER_EMBLEMS_MEMBER,
+) -> tuple[bytes, int, int]:
+    """Remove player-emblem groups that allow only vehicles absent from list.xml."""
+    root = _parse_xml(payload, description)
+    available = {
+        (nation.casefold(), vehicle.casefold())
+        for nation, vehicle in installed_vehicles
+    }
+    parent_map = {
+        child: parent
+        for parent in root.iter()
+        for child in list(parent)
+        if isinstance(child.tag, str)
+    }
+    groups = [
+        node for node in root.iter()
+        if isinstance(node.tag, str)
+        and re.fullmatch(r"group\\d+", _local_name(node.tag), flags=re.IGNORECASE)
+    ]
+    grouped_allow_ids = {
+        id(node)
+        for group in groups
+        for node in group.iter()
+        if node is not group and isinstance(node.tag, str)
+        and _local_name(node.tag).casefold() == "allow"
+    }
+    removed_refs = 0
+    removed_groups = 0
+
+    def filter_allow(node: ET.Element) -> int:
+        nonlocal removed_refs
+        kept: list[str] = []
+        for token in (node.text or "").split():
+            nation, separator, vehicle = token.partition(":")
+            if (
+                separator
+                and nation
+                and vehicle
+                and (nation.casefold(), vehicle.casefold()) in available
+            ):
+                kept.append(token)
+            else:
+                removed_refs += 1
+        if kept:
+            node.text = " ".join(kept)
+            return len(kept)
+        parent = parent_map.get(node)
+        if parent is not None and node in list(parent):
+            parent.remove(node)
+        return 0
+
+    for group in groups:
+        allow_nodes = [
+            node for node in group.iter()
+            if node is not group and isinstance(node.tag, str)
+            and _local_name(node.tag).casefold() == "allow"
+        ]
+        if not allow_nodes:
+            continue
+        kept_count = sum(filter_allow(node) for node in allow_nodes)
+        if kept_count == 0:
+            parent = parent_map.get(group)
+            if parent is not None and group in list(parent):
+                parent.remove(group)
+                removed_groups += 1
+
+    # Be defensive about valid <allow> nodes outside a numbered group.
+    for node in list(root.iter()):
+        if (
+            isinstance(node.tag, str)
+            and _local_name(node.tag).casefold() == "allow"
+            and id(node) not in grouped_allow_ids
+        ):
+            filter_allow(node)
+
+    if not removed_refs and not removed_groups:
+        return payload, 0, 0
+    return _serialize_xml(root), removed_refs, removed_groups
+
+
+def _install_filtered_player_emblems(
+    res_mods_version: Path,
+    legacy_client_path: Optional[Path] = None,
+    logger=None,
+) -> tuple[str, int, int]:
+    """Install the target 0.9.22 emblem rules filtered to the generated vehicle lists."""
+    client_root = Path(
+        legacy_client_path if legacy_client_path is not None else config.LEGACY_CLIENT_PATH
+    )
+    scripts_package = client_root / "res" / "packages" / "scripts.pkg"
+    if not scripts_package.is_file():
+        message = f"skipped: target scripts.pkg not found ({scripts_package})"
+        if logger:
+            logger.warning("PLAYER_EMBLEMS_SKIP reason=%s", message)
+        return message, 0, 0
+
+    with zipfile.ZipFile(scripts_package, "r") as archive:
+        members = {
+            name.casefold(): name
+            for name in archive.namelist()
+        }
+        member = members.get(PLAYER_EMBLEMS_MEMBER.casefold())
+        if member is None:
+            raise FileNotFoundError(
+                f"{PLAYER_EMBLEMS_MEMBER} not found in {scripts_package}"
+            )
+        source_payload = archive.read(member)
+
+    installed_vehicles = _installed_vehicle_refs(res_mods_version, logger=logger)
+    filtered_payload, removed_refs, removed_groups = (
+        _filter_player_emblems_vehicle_refs(
+            source_payload, installed_vehicles, description=f"{scripts_package}:{member}"
+        )
+    )
+    destination = (
+        Path(res_mods_version) / VEHICLE_XML_ROOT / "common" / "player_emblems.xml"
+    )
+    previous = destination.read_bytes() if destination.is_file() else None
+    if previous == filtered_payload:
+        status = "unchanged"
+    else:
+        _atomic_write(destination, filtered_payload)
+        status = "updated" if previous is not None else "created"
+
+    if logger:
+        logger.info(
+            "PLAYER_EMBLEMS_INSTALL status=%s source=%s target=%s "
+            "removed_vehicle_refs=%d removed_groups=%d",
+            status, scripts_package, destination, removed_refs, removed_groups,
+        )
+    return status, removed_refs, removed_groups
+
 def _merge_vehicle_mos(output_dir: Path, res_mods_version: Path,
                        translations_by_vehicle: dict[str, dict[str, str]],
                        display_names: Optional[dict[str, str]] = None) -> tuple[int, int]:
@@ -1541,6 +1707,23 @@ def run(
             f"[RESOURCES] other XML: created={xml_created}; "
             f"replaced={xml_replaced}; unchanged={xml_unchanged}"
         )
+
+        try:
+            emblems_status, emblems_removed_refs, emblems_removed_groups = (
+                _install_filtered_player_emblems(RES_MODS_VERSION, logger=logger)
+            )
+            print(
+                f"[PLAYER EMBLEMS] {emblems_status}; "
+                f"удалено ссылок на отсутствующую технику={emblems_removed_refs}; "
+                f"удалено групп={emblems_removed_groups}"
+            )
+        except Exception as exc:
+            failures += 1
+            logger.exception("PLAYER_EMBLEMS_INSTALL_FAILED")
+            print(
+                f"[ERROR] player_emblems.xml: {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
 
         if xml_only:
             collision_checked, collision_errors = 0, []
