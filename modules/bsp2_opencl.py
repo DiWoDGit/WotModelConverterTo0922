@@ -8,6 +8,7 @@ stops conversion with an explicit error.
 from __future__ import annotations
 
 import os
+from time import perf_counter
 
 _KERNEL_SOURCE = r"""
 #if defined(cl_khr_fp64)
@@ -105,6 +106,9 @@ _LAST_BACKEND_INFO = {
     "device": "",
     "opencl_nodes": 0,
     "opencl_split_nodes": 0,
+    "triangle_upload_seconds": 0.0,
+    "candidate_classification_seconds": 0.0,
+    "selected_split_seconds": 0.0,
 }
 
 
@@ -189,10 +193,14 @@ class OpenCLTriangleClassifier:
         self.triangle_count = len(triangles)
         if self.triangle_count > 0xFFFFFFFF:
             raise OverflowError("BSP2 mesh exceeds the OpenCL uint32 index range")
+        upload_started = perf_counter()
         self.triangle_buffer = cl.Buffer(
             runtime["context"],
             cl.mem_flags.READ_ONLY | cl.mem_flags.COPY_HOST_PTR,
             hostbuf=triangle_data,
+        )
+        _LAST_BACKEND_INFO["triangle_upload_seconds"] += (
+            perf_counter() - upload_started
         )
 
     def classify(self, indices, planes, tolerance):
@@ -205,6 +213,7 @@ class OpenCLTriangleClassifier:
         runtime = self.runtime
         np = runtime["np"]
         cl = runtime["cl"]
+        operation_started = perf_counter()
         try:
             plane_data = np.ascontiguousarray(planes, dtype=np.float64).reshape(-1)
             index_data = np.ascontiguousarray(indices, dtype=np.uint32)
@@ -242,6 +251,9 @@ class OpenCLTriangleClassifier:
                 runtime["queue"], counts, counts_buffer, is_blocking=True
             )
             _LAST_BACKEND_INFO["opencl_nodes"] += 1
+            _LAST_BACKEND_INFO["candidate_classification_seconds"] += (
+                perf_counter() - operation_started
+            )
             return [tuple(int(value) for value in row) for row in counts]
         except Exception as exc:
             raise RuntimeError(
@@ -259,6 +271,7 @@ class OpenCLTriangleClassifier:
         runtime = self.runtime
         np = runtime["np"]
         cl = runtime["cl"]
+        operation_started = perf_counter()
         try:
             plane_data = np.ascontiguousarray(plane, dtype=np.float64)
             index_data = np.ascontiguousarray(indices, dtype=np.uint32)
@@ -314,6 +327,9 @@ class OpenCLTriangleClassifier:
                         "OpenCL BSP2 kernel returned an invalid classification"
                     )
             _LAST_BACKEND_INFO["opencl_split_nodes"] += 1
+            _LAST_BACKEND_INFO["selected_split_seconds"] += (
+                perf_counter() - operation_started
+            )
             return front, back, on
         except Exception as exc:
             raise RuntimeError(
@@ -336,6 +352,9 @@ def create_classifier(triangles, leaf_size=10):
         "device": runtime["device_name"],
         "opencl_nodes": 0,
         "opencl_split_nodes": 0,
+        "triangle_upload_seconds": 0.0,
+        "candidate_classification_seconds": 0.0,
+        "selected_split_seconds": 0.0,
     })
     return classifier
 
@@ -348,6 +367,9 @@ def mark_no_partition():
         "device": "",
         "opencl_nodes": 0,
         "opencl_split_nodes": 0,
+        "triangle_upload_seconds": 0.0,
+        "candidate_classification_seconds": 0.0,
+        "selected_split_seconds": 0.0,
     })
 
 
