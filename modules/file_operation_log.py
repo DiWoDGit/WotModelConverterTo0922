@@ -28,6 +28,16 @@ def configure_file_logger(path: Path, name: str) -> logging.Logger:
     return logger
 
 
+def close_file_logger(logger: logging.Logger) -> None:
+    """Flush and close every handler owned by this logger."""
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        try:
+            handler.flush()
+        finally:
+            handler.close()
+
+
 class _ConsoleTee:
     def __init__(self, stream, logger: logging.Logger, level: int):
         self._stream = stream

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +13,29 @@ from modules import conversion
 
 
 class ParallelConversionTests(unittest.TestCase):
+    def test_engine_closes_conversion_log_and_restores_console_after_exception(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log_path = Path(temporary) / "conversion.log"
+            output_dir = Path(temporary) / "converted"
+            original_stdout = sys.stdout
+            original_stderr = sys.stderr
+            logger = logging.getLogger("wot-convert")
+
+            with self.assertRaisesRegex(ValueError, "only package files"):
+                conversion.conversion_engine.main(
+                    model_ids=["A01_TestTank"],
+                    output_dir=output_dir,
+                    package_files=None,
+                    log_path=log_path,
+                    audit_output=False,
+                )
+
+            self.assertEqual(logger.handlers, [])
+            self.assertIs(sys.stdout, original_stdout)
+            self.assertIs(sys.stderr, original_stderr)
+            self.assertIn("CONVERT_START", log_path.read_text(encoding="utf-8"))
+            log_path.unlink()
+
     def test_worker_count_uses_conservative_default(self):
         with (
             patch.dict(os.environ, {"WOT_CONVERT_WORKERS": ""}),
