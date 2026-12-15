@@ -571,47 +571,52 @@ def _convert_one_vehicle(
         return {"model_id": model_id, "status": "missing"}
 
     try:
+        # The SHA manifest is cheap to read. Compare it before unpacking or
+        # copying the source: Extracted archives can contain gigabytes of model
+        # and texture data, and unchanged vehicles must be a true no-op.
+        if source_archive.is_file():
+            source_sha_data = _read_zip_manifest(source_archive)
+            source_hashes = source_sha_data.get("files", {})
+            shared_textures = source_sha_data.get("shared_textures", {})
+            metadata = source_sha_data.get("metadata", {})
+            if not isinstance(source_hashes, dict) or not source_hashes:
+                raise ValueError("missing or invalid Extracted zip manifest")
+            if not isinstance(shared_textures, dict):
+                shared_textures = {}
+            source_digest = _digest_from_hashes(
+                {**source_hashes, **shared_textures}, metadata
+            )
+        else:
+            source_sha_data = read_json(source_folder / config.EXTRACTED_SHA_NAME)
+            source_hashes = source_sha_data.get("files", {})
+            if not isinstance(source_hashes, dict) or not source_hashes:
+                raise ValueError("missing or invalid Extracted sha.json")
+            metadata = source_sha_data.get("metadata", {})
+            shared_textures = source_sha_data.get("shared_textures", {})
+            if not isinstance(shared_textures, dict):
+                shared_textures = {}
+            source_digest = _digest_from_hashes(
+                {**source_hashes, **shared_textures}, metadata
+            )
+
+        current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
+        if (
+            not force
+            and current.get("sha256") == source_digest
+            and current.get("metadata") == metadata
+        ):
+            return {"model_id": model_id, "status": "unchanged"}
+
         with tempfile.TemporaryDirectory(prefix=f"wot_convert_{model_id}_") as temp_name:
             temporary_root = Path(temp_name)
+            source = temporary_root / "extracted"
             if source_archive.is_file():
-                source_sha_data = _read_zip_manifest(source_archive)
-                source_hashes = source_sha_data.get("files", {})
-                shared_textures = source_sha_data.get("shared_textures", {})
-                metadata = source_sha_data.get("metadata", {})
-                if not isinstance(source_hashes, dict) or not source_hashes:
-                    raise ValueError("missing or invalid Extracted zip manifest")
-                if not isinstance(shared_textures, dict):
-                    shared_textures = {}
-                source_digest = _digest_from_hashes(
-                    {**source_hashes, **shared_textures}, metadata
-                )
-                source = temporary_root / "extracted"
                 source.mkdir(parents=True, exist_ok=True)
                 _extract_zip_safely(source_archive, source)
-                _materialize_shared_textures(extracted_dir, source, shared_textures)
             else:
-                source_sha_data = read_json(source_folder / config.EXTRACTED_SHA_NAME)
-                if not source_sha_data.get("files"):
-                    raise ValueError("missing or invalid Extracted sha.json")
-                metadata = source_sha_data.get("metadata", {})
-                shared_textures = source_sha_data.get("shared_textures", {})
-                if not isinstance(shared_textures, dict):
-                    shared_textures = {}
-                source_digest = _digest_from_hashes(
-                    {**source_sha_data.get("files", {}), **shared_textures}, metadata
-                )
                 # Never materialize shared resources into the user's Extracted folder.
-                source = temporary_root / "extracted"
                 shutil.copytree(source_folder, source)
-                _materialize_shared_textures(extracted_dir, source, shared_textures)
-
-            current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
-            if (
-                not force
-                and current.get("sha256") == source_digest
-                and current.get("metadata") == metadata
-            ):
-                return {"model_id": model_id, "status": "unchanged"}
+            _materialize_shared_textures(extracted_dir, source, shared_textures)
 
             package_path = temporary_root / "extracted_vehicle.zip"
             engine_output = temporary_root / "converted"
@@ -751,20 +756,40 @@ def convert_all(
     clean_output: bool = False,
     force: bool = False,
     workers: int | None = None,
+    model_ids: list[str] | None = None,
 ) -> dict:
-    """Convert all requested vehicles; both CLI and Asset Editor use this pipeline.
+    """Convert requested vehicles, skipping unchanged archives before source extraction.
 
     Vehicles are independent archives, so each worker owns its temporary engine
     output and writes only its own Converted/<vehicle>.zip. This keeps the
     converter's existing per-vehicle output semantics while allowing CPU-heavy
-    Havok/XML work to run concurrently.
+    Havok/XML work to run concurrently. Explicit model_ids let the CLI process
+    only the vehicles that actually changed.
     """
     extracted_dir = Path(extracted_dir or config.EXTRACTED_DIR)
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     input_csv = Path(input_csv or config.INPUT_CSV)
-    model_ids = conversion_engine.models.read_model_ids(input_csv)
+    if model_ids is None:
+        model_ids = conversion_engine.models.read_model_ids(input_csv)
+    else:
+        selected_ids = []
+        seen_ids = set()
+        for raw_id in model_ids:
+            value = str(raw_id).strip().strip("\ufeff")
+            if value.casefold().endswith(".xml"):
+                value = value[:-4]
+            normalized = conversion_engine.models.canonical_vehicle_id(value)
+            if normalized is None:
+                raise ValueError(f"Invalid vehicle ID: {raw_id!r}")
+            if conversion_engine.models.is_excluded_vehicle_id(normalized):
+                continue
+            key = normalized.casefold()
+            if key not in seen_ids:
+                selected_ids.append(normalized)
+                seen_ids.add(key)
+        model_ids = selected_ids
     if not model_ids:
-        raise ValueError(f"No valid vehicle IDs in {input_csv}")
+        raise ValueError(f"No valid vehicle IDs selected (input: {input_csv})")
 
     extracted_resolved = extracted_dir.resolve()
     converted_resolved = converted_dir.resolve()
