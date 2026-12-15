@@ -17,9 +17,9 @@ class ExtractedOnlySourceTests(unittest.TestCase):
             extracted_vehicle = extracted / "R144_K_91"
             extracted_vehicle.mkdir(parents=True)
             (extracted_vehicle / "text.po").write_text(
-                'msgctxt "vehicle"\\n'
-                'msgid "Vehicle name"\\n'
-                'msgstr "Current extracted name"\\n',
+                'msgctxt "vehicle"\n'
+                'msgid "Vehicle name"\n'
+                'msgstr "Current extracted name"\n',
                 encoding="utf-8",
             )
 
