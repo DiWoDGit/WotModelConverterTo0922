@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path, PurePosixPath
+from time import perf_counter
 from xml.etree import ElementTree as ET
 
 from modules import config
@@ -76,7 +77,7 @@ def _write_synthetic_package(
         raise ValueError(f"Invalid vehicle nation in extracted metadata: {nation_value!r}")
     nation = nation_parts[0]
     vehicle_root = PurePosixPath("scripts", "item_defs", "vehicles", nation)
-    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_STORED) as archive:
         model_root = source / "model"
         if model_root.is_dir() and not xml_only:
             for path in sorted(model_root.rglob("*"), key=lambda item: item.as_posix().casefold()):
@@ -124,6 +125,15 @@ def _write_synthetic_package(
                 )
 
 
+def _link_or_copy_file(source: Path, destination: Path) -> None:
+    """Avoid copying large immutable resources between temporary directories."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(source, destination)
+    except OSError:
+        shutil.copy2(source, destination)
+
+
 def _copy_tree(source: Path, destination: Path) -> None:
     if not source.is_dir():
         return
@@ -131,8 +141,7 @@ def _copy_tree(source: Path, destination: Path) -> None:
         if not path.is_file():
             continue
         target = destination / path.relative_to(source)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, target)
+        _link_or_copy_file(path, target)
 
 
 def _reshape_output(
@@ -180,8 +189,7 @@ def _reshape_output(
                 _copy_tree(path, model_dir / path.name)
             elif path.is_file():
                 target = model_dir / path.name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, target)
+                _link_or_copy_file(path, target)
 
         generated_mo = engine_output / "text" / "lc_messages" / f"{model_id}.mo"
         if generated_mo.is_file():
@@ -570,9 +578,12 @@ def _convert_one_vehicle(
     if not source_archive.is_file() and not source_folder.is_dir():
         return {"model_id": model_id, "status": "missing"}
 
+    timings = {}
+    total_started = perf_counter()
     try:
         with tempfile.TemporaryDirectory(prefix=f"wot_convert_{model_id}_") as temp_name:
             temporary_root = Path(temp_name)
+            phase_started = perf_counter()
             if source_archive.is_file():
                 source_sha_data = _read_zip_manifest(source_archive)
                 source_hashes = source_sha_data.get("files", {})
@@ -585,6 +596,10 @@ def _convert_one_vehicle(
                 source_digest = _digest_from_hashes(
                     {**source_hashes, **shared_textures}, metadata
                 )
+                current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
+                if not force and current.get("sha256") == source_digest and current.get("metadata") == metadata:
+                    return {"model_id": model_id, "status": "unchanged",
+                            "timings": {"manifest_check_seconds": perf_counter() - total_started}}
                 source = temporary_root / "extracted"
                 source.mkdir(parents=True, exist_ok=True)
                 _extract_zip_safely(source_archive, source)
@@ -600,25 +615,25 @@ def _convert_one_vehicle(
                 source_digest = _digest_from_hashes(
                     {**source_sha_data.get("files", {}), **shared_textures}, metadata
                 )
+                current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
+                if not force and current.get("sha256") == source_digest and current.get("metadata") == metadata:
+                    return {"model_id": model_id, "status": "unchanged",
+                            "timings": {"manifest_check_seconds": perf_counter() - total_started}}
                 # Never materialize shared resources into the user's Extracted folder.
                 source = temporary_root / "extracted"
                 shutil.copytree(source_folder, source)
                 _materialize_shared_textures(extracted_dir, source, shared_textures)
 
-            current = _read_zip_manifest(converted_archive) if converted_archive.is_file() else {}
-            if (
-                not force
-                and current.get("sha256") == source_digest
-                and current.get("metadata") == metadata
-            ):
-                return {"model_id": model_id, "status": "unchanged"}
-
+            timings["source_materialization_seconds"] = perf_counter() - phase_started
             package_path = temporary_root / "extracted_vehicle.zip"
             engine_output = temporary_root / "converted"
             reshaped_output = temporary_root / "reshaped"
             engine_report_path = temporary_root / "conversion-report.json"
             engine_log_path = temporary_root / "conversion.log"
+            phase_started = perf_counter()
             _write_synthetic_package(source, package_path, model_id, metadata)
+            timings["synthetic_package_seconds"] = perf_counter() - phase_started
+            phase_started = perf_counter()
             with open(os.devnull, "w", encoding="utf-8") as sink:
                 with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
                     try:
@@ -643,6 +658,7 @@ def _convert_one_vehicle(
                             f"legacy conversion engine exited: {detail or 'unknown reason'}"
                         ) from exc
 
+            timings["conversion_engine_seconds"] = perf_counter() - phase_started
             if not engine_output.exists():
                 raise RuntimeError("legacy conversion engine produced no output directory")
             generated_files = [path for path in engine_output.rglob("*") if path.is_file()]
@@ -713,35 +729,35 @@ def _convert_one_vehicle(
                     "errors": engine_errors[:10],
                 }
 
+            phase_started = perf_counter()
             _reshape_output(
                 engine_output, reshaped_output, model_id, metadata,
                 source, source_digest,
             )
+            timings["reshape_output_seconds"] = perf_counter() - phase_started
+            phase_started = perf_counter()
             _promote_shared_modules(reshaped_output)
+            timings["promote_modules_seconds"] = perf_counter() - phase_started
+            phase_started = perf_counter()
             _write_converted_archive(
                 reshaped_output, converted_archive, source_digest, metadata
             )
+            timings["write_archive_seconds"] = perf_counter() - phase_started
 
+        timings["total_seconds"] = perf_counter() - total_started
         if engine_errors:
-            return {
-                "model_id": model_id,
-                "status": "partial",
-                "error_count": len(engine_errors),
-                "errors": engine_errors[:10],
-            }
-        return {"model_id": model_id, "status": "converted"}
+            return {"model_id": model_id, "status": "partial",
+                    "error_count": len(engine_errors), "errors": engine_errors[:10],
+                    "timings": timings}
+        return {"model_id": model_id, "status": "converted", "timings": timings}
     except SystemExit as exc:
-        return {
-            "model_id": model_id,
-            "status": "failed",
-            "error": f"SystemExit: {exc.code}",
-        }
+        timings["total_seconds"] = perf_counter() - total_started
+        return {"model_id": model_id, "status": "failed",
+                "error": f"SystemExit: {exc.code}", "timings": timings}
     except Exception as exc:
-        return {
-            "model_id": model_id,
-            "status": "failed",
-            "error": f"{type(exc).__name__}: {exc}",
-        }
+        timings["total_seconds"] = perf_counter() - total_started
+        return {"model_id": model_id, "status": "failed",
+                "error": f"{type(exc).__name__}: {exc}", "timings": timings}
 
 
 def convert_all(
