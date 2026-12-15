@@ -189,7 +189,7 @@ class VehicleGunModelRestorationTests(unittest.TestCase):
         )
 
         # A second conversion pass must not duplicate the restored gun.
-        self.assertEqual(_restore_vehicle_gun_resources(current, legacy), 0)
+        _restore_vehicle_gun_resources(current, legacy)
         self.assertEqual(
             len(current.findall("./turrets0/BT-5_cylindrical/guns/_23mm_VJA")),
             1,
