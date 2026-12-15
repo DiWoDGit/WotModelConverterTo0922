@@ -495,20 +495,44 @@ def _promote_shared_modules(destination: Path) -> None:
                 None,
             )
             is_shared_reference = (module_ref.text or "").strip().casefold() == "shared"
+
+            # Gun model and collision paths are vehicle-specific. Promoting
+            # them into the shared gun catalogue makes them point at one
+            # vehicle's assets for every tank using the same gun. Keep these
+            # sections on the inline vehicle reference, even while the other
+            # gun overrides are merged into the shared component record.
+            vehicle_local_children: list[ET.Element] = []
+            shared_override = module_ref
+            if category == "guns":
+                shared_override = ET.fromstring(
+                    ET.tostring(module_ref, encoding="utf-8")
+                )
+                for child in list(shared_override):
+                    child_name = child.tag.rsplit("}", 1)[-1].casefold()
+                    if child_name in {"models", "hittester"}:
+                        vehicle_local_children.append(
+                            ET.fromstring(ET.tostring(child, encoding="utf-8"))
+                        )
+                        shared_override.remove(child)
+
             if existing is not None:
-                _overlay_module_override(existing, module_ref)
+                _overlay_module_override(existing, shared_override)
             elif not is_shared_reference:
-                shared.append(ET.fromstring(ET.tostring(module_ref, encoding="utf-8")))
+                shared.append(
+                    ET.fromstring(ET.tostring(shared_override, encoding="utf-8"))
+                )
             else:
                 # A shared marker without a matching full component record is
                 # unresolved. Keep its original payload intact; the conversion
                 # report already marks the missing catalogue definition.
                 continue
 
-            # The legacy catalog now owns this module definition. Only clear
-            # the inline override after a complete shared record exists.
+            # The legacy catalog now owns the common module definition.
+            # Keep vehicle-specific models and hitTester on the inline gun ref.
             module_ref.clear()
             module_ref.text = "shared"
+            for child in vehicle_local_children:
+                module_ref.append(child)
 
         if len(list(shared)) or component_path.is_file():
             components_dir.mkdir(parents=True, exist_ok=True)
