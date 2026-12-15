@@ -140,6 +140,54 @@ class VehicleGunModelRestorationTests(unittest.TestCase):
             "180",
         )
 
+    def test_restores_a_gun_referenced_by_unlocks_when_missing_from_current_turret(self):
+        current = ET.fromstring(b"""
+        <root><turrets0><BT-5_cylindrical><guns>
+          <_45mm_20K>shared
+            <unlocks><gun>_23mm_VJA<cost>140</cost></gun></unlocks>
+            <models><undamaged>Gun_02.model</undamaged></models>
+            <hitTester><collisionModelServer>Gun_02.model</collisionModelServer></hitTester>
+          </_45mm_20K>
+        </guns></BT-5_cylindrical></turrets0></root>
+        """)
+        legacy = ET.fromstring(b"""
+        <root><turrets0><BT-5_cylindrical><guns>
+          <_45mm_20K>
+            <unlocks><gun>_23mm_VJA<cost>140</cost></gun></unlocks>
+            <models><undamaged>Gun_02.model</undamaged></models>
+            <hitTester><collisionModelServer>Gun_02.model</collisionModelServer></hitTester>
+          </_45mm_20K>
+          <_23mm_VJA>
+            <maxAmmo>300</maxAmmo>
+            <armor><armor_1>25</armor_1><gun>10</gun></armor>
+            <models>
+              <undamaged>vehicles/russian/R03_BT-7/normal/lod0/Gun_01.model</undamaged>
+            </models>
+            <hitTester>
+              <collisionModelServer>vehicles/russian/R03_BT-7/collision/Gun_01.model</collisionModelServer>
+            </hitTester>
+          </_23mm_VJA>
+        </guns></BT-5_cylindrical></turrets0></root>
+        """)
+
+        restored = _restore_vehicle_gun_resources(current, legacy)
+
+        self.assertEqual(restored, 1)
+        unlocked_gun = current.find(
+            "./turrets0/BT-5_cylindrical/guns/_23mm_VJA"
+        )
+        self.assertIsNotNone(unlocked_gun)
+        self.assertEqual(unlocked_gun.findtext("maxAmmo"), "300")
+        self.assertEqual(unlocked_gun.findtext("armor/armor_1"), "25")
+        self.assertEqual(
+            unlocked_gun.findtext("models/undamaged"),
+            "vehicles/russian/R03_BT-7/normal/lod0/Gun_01.model",
+        )
+        self.assertEqual(
+            unlocked_gun.findtext("hitTester/collisionModelServer"),
+            "vehicles/russian/R03_BT-7/collision/Gun_01.model",
+        )
+
     def test_exact_name_matches_take_priority_over_positional_fallback(self):
         current = ET.fromstring(b"""
         <root><turrets0><Turret_A><guns>
