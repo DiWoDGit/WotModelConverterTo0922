@@ -14,6 +14,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from modules import model_converter as legacy
+from modules import bsp2_opencl
 
 
 _SENTINEL = 0xFFFFFFFF
@@ -600,13 +601,81 @@ def _triangle_plane(triangle):
     return normal + (sum(normal[i] * p0[i] for i in range(3)),)
 
 
+def _count_bsp2_plane_groups(triangles, indices, plane, tolerance):
+    """Count BSP groups without allocating temporary triangle-index lists."""
+    front_count = 0
+    back_count = 0
+    on_count = 0
+    crossing_count = 0
+    for triangle_index in indices:
+        has_front = False
+        has_back = False
+        for point in triangles[triangle_index]:
+            distance = (
+                sum(plane[axis] * point[axis] for axis in range(3))
+                - plane[3]
+            )
+            if distance > tolerance:
+                has_front = True
+            elif distance < -tolerance:
+                has_back = True
+        if has_front and has_back:
+            front_count += 1
+            back_count += 1
+            crossing_count += 1
+        elif has_front:
+            front_count += 1
+        elif has_back:
+            back_count += 1
+        else:
+            on_count += 1
+    return front_count, back_count, on_count, crossing_count
+
+
+def _split_bsp2_plane(triangles, indices, plane, tolerance):
+    """Build the final child lists for the selected BSP plane on the CPU."""
+    front = []
+    back = []
+    on = []
+    for triangle_index in indices:
+        has_front = False
+        has_back = False
+        for point in triangles[triangle_index]:
+            distance = (
+                sum(plane[axis] * point[axis] for axis in range(3))
+                - plane[3]
+            )
+            if distance > tolerance:
+                has_front = True
+            elif distance < -tolerance:
+                has_back = True
+        if has_front and has_back:
+            front.append(triangle_index)
+            back.append(triangle_index)
+        elif has_front:
+            front.append(triangle_index)
+        elif has_back:
+            back.append(triangle_index)
+        else:
+            on.append(triangle_index)
+    return front, back, on
+
+
 def _bsp2_tree(triangles, leaf_size=10):
-    """Build a BigWorld-compatible BSP; crossing triangles enter both children."""
+    """Build a BigWorld-compatible BSP; crossing triangles enter both children.
+
+    Candidate scoring uses allocation-free CPU counts by default. When an
+    optional FP64 OpenCL device is available, large candidate batches are
+    classified on that device; the selected split and all serialization stay
+    on the CPU. Ambiguous floating-point classifications always fall back to
+    the CPU to preserve deterministic BSP topology.
+    """
     if not triangles:
         raise ValueError("Cannot build BSP2 for an empty collision mesh")
     tolerance = legacy.BSP2_PLANE_TOLERANCE
     dummy_plane = (1.0, 0.0, 0.0, 0.0)
     nodes = []
+    accelerator = bsp2_opencl.create_classifier(triangles, leaf_size=leaf_size)
 
     def build(indices, depth):
         node_index = len(nodes)
@@ -630,58 +699,53 @@ def _bsp2_tree(triangles, leaf_size=10):
                 for sample in range(candidate_count)
             ]
 
-        best_plane = None
-        best_groups = None
-        best_score = None
+        candidate_planes = []
         for candidate in candidates:
             plane = _triangle_plane(triangles[candidate])
-            if plane is None:
-                continue
-            front = []
-            back = []
-            on = []
-            crossing = []
-            for triangle_index in indices:
-                distances = [
-                    sum(plane[axis] * point[axis] for axis in range(3)) - plane[3]
-                    for point in triangles[triangle_index]
-                ]
-                has_front = any(value > tolerance for value in distances)
-                has_back = any(value < -tolerance for value in distances)
-                if has_front and has_back:
-                    front.append(triangle_index)
-                    back.append(triangle_index)
-                    crossing.append(triangle_index)
-                elif has_front:
-                    front.append(triangle_index)
-                elif has_back:
-                    back.append(triangle_index)
-                else:
-                    on.append(triangle_index)
+            if plane is not None:
+                candidate_planes.append(plane)
 
-            if not front or not back or not on:
+        device_counts = None
+        if accelerator is not None and candidate_planes:
+            device_counts = accelerator.classify(
+                indices, candidate_planes, tolerance
+            )
+
+        best_plane = None
+        best_score = None
+        for plane_index, plane in enumerate(candidate_planes):
+            if device_counts is None:
+                counts = _count_bsp2_plane_groups(
+                    triangles, indices, plane, tolerance
+                )
+            else:
+                counts = device_counts[plane_index]
+            front_count, back_count, on_count, crossing_count = counts
+
+            if not front_count or not back_count or not on_count:
                 continue
-            if len(front) >= len(indices) or len(back) >= len(indices):
+            if front_count >= len(indices) or back_count >= len(indices):
                 continue
-            child_reference_count = len(front) + len(back)
+            child_reference_count = front_count + back_count
             if child_reference_count > len(indices) * 1.5:
                 continue
             score = (
-                len(crossing),
-                abs(len(front) - len(back)),
-                max(len(front), len(back)),
+                crossing_count,
+                abs(front_count - back_count),
+                max(front_count, back_count),
                 child_reference_count,
             )
             if best_score is None or score < best_score:
                 best_plane = plane
-                best_groups = (front, back, on)
                 best_score = score
 
-        if best_plane is None or best_groups is None:
+        if best_plane is None:
             node["triangles"] = list(indices)
             return node_index
 
-        front, back, on = best_groups
+        front, back, on = _split_bsp2_plane(
+            triangles, indices, best_plane, tolerance
+        )
         node["plane"] = best_plane
         node["triangles"] = on
         node["front"] = build(front, depth + 1)
@@ -690,7 +754,6 @@ def _bsp2_tree(triangles, leaf_size=10):
 
     build(list(range(len(triangles))), 0)
     return nodes
-
 
 def write_bsp2_v2(triangles, bounds, triangle_material_indices):
     """Serialize BSP2 v2 with direct triangles and shared references."""
@@ -1094,6 +1157,7 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
         "bounds_min": bounds[0],
         "bounds_max": bounds[1],
         "bsp2_v2": stats,
+        "bsp2_acceleration": bsp2_opencl.get_backend_info(),
         "collision_model_validation": model_validation,
         "material_ids": material_names,
         "material_properties": material_properties,
