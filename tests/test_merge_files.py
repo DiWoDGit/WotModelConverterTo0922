@@ -121,6 +121,7 @@ class VehicleResourceInstallTests(unittest.TestCase):
                 "vehicles/russian/TestVehicle/metadata.xml": b"<metadata />",
                 "gui/flash/techtree/extra.xml": b"<tree />",
                 "scripts/item_defs/vehicles/russian/TestVehicle.xml": b"<vehicle />",
+                "scripts/item_defs/vehicles/russian/extra/nested.xml": b"<nested />",
                 "_guns/TestVehicle.xml": b"<guns />",
             }
             for relative, payload in resources.items():
@@ -132,7 +133,7 @@ class VehicleResourceInstallTests(unittest.TestCase):
                 output_dir, res_mods
             )
 
-            self.assertEqual((created, replaced, unchanged), (2, 0, 0))
+            self.assertEqual((created, replaced, unchanged), (3, 0, 0))
             self.assertEqual(
                 (res_mods / "scripts/extra/definition.xml").read_bytes(),
                 b"<definition />",
@@ -147,6 +148,10 @@ class VehicleResourceInstallTests(unittest.TestCase):
                 (res_mods / "scripts/item_defs/vehicles/russian/TestVehicle.xml").exists()
             )
             self.assertFalse((res_mods / "_guns/TestVehicle.xml").exists())
+            self.assertEqual(
+                (res_mods / "scripts/item_defs/vehicles/russian/extra/nested.xml").read_bytes(),
+                b"<nested />",
+            )
 
     def test_xml_only_run_skips_collision_binary_validations(self):
         from unittest.mock import MagicMock
