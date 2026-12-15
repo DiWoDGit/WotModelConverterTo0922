@@ -604,18 +604,20 @@ def _triangle_plane(triangle):
 def _bsp2_tree(triangles, leaf_size=10):
     """Build a BigWorld-compatible BSP; crossing triangles enter both children.
 
-    Candidate scoring uses allocation-free CPU counts by default. When an
-    optional FP64 OpenCL device is available, large candidate batches are
-    classified on that device; the selected split and all serialization stay
-    on the CPU. Ambiguous floating-point classifications always fall back to
-    the CPU to preserve deterministic BSP topology.
+    Candidate classification and selected-plane splitting require an FP64
+    OpenCL GPU/accelerator. There is no CPU classifier or CPU fallback.
+    Havok decoding, candidate-plane construction, BSP recursion, serialization,
+    and validation remain on the CPU.
     """
     if not triangles:
         raise ValueError("Cannot build BSP2 for an empty collision mesh")
     tolerance = legacy.BSP2_PLANE_TOLERANCE
     dummy_plane = (1.0, 0.0, 0.0, 0.0)
     nodes = []
-    accelerator = bsp2_opencl.create_classifier(triangles, leaf_size=leaf_size)
+    accelerator = (
+        bsp2_opencl.create_classifier(triangles, leaf_size=leaf_size)
+        if len(triangles) > leaf_size else None
+    )
 
     def build(indices, depth):
         node_index = len(nodes)
