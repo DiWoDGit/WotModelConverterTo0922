@@ -1109,7 +1109,7 @@ def _filter_player_emblems_vehicle_refs(
     groups = [
         node for node in root.iter()
         if isinstance(node.tag, str)
-        and re.fullmatch(r"group\\d+", _local_name(node.tag), flags=re.IGNORECASE)
+        and re.fullmatch(r"group\d+", _local_name(node.tag), flags=re.IGNORECASE)
     ]
     grouped_allow_ids = {
         id(node)
