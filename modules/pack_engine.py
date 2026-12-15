@@ -1171,6 +1171,29 @@ def _restore_vehicle_gun_resources(config_root: ET.Element,
                 if _restore_missing_gun_local_children(gun, legacy_gun):
                     restored_guns += 1
 
+            # Older clients may keep a gun referenced by an unlock in the
+            # turret's local gun list even when the newer vehicle XML omits
+            # that entry. 0.9.22 validates <unlocks><gun> against this local
+            # list, not just against the shared guns catalogue. Restore only
+            # explicitly referenced guns that also exist in the same legacy
+            # turret; never guess across turrets or vehicles.
+            unlock_targets = {
+                (unlock.text or "").strip()
+                for gun in current_guns
+                for unlocks in [_find_direct(gun, "unlocks")]
+                if unlocks is not None
+                for unlock in list(unlocks)
+                if unlock.tag.casefold() == "gun" and (unlock.text or "").strip()
+            }
+            for target_name in sorted(unlock_targets, key=str.casefold):
+                if _find_direct(current_guns_section, target_name) is not None:
+                    continue
+                legacy_target = _find_direct(legacy_guns_section, target_name)
+                if legacy_target is None:
+                    continue
+                current_guns_section.append(_clone(legacy_target))
+                restored_guns += 1
+
     return restored_guns
 
 def _inline_module_nodes(config_root: ET.Element) -> list[tuple[str, ET.Element]]:
