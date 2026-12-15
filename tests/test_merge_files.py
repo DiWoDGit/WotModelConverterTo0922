@@ -5,7 +5,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from modules.pack_engine import _copy_gui_resources, _copy_vehicle_resources
+from modules import pack_engine
+from modules.pack_engine import (
+    _copy_gui_resources, _copy_vehicle_resources, _copy_remaining_xml_resources,
+)
 
 
 class VehicleResourceInstallTests(unittest.TestCase):
@@ -106,6 +109,87 @@ class VehicleResourceInstallTests(unittest.TestCase):
             )
 
             self.assertEqual((checked, errors), (0, []))
+
+    def test_xml_only_copies_all_other_staged_xml_but_not_internal_fragments(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output_dir = root / "output"
+            res_mods = root / "res_mods" / "0.9.22.0.1"
+            resources = {
+                "scripts/extra/definition.xml": b"<definition />",
+                "scripts/item_defs/customization/extra.xml": b"<customization />",
+                "vehicles/russian/TestVehicle/metadata.xml": b"<metadata />",
+                "gui/flash/techtree/extra.xml": b"<tree />",
+                "scripts/item_defs/vehicles/russian/TestVehicle.xml": b"<vehicle />",
+                "_guns/TestVehicle.xml": b"<guns />",
+            }
+            for relative, payload in resources.items():
+                source = output_dir / relative
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_bytes(payload)
+
+            created, replaced, unchanged = _copy_remaining_xml_resources(
+                output_dir, res_mods
+            )
+
+            self.assertEqual((created, replaced, unchanged), (2, 0, 0))
+            self.assertEqual(
+                (res_mods / "scripts/extra/definition.xml").read_bytes(),
+                b"<definition />",
+            )
+            self.assertEqual(
+                (res_mods / "scripts/item_defs/customization/extra.xml").read_bytes(),
+                b"<customization />",
+            )
+            self.assertFalse((res_mods / "vehicles/russian/TestVehicle/metadata.xml").exists())
+            self.assertFalse((res_mods / "gui/flash/techtree/extra.xml").exists())
+            self.assertFalse(
+                (res_mods / "scripts/item_defs/vehicles/russian/TestVehicle.xml").exists()
+            )
+            self.assertFalse((res_mods / "_guns/TestVehicle.xml").exists())
+
+    def test_xml_only_run_skips_collision_binary_validations(self):
+        from unittest.mock import MagicMock
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output_dir = root / "output"
+            res_mods = root / "res_mods" / "0.9.22.0.1"
+            packages = root / "packages"
+            output_dir.mkdir()
+            res_mods.mkdir(parents=True)
+            packages.mkdir()
+
+            logger = MagicMock()
+            with (
+                patch.object(pack_engine, "configure_file_logger", return_value=logger),
+                patch.object(pack_engine, "install_console_tee", return_value=lambda: None),
+                patch.object(pack_engine, "install_path_audit", return_value=lambda: None),
+                patch.object(pack_engine, "_vehicle_nation_map", return_value={}),
+                patch.object(pack_engine, "_component_fragment_records", return_value=([], {})),
+                patch.object(pack_engine, "_enrich_chassis_turret_records", return_value={}),
+                patch.object(pack_engine, "_install_vehicle_customizations", return_value=([], [], [])),
+                patch.object(pack_engine, "_install_player_emblems", return_value=([], [])),
+                patch.object(
+                    pack_engine, "_validate_installed_collision_resources",
+                    side_effect=AssertionError("binary collision validation must be skipped"),
+                ) as collision_models,
+                patch.object(
+                    pack_engine, "_validate_installed_collision_references",
+                    side_effect=AssertionError("collision reference validation must be skipped"),
+                ) as collision_refs,
+            ):
+                result = pack_engine.run(
+                    output_dir=output_dir,
+                    res_mods_version=res_mods,
+                    old_packages_dir=packages,
+                    source_catalog_dir=root / "source",
+                    xml_only=True,
+                )
+
+            self.assertEqual(result, 0)
+            collision_models.assert_not_called()
+            collision_refs.assert_not_called()
 
     def test_missing_vehicle_output_is_a_noop(self):
         with tempfile.TemporaryDirectory() as temp_dir:
