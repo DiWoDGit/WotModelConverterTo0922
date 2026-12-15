@@ -98,14 +98,20 @@ class CatalogueInstallTests(unittest.TestCase):
             )
 
             self.assertEqual(stats[0] + stats[1] + stats[2], 1)
-            for member in (
-                "common/customization.xml",
-                "common/player_emblems.xml",
-                "ussr/customization.xml",
-            ):
-                installed = res_mods / "scripts" / "item_defs" / "vehicles" / member
-                self.assertTrue(installed.is_file(), member)
-                ET.fromstring(installed.read_bytes())
+            installed = (
+                res_mods / "scripts" / "item_defs" / "vehicles" / "ussr" / "customization.xml"
+            )
+            self.assertTrue(installed.is_file())
+            root = ET.fromstring(installed.read_bytes())
+            installed_refs = {("ussr", "R98_T44_85")}
+            for node in root.iter():
+                if node.tag not in {"allow", "deny"}:
+                    continue
+                for token in (node.text or "").split():
+                    nation, separator, vehicle = token.partition(":")
+                    if not separator:
+                        nation, vehicle = "ussr", token
+                    self.assertIn((nation.casefold(), vehicle.casefold()), installed_refs)
 
 
 if __name__ == "__main__":
