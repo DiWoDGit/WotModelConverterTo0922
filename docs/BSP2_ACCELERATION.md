@@ -11,8 +11,9 @@ PyOpenCL runs both compute-heavy BSP2 operations on the device:
   references to the front, back, and on-plane lists.
 
 The CPU still performs Havok parsing, compressed-mesh decoding, candidate
-plane generation, BSP recursion, serialization, and validation. Those steps
-are not OpenCL kernels.
+plane generation, BSP recursion, score selection, serialization, and
+validation. Those steps are not OpenCL kernels. Triangle classification for
+candidate scoring and for the selected split runs on the OpenCL device.
 
 ## Installation
 
