@@ -95,7 +95,7 @@ class CatalogueInstallTests(unittest.TestCase):
                 "ussr/customization.xml",
             ):
                 source = fixture_root / member
-                target = catalogue_root / member
+                target = catalogue_root / "scripts" / "item_defs" / "vehicles" / member
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(source.read_bytes())
 
