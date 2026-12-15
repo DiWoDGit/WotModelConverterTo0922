@@ -684,6 +684,21 @@ def _convert_one_vehicle(
                 ),
                 {},
             )
+            engine_summary = report_data.get("summary", {})
+            timings["engine_phases_seconds"] = engine_summary.get(
+                "performance_seconds", {}
+            )
+            timings["vehicle_stages_seconds"] = vehicle_report.get(
+                "timings_seconds", {}
+            )
+            timings["collision_stages_seconds"] = [
+                item.get("timings_seconds", {})
+                for item in vehicle_report.get("havok_conversions", [])
+            ]
+            timings["opencl"] = [
+                item.get("bsp2_acceleration", {})
+                for item in vehicle_report.get("havok_conversions", [])
+            ]
             engine_errors = [
                 str(error.get("error") or error.get("reason") or error)
                 for error in vehicle_report.get("errors", [])
@@ -860,6 +875,14 @@ def convert_all(
                 if isinstance(value, (int, float))
             )
             print(f"  [TIME] {model_id}: {compact}")
+            for key in ("engine_phases_seconds", "vehicle_stages_seconds",
+                        "collision_stages_seconds", "opencl"):
+                detail = timings.get(key)
+                if detail:
+                    print(
+                        f"  [TIME DETAIL] {model_id} {key}: "
+                        f"{json.dumps(detail, ensure_ascii=False, sort_keys=True)}"
+                    )
 
     tasks = [
         (str(extracted_dir), str(converted_dir), model_id, force)
