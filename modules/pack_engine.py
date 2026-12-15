@@ -1162,7 +1162,7 @@ def _install_filtered_vehicle_catalogues(
     extracted_dir: Path,
     legacy_schema,
     logger=None,
-) -> tuple[int, int, int, int]:
+) -> tuple[int, int, int, int, int]:
     """Install legacy-compatible customization catalogues materialized in Extracted."""
     from modules import xml_converter
 
