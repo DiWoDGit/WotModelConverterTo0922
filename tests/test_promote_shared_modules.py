@@ -25,6 +25,16 @@ class PromoteSharedModulesTests(unittest.TestCase):
         <Gun_Test>shared
           <maxAmmo>25</maxAmmo>
           <pitchLimits><maxPitch>-5 10</maxPitch></pitchLimits>
+          <models>
+            <undamaged>vehicles/russian/R144_K_91/normal/lod0/Gun_01.model</undamaged>
+            <destroyed>vehicles/russian/R144_K_91/crash/lod0/Gun_01.model</destroyed>
+            <exploded>vehicles/russian/R144_K_91/crash/lod0/Gun_01.model</exploded>
+            <sets><R144_K_91_3dst_MT><undamaged>skin/Gun_01.model</undamaged></R144_K_91_3dst_MT></sets>
+          </models>
+          <hitTester>
+            <collisionModelServer>vehicles/russian/R144_K_91/collision/Gun_01.model</collisionModelServer>
+            <collisionModelClient>vehicles/russian/R144_K_91/collision_client/Gun_01.model</collisionModelClient>
+          </hitTester>
         </Gun_Test>
       </guns>
     </Turret_Test>
@@ -65,12 +75,32 @@ class PromoteSharedModulesTests(unittest.TestCase):
             self.assertEqual(gun.findtext("recoil/recoilEffect"), "large")
             self.assertEqual(gun.findtext("shots/Shell_Test/speed"), "1000")
             self.assertEqual(gun.findtext("pitchLimits/maxPitch"), "-5 10")
+            # Gun models and collision are tied to the owning vehicle, not to
+            # the shared gun catalogue.
+            self.assertIsNone(gun.find("models"))
+            self.assertIsNone(gun.find("hitTester"))
 
             vehicle_root = ET.parse(vehicle_dir / "vehicle.xml").getroot()
             turret = vehicle_root.find("turrets0/Turret_Test")
             self.assertEqual(turret.findtext("armor/front"), "200")
-            self.assertEqual(turret.findtext("guns/Gun_Test"), "shared")
-            self.assertEqual(list(turret.find("guns/Gun_Test")), [])
+            vehicle_gun = turret.find("guns/Gun_Test")
+            self.assertEqual(vehicle_gun.text, "shared")
+            self.assertEqual(
+                vehicle_gun.findtext("models/undamaged"),
+                "vehicles/russian/R144_K_91/normal/lod0/Gun_01.model",
+            )
+            self.assertEqual(
+                vehicle_gun.findtext("models/sets/R144_K_91_3dst_MT/undamaged"),
+                "skin/Gun_01.model",
+            )
+            self.assertEqual(
+                vehicle_gun.findtext("hitTester/collisionModelServer"),
+                "vehicles/russian/R144_K_91/collision/Gun_01.model",
+            )
+            self.assertEqual(
+                vehicle_gun.findtext("hitTester/collisionModelClient"),
+                "vehicles/russian/R144_K_91/collision_client/Gun_01.model",
+            )
 
             # Turret records are ID-only in the old component catalogue. Their
             # full configuration must remain inline in vehicle.xml.
