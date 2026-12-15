@@ -1088,15 +1088,45 @@ def _enrich_chassis_turret_records(records: list[dict], output_dir: Path,
     return configs
 
 
+def _restore_missing_gun_local_children(current: ET.Element,
+                                          legacy: ET.Element) -> bool:
+    """Fill missing descendants without overwriting fields from the new client."""
+    restored = False
+    for legacy_child in list(legacy):
+        current_child = _find_direct(current, legacy_child.tag)
+        if current_child is None:
+            current.append(_clone(legacy_child))
+            restored = True
+            continue
+
+        for name, value in legacy_child.attrib.items():
+            if name not in current_child.attrib:
+                current_child.set(name, value)
+                restored = True
+
+        if (current_child.text is None or not current_child.text.strip()) and legacy_child.text:
+            current_child.text = legacy_child.text
+            restored = True
+
+        if len(legacy_child):
+            restored = (
+                _restore_missing_gun_local_children(current_child, legacy_child)
+                or restored
+            )
+    return restored
+
+
 def _restore_vehicle_gun_resources(config_root: ET.Element,
                                    legacy_root: ET.Element) -> int:
-    """Restore per-vehicle gun model/collision paths from the matching legacy turret.
+    """Restore missing vehicle-specific gun data from the matching legacy turret.
 
-    Gun model paths are vehicle/turret-specific in 0.9.22 and are not present in
-    the shared gun catalogue. New client versions can also rename a gun while
+    Gun-local configuration in 0.9.22 contains more than model and collision
+    paths: it can also carry armor, ammunition, reload and aiming parameters,
+    unlocks, emblem slots and camouflage. New clients can rename a gun while
     leaving it in the same turret slot. Prefer exact names, then use the same
     slot only when both turret definitions have the same number of guns and
     the legacy gun has not already been matched to another current slot.
+    Existing current-client values are never overwritten.
     """
     restored_guns = 0
 
@@ -1138,21 +1168,10 @@ def _restore_vehicle_gun_resources(config_root: ET.Element,
                 if legacy_gun is None:
                     continue
 
-                restored = False
-                for resource_name in ("models", "hitTester"):
-                    if _find_direct(gun, resource_name) is not None:
-                        continue
-                    legacy_resource = _find_direct(legacy_gun, resource_name)
-                    if legacy_resource is None:
-                        continue
-                    gun.append(_clone(legacy_resource))
-                    restored = True
-
-                if restored:
+                if _restore_missing_gun_local_children(gun, legacy_gun):
                     restored_guns += 1
 
     return restored_guns
-
 
 def _inline_module_nodes(config_root: ET.Element) -> list[tuple[str, ET.Element]]:
     result: list[tuple[str, ET.Element]] = []
@@ -1893,7 +1912,7 @@ def run(
                 if restored_guns:
                     print(
                         f"[VEHICLE GUN RESOURCES] {source_config.stem}: "
-                        f"restored models/hitTester for {restored_guns} gun(s)"
+                        f"restored legacy gun-local fields for {restored_guns} gun(s)"
                     )
             payload = _copy_config_with_module_refs(
                 source_config.stem, nation, config_root, owners, id_assignments,
