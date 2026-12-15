@@ -451,7 +451,11 @@ def _resolve_body_material(body, flags_by_name, material_index):
         None,
     )
     material_name = str((flag or {}).get("name") or (candidates[-1] if candidates else "")).strip()
-    lookup = {name.casefold(): index for index, name in enumerate(material_index)}
+    lookup = (
+        material_index
+        if isinstance(material_index, dict)
+        else {name.casefold(): index for index, name in enumerate(material_index)}
+    )
     target = material_name.casefold()
     if target not in lookup and target.startswith("gun_") and "gun" in lookup:
         target = "gun"
