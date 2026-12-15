@@ -101,7 +101,7 @@ class ConvertedPackagingTests(unittest.TestCase):
             converted = root / "Output" / "Converted"
             self._write_vehicle(converted, "R155_Object_277")
             input_csv = root / "input.csv"
-            input_csv.write_text("model_id\\nR155_Object_277\\n", encoding="utf-8")
+            input_csv.write_text("model_id\nR155_Object_277\n", encoding="utf-8")
 
             res_mods_root = root / "legacy" / "res_mods"
             res_mods = res_mods_root / "0.9.22.0.1"
