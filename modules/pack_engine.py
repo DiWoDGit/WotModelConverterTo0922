@@ -1163,15 +1163,17 @@ def _install_filtered_vehicle_catalogues(
     logger=None,
 ) -> tuple[int, int, int, int, int]:
     """Install Extracted national customization XML after filtering unavailable vehicle references."""
+    installed_vehicles = _installed_vehicle_refs(res_mods_version, logger=logger)
+    if not installed_vehicles:
+        if logger:
+            logger.info("VEHICLE_CATALOGUE_SKIP reason=no generated vehicle lists")
+        return 0, 0, 0, 0, 0
+
     source_root = Path(extracted_dir) / "_catalogues"
     if not source_root.is_dir():
         raise FileNotFoundError(
             f"Extracted shared catalogue directory not found: {source_root}"
         )
-
-    installed_vehicles = _installed_vehicle_refs(res_mods_version, logger=logger)
-    if not installed_vehicles:
-        raise ValueError("generated national list.xml files contain no installed vehicles")
 
     nations = sorted(
         {nation for nation, _vehicle in installed_vehicles},
