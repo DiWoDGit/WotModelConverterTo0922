@@ -47,9 +47,7 @@ def _vehicle_catalogue_member(member_name: str) -> str | None:
         nation, filename = tail
         nation_key = nation.casefold()
         filename_key = filename.casefold()
-        if filename_key == "customization.xml" or (
-            nation_key == "common" and filename_key == "player_emblems.xml"
-        ):
+        if nation_key != "common" and filename_key == "customization.xml":
             return PurePosixPath(
                 "scripts", "item_defs", "vehicles", nation_key, filename_key
             ).as_posix()
