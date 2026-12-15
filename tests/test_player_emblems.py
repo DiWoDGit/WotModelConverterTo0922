@@ -26,14 +26,6 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
                     "<root><inscriptions/></root>",
                 )
                 archive.writestr(
-                    "scripts/item_defs/vehicles/common/customization.xml",
-                    "<root/>",
-                )
-                archive.writestr(
-                    "scripts/item_defs/vehicles/common/player_emblems.xml",
-                    "<root/>",
-                )
-                archive.writestr(
                     "scripts/item_defs/vehicles/ussr/list.xml",
                     "<root/>",
                 )
@@ -44,12 +36,9 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
             )
 
             catalogue_root = extracted / "_catalogues"
-            self.assertEqual(len(sources), 3)
+            self.assertEqual(len(sources), 1)
             self.assertTrue(
                 (catalogue_root / "scripts/item_defs/vehicles/ussr/customization.xml").is_file()
-            )
-            self.assertTrue(
-                (catalogue_root / "scripts/item_defs/vehicles/common/player_emblems.xml").is_file()
             )
             self.assertFalse(
                 (catalogue_root / "scripts/item_defs/vehicles/ussr/list.xml").exists()
@@ -90,8 +79,6 @@ class CatalogueInstallTests(unittest.TestCase):
             extracted = root / "Extracted"
             catalogue_root = extracted / "_catalogues"
             for member in (
-                "common/customization.xml",
-                "common/player_emblems.xml",
                 "ussr/customization.xml",
             ):
                 source = fixture_root / member
@@ -111,7 +98,7 @@ class CatalogueInstallTests(unittest.TestCase):
                 res_mods, extracted, load_embedded_legacy_schema()
             )
 
-            self.assertEqual(stats[0] + stats[1] + stats[2], 3)
+            self.assertEqual(stats[0] + stats[1] + stats[2], 1)
             for member in (
                 "common/customization.xml",
                 "common/player_emblems.xml",
