@@ -11,7 +11,7 @@ from modules.component_validation import validate_vehicle_component_references
 class ComponentValidationTests(unittest.TestCase):
     def test_bigworld_packed_component_catalogue_is_unpacked_before_validation(self):
         vehicle = b"<root><engines><Engine_A>shared</Engine_A></engines></root>"
-        packed_catalogue = b"\\x45\\x4e\\xa1\\x62packed-payload"
+        packed_catalogue = bytes.fromhex("454ea162") + b"packed-payload"
         readable_catalogue = (
             b"<root><shared><Engine_A><power>300</power></Engine_A></shared></root>"
         )
