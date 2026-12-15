@@ -188,6 +188,13 @@ class VehicleGunModelRestorationTests(unittest.TestCase):
             "vehicles/russian/R03_BT-7/collision/Gun_01.model",
         )
 
+        # A second conversion pass must not duplicate the restored gun.
+        self.assertEqual(_restore_vehicle_gun_resources(current, legacy), 0)
+        self.assertEqual(
+            len(current.findall("./turrets0/BT-5_cylindrical/guns/_23mm_VJA")),
+            1,
+        )
+
     def test_exact_name_matches_take_priority_over_positional_fallback(self):
         current = ET.fromstring(b"""
         <root><turrets0><Turret_A><guns>
