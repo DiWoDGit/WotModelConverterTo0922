@@ -32,16 +32,13 @@ inline uint classify_triangle(
         dot = dot + plane[1] * triangle[offset + 1];
         dot = dot + plane[2] * triangle[offset + 2];
         const double distance = dot - plane[3];
-        if (distance > tolerance) {
-            has_front = 1;
-        } else if (distance < -tolerance) {
-            has_back = 1;
-        }
+        if (distance > tolerance) has_front = 1;
+        else if (distance < -tolerance) has_back = 1;
     }
-    if (has_front && has_back) return 3; // crossing: both children
-    if (has_front) return 0;             // front only
-    if (has_back) return 1;              // back only
-    return 2;                            // on plane
+    if (has_front && has_back) return 3;
+    if (has_front) return 0;
+    if (has_back) return 1;
+    return 2;
 }
 
 __kernel void classify_candidates(
@@ -51,10 +48,11 @@ __kernel void classify_candidates(
     const uint index_count,
     const uint candidate_count,
     const double tolerance,
-    __global uint *counts)
+    __global uint *counts,
+    __global uchar *classifications)
 {
-    // One 256-thread workgroup handles one candidate plane. Threads count
-    // disjoint subsets, then reduce their results in local memory.
+    // One 256-thread workgroup handles one candidate plane. The result row
+    // stays on the device so the selected split does not need another kernel.
     const uint candidate_index = (uint)get_group_id(0);
     const uint local_index = (uint)get_local_id(0);
     const uint local_size = (uint)get_local_size(0);
@@ -72,6 +70,9 @@ __kernel void classify_candidates(
             triangles + ((size_t)triangle_index * 9);
         const uint classification =
             classify_triangle(triangle, plane, tolerance);
+        classifications[(size_t)candidate_index * index_count + item] =
+            (uchar)classification;
+
         if (classification == 0) front_count++;
         else if (classification == 1) back_count++;
         else if (classification == 2) on_count++;
@@ -106,24 +107,6 @@ __kernel void classify_candidates(
         counts[base + 2] = partial[512];
         counts[base + 3] = partial[768];
     }
-}
-
-__kernel void split_selected_plane(
-    __global const double *triangles,
-    __global const double *plane,
-    __global const uint *indices,
-    const uint index_count,
-    const double tolerance,
-    __global uint *classifications)
-{
-    const size_t local_triangle_index = get_global_id(0);
-    if (local_triangle_index >= index_count) return;
-
-    const uint triangle_index = indices[local_triangle_index];
-    const __global double *triangle =
-        triangles + ((size_t)triangle_index * 9);
-    classifications[local_triangle_index] =
-        classify_triangle(triangle, plane, tolerance);
 }
 """
 
@@ -234,12 +217,12 @@ class OpenCLTriangleClassifier:
         self.candidate_counts_buffer = cl.Buffer(
             context, cl.mem_flags.WRITE_ONLY, 24 * 4 * 4
         )
-        self.split_plane_buffer = cl.Buffer(
-            context, cl.mem_flags.READ_ONLY, 4 * 8
+        self.candidate_classifications_buffer = cl.Buffer(
+            context, cl.mem_flags.WRITE_ONLY, max(1, 24 * self.triangle_count)
         )
-        self.split_classifications_buffer = cl.Buffer(
-            context, cl.mem_flags.WRITE_ONLY, max(4, self.triangle_count * 4)
-        )
+        self.last_index_count = 0
+        self.last_candidate_count = 0
+        self.last_indices = None
         _LAST_BACKEND_INFO["triangle_upload_seconds"] += (
             perf_counter() - upload_started
         )
@@ -278,11 +261,15 @@ class OpenCLTriangleClassifier:
                 np.uint32(len(planes)),
                 np.float64(tolerance),
                 self.candidate_counts_buffer,
+                self.candidate_classifications_buffer,
             )
             cl.enqueue_copy(
                 runtime["queue"], counts, self.candidate_counts_buffer,
                 is_blocking=True
             )
+            self.last_index_count = len(indices)
+            self.last_candidate_count = len(planes)
+            self.last_indices = index_data
             _LAST_BACKEND_INFO["opencl_nodes"] += 1
             _LAST_BACKEND_INFO["candidate_classification_seconds"] += (
                 perf_counter() - operation_started
@@ -294,62 +281,37 @@ class OpenCLTriangleClassifier:
                 "is disabled."
             ) from exc
 
-    def split(self, indices, plane, tolerance):
-        """Classify the selected plane on OpenCL; materialize its index lists."""
-        if not indices:
-            raise ValueError("OpenCL BSP2 split requires triangle indices")
-        if len(indices) > 0xFFFFFFFF:
-            raise OverflowError("BSP2 node exceeds the OpenCL uint32 range")
+    def split(self, indices, candidate_index):
+        """Read the selected candidate's device classifications and compact them."""
+        if self.last_indices is None or self.last_index_count != len(indices):
+            raise RuntimeError("OpenCL split does not match the previous candidate batch")
+        if candidate_index < 0 or candidate_index >= self.last_candidate_count:
+            raise IndexError("Selected BSP2 candidate index is out of range")
 
         runtime = self.runtime
         np = runtime["np"]
         cl = runtime["cl"]
         operation_started = perf_counter()
         try:
-            plane_data = np.ascontiguousarray(plane, dtype=np.float64)
-            index_data = np.ascontiguousarray(indices, dtype=np.uint32)
-            classifications = np.empty(len(indices), dtype=np.uint32)
-            cl.enqueue_copy(
-                runtime["queue"], self.split_plane_buffer, plane_data
-            )
-            cl.enqueue_copy(
-                runtime["queue"], self.index_buffer, index_data
-            )
-            runtime["program"].split_selected_plane(
-                runtime["queue"],
-                (len(indices),),
-                None,
-                self.triangle_buffer,
-                self.split_plane_buffer,
-                self.index_buffer,
-                np.uint32(len(indices)),
-                np.float64(tolerance),
-                self.split_classifications_buffer,
-            )
+            classifications = np.empty(len(indices), dtype=np.uint8)
             cl.enqueue_copy(
                 runtime["queue"],
                 classifications,
-                self.split_classifications_buffer,
+                self.candidate_classifications_buffer,
+                byte_count=classifications.nbytes,
+                src_offset=candidate_index * self.last_index_count,
                 is_blocking=True,
             )
+            if np.any(classifications > 3):
+                raise RuntimeError("OpenCL BSP2 kernel returned an invalid classification")
 
-            front = []
-            back = []
-            on = []
-            for triangle_index, classification in zip(indices, classifications):
-                if classification == 0:
-                    front.append(triangle_index)
-                elif classification == 1:
-                    back.append(triangle_index)
-                elif classification == 2:
-                    on.append(triangle_index)
-                elif classification == 3:
-                    front.append(triangle_index)
-                    back.append(triangle_index)
-                else:
-                    raise RuntimeError(
-                        "OpenCL BSP2 kernel returned an invalid classification"
-                    )
+            front_mask = (classifications == 0) | (classifications == 3)
+            back_mask = (classifications == 1) | (classifications == 3)
+            on_mask = classifications == 2
+            front = self.last_indices[front_mask].tolist()
+            back = self.last_indices[back_mask].tolist()
+            on = self.last_indices[on_mask].tolist()
+
             _LAST_BACKEND_INFO["opencl_split_nodes"] += 1
             _LAST_BACKEND_INFO["selected_split_seconds"] += (
                 perf_counter() - operation_started
@@ -357,7 +319,8 @@ class OpenCLTriangleClassifier:
             return front, back, on
         except Exception as exc:
             raise RuntimeError(
-                "OpenCL BSP2 selected-plane split failed; CPU fallback is disabled."
+                "OpenCL BSP2 selected-plane result retrieval failed; CPU fallback "
+                "is disabled."
             ) from exc
 
 
