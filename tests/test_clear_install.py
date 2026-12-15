@@ -160,6 +160,66 @@ class CleanInstallSourceTests(unittest.TestCase):
                 "<metadata />",
             )
 
+    def test_xml_only_gui_resource_copy_installs_every_xml_and_preserves_binaries(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output_dir = root / "output"
+            source_gui = output_dir / "gui"
+            (source_gui / "flash" / "techtree").mkdir(parents=True)
+            (source_gui / "maps" / "icons" / "vehicle" / "contour").mkdir(parents=True)
+            (source_gui / "flash" / "techtree" / "new.xml").write_text(
+                "<tree />", encoding="utf-8"
+            )
+            (source_gui / "flash" / "techtree" / "replace.xml").write_text(
+                "<tree new='true' />", encoding="utf-8"
+            )
+            (source_gui / "flash" / "techtree" / "same.xml").write_text(
+                "<tree same='true' />", encoding="utf-8"
+            )
+            (source_gui / "maps" / "icons" / "vehicle" / "contour" / "metadata.xml").write_text(
+                "<metadata />", encoding="utf-8"
+            )
+            (source_gui / "maps" / "icons" / "vehicle" / "contour" / "icon.png").write_bytes(
+                b"new-png"
+            )
+
+            res_mods = root / "res_mods" / "0.9.22.0.1"
+            gui_target = res_mods / "gui"
+            (gui_target / "flash" / "techtree").mkdir(parents=True)
+            (gui_target / "flash" / "techtree" / "replace.xml").write_text(
+                "<tree old='true' />", encoding="utf-8"
+            )
+            (gui_target / "flash" / "techtree" / "same.xml").write_text(
+                "<tree same='true' />", encoding="utf-8"
+            )
+            (gui_target / "maps" / "icons" / "vehicle" / "contour").mkdir(parents=True)
+            (gui_target / "maps" / "icons" / "vehicle" / "contour" / "icon.png").write_bytes(
+                b"installed-png"
+            )
+
+            with patch.object(merge_files, "_ensure_contour_hook") as contour_hook:
+                created, replaced, unchanged = merge_files._copy_gui_resources(
+                    output_dir, res_mods, xml_only=True
+                )
+                contour_hook.assert_not_called()
+
+            self.assertEqual((created, replaced, unchanged), (2, 1, 1))
+            self.assertEqual(
+                (gui_target / "flash" / "techtree" / "new.xml").read_text(encoding="utf-8"),
+                "<tree />",
+            )
+            self.assertEqual(
+                (gui_target / "flash" / "techtree" / "replace.xml").read_text(encoding="utf-8"),
+                "<tree new='true' />",
+            )
+            self.assertTrue(
+                (gui_target / "maps" / "icons" / "vehicle" / "contour" / "metadata.xml").is_file()
+            )
+            self.assertEqual(
+                (gui_target / "maps" / "icons" / "vehicle" / "contour" / "icon.png").read_bytes(),
+                b"installed-png",
+            )
+
     def test_clean_install_reports_collision_client_files_written_to_res_mods(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
