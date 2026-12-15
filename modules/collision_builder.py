@@ -614,10 +614,13 @@ def _bsp2_tree(triangles, leaf_size=10):
     tolerance = legacy.BSP2_PLANE_TOLERANCE
     dummy_plane = (1.0, 0.0, 0.0, 0.0)
     nodes = []
-    accelerator = (
-        bsp2_opencl.create_classifier(triangles, leaf_size=leaf_size)
-        if len(triangles) > leaf_size else None
-    )
+    if len(triangles) > leaf_size:
+        accelerator = bsp2_opencl.create_classifier(
+            triangles, leaf_size=leaf_size
+        )
+    else:
+        bsp2_opencl.mark_no_partition()
+        accelerator = None
 
     def build(indices, depth):
         node_index = len(nodes)
