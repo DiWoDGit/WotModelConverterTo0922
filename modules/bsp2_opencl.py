@@ -220,10 +220,25 @@ class OpenCLTriangleClassifier:
         if self.triangle_count > 0xFFFFFFFF:
             raise OverflowError("BSP2 mesh exceeds the OpenCL uint32 index range")
         upload_started = perf_counter()
+        context = runtime["context"]
         self.triangle_buffer = cl.Buffer(
-            runtime["context"],
-            cl.mem_flags.READ_ONLY | cl.mem_flags.COPY_HOST_PTR,
+            context, cl.mem_flags.READ_ONLY | cl.mem_flags.COPY_HOST_PTR,
             hostbuf=triangle_data,
+        )
+        self.index_buffer = cl.Buffer(
+            context, cl.mem_flags.READ_ONLY, max(4, self.triangle_count * 4)
+        )
+        self.candidate_plane_buffer = cl.Buffer(
+            context, cl.mem_flags.READ_ONLY, 24 * 4 * 8
+        )
+        self.candidate_counts_buffer = cl.Buffer(
+            context, cl.mem_flags.WRITE_ONLY, 24 * 4 * 4
+        )
+        self.split_plane_buffer = cl.Buffer(
+            context, cl.mem_flags.READ_ONLY, 4 * 8
+        )
+        self.split_classifications_buffer = cl.Buffer(
+            context, cl.mem_flags.WRITE_ONLY, max(4, self.triangle_count * 4)
         )
         _LAST_BACKEND_INFO["triangle_upload_seconds"] += (
             perf_counter() - upload_started
@@ -245,20 +260,11 @@ class OpenCLTriangleClassifier:
             index_data = np.ascontiguousarray(indices, dtype=np.uint32)
             counts = np.zeros((len(planes), 4), dtype=np.uint32)
 
-            plane_buffer = cl.Buffer(
-                runtime["context"],
-                cl.mem_flags.READ_ONLY | cl.mem_flags.COPY_HOST_PTR,
-                hostbuf=plane_data,
+            cl.enqueue_copy(
+                runtime["queue"], self.candidate_plane_buffer, plane_data
             )
-            index_buffer = cl.Buffer(
-                runtime["context"],
-                cl.mem_flags.READ_ONLY | cl.mem_flags.COPY_HOST_PTR,
-                hostbuf=index_data,
-            )
-            counts_buffer = cl.Buffer(
-                runtime["context"],
-                cl.mem_flags.READ_WRITE | cl.mem_flags.COPY_HOST_PTR,
-                hostbuf=counts,
+            cl.enqueue_copy(
+                runtime["queue"], self.index_buffer, index_data
             )
 
             runtime["program"].classify_candidates(
@@ -266,15 +272,16 @@ class OpenCLTriangleClassifier:
                 (len(planes) * 256,),
                 (256,),
                 self.triangle_buffer,
-                plane_buffer,
-                index_buffer,
+                self.candidate_plane_buffer,
+                self.index_buffer,
                 np.uint32(len(indices)),
                 np.uint32(len(planes)),
                 np.float64(tolerance),
-                counts_buffer,
+                self.candidate_counts_buffer,
             )
             cl.enqueue_copy(
-                runtime["queue"], counts, counts_buffer, is_blocking=True
+                runtime["queue"], counts, self.candidate_counts_buffer,
+                is_blocking=True
             )
             _LAST_BACKEND_INFO["opencl_nodes"] += 1
             _LAST_BACKEND_INFO["candidate_classification_seconds"] += (
@@ -302,36 +309,27 @@ class OpenCLTriangleClassifier:
             plane_data = np.ascontiguousarray(plane, dtype=np.float64)
             index_data = np.ascontiguousarray(indices, dtype=np.uint32)
             classifications = np.empty(len(indices), dtype=np.uint32)
-            plane_buffer = cl.Buffer(
-                runtime["context"],
-                cl.mem_flags.READ_ONLY | cl.mem_flags.COPY_HOST_PTR,
-                hostbuf=plane_data,
+            cl.enqueue_copy(
+                runtime["queue"], self.split_plane_buffer, plane_data
             )
-            index_buffer = cl.Buffer(
-                runtime["context"],
-                cl.mem_flags.READ_ONLY | cl.mem_flags.COPY_HOST_PTR,
-                hostbuf=index_data,
-            )
-            classifications_buffer = cl.Buffer(
-                runtime["context"],
-                cl.mem_flags.WRITE_ONLY,
-                classifications.nbytes,
+            cl.enqueue_copy(
+                runtime["queue"], self.index_buffer, index_data
             )
             runtime["program"].split_selected_plane(
                 runtime["queue"],
                 (len(indices),),
                 None,
                 self.triangle_buffer,
-                plane_buffer,
-                index_buffer,
+                self.split_plane_buffer,
+                self.index_buffer,
                 np.uint32(len(indices)),
                 np.float64(tolerance),
-                classifications_buffer,
+                self.split_classifications_buffer,
             )
             cl.enqueue_copy(
                 runtime["queue"],
                 classifications,
-                classifications_buffer,
+                self.split_classifications_buffer,
                 is_blocking=True,
             )
 
