@@ -3,12 +3,13 @@
 The collision builder requires **PyOpenCL** and an OpenCL GPU/accelerator with
 FP64 support. There is no Python CPU classifier and no CPU fallback.
 
-PyOpenCL runs both compute-heavy BSP2 operations on the device:
-
-- classify every triangle against each candidate plane and compute the BSP
-  score counts;
-- classify triangles against the selected plane before distributing triangle
-  references to the front, back, and on-plane lists.
+One OpenCL kernel launch handles every candidate plane for a BSP node. It
+computes the score counts and stores each candidate's per-triangle
+classifications in a reusable device buffer. Once Python selects the best
+candidate from the small count table, the converter retrieves that candidate's
+classification row and compacts the front/back/on index lists with NumPy. The
+selected triangle classifications are not recomputed and no second kernel is
+launched for the split.
 
 The CPU still performs Havok parsing, compressed-mesh decoding, candidate
 plane generation, BSP recursion, score selection, serialization, and
@@ -43,6 +44,9 @@ Python CPU classification.
 A mesh that fits in one BSP2 leaf does not need plane classification and
 therefore does not launch a kernel.
 
-Each conversion audit report records the selected OpenCL device, the number
-of candidate-classification kernel calls, and the number of selected-plane
-split kernel calls under `bsp2_acceleration`.
+Each conversion audit report records the selected OpenCL device, candidate
+kernel calls, selected split-result reads, triangle upload time, candidate
+kernel time, and split-result retrieval time under `bsp2_acceleration`.
+The converter also prints timings for source extraction, synthetic packaging,
+engine indexing/conversion, output reshaping, Havok decoding, BSP2 building,
+and validation.
