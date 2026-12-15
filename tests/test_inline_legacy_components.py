@@ -122,7 +122,10 @@ class InlineLegacyComponentTests(unittest.TestCase):
         self.assertEqual(turret.findtext("armor/front"), "50")
         self.assertEqual(engine.findtext("power"), "300")
         self.assertGreaterEqual(
-            len([key for key in stats["aliases"] if "nested component wrapper flattened" in key]),
+            sum(
+                count for key, count in stats["aliases"].items()
+                if "nested component wrapper flattened" in key
+            ),
             4,
         )
 
