@@ -35,14 +35,19 @@ class ExtractedOnlySourceTests(unittest.TestCase):
 
         self.assertEqual(value.get("Vehicle name"), "Current extracted name")
 
-    def test_new_component_catalogue_starts_empty_when_no_extracted_catalogue_exists(self):
+    def test_new_component_catalogue_ignores_previously_installed_records(self):
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "res_mods" / "scripts" / "components" / "guns.xml"
+            target.parent.mkdir(parents=True)
+            target.write_text(
+                "<root><ids><StockGun>12</StockGun></ids>"
+                "<shared><StockGun><weight>999</weight></StockGun></shared></root>",
+                encoding="utf-8",
+            )
             root = _base_xml_for_target(target)
 
         self.assertEqual(root.tag, "root")
         self.assertEqual(list(root), [])
-        self.assertFalse(target.exists())
 
 
 if __name__ == "__main__":
