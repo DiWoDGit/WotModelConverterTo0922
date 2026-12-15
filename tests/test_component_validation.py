@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -8,6 +9,24 @@ from modules.component_validation import validate_vehicle_component_references
 
 
 class ComponentValidationTests(unittest.TestCase):
+    def test_bigworld_packed_component_catalogue_is_unpacked_before_validation(self):
+        vehicle = b"<root><engines><Engine_A>shared</Engine_A></engines></root>"
+        packed_catalogue = b"\\x45\\x4e\\xa1\\x62packed-payload"
+        readable_catalogue = (
+            b"<root><shared><Engine_A><power>300</power></Engine_A></shared></root>"
+        )
+
+        with patch(
+            "modules.xml_converter.unpack_xml_with_namespace_recovery",
+            return_value=(readable_catalogue, "bigworld-packed-xml-unpacked"),
+        ) as unpack:
+            validate_vehicle_component_references(
+                vehicle,
+                {"components/engines.xml": packed_catalogue},
+            )
+
+        unpack.assert_called_once_with(packed_catalogue)
+
     def test_all_shared_catalogue_types_require_full_records(self):
         vehicle = b"""<root>
           <engines><Engine_A>shared</Engine_A></engines>
