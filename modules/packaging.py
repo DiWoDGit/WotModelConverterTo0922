@@ -156,14 +156,35 @@ def _assemble_converted_archive(
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(payload)
 
+        special_xml_members = {vehicle_member, list_member}
         for member in names:
             parts = PurePosixPath(member).parts
             if len(parts) == 2 and parts[0].casefold() == "components" and member.casefold().endswith(".xml"):
+                special_xml_members.add(member)
                 category = PurePosixPath(parts[1]).stem.casefold()
                 payload = _rewrite_resource_references(archive.read(member), resource_root, technical_id)
                 destination = staging / f"_{category}" / f"{technical_id}.xml"
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(payload)
+
+        # Vehicle archives can contain XML outside model/, vehicle.xml,
+        # list.xml and components/. Preserve every other XML member at its
+        # resource-relative path instead of silently dropping it.
+        for member in sorted(names, key=str.casefold):
+            member_path = PurePosixPath(member)
+            if member_path.suffix.casefold() != ".xml" or member in special_xml_members:
+                continue
+            parts = member_path.parts
+            if not parts or parts[0].casefold() == "model":
+                continue  # model/* XML was staged above with the model prefix removed
+            if member_path.is_absolute() or ".." in parts:
+                raise ValueError(f"Unsafe XML path inside converted archive: {member}")
+            destination = staging.joinpath(*parts)
+            payload = _rewrite_resource_references(
+                archive.read(member), resource_root, technical_id
+            )
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(payload)
 
         if not xml_only:
             mo_directory = staging / "text" / "lc_messages"
@@ -241,6 +262,23 @@ def _assemble_converted(
                 target = staging / f"_{category}" / f"{model_id}.xml"
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(component, target)
+
+        # Legacy directory-style Converted archives may also contain XML
+        # beside model/, vehicle.xml, list.xml and components/.
+        for extra_xml in sorted(tank_dir.rglob("*"), key=lambda item: item.as_posix().casefold()):
+            if not extra_xml.is_file() or extra_xml.suffix.casefold() != ".xml":
+                continue
+            relative = extra_xml.relative_to(tank_dir)
+            parts = relative.parts
+            if not parts or parts[0].casefold() == "model":
+                continue
+            if relative == Path("vehicle.xml") or relative == Path("list.xml"):
+                continue
+            if len(parts) == 2 and parts[0].casefold() == "components":
+                continue
+            target = staging.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(extra_xml, target)
 
         mo_file = tank_dir / "text.mo"
         if not xml_only and mo_file.is_file():
