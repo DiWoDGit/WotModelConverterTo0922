@@ -286,9 +286,16 @@ class ConvertedPackagingTests(unittest.TestCase):
                 encoding="utf-8",
             )
             res_mods = root / "legacy" / "res_mods" / "0.9.22.0.1"
-            old_packages = root / "legacy" / "res" / "packages"
+            extracted = root / "Output" / "Extracted"
+            extracted_vehicle = extracted / "R155_Object_277"
+            extracted_vehicle.mkdir(parents=True)
+            (extracted_vehicle / "text.po").write_text(
+                'msgctxt "vehicle"\\n'
+                'msgid "Vehicle name"\\n'
+                'msgstr "Edited extracted name"\\n',
+                encoding="utf-8",
+            )
             res_mods.mkdir(parents=True)
-            old_packages.mkdir(parents=True)
 
             captured = {}
 
