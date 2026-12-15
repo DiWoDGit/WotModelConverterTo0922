@@ -290,9 +290,9 @@ class ConvertedPackagingTests(unittest.TestCase):
             extracted_vehicle = extracted / "R155_Object_277"
             extracted_vehicle.mkdir(parents=True)
             (extracted_vehicle / "text.po").write_text(
-                'msgctxt "vehicle"\\n'
-                'msgid "Vehicle name"\\n'
-                'msgstr "Edited extracted name"\\n',
+                'msgctxt "vehicle"\n'
+                'msgid "Vehicle name"\n'
+                'msgstr "Edited extracted name"\n',
                 encoding="utf-8",
             )
             res_mods.mkdir(parents=True)
