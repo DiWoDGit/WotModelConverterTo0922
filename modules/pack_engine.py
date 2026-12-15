@@ -2029,8 +2029,8 @@ def run(
         print(f"[MO WARN] {warning}", file=sys.stderr)
 
     print("\nИтог merge:")
-    print(f"  Файлов компонентов/конфигов/списков создано: {files_created}")
-    print(f"  Файлов обновлено: {files_updated}")
+    print(f"  Файлов каталогов компонентов/списков создано: {files_created}")
+    print(f"  Файлов каталогов компонентов/списков обновлено: {files_updated}")
     print(
         f"  vehicle.xml: создано={vehicle_configs_created}; "
         f"обновлено={vehicle_configs_updated}; без изменений={vehicle_configs_unchanged}"
