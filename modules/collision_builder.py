@@ -248,9 +248,21 @@ def _read_array(graph, item_index: int, code: str, expected_types=()):
         raise ValueError("Havok ITEM %d array exceeds DATA" % item_index)
     if not item["count"]:
         return []
+    numpy_dtypes = {"H": "<u2", "I": "<u4", "Q": "<u8"}
+    dtype = numpy_dtypes.get(code)
+    if dtype is not None:
+        try:
+            import numpy as np
+            return np.frombuffer(
+                graph.buf, dtype=dtype, count=item["count"], offset=start
+            )
+        except ImportError:
+            pass
     return [
-        struct.unpack_from("<" + code, graph.buf, start + index * element_size)[0]
-        for index in range(item["count"])
+        value[0]
+        for value in struct.iter_unpack(
+            "<" + code, memoryview(graph.buf)[start:end]
+        )
     ]
 
 
@@ -299,10 +311,10 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
     packed_vertices = _read_array(graph, packed_vertex_id, "I", ("unsigned int", "hkUint32"))
     shared_vertices = _read_array(graph, shared_vertex_id, "Q", ("unsigned long long", "hkUint64"))
     primitive_start = graph.data.start + primitives["offset"]
-    primitive_records = [
-        struct.unpack_from("<4B", graph.buf, primitive_start + index * 4)
-        for index in range(primitives["count"])
-    ]
+    primitive_end = primitive_start + primitives["count"] * 4
+    primitive_records = list(struct.iter_unpack(
+        "<4B", memoryview(graph.buf)[primitive_start:primitive_end]
+    ))
 
     domain_min = struct.unpack_from("<3f", graph.buf, shape_offset + 0x10)
     domain_max = struct.unpack_from("<3f", graph.buf, shape_offset + 0x20)
@@ -354,11 +366,16 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
         if first_run > runs["count"]:
             raise ValueError("Compressed-mesh run index exceeds its array")
 
+        decoded_local_vertices = [None] * (packed_count + shared_count)
+
         def decode_vertex(local_index):
             if local_index < 0 or local_index >= packed_count + shared_count:
                 raise ValueError("Compressed-mesh local vertex index is out of range")
+            cached = decoded_local_vertices[local_index]
+            if cached is not None:
+                return cached
             if local_index < packed_count:
-                code = packed_vertices[first_packed + local_index]
+                code = int(packed_vertices[first_packed + local_index])
                 point = (
                     codec[0] + (code & 0x7FF) * codec[3],
                     codec[1] + ((code >> 11) & 0x7FF) * codec[4],
@@ -366,11 +383,11 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
                 )
             else:
                 local_shared = local_index - packed_count
-                shared_ref = shared_indices[first_shared + local_shared]
+                shared_ref = int(shared_indices[first_shared + local_shared])
                 global_ref = page * 65536 + shared_ref
                 if global_ref >= len(shared_vertices):
                     raise ValueError("Compressed-mesh shared vertex index is out of range")
-                code = shared_vertices[global_ref]
+                code = int(shared_vertices[global_ref])
                 point = (
                     domain_min[0] + (code & 0x1FFFFF) / 2097151.0 * domain_span[0],
                     domain_min[1] + ((code >> 21) & 0x1FFFFF) / 2097151.0 * domain_span[1],
@@ -378,7 +395,9 @@ def _decode_compressed_mesh_data(graph, data_item_index: int) -> dict:
                 )
             if not all(math.isfinite(value) for value in point):
                 raise ValueError("Compressed-mesh vertex decoded to a non-finite value")
-            return tuple(float(value) for value in point)
+            decoded = tuple(float(value) for value in point)
+            decoded_local_vertices[local_index] = decoded
+            return decoded
 
         for primitive_index in range(first_primitive, first_primitive + primitive_count):
             record = primitive_records[primitive_index]
