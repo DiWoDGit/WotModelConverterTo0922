@@ -39,3 +39,5 @@ jobs:
         run: python -m unittest discover -s tests -p "test_player_emblems.py" -v
       - name: Test customization data library and loader
         run: python -m unittest discover -s tests -p "test_customization_loader.py" -v
+      - name: Test legacy customization converter
+        run: python -m unittest discover -s tests -p "test_customization_converter.py" -v
