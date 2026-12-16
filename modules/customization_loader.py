@@ -79,7 +79,7 @@ def _legacy_schema_paths(root: ET.Element) -> set[str]:
         tag = node.tag
         if ":" in tag or (parent and parent[-1].casefold() == "tiling"):
             tag = "*"
-        elif re.match(r"^[A-Za-z]{1,3}\\d{1,4}_", tag, re.IGNORECASE):
+        elif re.match(r"^[A-Za-z]{1,3}\d{1,4}_", tag, re.IGNORECASE):
             tag = "*"
         current = parent + (tag,)
         path = "/".join(current)
