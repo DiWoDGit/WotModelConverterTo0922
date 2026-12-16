@@ -1,0 +1,260 @@
+"""Load and audit extracted modern customization catalogues.
+
+This module is read-only. It builds indexes for conversion and reports
+unsupported legacy categories without copying modern XML into res_mods.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import xml.etree.ElementTree as ET
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+from modules import config
+from modules.customization_library import (
+    CUSTOMIZATION_SOURCE_ROOT,
+    LEGACY_CUSTOMIZATION_LIBRARY,
+    NO_LEGACY_CUSTOMIZATION_COUNTERPART,
+)
+
+
+@dataclass
+class CatalogueItem:
+    category: str
+    identifier: str
+    element: ET.Element
+    source_path: str
+    group_name: str
+
+
+@dataclass
+class CustomizationLibrary:
+    items: dict[str, dict[str, CatalogueItem]]
+    report: dict
+
+    def get(self, category: str, identifier: str) -> Optional[CatalogueItem]:
+        return self.items.get(category.casefold(), {}).get(str(identifier).strip())
+
+
+def _source_root(extracted_dir: Path) -> Path:
+    root = Path(extracted_dir)
+    candidates = (
+        root / "_catalogues" / CUSTOMIZATION_SOURCE_ROOT,
+        root / CUSTOMIZATION_SOURCE_ROOT,
+        root,
+    )
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return candidates[0]
+
+
+def _record_nodes(root: ET.Element, record_tag: str):
+    for group in root.iter("itemGroup"):
+        group_name = (group.findtext("name") or "").strip()
+        for record in group.iter(record_tag):
+            identifier = (record.findtext("id") or "").strip()
+            if identifier:
+                yield identifier, record, group_name
+
+
+def _canonical_element(element: ET.Element) -> bytes:
+    return ET.tostring(element, encoding="utf-8")
+
+
+def _style_references(style: ET.Element):
+    paths = {
+        "paints": "./outfits/outfit/paints/item/id",
+        "camouflages": "./outfits/outfit/camouflages/item/id",
+        "decals": "./outfits/outfit/decals/item/id",
+    }
+    for category, xpath in paths.items():
+        for node in style.findall(xpath):
+            identifier = (node.text or "").strip()
+            if identifier:
+                yield category, identifier
+
+
+def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
+    """Index extracted customization records and produce compatibility checks."""
+    source_root = _source_root(Path(extracted_dir))
+    if not source_root.is_dir():
+        raise FileNotFoundError(
+            f"Extracted customization catalogue directory not found: {source_root}"
+        )
+
+    xml_files = sorted(
+        (
+            path for path in source_root.rglob("*")
+            if path.is_file() and path.suffix.casefold() == ".xml"
+        ),
+        key=lambda path: path.relative_to(source_root).as_posix().casefold(),
+    )
+    categories_found = sorted({
+        path.relative_to(source_root).parts[0].casefold()
+        for path in xml_files
+        if path.relative_to(source_root).parts
+    })
+    parsed_roots: dict[str, ET.Element] = {}
+    invalid_xml: list[dict] = []
+    for path in xml_files:
+        relative = path.relative_to(source_root).as_posix()
+        try:
+            parsed_roots[relative] = ET.fromstring(path.read_bytes())
+        except (OSError, ET.ParseError) as exc:
+            invalid_xml.append({
+                "path": relative,
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+
+    items: dict[str, dict[str, CatalogueItem]] = {
+        category: {} for category in LEGACY_CUSTOMIZATION_LIBRARY
+    }
+    duplicate_ids: list[dict] = []
+    conflicting_ids: list[dict] = []
+    record_counts: Counter[str] = Counter()
+
+    for relative, root in parsed_roots.items():
+        parts = Path(relative).parts
+        if not parts:
+            continue
+        category = parts[0].casefold()
+        spec = LEGACY_CUSTOMIZATION_LIBRARY.get(category)
+        if spec is None:
+            continue
+        for identifier, element, group_name in _record_nodes(root, spec.record_tag):
+            record_counts[category] += 1
+            previous = items[category].get(identifier)
+            if previous is None:
+                items[category][identifier] = CatalogueItem(
+                    category=category,
+                    identifier=identifier,
+                    element=element,
+                    source_path=relative,
+                    group_name=group_name,
+                )
+                continue
+            duplicate = {
+                "category": category,
+                "id": identifier,
+                "first": previous.source_path,
+                "duplicate": relative,
+            }
+            if _canonical_element(previous.element) == _canonical_element(element):
+                duplicate_ids.append(duplicate)
+            else:
+                conflicting_ids.append(duplicate)
+
+    unresolved_references: list[dict] = []
+    checked_references = 0
+    for category, category_items in items.items():
+        if category != "styles":
+            continue
+        for style in category_items.values():
+            for target_category, identifier in _style_references(style.element):
+                if target_category not in items or not items[target_category]:
+                    continue
+                checked_references += 1
+                if identifier not in items[target_category]:
+                    unresolved_references.append({
+                        "source": style.source_path,
+                        "style_id": style.identifier,
+                        "target_category": target_category,
+                        "target_id": identifier,
+                    })
+
+    category_report = {}
+    categories = (
+        set(categories_found)
+        | set(LEGACY_CUSTOMIZATION_LIBRARY)
+        | set(NO_LEGACY_CUSTOMIZATION_COUNTERPART)
+    )
+    for category in sorted(categories):
+        files = [
+            relative for relative in parsed_roots
+            if Path(relative).parts and Path(relative).parts[0].casefold() == category
+        ]
+        spec = LEGACY_CUSTOMIZATION_LIBRARY.get(category)
+        if spec is not None:
+            status = "requires-transform"
+            targets = list(spec.legacy_targets)
+            note = spec.note
+        else:
+            status = "no-confirmed-legacy-counterpart"
+            targets = []
+            note = NO_LEGACY_CUSTOMIZATION_COUNTERPART.get(
+                category, "No legacy conversion rule is registered for this category."
+            )
+        category_report[category] = {
+            "status": status if files else "not-present",
+            "files": len(files),
+            "records": record_counts.get(category, 0),
+            "indexed_ids": len(items.get(category, {})),
+            "legacy_targets": targets,
+            "note": note,
+        }
+
+    report = {
+        "source_root": str(source_root),
+        "xml_files": len(xml_files),
+        "valid_xml_files": len(parsed_roots),
+        "invalid_xml_files": invalid_xml,
+        "categories": category_report,
+        "duplicate_ids": duplicate_ids,
+        "conflicting_ids": conflicting_ids,
+        "style_references_checked": checked_references,
+        "unresolved_style_references": unresolved_references,
+        "conversion_policy": (
+            "Only categories with an explicit legacy transform may be converted. "
+            "Modern XML is never copied directly to the legacy client."
+        ),
+    }
+    return CustomizationLibrary(items=items, report=report)
+
+
+def audit_customization_catalogues(extracted_dir: Path) -> dict:
+    return load_customization_library(extracted_dir).report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Load and validate extracted World of Tanks customization catalogues."
+    )
+    parser.add_argument(
+        "--extracted",
+        type=Path,
+        default=config.EXTRACTED_DIR,
+        help="Output/Extracted directory (default: configured Extracted directory).",
+    )
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=None,
+        help="Optional JSON report destination.",
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        report = audit_customization_catalogues(args.extracted)
+    except Exception as exc:
+        print(f"[ERROR] {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
+
+    payload = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
+    if args.report is not None:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(payload + "\n", encoding="utf-8")
+    print(payload)
+
+    if report["invalid_xml_files"] or report["conflicting_ids"]:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

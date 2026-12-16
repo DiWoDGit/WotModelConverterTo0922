@@ -35,26 +35,37 @@ def _packages(client_path: Path) -> list[Path]:
 
 
 def _vehicle_catalogue_member(member_name: str) -> str | None:
-    """Return supported shared vehicle catalogue and player-emblem paths."""
+    """Return vehicle catalogues and all new-client customization XML paths."""
     parts = models.clean_parts(member_name)
     lowered = tuple(part.casefold() for part in parts)
-    for index in range(len(parts) - 4):
-        if lowered[index:index + 3] != ("scripts", "item_defs", "vehicles"):
-            continue
-        tail = parts[index + 3:]
-        if len(tail) != 2:
-            continue
-        nation, filename = tail
-        nation_key = nation.casefold()
-        filename_key = filename.casefold()
-        if (
-            nation_key != "common" and filename_key == "customization.xml"
-        ) or (
-            nation_key == "common" and filename_key == "player_emblems.xml"
-        ):
+
+    for index in range(len(parts) - 2):
+        marker = lowered[index:index + 3]
+        if marker == ("scripts", "item_defs", "customization"):
+            tail = parts[index + 3:]
+            if not tail or not tail[-1].casefold().endswith(".xml"):
+                continue
+            if any(part in {"", ".", ".."} for part in tail):
+                continue
             return PurePosixPath(
-                "scripts", "item_defs", "vehicles", nation_key, filename_key
+                "scripts", "item_defs", "customization", *tail
             ).as_posix()
+
+        if marker == ("scripts", "item_defs", "vehicles"):
+            tail = parts[index + 3:]
+            if len(tail) != 2:
+                continue
+            nation, filename = tail
+            nation_key = nation.casefold()
+            filename_key = filename.casefold()
+            if (
+                nation_key != "common" and filename_key == "customization.xml"
+            ) or (
+                nation_key == "common" and filename_key == "player_emblems.xml"
+            ):
+                return PurePosixPath(
+                    "scripts", "item_defs", "vehicles", nation_key, filename_key
+                ).as_posix()
     return None
 
 
@@ -63,7 +74,7 @@ def _extract_catalogue_sources(
     packages_by_client: dict[str, list[Path]],
     client_order: list[str],
 ) -> dict[str, dict]:
-    """Materialize source vehicle catalogues and player emblems into Extracted."""
+    """Materialize vehicle and customization XML into Extracted/_catalogues."""
     catalogue_root = Path(extracted_dir) / "_catalogues"
     if catalogue_root.is_symlink() or catalogue_root.is_file():
         catalogue_root.unlink()
@@ -120,7 +131,14 @@ def _extract_catalogue_sources(
         json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2),
         encoding="utf-8",
     )
-    print(f"[CATALOGUES] Extracted shared vehicle catalogues: {len(sources)}")
+    vehicle_count = sum(path.startswith("scripts/item_defs/vehicles/") for path in sources)
+    customization_count = sum(
+        path.startswith("scripts/item_defs/customization/") for path in sources
+    )
+    print(
+        "[CATALOGUES] Extracted vehicle catalogues: "
+        f"{vehicle_count}; customization XML files: {customization_count}"
+    )
     return sources
 
 

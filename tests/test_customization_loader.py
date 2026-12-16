@@ -1,0 +1,141 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from modules.customization_library import (
+    LEGACY_CUSTOMIZATION_LIBRARY,
+    NO_LEGACY_CUSTOMIZATION_COUNTERPART,
+)
+from modules.customization_loader import load_customization_library
+
+
+class CustomizationLibraryTests(unittest.TestCase):
+    def test_registry_is_based_on_legacy_catalogue_families(self):
+        old_root = (
+            Path(__file__).resolve().parent
+            / "fixtures" / "xml_demo" / "old" / "scripts.pkg"
+            / "scripts" / "item_defs" / "customization"
+        )
+        self.assertTrue(old_root.is_dir())
+        for spec in LEGACY_CUSTOMIZATION_LIBRARY.values():
+            self.assertTrue(
+                any(
+                    (old_root / target.replace("{nation}", "ussr")).is_file()
+                    for target in spec.legacy_targets
+                ),
+                spec.source_category,
+            )
+
+        self.assertIn("projection_decals", NO_LEGACY_CUSTOMIZATION_COUNTERPART)
+        self.assertIn("attachments", NO_LEGACY_CUSTOMIZATION_COUNTERPART)
+
+    def test_loader_indexes_records_and_resolves_style_dependencies(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            extracted = Path(temporary) / "Extracted"
+            root = (
+                extracted / "_catalogues" / "scripts" / "item_defs"
+                / "customization"
+            )
+            (root / "camouflages").mkdir(parents=True)
+            (root / "paints").mkdir(parents=True)
+            (root / "decals").mkdir(parents=True)
+            (root / "styles").mkdir(parents=True)
+            (root / "attachments").mkdir(parents=True)
+
+            (root / "camouflages" / "list.xml").write_text(
+                "<root><itemGroup><name>camo</name>"
+                "<camouflage><id>100</id><texture>camo.dds</texture></camouflage>"
+                "</itemGroup></root>",
+                encoding="utf-8",
+            )
+            (root / "paints" / "list.xml").write_text(
+                "<root><itemGroup><paint><id>200</id></paint></itemGroup></root>",
+                encoding="utf-8",
+            )
+            (root / "decals" / "list.xml").write_text(
+                "<root><itemGroup><decal><id>300</id></decal></itemGroup></root>",
+                encoding="utf-8",
+            )
+            (root / "styles" / "list.xml").write_text(
+                "<root><itemGroup><name>test style</name><style><id>400</id>"
+                "<outfits><outfit><paints><item><id>200</id></item></paints>"
+                "<camouflages><item><id>100</id></item></camouflages>"
+                "<decals><item><id>300</id></item></decals></outfit></outfits>"
+                "</style></itemGroup></root>",
+                encoding="utf-8",
+            )
+            (root / "attachments" / "list.xml").write_text(
+                "<root><itemGroup><attachment><id>900</id></attachment>"
+                "</itemGroup></root>",
+                encoding="utf-8",
+            )
+
+            library = load_customization_library(extracted)
+            self.assertEqual(library.get("styles", "400").group_name, "test style")
+            self.assertEqual(
+                library.get("camouflages", "100").source_path, "camouflages/list.xml"
+            )
+            report = library.report
+            self.assertEqual(report["xml_files"], 5)
+            self.assertEqual(report["style_references_checked"], 3)
+            self.assertEqual(report["unresolved_style_references"], [])
+            self.assertEqual(
+                report["categories"]["attachments"]["status"],
+                "no-confirmed-legacy-counterpart",
+            )
+            self.assertEqual(
+                report["categories"]["styles"]["legacy_targets"],
+                list(LEGACY_CUSTOMIZATION_LIBRARY["styles"].legacy_targets),
+            )
+
+    def test_loader_reports_unresolved_style_references_and_conflicting_ids(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = (
+                Path(temporary) / "_catalogues" / "scripts" / "item_defs"
+                / "customization"
+            )
+            (root / "paints").mkdir(parents=True)
+            (root / "styles").mkdir(parents=True)
+            (root / "paints" / "list.xml").write_text(
+                "<root><itemGroup><paint><id>20</id><color>1</color></paint>"
+                "</itemGroup></root>",
+                encoding="utf-8",
+            )
+            (root / "paints" / "extra.xml").write_text(
+                "<root><itemGroup><paint><id>20</id><color>2</color></paint>"
+                "</itemGroup></root>",
+                encoding="utf-8",
+            )
+            (root / "styles" / "list.xml").write_text(
+                "<root><itemGroup><style><id>40</id><outfits><outfit>"
+                "<paints><item><id>999</id></item></paints>"
+                "</outfit></outfits></style></itemGroup></root>",
+                encoding="utf-8",
+            )
+
+            report = load_customization_library(Path(temporary)).report
+            self.assertEqual(len(report["conflicting_ids"]), 1)
+            self.assertEqual(len(report["unresolved_style_references"]), 1)
+            self.assertEqual(
+                report["unresolved_style_references"][0]["target_id"], "999"
+            )
+
+    def test_loader_reports_malformed_xml_instead_of_skipping_it(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = (
+                Path(temporary) / "_catalogues" / "scripts" / "item_defs"
+                / "customization" / "styles"
+            )
+            root.mkdir(parents=True)
+            (root / "list.xml").write_text("<root><style>", encoding="utf-8")
+
+            report = load_customization_library(Path(temporary)).report
+            self.assertEqual(len(report["invalid_xml_files"]), 1)
+            self.assertEqual(report["valid_xml_files"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

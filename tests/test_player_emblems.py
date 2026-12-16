@@ -32,6 +32,18 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
                     "scripts/item_defs/vehicles/common/player_emblems.xml",
                     "<root><group12><allow>ussr:R95_Object_907</allow></group12></root>",
                 )
+                archive.writestr(
+                    "scripts/item_defs/customization/styles/list.xml",
+                    "<root><itemGroup><style><id>31653</id></style></itemGroup></root>",
+                )
+                archive.writestr(
+                    "scripts/item_defs/customization/attachments/list.xml",
+                    "<root><itemGroup><attachment><id>18001</id></attachment></itemGroup></root>",
+                )
+                archive.writestr(
+                    "scripts/item_defs/customization/styles/list.dds",
+                    b"not XML and must not be extracted",
+                )
 
             extracted = root / "Extracted"
             sources = _extract_catalogue_sources(
@@ -39,12 +51,21 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
             )
 
             catalogue_root = extracted / "_catalogues"
-            self.assertEqual(len(sources), 2)
+            self.assertEqual(len(sources), 4)
             self.assertTrue(
                 (catalogue_root / "scripts/item_defs/vehicles/ussr/customization.xml").is_file()
             )
             self.assertTrue(
                 (catalogue_root / "scripts/item_defs/vehicles/common/player_emblems.xml").is_file()
+            )
+            self.assertTrue(
+                (catalogue_root / "scripts/item_defs/customization/styles/list.xml").is_file()
+            )
+            self.assertTrue(
+                (catalogue_root / "scripts/item_defs/customization/attachments/list.xml").is_file()
+            )
+            self.assertFalse(
+                (catalogue_root / "scripts/item_defs/customization/styles/list.dds").exists()
             )
             self.assertFalse(
                 (catalogue_root / "scripts/item_defs/vehicles/ussr/list.xml").exists()

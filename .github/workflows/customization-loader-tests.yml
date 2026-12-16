@@ -1,0 +1,38 @@
+name: Customization catalogue loader tests
+
+on:
+  push:
+    paths:
+      - "modules/extractor.py"
+      - "modules/customization_library.py"
+      - "modules/customization_loader.py"
+      - "tests/test_player_emblems.py"
+      - "tests/test_customization_loader.py"
+      - ".github/workflows/customization-loader-tests.yml"
+  pull_request:
+    paths:
+      - "modules/extractor.py"
+      - "modules/customization_library.py"
+      - "modules/customization_loader.py"
+      - "tests/test_player_emblems.py"
+      - "tests/test_customization_loader.py"
+      - ".github/workflows/customization-loader-tests.yml"
+
+jobs:
+  customization-loader:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            modules/
+            tests/test_player_emblems.py
+            tests/test_customization_loader.py
+            tests/fixtures/xml_demo/old/scripts.pkg/scripts/item_defs/customization/
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test extraction of vehicle and customization catalogues
+        run: python -m unittest discover -s tests -p "test_player_emblems.py" -v
+      - name: Test customization data library and loader
+        run: python -m unittest discover -s tests -p "test_customization_loader.py" -v
