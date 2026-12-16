@@ -23,6 +23,7 @@ updated in place by their keys.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import struct
 import sys
@@ -34,6 +35,7 @@ from typing import Optional
 
 from modules import config
 from modules.component_validation import validate_vehicle_component_references
+from modules.customization_converter import convert_customization_catalogues
 from modules.localization import read_po, read_po_file
 from modules.file_operation_log import (
     configure_file_logger,
@@ -1061,6 +1063,88 @@ def _copy_remaining_xml_resources(
 
 
 
+
+def _copy_customization_resources(
+    extracted_dir: Path, res_mods_version: Path, logger=None
+) -> tuple[int, int, int, list[str], list[str]]:
+    """Install only explicitly referenced, hash-verified customization assets."""
+    asset_root = Path(extracted_dir) / "_catalogue_resources"
+    manifest_path = asset_root / "manifest.json"
+    if not manifest_path.is_file():
+        return 0, 0, 0, [], []
+
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"invalid customization asset manifest: {exc}") from exc
+    entries = manifest.get("extracted", [])
+    if not isinstance(entries, list):
+        raise ValueError("invalid customization asset manifest: extracted must be a list")
+
+    created = replaced = unchanged = 0
+    errors: list[str] = []
+    missing_sources = [
+        str(item) for item in manifest.get("missing", [])
+        if isinstance(item, str)
+    ]
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            errors.append("invalid asset manifest entry")
+            continue
+        relative = PurePosixPath(str(entry.get("path", "")).replace("\\", "/"))
+        if (
+            relative.is_absolute()
+            or not relative.parts
+            or any(part in {"", ".", ".."} for part in relative.parts)
+        ):
+            errors.append(f"unsafe customization asset path: {entry.get('path')}")
+            continue
+
+        source = asset_root.joinpath(*relative.parts)
+        if not source.is_file():
+            errors.append(f"extracted customization asset is missing: {relative}")
+            continue
+        payload = source.read_bytes()
+        expected_size = entry.get("size")
+        expected_hash = str(entry.get("sha256", ""))
+        if expected_size is not None and len(payload) != expected_size:
+            errors.append(f"customization asset size mismatch: {relative}")
+            continue
+        actual_hash = hashlib.sha256(payload).hexdigest()
+        if expected_hash and actual_hash != expected_hash:
+            errors.append(f"customization asset SHA-256 mismatch: {relative}")
+            continue
+
+        destination = Path(res_mods_version).joinpath(*relative.parts)
+        if destination.is_file() and destination.read_bytes() == payload:
+            unchanged += 1
+            status = "unchanged"
+        else:
+            existed = destination.is_file()
+            _atomic_write(destination, payload)
+            if existed:
+                replaced += 1
+                status = "replaced"
+            else:
+                created += 1
+                status = "created"
+        if logger:
+            logger.info(
+                "CUSTOMIZATION_ASSET_COPY status=%s source=%s target=%s "
+                "bytes=%d sha256=%s",
+                status, source, destination, len(payload), actual_hash,
+            )
+
+    if logger:
+        logger.info(
+            "CUSTOMIZATION_ASSET_COPY_SUMMARY created=%d replaced=%d "
+            "unchanged=%d missing_source=%d errors=%d",
+            created, replaced, unchanged, len(missing_sources), len(errors),
+        )
+    return created, replaced, unchanged, missing_sources, errors
+
+
 def _installed_vehicle_refs(res_mods_version: Path, logger=None) -> set[tuple[str, str]]:
     """Read the actual vehicle IDs exposed by the generated national list.xml files."""
     vehicles_root = Path(res_mods_version) / VEHICLE_XML_ROOT
@@ -1188,6 +1272,11 @@ def _install_filtered_vehicle_catalogues(
     expected_members.append(
         "scripts/item_defs/vehicles/common/player_emblems.xml"
     )
+    common_customization_member = (
+        "scripts/item_defs/vehicles/common/customization.xml"
+    )
+    if source_root.joinpath(*PurePosixPath(common_customization_member).parts).is_file():
+        expected_members.append(common_customization_member)
 
     missing = [
         member for member in expected_members
@@ -1700,8 +1789,28 @@ def run(
     else:
         print(f"[WARN] no per-vehicle list fragments found: {lists_dir}")
 
-    # Customization catalogues are sourced only from Extracted/_catalogues.
+    # Convert new-client customization from Extracted into legacy-shaped XML.
     # The installed legacy client's scripts.pkg is never read during packaging.
+    try:
+        customization_report = convert_customization_catalogues(EXTRACTED_DIR, OUTPUT_DIR)
+        customization_categories = customization_report.get("categories", {})
+        for category, details in sorted(customization_categories.items()):
+            print(
+                f"[CUSTOMIZATION] {category}: status={details.get('status')}; "
+                f"records={details.get('records', 0)}; "
+                f"dropped={details.get('dropped_nodes', 0)}"
+            )
+        logger.info("CUSTOMIZATION_CONVERSION_REPORT %s", customization_report)
+    except FileNotFoundError as exc:
+        print(f"[CUSTOMIZATION] skipped: {exc}")
+        logger.info("CUSTOMIZATION_CONVERSION_SKIP reason=%s", exc)
+    except Exception as exc:
+        failures += 1
+        logger.exception("CUSTOMIZATION_CONVERSION_FAILED")
+        print(
+            f"[ERROR] customization conversion: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
 
     # Install all converted vehicle assets before reporting the merge result.
     try:
@@ -1726,6 +1835,31 @@ def run(
             f"[RESOURCES] other XML: created={xml_created}; "
             f"replaced={xml_replaced}; unchanged={xml_unchanged}"
         )
+
+        if not xml_only:
+            (
+                custom_assets_created,
+                custom_assets_replaced,
+                custom_assets_unchanged,
+                custom_assets_missing,
+                custom_assets_errors,
+            ) = _copy_customization_resources(
+                EXTRACTED_DIR, RES_MODS_VERSION, logger=logger
+            )
+            print(
+                f"[CUSTOMIZATION ASSETS] created={custom_assets_created}; "
+                f"replaced={custom_assets_replaced}; unchanged={custom_assets_unchanged}; "
+                f"missing_source={len(custom_assets_missing)}; errors={len(custom_assets_errors)}"
+            )
+            if custom_assets_missing:
+                logger.warning(
+                    "CUSTOMIZATION_ASSET_SOURCE_MISSING count=%d paths=%s",
+                    len(custom_assets_missing), custom_assets_missing[:50],
+                )
+            if custom_assets_errors:
+                failures += len(custom_assets_errors)
+                for detail in custom_assets_errors:
+                    print(f"[CUSTOMIZATION ASSET ERROR] {detail}", file=sys.stderr)
 
         try:
             (

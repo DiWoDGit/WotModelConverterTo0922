@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from modules.customization_converter import convert_customization_catalogues
+from modules.pack_engine import _copy_customization_resources
 
 
 class CustomizationConverterTests(unittest.TestCase):
@@ -107,6 +108,38 @@ class CustomizationConverterTests(unittest.TestCase):
             )
             self.assertEqual(report["categories"]["pricegroups"]["records"], 1)
             self.assertTrue((output / "customization_conversion_report.json").is_file())
+
+    def test_asset_installer_copies_only_verified_manifest_resources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            extracted = root / "Extracted"
+            asset_root = extracted / "_catalogue_resources"
+            source = asset_root / "gui" / "maps" / "vehicles" / "decal.dds"
+            source.parent.mkdir(parents=True)
+            payload = b"decal texture"
+            source.write_bytes(payload)
+            import hashlib
+            import json
+            (asset_root / "manifest.json").write_text(
+                json.dumps({
+                    "extracted": [{
+                        "path": "gui/maps/vehicles/decal.dds",
+                        "size": len(payload),
+                        "sha256": hashlib.sha256(payload).hexdigest(),
+                    }],
+                    "missing": ["gui/maps/vehicles/not-found.dds"],
+                }),
+                encoding="utf-8",
+            )
+            res_mods = root / "res_mods" / "0.9.22.0.1"
+            stats = _copy_customization_resources(extracted, res_mods)
+            self.assertEqual(stats[:3], (1, 0, 0))
+            self.assertEqual(stats[3], ["gui/maps/vehicles/not-found.dds"])
+            self.assertEqual(stats[4], [])
+            self.assertEqual(
+                (res_mods / "gui/maps/vehicles/decal.dds").read_bytes(),
+                payload,
+            )
 
     def test_converts_full_new_client_fixture_to_parseable_legacy_candidates(self):
         fixture_root = (
