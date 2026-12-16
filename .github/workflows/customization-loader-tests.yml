@@ -6,16 +6,24 @@ on:
       - "modules/extractor.py"
       - "modules/customization_library.py"
       - "modules/customization_loader.py"
+      - "modules/customization_converter.py"
+      - "tests/test_customization_converter.py"
       - "tests/test_player_emblems.py"
       - "tests/test_customization_loader.py"
+      - "modules/customization_converter.py"
+      - "tests/test_customization_converter.py"
       - ".github/workflows/customization-loader-tests.yml"
   pull_request:
     paths:
       - "modules/extractor.py"
       - "modules/customization_library.py"
       - "modules/customization_loader.py"
+      - "modules/customization_converter.py"
+      - "tests/test_customization_converter.py"
       - "tests/test_player_emblems.py"
       - "tests/test_customization_loader.py"
+      - "modules/customization_converter.py"
+      - "tests/test_customization_converter.py"
       - ".github/workflows/customization-loader-tests.yml"
 
 jobs:
@@ -39,5 +47,7 @@ jobs:
         run: python -m unittest discover -s tests -p "test_player_emblems.py" -v
       - name: Test customization data library and loader
         run: python -m unittest discover -s tests -p "test_customization_loader.py" -v
+      - name: Test legacy customization converter
+        run: python -m unittest discover -s tests -p "test_customization_converter.py" -v
       - name: Test legacy customization converter
         run: python -m unittest discover -s tests -p "test_customization_converter.py" -v
