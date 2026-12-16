@@ -38,6 +38,7 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
                     "scripts/item_defs/customization/styles/list.xml",
                     "<root><itemGroup><style><id>31653</id>"
                     "<texture>gui/maps/vehicles/styles/146/test.png</texture>"
+                    "<texture>vehicles/russian/Camouflage/test.dds</texture>"
                     "</style></itemGroup></root>",
                 )
                 archive.writestr(
