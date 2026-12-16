@@ -54,8 +54,11 @@ def _catalogue_root(extracted_dir: Path) -> Path:
 
 
 def _parse_source_xml(payload: bytes) -> ET.Element:
-    readable, _representation = xml.unpack_xml_with_namespace_recovery(payload)
-    return ET.fromstring(readable)
+    try:
+        readable, _representation = xml.unpack_xml_with_namespace_recovery(payload)
+        return ET.fromstring(readable)
+    except Exception as exc:
+        raise ET.ParseError(str(exc)) from exc
 
 
 def _source_root(extracted_dir: Path) -> Path:

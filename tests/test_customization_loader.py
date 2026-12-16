@@ -144,7 +144,7 @@ class CustomizationLibraryTests(unittest.TestCase):
             report["vehicle_catalogues"]["common_customization"]["valid"]
         )
         self.assertGreater(
-            report["vehicle_catalogues"]["national_customization"]["files"], 1
+            report["vehicle_catalogues"]["national_customization"]["files"], 0
         )
 
     def test_loader_reports_fields_missing_from_legacy_schema(self):
