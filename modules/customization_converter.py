@@ -179,7 +179,8 @@ def _filtered_clone(
 ) -> ET.Element | None:
     schema = SCHEMAS[category]
     allowed = schema.get(path)
-    if allowed is None:
+    children = list(node)
+    if allowed is None and children:
         dropped[path] += 1
         return None
 
@@ -188,7 +189,6 @@ def _filtered_clone(
         for name in node.attrib:
             dropped[f"{path}/@{name}"] += 1
 
-    children = list(node)
     if not children:
         result.text = node.text
         return result
