@@ -7,13 +7,14 @@ unsupported legacy categories without copying modern XML into res_mods.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional
 
 from modules import config
@@ -57,12 +58,19 @@ def _source_root(extracted_dir: Path) -> Path:
 
 
 def _record_nodes(root: ET.Element, record_tag: str):
-    for group in root.iter("itemGroup"):
-        group_name = (group.findtext("name") or "").strip()
-        for record in group.iter(record_tag):
+    groups = list(root.iter("itemGroup"))
+    if groups:
+        for group in groups:
+            group_name = (group.findtext("name") or "").strip()
+            for record in group.iter(record_tag):
+                identifier = (record.findtext("id") or "").strip()
+                if identifier:
+                    yield identifier, record, group_name
+    else:
+        for record in root.findall(record_tag):
             identifier = (record.findtext("id") or "").strip()
             if identifier:
-                yield identifier, record, group_name
+                yield identifier, record, (record.findtext("name") or "").strip()
 
 
 def _canonical_element(element: ET.Element) -> bytes:
@@ -94,16 +102,98 @@ def _legacy_schema_paths(root: ET.Element) -> set[str]:
 
 
 def _style_references(style: ET.Element):
-    paths = {
-        "paints": "./outfits/outfit/paints/item/id",
-        "camouflages": "./outfits/outfit/camouflages/item/id",
-        "decals": "./outfits/outfit/decals/item/id",
+    for outfit in style.findall(".//outfit"):
+        for category in ("paints", "camouflages", "decals"):
+            for node in outfit.findall(f"./{category}/item/id"):
+                identifier = (node.text or "").strip()
+                if identifier:
+                    yield category, identifier
+
+
+def _audit_extracted_customization_resources(extracted_dir: Path) -> dict:
+    asset_root = Path(extracted_dir) / "_catalogue_resources"
+    manifest_path = asset_root / "manifest.json"
+    if not manifest_path.is_file():
+        return {
+            "manifest_present": False,
+            "referenced": 0,
+            "extracted": 0,
+            "missing_in_source": [],
+            "missing_on_disk": [],
+            "integrity_errors": [],
+        }
+
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {
+            "manifest_present": True,
+            "manifest_error": f"{type(exc).__name__}: {exc}",
+            "referenced": 0,
+            "extracted": 0,
+            "missing_in_source": [],
+            "missing_on_disk": [],
+            "integrity_errors": [],
+        }
+
+    entries = manifest.get("extracted", [])
+    if not isinstance(entries, list):
+        entries = []
+    missing_on_disk: list[str] = []
+    integrity_errors: list[dict] = []
+    verified = 0
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            integrity_errors.append({"path": "", "error": "invalid manifest entry"})
+            continue
+        relative = PurePosixPath(str(entry.get("path", "")).replace("\\", "/"))
+        if (
+            relative.is_absolute()
+            or not relative.parts
+            or any(part in {"", ".", ".."} for part in relative.parts)
+        ):
+            integrity_errors.append({
+                "path": str(entry.get("path", "")),
+                "error": "unsafe asset path in manifest",
+            })
+            continue
+        path = asset_root.joinpath(*relative.parts)
+        if not path.is_file():
+            missing_on_disk.append(relative.as_posix())
+            continue
+        payload = path.read_bytes()
+        expected_size = entry.get("size")
+        expected_hash = str(entry.get("sha256", ""))
+        if expected_size is not None and len(payload) != expected_size:
+            integrity_errors.append({
+                "path": relative.as_posix(),
+                "error": "size mismatch",
+                "expected": expected_size,
+                "actual": len(payload),
+            })
+        elif expected_hash and hashlib.sha256(payload).hexdigest() != expected_hash:
+            integrity_errors.append({
+                "path": relative.as_posix(),
+                "error": "sha256 mismatch",
+            })
+        else:
+            verified += 1
+
+    missing = manifest.get("missing", [])
+    if not isinstance(missing, list):
+        missing = []
+    return {
+        "manifest_present": True,
+        "referenced": int(manifest.get("referenced", len(entries) + len(missing))),
+        "extracted": len(entries),
+        "verified": verified,
+        "missing_in_source": sorted(
+            {str(value) for value in missing}, key=str.casefold
+        ),
+        "missing_on_disk": sorted(set(missing_on_disk), key=str.casefold),
+        "integrity_errors": integrity_errors,
     }
-    for category, xpath in paths.items():
-        for node in style.findall(xpath):
-            identifier = (node.text or "").strip()
-            if identifier:
-                yield category, identifier
 
 
 def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
@@ -262,6 +352,7 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
         },
         "style_references_checked": checked_references,
         "unresolved_style_references": unresolved_references,
+        "resources": _audit_extracted_customization_resources(Path(extracted_dir)),
         "conversion_policy": (
             "Only categories with an explicit legacy transform may be converted. "
             "Modern XML is never copied directly to the legacy client."
@@ -304,7 +395,15 @@ def main(argv: list[str] | None = None) -> int:
         args.report.write_text(payload + "\n", encoding="utf-8")
     print(payload)
 
-    if report["invalid_xml_files"] or report["conflicting_ids"]:
+    resources = report["resources"]
+    if (
+        report["invalid_xml_files"]
+        or report["conflicting_ids"]
+        or resources.get("manifest_error")
+        or resources.get("missing_in_source")
+        or resources.get("missing_on_disk")
+        or resources.get("integrity_errors")
+    ):
         return 1
     return 0
 

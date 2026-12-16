@@ -147,6 +147,49 @@ class CustomizationLibraryTests(unittest.TestCase):
                 report["unresolved_style_references"][0]["target_id"], "999"
             )
 
+    def test_loader_verifies_extracted_resource_assets(self):
+        import hashlib
+        import json
+
+        with tempfile.TemporaryDirectory() as temporary:
+            extracted = Path(temporary)
+            root = (
+                extracted / "_catalogues" / "scripts" / "item_defs"
+                / "customization" / "styles"
+            )
+            root.mkdir(parents=True)
+            (root / "list.xml").write_text(
+                "<root><itemGroup><style><id>10</id></style></itemGroup></root>",
+                encoding="utf-8",
+            )
+            asset_root = extracted / "_catalogue_resources"
+            asset = asset_root / "gui" / "maps" / "style.dds"
+            asset.parent.mkdir(parents=True)
+            payload = b"dds test payload"
+            asset.write_bytes(payload)
+            (asset_root / "manifest.json").write_text(
+                json.dumps({
+                    "referenced": 2,
+                    "extracted": [{
+                        "path": "gui/maps/style.dds",
+                        "size": len(payload),
+                        "sha256": hashlib.sha256(payload).hexdigest(),
+                    }],
+                    "missing": ["gui/maps/missing.dds"],
+                }),
+                encoding="utf-8",
+            )
+
+            report = load_customization_library(extracted).report
+            self.assertEqual(report["resources"]["referenced"], 2)
+            self.assertEqual(report["resources"]["extracted"], 1)
+            self.assertEqual(report["resources"]["verified"], 1)
+            self.assertEqual(
+                report["resources"]["missing_in_source"], ["gui/maps/missing.dds"]
+            )
+            self.assertEqual(report["resources"]["missing_on_disk"], [])
+            self.assertEqual(report["resources"]["integrity_errors"], [])
+
     def test_loader_reports_malformed_xml_instead_of_skipping_it(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = (
