@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -19,6 +20,7 @@ from modules import config
 from modules.customization_library import (
     CUSTOMIZATION_SOURCE_ROOT,
     LEGACY_CUSTOMIZATION_LIBRARY,
+    LEGACY_CUSTOMIZATION_PATHS,
     NO_LEGACY_CUSTOMIZATION_COUNTERPART,
 )
 
@@ -65,6 +67,30 @@ def _record_nodes(root: ET.Element, record_tag: str):
 
 def _canonical_element(element: ET.Element) -> bytes:
     return ET.tostring(element, encoding="utf-8")
+
+
+def _legacy_schema_paths(root: ET.Element) -> set[str]:
+    """Collect generic XML paths, collapsing vehicle-keyed tiling entries."""
+    result: set[str] = set()
+
+    def visit(node: ET.Element, parent: tuple[str, ...]) -> None:
+        if not isinstance(node.tag, str) or node.tag.casefold().startswith("xmlns:"):
+            return
+        tag = node.tag
+        if ":" in tag or (parent and parent[-1].casefold() == "tiling"):
+            tag = "*"
+        elif re.match(r"^[A-Za-z]{1,3}\\d{1,4}_", tag, re.IGNORECASE):
+            tag = "*"
+        current = parent + (tag,)
+        path = "/".join(current)
+        result.add(path)
+        for attribute in node.attrib:
+            result.add(path + "/@" + attribute)
+        for child in list(node):
+            visit(child, current)
+
+    visit(root, ())
+    return result
 
 
 def _style_references(style: ET.Element):
@@ -150,6 +176,20 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
             else:
                 conflicting_ids.append(duplicate)
 
+    unsupported_paths: dict[str, Counter[str]] = {}
+    for relative, root in parsed_roots.items():
+        parts = Path(relative).parts
+        if not parts:
+            continue
+        category = parts[0].casefold()
+        legacy_paths = LEGACY_CUSTOMIZATION_PATHS.get(category)
+        if legacy_paths is None:
+            continue
+        unknown = _legacy_schema_paths(root) - legacy_paths
+        if unknown:
+            counts = unsupported_paths.setdefault(category, Counter())
+            counts.update(unknown)
+
     unresolved_references: list[dict] = []
     checked_references = 0
     for category, category_items in items.items():
@@ -190,11 +230,17 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
             note = NO_LEGACY_CUSTOMIZATION_COUNTERPART.get(
                 category, "No legacy conversion rule is registered for this category."
             )
+        path_counts = unsupported_paths.get(category, Counter())
         category_report[category] = {
             "status": status if files else "not-present",
             "files": len(files),
             "records": record_counts.get(category, 0),
             "indexed_ids": len(items.get(category, {})),
+            "unsupported_legacy_paths": len(path_counts),
+            "unsupported_path_examples": [
+                {"path": path, "files": count}
+                for path, count in path_counts.most_common(100)
+            ],
             "legacy_targets": targets,
             "note": note,
         }
@@ -207,6 +253,13 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
         "categories": category_report,
         "duplicate_ids": duplicate_ids,
         "conflicting_ids": conflicting_ids,
+        "unsupported_legacy_paths": {
+            category: [
+                {"path": path, "files": count}
+                for path, count in counts.most_common()
+            ]
+            for category, counts in sorted(unsupported_paths.items())
+        },
         "style_references_checked": checked_references,
         "unresolved_style_references": unresolved_references,
         "conversion_policy": (

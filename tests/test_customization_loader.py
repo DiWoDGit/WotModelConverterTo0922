@@ -91,6 +91,30 @@ class CustomizationLibraryTests(unittest.TestCase):
                 list(LEGACY_CUSTOMIZATION_LIBRARY["styles"].legacy_targets),
             )
 
+    def test_loader_reports_fields_missing_from_legacy_schema(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = (
+                Path(temporary) / "_catalogues" / "scripts" / "item_defs"
+                / "customization"
+            )
+            (root / "camouflages").mkdir(parents=True)
+            (root / "camouflages" / "list.xml").write_text(
+                "<root><itemGroup><camouflage><id>51</id>"
+                "<tilingSettings><type>relative</type><factor>2 2</factor>"
+                "</tilingSettings></camouflage></itemGroup></root>",
+                encoding="utf-8",
+            )
+
+            report = load_customization_library(Path(temporary)).report
+            unknown = {
+                item["path"]
+                for item in report["unsupported_legacy_paths"]["camouflages"]
+            }
+            self.assertIn("root/itemGroup/camouflage/tilingSettings", unknown)
+            self.assertIn(
+                "root/itemGroup/camouflage/tilingSettings/type", unknown
+            )
+
     def test_loader_reports_unresolved_style_references_and_conflicting_ids(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = (
