@@ -67,6 +67,27 @@ class CustomizationLibraryTests(unittest.TestCase):
                 "</style></itemGroup></root>",
                 encoding="utf-8",
             )
+            common = (
+                extracted / "_catalogues" / "scripts" / "item_defs"
+                / "vehicles" / "common"
+            )
+            common.mkdir(parents=True)
+            (common / "player_emblems.xml").write_text(
+                "<root><auto><emblems><ussr_star><id>1</id>"
+                "<texName>gui/maps/vehicles/decals/ussr_star.dds</texName>"
+                "</ussr_star></emblems></auto></root>",
+                encoding="utf-8",
+            )
+            (common / "customization.xml").write_text(
+                "<root><armorColor>1 2 3 4</armorColor></root>",
+                encoding="utf-8",
+            )
+            ussr = (
+                extracted / "_catalogues" / "scripts" / "item_defs"
+                / "vehicles" / "ussr"
+            )
+            ussr.mkdir(parents=True)
+            (ussr / "customization.xml").write_text("<root/>", encoding="utf-8")
             (root / "attachments" / "list.xml").write_text(
                 "<root><itemGroup><attachment><id>900</id></attachment>"
                 "</itemGroup></root>",
@@ -75,6 +96,18 @@ class CustomizationLibraryTests(unittest.TestCase):
 
             library = load_customization_library(extracted)
             self.assertEqual(library.get("styles", "400").group_name, "test style")
+            self.assertEqual(library.get("player_emblems", "1").group_name, "auto")
+            self.assertEqual(
+                library.report["vehicle_catalogues"]["player_emblems"]["indexed_ids"],
+                1,
+            )
+            self.assertTrue(
+                library.report["vehicle_catalogues"]["common_customization"]["valid"]
+            )
+            self.assertEqual(
+                library.report["vehicle_catalogues"]["national_customization"]["valid"],
+                1,
+            )
             self.assertEqual(
                 library.get("camouflages", "100").source_path, "camouflages/list.xml"
             )

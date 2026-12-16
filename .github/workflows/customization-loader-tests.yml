@@ -30,6 +30,8 @@ jobs:
             tests/test_customization_loader.py
             tests/fixtures/xml_demo/old/scripts.pkg/scripts/item_defs/customization/
             tests/fixtures/xml_demo/new/scripts.pkg/scripts/item_defs/vehicles/ussr/
+            tests/fixtures/xml_demo/new/scripts.pkg/scripts/item_defs/vehicles/common/
+            tests/fixtures/xml_demo/new/scripts.pkg/scripts/item_defs/customization/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

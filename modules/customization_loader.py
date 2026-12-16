@@ -44,17 +44,16 @@ class CustomizationLibrary:
         return self.items.get(category.casefold(), {}).get(str(identifier).strip())
 
 
-def _source_root(extracted_dir: Path) -> Path:
+def _catalogue_root(extracted_dir: Path) -> Path:
     root = Path(extracted_dir)
-    candidates = (
-        root / "_catalogues" / CUSTOMIZATION_SOURCE_ROOT,
-        root / CUSTOMIZATION_SOURCE_ROOT,
-        root,
-    )
-    for candidate in candidates:
-        if candidate.is_dir():
+    for candidate in (root / "_catalogues", root, *root.parents):
+        if (candidate / "scripts" / "item_defs").is_dir():
             return candidate
-    return candidates[0]
+    return root / "_catalogues"
+
+
+def _source_root(extracted_dir: Path) -> Path:
+    return _catalogue_root(extracted_dir) / CUSTOMIZATION_SOURCE_ROOT
 
 
 def _record_nodes(root: ET.Element, record_tag: str):
@@ -231,6 +230,7 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
     items: dict[str, dict[str, CatalogueItem]] = {
         category: {} for category in LEGACY_CUSTOMIZATION_LIBRARY
     }
+    items["player_emblems"] = {}
     duplicate_ids: list[dict] = []
     conflicting_ids: list[dict] = []
     record_counts: Counter[str] = Counter()
@@ -279,6 +279,98 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
         if unknown:
             counts = unsupported_paths.setdefault(category, Counter())
             counts.update(unknown)
+
+    catalogue_root = _catalogue_root(Path(extracted_dir))
+    vehicles_root = catalogue_root / "scripts" / "item_defs" / "vehicles"
+    vehicle_catalogue_report: dict = {
+        "player_emblems": {
+            "file_present": False, "groups": 0, "records": 0, "indexed_ids": 0,
+        },
+        "common_customization": {"file_present": False, "valid": None},
+        "national_customization": {"files": 0, "valid": 0, "invalid": []},
+    }
+
+    player_emblems_path = vehicles_root / "common" / "player_emblems.xml"
+    if player_emblems_path.is_file():
+        vehicle_catalogue_report["player_emblems"]["file_present"] = True
+        try:
+            emblem_root = ET.fromstring(player_emblems_path.read_bytes())
+            groups = [node for node in list(emblem_root) if isinstance(node.tag, str)]
+            vehicle_catalogue_report["player_emblems"]["groups"] = len(groups)
+            for group in groups:
+                emblems = group.find("emblems")
+                if emblems is None:
+                    continue
+                for emblem in list(emblems):
+                    if not isinstance(emblem.tag, str):
+                        continue
+                    identifier = (emblem.findtext("id") or "").strip()
+                    if not identifier:
+                        continue
+                    vehicle_catalogue_report["player_emblems"]["records"] += 1
+                    previous = items["player_emblems"].get(identifier)
+                    current = CatalogueItem(
+                        category="player_emblems",
+                        identifier=identifier,
+                        element=emblem,
+                        source_path="scripts/item_defs/vehicles/common/player_emblems.xml",
+                        group_name=group.tag,
+                    )
+                    if previous is None:
+                        items["player_emblems"][identifier] = current
+                    else:
+                        duplicate = {
+                            "category": "player_emblems",
+                            "id": identifier,
+                            "first": previous.source_path + ":" + previous.group_name,
+                            "duplicate": current.source_path + ":" + current.group_name,
+                        }
+                        if _canonical_element(previous.element) == _canonical_element(emblem):
+                            duplicate_ids.append(duplicate)
+                        else:
+                            conflicting_ids.append(duplicate)
+        except (OSError, ET.ParseError) as exc:
+            invalid_xml.append({
+                "path": "scripts/item_defs/vehicles/common/player_emblems.xml",
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+        vehicle_catalogue_report["player_emblems"]["indexed_ids"] = len(
+            items["player_emblems"]
+        )
+
+    common_customization = vehicles_root / "common" / "customization.xml"
+    if common_customization.is_file():
+        vehicle_catalogue_report["common_customization"]["file_present"] = True
+        try:
+            ET.fromstring(common_customization.read_bytes())
+            vehicle_catalogue_report["common_customization"]["valid"] = True
+        except (OSError, ET.ParseError) as exc:
+            vehicle_catalogue_report["common_customization"]["valid"] = False
+            invalid_xml.append({
+                "path": "scripts/item_defs/vehicles/common/customization.xml",
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+
+    national_files = sorted(
+        vehicles_root.glob("*/customization.xml"),
+        key=lambda path: path.as_posix().casefold(),
+    )
+    for path in national_files:
+        if path.parent.name.casefold() == "common":
+            continue
+        vehicle_catalogue_report["national_customization"]["files"] += 1
+        try:
+            ET.fromstring(path.read_bytes())
+            vehicle_catalogue_report["national_customization"]["valid"] += 1
+        except (OSError, ET.ParseError) as exc:
+            vehicle_catalogue_report["national_customization"]["invalid"].append({
+                "path": path.relative_to(catalogue_root).as_posix(),
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+            invalid_xml.append({
+                "path": path.relative_to(catalogue_root).as_posix(),
+                "error": f"{type(exc).__name__}: {exc}",
+            })
 
     unresolved_references: list[dict] = []
     checked_references = 0
@@ -352,6 +444,7 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
         },
         "style_references_checked": checked_references,
         "unresolved_style_references": unresolved_references,
+        "vehicle_catalogues": vehicle_catalogue_report,
         "resources": _audit_extracted_customization_resources(Path(extracted_dir)),
         "conversion_policy": (
             "Only categories with an explicit legacy transform may be converted. "
