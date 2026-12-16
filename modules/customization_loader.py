@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from typing import Optional
 
 from modules import config
+from modules import xml_converter as xml
 from modules.customization_library import (
     CUSTOMIZATION_SOURCE_ROOT,
     LEGACY_CUSTOMIZATION_LIBRARY,
@@ -50,6 +51,11 @@ def _catalogue_root(extracted_dir: Path) -> Path:
         if (candidate / "scripts" / "item_defs").is_dir():
             return candidate
     return root / "_catalogues"
+
+
+def _parse_source_xml(payload: bytes) -> ET.Element:
+    readable, _representation = xml.unpack_xml_with_namespace_recovery(payload)
+    return ET.fromstring(readable)
 
 
 def _source_root(extracted_dir: Path) -> Path:
@@ -220,7 +226,7 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
     for path in xml_files:
         relative = path.relative_to(source_root).as_posix()
         try:
-            parsed_roots[relative] = ET.fromstring(path.read_bytes())
+            parsed_roots[relative] = _parse_source_xml(path.read_bytes())
         except (OSError, ET.ParseError) as exc:
             invalid_xml.append({
                 "path": relative,
@@ -294,7 +300,7 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
     if player_emblems_path.is_file():
         vehicle_catalogue_report["player_emblems"]["file_present"] = True
         try:
-            emblem_root = ET.fromstring(player_emblems_path.read_bytes())
+            emblem_root = _parse_source_xml(player_emblems_path.read_bytes())
             groups = [node for node in list(emblem_root) if isinstance(node.tag, str)]
             vehicle_catalogue_report["player_emblems"]["groups"] = len(groups)
             for group in groups:
@@ -342,7 +348,7 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
     if common_customization.is_file():
         vehicle_catalogue_report["common_customization"]["file_present"] = True
         try:
-            ET.fromstring(common_customization.read_bytes())
+            _parse_source_xml(common_customization.read_bytes())
             vehicle_catalogue_report["common_customization"]["valid"] = True
         except (OSError, ET.ParseError) as exc:
             vehicle_catalogue_report["common_customization"]["valid"] = False
@@ -360,7 +366,7 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
             continue
         vehicle_catalogue_report["national_customization"]["files"] += 1
         try:
-            ET.fromstring(path.read_bytes())
+            _parse_source_xml(path.read_bytes())
             vehicle_catalogue_report["national_customization"]["valid"] += 1
         except (OSError, ET.ParseError) as exc:
             vehicle_catalogue_report["national_customization"]["invalid"].append({

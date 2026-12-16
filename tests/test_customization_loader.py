@@ -124,6 +124,29 @@ class CustomizationLibraryTests(unittest.TestCase):
                 list(LEGACY_CUSTOMIZATION_LIBRARY["styles"].legacy_targets),
             )
 
+    def test_loader_indexes_full_new_client_customization_fixture(self):
+        fixture_root = (
+            Path(__file__).resolve().parent
+            / "fixtures" / "xml_demo" / "new" / "scripts.pkg"
+        )
+        report = load_customization_library(fixture_root).report
+
+        self.assertGreater(report["xml_files"], 4000)
+        self.assertEqual(report["valid_xml_files"], report["xml_files"])
+        self.assertEqual(report["invalid_xml_files"], [])
+        self.assertGreater(report["categories"]["styles"]["indexed_ids"], 0)
+        self.assertGreater(report["categories"]["paints"]["indexed_ids"], 0)
+        self.assertGreater(report["categories"]["decals"]["indexed_ids"], 0)
+        self.assertGreater(
+            report["vehicle_catalogues"]["player_emblems"]["indexed_ids"], 0
+        )
+        self.assertTrue(
+            report["vehicle_catalogues"]["common_customization"]["valid"]
+        )
+        self.assertGreater(
+            report["vehicle_catalogues"]["national_customization"]["files"], 1
+        )
+
     def test_loader_reports_fields_missing_from_legacy_schema(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = (
