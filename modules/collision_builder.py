@@ -1067,6 +1067,9 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
                              material_properties, source_name, rel_havok,
                              output_vehicle, canonical_root, body_sources=None,
                              builder_name="collision_builder.py/v1", extra_report=None):
+    build_started = perf_counter()
+    phase_timings = {}
+    phase_started = build_started
     if not triangles:
         raise ValueError("%s: collision mesh has no triangles" % source_name)
     valid_triangles = []
@@ -1158,6 +1161,8 @@ def _write_collision_outputs(triangles, triangle_material_indices, material_name
         "body_material_assignments": body_sources or [],
         "material_flags_source": "HKBodyFlagsData.collisionFlags/normalMatKind",
         "bsp_strategy": "BigWorld-compatible BSP2; source triangles are serialized once and cross-plane triangles are shared into both child branches; internal-node triangles stay within 1 cm of their partition plane",
+        "phase_timings": phase_timings,
+        "total_seconds": perf_counter() - build_started,
     }
     report.update(extra_report or {})
     return report

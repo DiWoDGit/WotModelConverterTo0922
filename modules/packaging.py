@@ -485,11 +485,13 @@ def pack_all(
     check_sha: bool = True,
     prepared_lists_dir: Path | None = None,
     xml_only: bool = False,
+    old_packages_dir: Path | None = None,
 ) -> int:
     """Pack resources by replacing only the selected res_mods version folder.
 
-    The legacy clean_res_mods_root option is retained for compatibility but
-    ignored. The parent res_mods folder and sibling versions are never cleared.
+    The legacy clean_res_mods_root and old_packages_dir options are retained
+    for call compatibility but ignored. The old client is never read, and the
+    parent res_mods folder and sibling versions are never cleared.
     """
     converted_dir = Path(converted_dir or config.CONVERTED_DIR)
     res_mods_version = Path(res_mods_version or config.LEGACY_RES_MODS_VERSION)

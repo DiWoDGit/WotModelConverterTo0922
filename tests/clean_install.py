@@ -151,6 +151,8 @@ def convert_from_extracted(
     converted_dir = Path(converted_dir or OUTPUT_DIR)
     _clear_output_directory(extracted_dir)
     _clear_output_directory(converted_dir)
+    extracted_dir.mkdir(parents=True, exist_ok=True)
+    converted_dir.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="wot-extracted-source-") as work_name:
         extraction_csv, conversion_csv = _write_pipeline_inputs(
