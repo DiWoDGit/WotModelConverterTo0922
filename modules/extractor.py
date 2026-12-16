@@ -35,7 +35,7 @@ def _packages(client_path: Path) -> list[Path]:
 
 
 def _vehicle_catalogue_member(member_name: str) -> str | None:
-    """Return a supported shared vehicle catalogue path inside a source package."""
+    """Return supported shared vehicle catalogue and player-emblem paths."""
     parts = models.clean_parts(member_name)
     lowered = tuple(part.casefold() for part in parts)
     for index in range(len(parts) - 4):
@@ -47,7 +47,11 @@ def _vehicle_catalogue_member(member_name: str) -> str | None:
         nation, filename = tail
         nation_key = nation.casefold()
         filename_key = filename.casefold()
-        if nation_key != "common" and filename_key == "customization.xml":
+        if (
+            nation_key != "common" and filename_key == "customization.xml"
+        ) or (
+            nation_key == "common" and filename_key == "player_emblems.xml"
+        ):
             return PurePosixPath(
                 "scripts", "item_defs", "vehicles", nation_key, filename_key
             ).as_posix()
@@ -59,7 +63,7 @@ def _extract_catalogue_sources(
     packages_by_client: dict[str, list[Path]],
     client_order: list[str],
 ) -> dict[str, dict]:
-    """Materialize shared source catalogues into Extracted; never read the legacy client."""
+    """Materialize source vehicle catalogues and player emblems into Extracted."""
     catalogue_root = Path(extracted_dir) / "_catalogues"
     if catalogue_root.is_symlink() or catalogue_root.is_file():
         catalogue_root.unlink()

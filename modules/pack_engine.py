@@ -1162,7 +1162,7 @@ def _install_filtered_vehicle_catalogues(
     extracted_dir: Path,
     logger=None,
 ) -> tuple[int, int, int, int, int]:
-    """Install Extracted national customization XML after filtering unavailable vehicle references."""
+    """Install Extracted customization and player-emblem XML after filtering unavailable vehicle references."""
     installed_vehicles = _installed_vehicle_refs(res_mods_version, logger=logger)
     if not installed_vehicles:
         if logger:
@@ -1183,6 +1183,9 @@ def _install_filtered_vehicle_catalogues(
         f"scripts/item_defs/vehicles/{nation}/customization.xml"
         for nation in nations
     ]
+    expected_members.append(
+        "scripts/item_defs/vehicles/common/player_emblems.xml"
+    )
 
     missing = [
         member for member in expected_members

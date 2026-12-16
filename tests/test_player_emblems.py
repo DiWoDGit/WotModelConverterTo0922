@@ -28,6 +28,10 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
                     "scripts/item_defs/vehicles/ussr/list.xml",
                     "<root/>",
                 )
+                archive.writestr(
+                    "scripts/item_defs/vehicles/common/player_emblems.xml",
+                    "<root><group12><allow>ussr:R95_Object_907</allow></group12></root>",
+                )
 
             extracted = root / "Extracted"
             sources = _extract_catalogue_sources(
@@ -35,9 +39,12 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
             )
 
             catalogue_root = extracted / "_catalogues"
-            self.assertEqual(len(sources), 1)
+            self.assertEqual(len(sources), 2)
             self.assertTrue(
                 (catalogue_root / "scripts/item_defs/vehicles/ussr/customization.xml").is_file()
+            )
+            self.assertTrue(
+                (catalogue_root / "scripts/item_defs/vehicles/common/player_emblems.xml").is_file()
             )
             self.assertFalse(
                 (catalogue_root / "scripts/item_defs/vehicles/ussr/list.xml").exists()
@@ -69,6 +76,27 @@ class CatalogueReferenceFilterTests(unittest.TestCase):
         self.assertEqual(removed_refs, 3)
         self.assertEqual(removed_groups, 1)
 
+    def test_filters_common_player_emblem_references_with_explicit_nation(self):
+        source = (
+            "<root>"
+            "<group12><allow>ussr:R95_Object_907</allow></group12>"
+            "<group13><allow>ussr:R95_Object_907 ussr:R98_T44_85</allow></group13>"
+            "</root>"
+        )
+        installed = {("ussr", "R98_T44_85")}
+
+        payload, removed_refs, removed_groups = _filter_catalogue_vehicle_refs(
+            source.encode("utf-8"),
+            installed,
+            description="scripts/item_defs/vehicles/common/player_emblems.xml",
+        )
+        root = ET.fromstring(payload)
+
+        self.assertIsNone(root.find("group12"))
+        self.assertEqual(root.findtext("group13/allow"), "ussr:R98_T44_85")
+        self.assertEqual(removed_refs, 2)
+        self.assertEqual(removed_groups, 1)
+
 
 class CatalogueInstallTests(unittest.TestCase):
     def test_installs_catalogues_from_extracted_without_opening_client_packages(self):
@@ -85,6 +113,16 @@ class CatalogueInstallTests(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(source.read_bytes())
 
+            common_emblems = (
+                catalogue_root / "scripts" / "item_defs" / "vehicles" / "common" / "player_emblems.xml"
+            )
+            common_emblems.parent.mkdir(parents=True, exist_ok=True)
+            common_emblems.write_text(
+                "<root><group12><allow>ussr:R95_Object_907</allow></group12>"
+                "<group13><allow>ussr:R98_T44_85</allow></group13></root>",
+                encoding="utf-8",
+            )
+
             res_mods = root / "res_mods" / "0.9.22.0.1"
             vehicle_list = res_mods / "scripts" / "item_defs" / "vehicles" / "ussr" / "list.xml"
             vehicle_list.parent.mkdir(parents=True)
@@ -97,7 +135,7 @@ class CatalogueInstallTests(unittest.TestCase):
                 res_mods, extracted
             )
 
-            self.assertEqual(stats[0] + stats[1] + stats[2], 1)
+            self.assertEqual(stats[0] + stats[1] + stats[2], 2)
             installed = (
                 res_mods / "scripts" / "item_defs" / "vehicles" / "ussr" / "customization.xml"
             )
@@ -112,6 +150,16 @@ class CatalogueInstallTests(unittest.TestCase):
                     if not separator:
                         nation, vehicle = "ussr", token
                     self.assertIn((nation.casefold(), vehicle.casefold()), installed_refs)
+
+            installed_emblems = (
+                res_mods / "scripts" / "item_defs" / "vehicles" / "common" / "player_emblems.xml"
+            )
+            self.assertTrue(installed_emblems.is_file())
+            emblems_root = ET.fromstring(installed_emblems.read_bytes())
+            self.assertIsNone(emblems_root.find("group12"))
+            self.assertEqual(
+                emblems_root.findtext("group13/allow"), "ussr:R98_T44_85"
+            )
 
 
 if __name__ == "__main__":
