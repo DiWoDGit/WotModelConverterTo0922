@@ -427,12 +427,13 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
             "files": len(files),
             "records": record_counts.get(category, 0),
             "indexed_ids": len(items.get(category, {})),
-            "unsupported_legacy_paths": len(path_counts),
-            "unsupported_path_examples": [
+            "unmatched_reference_paths": len(path_counts),
+            "unmatched_path_examples": [
                 {"path": path, "files": count}
                 for path, count in path_counts.most_common(100)
             ],
             "legacy_targets": targets,
+            "source_patterns": list(spec.source_patterns) if spec is not None else [],
             "note": note,
         }
 
@@ -444,7 +445,7 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
         "categories": category_report,
         "duplicate_ids": duplicate_ids,
         "conflicting_ids": conflicting_ids,
-        "unsupported_legacy_paths": {
+        "unmatched_legacy_reference_paths": {
             category: [
                 {"path": path, "files": count}
                 for path, count in counts.most_common()
@@ -455,6 +456,11 @@ def load_customization_library(extracted_dir: Path) -> CustomizationLibrary:
         "unresolved_style_references": unresolved_references,
         "vehicle_catalogues": vehicle_catalogue_report,
         "resources": _audit_extracted_customization_resources(Path(extracted_dir)),
+        "legacy_schema_note": (
+            "The embedded legacy element paths are a generic reference derived from "
+            "bundled 0.9.22 fixture XML. An unmatched path is not by itself proof "
+            "that the old client rejects the field; it requires semantic review."
+        ),
         "conversion_policy": (
             "Only categories with an explicit legacy transform may be converted. "
             "Modern XML is never copied directly to the legacy client."

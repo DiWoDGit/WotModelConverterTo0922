@@ -44,6 +44,7 @@ class CustomizationLibraryTests(unittest.TestCase):
             (root / "decals").mkdir(parents=True)
             (root / "styles").mkdir(parents=True)
             (root / "attachments").mkdir(parents=True)
+            (root / "priceGroups").mkdir(parents=True)
 
             (root / "camouflages" / "list.xml").write_text(
                 "<root><itemGroup><name>camo</name>"
@@ -93,9 +94,15 @@ class CustomizationLibraryTests(unittest.TestCase):
                 "</itemGroup></root>",
                 encoding="utf-8",
             )
+            (root / "priceGroups" / "list.xml").write_text(
+                "<root><priceGroup><id>500</id><name>paint price</name>"
+                "</priceGroup></root>",
+                encoding="utf-8",
+            )
 
             library = load_customization_library(extracted)
             self.assertEqual(library.get("styles", "400").group_name, "test style")
+            self.assertEqual(library.get("pricegroups", "500").group_name, "paint price")
             self.assertEqual(library.get("player_emblems", "1").group_name, "auto")
             self.assertEqual(
                 library.report["vehicle_catalogues"]["player_emblems"]["indexed_ids"],
@@ -112,7 +119,7 @@ class CustomizationLibraryTests(unittest.TestCase):
                 library.get("camouflages", "100").source_path, "camouflages/list.xml"
             )
             report = library.report
-            self.assertEqual(report["xml_files"], 5)
+            self.assertEqual(report["xml_files"], 6)
             self.assertEqual(report["style_references_checked"], 3)
             self.assertEqual(report["unresolved_style_references"], [])
             self.assertEqual(
@@ -137,6 +144,7 @@ class CustomizationLibraryTests(unittest.TestCase):
         self.assertGreater(report["categories"]["styles"]["indexed_ids"], 0)
         self.assertGreater(report["categories"]["paints"]["indexed_ids"], 0)
         self.assertGreater(report["categories"]["decals"]["indexed_ids"], 0)
+        self.assertGreater(report["categories"]["pricegroups"]["indexed_ids"], 0)
         self.assertGreater(
             report["vehicle_catalogues"]["player_emblems"]["indexed_ids"], 0
         )
@@ -164,7 +172,7 @@ class CustomizationLibraryTests(unittest.TestCase):
             report = load_customization_library(Path(temporary)).report
             unknown = {
                 item["path"]
-                for item in report["unsupported_legacy_paths"]["camouflages"]
+                for item in report["unmatched_legacy_reference_paths"]["camouflages"]
             }
             self.assertIn("root/itemGroup/camouflage/tilingSettings", unknown)
             self.assertIn(

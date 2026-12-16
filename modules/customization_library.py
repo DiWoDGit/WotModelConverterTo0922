@@ -20,6 +20,7 @@ class CatalogueSpec:
     legacy_targets: tuple[str, ...]
     status: str
     note: str
+    source_patterns: tuple[str, ...] = ()
 
 
 # Generic legacy destinations observed in the bundled 0.9.22 compatibility
@@ -29,6 +30,7 @@ LEGACY_CUSTOMIZATION_LIBRARY: dict[str, CatalogueSpec] = {
         "camouflages", "camouflage", ("camouflages/camouflages.xml",),
         "requires-transform",
         "Modern tilingSettings and camouflage records need legacy field conversion.",
+        source_patterns=("camouflages/list.xml", "camouflages/*.xml", "camouflages/*/*.xml"),
     ),
     "decals": CatalogueSpec(
         "decals", "decal",
@@ -38,29 +40,53 @@ LEGACY_CUSTOMIZATION_LIBRARY: dict[str, CatalogueSpec] = {
             "decals/legacy_inscriptions_shared.xml",
             "decals/special_emblems.xml",
             "decals/special_inscriptions.xml",
+            "decals/legacy_emblems_cn.xml",
+            "decals/legacy_emblems_noncn.xml",
+            "decals/legacy_emblems_noncn_nonna.xml",
+            "decals/legacy_emblems_shared.xml",
+            "decals/legacy_inscriptions_cn.xml",
+            "decals/legacy_inscriptions_noncn.xml",
+            "decals/legacy_inscriptions_shared.xml",
+            "decals/special_emblems_CN.xml",
+            "decals/special_inscriptions_CN.xml",
         ),
         "requires-transform",
         "Modern decal groups must be separated into legacy emblem and inscription families.",
+        source_patterns=("decals/list.xml", "decals/*.xml", "decals/*/*.xml"),
     ),
     "modifications": CatalogueSpec(
         "modifications", "modification",
         ("modifications/list.xml", "modifications/modifications.xml"),
         "requires-transform",
         "Compare effect names and values against the legacy modification vocabulary.",
+        source_patterns=("modifications/list.xml", "modifications/modifications/*.xml"),
     ),
     "paints": CatalogueSpec(
         "paints", "paint",
         (
             "paints/list.xml", "paints/base_paints.xml",
-            "paints/custom_paints.xml", "paints/{nation}.xml",
+            "paints/custom_paints.xml", "paints/china.xml", "paints/czech.xml",
+            "paints/france.xml", "paints/germany.xml", "paints/japan.xml",
+            "paints/sweden.xml", "paints/uk.xml", "paints/usa.xml", "paints/ussr.xml",
         ),
         "requires-transform",
         "Modern paint IDs, grouping and textures require legacy compatibility checks.",
+        source_patterns=(
+            "paints/list.xml", "paints/*.xml", "paints/base_paints/*.xml",
+            "paints/custom_paints/*.xml", "paints/custom_paints_nonCN/*.xml",
+        ),
     ),
     "pricegroups": CatalogueSpec(
-        "priceGroups", "priceGroup", ("priceGroups/list.xml",),
+        "priceGroups", "priceGroup",
+        (
+            "priceGroups/list.xml", "priceGroups/camouflages.xml",
+            "priceGroups/inscriptions.xml", "priceGroups/legacy.xml",
+            "priceGroups/modifications.xml", "priceGroups/paints.xml",
+            "priceGroups/styles.xml",
+        ),
         "requires-transform",
-        "Only legacy price-group fields may be emitted; unsupported price metadata is dropped.",
+        "Modern price groups are split across category and region files; each source group needs an explicit legacy mapping.",
+        source_patterns=("priceGroups/list.xml", "priceGroups/*.xml"),
     ),
     "styles": CatalogueSpec(
         "styles", "style",
@@ -70,6 +96,7 @@ LEGACY_CUSTOMIZATION_LIBRARY: dict[str, CatalogueSpec] = {
         ),
         "requires-transform",
         "Style outfits reference paint, camouflage and decal IDs and need dependency resolution.",
+        source_patterns=("styles/list.xml", "styles/*.xml", "styles/*/*.xml"),
     ),
 }
 
