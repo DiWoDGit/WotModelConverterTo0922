@@ -21,6 +21,12 @@ from modules.localization import write_po
 
 
 LOCALIZATION_REFERENCE = re.compile(r"#([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+)")
+CUSTOMIZATION_ASSET_EXTENSIONS = {
+    ".dds", ".png", ".tga", ".jpg", ".jpeg", ".webp", ".bmp", ".track",
+}
+CUSTOMIZATION_ASSET_REFERENCE = re.compile(
+    r"(?i)(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\\.(?:dds|png|tga|jpe?g|webp|bmp|track)"
+)
 
 
 def _packages(client_path: Path) -> list[Path]:
@@ -59,9 +65,8 @@ def _vehicle_catalogue_member(member_name: str) -> str | None:
             nation_key = nation.casefold()
             filename_key = filename.casefold()
             if (
-                nation_key != "common" and filename_key == "customization.xml"
-            ) or (
-                nation_key == "common" and filename_key == "player_emblems.xml"
+                filename_key == "customization.xml"
+                or (nation_key == "common" and filename_key == "player_emblems.xml")
             ):
                 return PurePosixPath(
                     "scripts", "item_defs", "vehicles", nation_key, filename_key
@@ -122,6 +127,138 @@ def _extract_catalogue_sources(
                     f"[WARN] Не удалось просканировать каталоги {package}: "
                     f"{type(exc).__name__}: {exc}"
                 )
+
+
+
+def _customization_resource_keys(member_name: str) -> set[str]:
+    parts = tuple(
+        part for part in member_name.replace("\\", "/").lstrip("/").split("/")
+        if part
+    )
+    if not parts or any(part in {".", ".."} for part in parts):
+        return set()
+    keys = {"/".join(parts).casefold()}
+    for index, part in enumerate(parts):
+        if part.casefold() in {"vehicles", "gui", "fonts"}:
+            keys.add("/".join(parts[index:]).casefold())
+    if parts[0].casefold() in {"res", "content", "resources"} and len(parts) > 1:
+        keys.add("/".join(parts[1:]).casefold())
+    return keys
+
+
+def _customization_resource_references(catalogue_root: Path) -> set[str]:
+    references: set[str] = set()
+    for path in sorted(
+        (item for item in catalogue_root.rglob("*.xml") if item.is_file()),
+        key=lambda item: item.as_posix().casefold(),
+    ):
+        try:
+            root = ET.fromstring(path.read_bytes())
+        except (OSError, ET.ParseError) as exc:
+            print(f"[WARN] Не удалось просканировать ссылки ресурсов {path}: {exc}")
+            continue
+        for node in root.iter():
+            values = [node.text or "", *node.attrib.values()]
+            for value in values:
+                for match in CUSTOMIZATION_ASSET_REFERENCE.findall(
+                    value.replace("\\", "/")
+                ):
+                    reference = match.strip().lstrip("/")
+                    relative = PurePosixPath(reference)
+                    if (
+                        relative.is_absolute()
+                        or not relative.parts
+                        or any(part in {"", ".", ".."} for part in relative.parts)
+                        or relative.suffix.casefold() not in CUSTOMIZATION_ASSET_EXTENSIONS
+                    ):
+                        continue
+                    references.add(relative.as_posix())
+    return references
+
+
+def _extract_customization_resources(
+    extracted_dir: Path,
+    catalogue_root: Path,
+    packages_by_client: dict[str, list[Path]],
+    client_order: list[str],
+) -> dict:
+    """Extract only binary assets referenced by source customization XML."""
+    asset_root = Path(extracted_dir) / "_catalogue_resources"
+    if asset_root.is_symlink() or asset_root.is_file():
+        asset_root.unlink()
+    elif asset_root.exists():
+        shutil.rmtree(asset_root)
+    asset_root.mkdir(parents=True, exist_ok=True)
+
+    references = _customization_resource_references(catalogue_root)
+    index: dict[str, tuple[str, Path, str]] = {}
+    for client_name in client_order:
+        for package in packages_by_client.get(client_name, []):
+            try:
+                with zipfile.ZipFile(package, "r") as archive:
+                    for info in archive.infolist():
+                        if info.is_dir():
+                            continue
+                        suffix = PurePosixPath(info.filename).suffix.casefold()
+                        if suffix not in CUSTOMIZATION_ASSET_EXTENSIONS:
+                            continue
+                        for key in _customization_resource_keys(info.filename):
+                            index.setdefault(key, (client_name, package, info.filename))
+            except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+                print(f"[WARN] Не удалось проиндексировать ресурсы {package}: {exc}")
+
+    extracted: list[dict] = []
+    missing: list[str] = []
+    seen: set[str] = set()
+    for reference in sorted(references, key=str.casefold):
+        keys = _customization_resource_keys(reference)
+        source = next((index[key] for key in keys if key in index), None)
+        if source is None:
+            missing.append(reference)
+            continue
+        client_name, package, member = source
+        destination = asset_root.joinpath(*PurePosixPath(reference).parts)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with zipfile.ZipFile(package, "r") as archive:
+                payload = archive.read(member)
+            destination.write_bytes(payload)
+        except (OSError, KeyError, zipfile.BadZipFile, RuntimeError) as exc:
+            missing.append(reference)
+            print(f"[WARN] Не удалось извлечь ресурс {package.name}::{member}: {exc}")
+            continue
+        key = reference.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        extracted.append({
+            "path": reference,
+            "client": client_name,
+            "package": package.name,
+            "member": member,
+            "size": len(payload),
+            "sha256": sha256_bytes(payload),
+        })
+
+    manifest = {
+        "source": "configured new-client packages, referenced by extracted customization XML",
+        "referenced": len(references),
+        "extracted": extracted,
+        "missing": sorted(set(missing), key=str.casefold),
+    }
+    (asset_root / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2),
+        encoding="utf-8",
+    )
+    print(
+        f"[CATALOGUE RESOURCES] referenced={len(references)} "
+        f"extracted={len(extracted)} missing={len(manifest['missing'])}"
+    )
+    return manifest
+
+    _extract_customization_resources(
+        Path(extracted_dir), catalogue_root, packages_by_client, client_order
+    )
 
     manifest = {
         "source": "configured new-client packages, materialized during extraction",

@@ -205,6 +205,7 @@ NO_LEGACY_CUSTOMIZATION_COUNTERPART: dict[str, str] = {
 
 VEHICLE_CATALOGUE_TARGETS = {
     "nation_customization": "scripts/item_defs/vehicles/{nation}/customization.xml",
+    "common_customization": "scripts/item_defs/vehicles/common/customization.xml",
     "player_emblems": "scripts/item_defs/vehicles/common/player_emblems.xml",
 }
 

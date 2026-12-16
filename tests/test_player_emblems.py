@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import unittest
@@ -35,7 +36,17 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
                 )
                 archive.writestr(
                     "scripts/item_defs/customization/styles/list.xml",
-                    "<root><itemGroup><style><id>31653</id></style></itemGroup></root>",
+                    "<root><itemGroup><style><id>31653</id>"
+                    "<texture>gui/maps/vehicles/styles/146/test.png</texture>"
+                    "</style></itemGroup></root>",
+                )
+                archive.writestr(
+                    "res/gui/maps/vehicles/styles/146/test.png",
+                    b"style texture bytes",
+                )
+                archive.writestr(
+                    "res/vehicles/russian/Camouflage/test.dds",
+                    b"camouflage texture bytes",
                 )
                 archive.writestr(
                     "scripts/item_defs/customization/attachments/list.xml",
@@ -71,6 +82,21 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
             self.assertFalse(
                 (catalogue_root / "scripts/item_defs/vehicles/ussr/list.xml").exists()
             )
+            asset_root = extracted / "_catalogue_resources"
+            self.assertEqual(
+                (asset_root / "gui/maps/vehicles/styles/146/test.png").read_bytes(),
+                b"style texture bytes",
+            )
+            self.assertEqual(
+                (asset_root / "vehicles/russian/Camouflage/test.dds").read_bytes(),
+                b"camouflage texture bytes",
+            )
+            asset_manifest = json.loads(
+                (asset_root / "manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(asset_manifest["referenced"], 2)
+            self.assertEqual(len(asset_manifest["extracted"]), 2)
+            self.assertEqual(asset_manifest["missing"], [])
 
 
 class ExtractedCataloguePackagingTests(unittest.TestCase):
