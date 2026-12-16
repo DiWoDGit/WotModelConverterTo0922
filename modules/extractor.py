@@ -25,7 +25,7 @@ CUSTOMIZATION_ASSET_EXTENSIONS = {
     ".dds", ".png", ".tga", ".jpg", ".jpeg", ".webp", ".bmp", ".track",
 }
 CUSTOMIZATION_ASSET_REFERENCE = re.compile(
-    r"(?i)(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\\.(?:dds|png|tga|jpe?g|webp|bmp|track)"
+    r"(?i)(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.(?:dds|png|tga|jpe?g|webp|bmp|track)"
 )
 
 
@@ -128,6 +128,29 @@ def _extract_catalogue_sources(
                     f"{type(exc).__name__}: {exc}"
                 )
 
+
+
+    _extract_customization_resources(
+        Path(extracted_dir), catalogue_root, packages_by_client, client_order
+    )
+
+    manifest = {
+        "source": "configured new-client packages, materialized during extraction",
+        "files": sorted(sources.values(), key=lambda item: item["path"].casefold()),
+    }
+    (catalogue_root / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2),
+        encoding="utf-8",
+    )
+    vehicle_count = sum(path.startswith("scripts/item_defs/vehicles/") for path in sources)
+    customization_count = sum(
+        path.startswith("scripts/item_defs/customization/") for path in sources
+    )
+    print(
+        "[CATALOGUES] Extracted vehicle catalogues: "
+        f"{vehicle_count}; customization XML files: {customization_count}"
+    )
+    return sources
 
 
 def _customization_resource_keys(member_name: str) -> set[str]:
@@ -255,28 +278,6 @@ def _extract_customization_resources(
         f"extracted={len(extracted)} missing={len(manifest['missing'])}"
     )
     return manifest
-
-    _extract_customization_resources(
-        Path(extracted_dir), catalogue_root, packages_by_client, client_order
-    )
-
-    manifest = {
-        "source": "configured new-client packages, materialized during extraction",
-        "files": sorted(sources.values(), key=lambda item: item["path"].casefold()),
-    }
-    (catalogue_root / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2),
-        encoding="utf-8",
-    )
-    vehicle_count = sum(path.startswith("scripts/item_defs/vehicles/") for path in sources)
-    customization_count = sum(
-        path.startswith("scripts/item_defs/customization/") for path in sources
-    )
-    print(
-        "[CATALOGUES] Extracted vehicle catalogues: "
-        f"{vehicle_count}; customization XML files: {customization_count}"
-    )
-    return sources
 
 
 VEHICLE_CLASS_TAGS = {"lighttank", "mediumtank", "heavytank", "at-spg", "spg"}
