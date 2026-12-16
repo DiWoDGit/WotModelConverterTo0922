@@ -1023,7 +1023,9 @@ def _copy_remaining_xml_resources(
         folded = tuple(part.casefold() for part in parts)
         if not parts:
             continue
-        if folded[0] in {"vehicles", "gui"} or folded[0] in internal_roots:
+        # Extracted contains source-client XML used only by the converter.
+        # It is never a legacy installation resource and must not be copied.
+        if folded[0] in {"vehicles", "gui", "extracted"} or folded[0] in internal_roots:
             continue
         # Direct per-nation vehicle configs are normalized and installed by
         # the merge below. Nested XML beside them is still a normal resource.

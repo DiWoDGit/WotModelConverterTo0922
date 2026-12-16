@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from modules.extractor import _extract_catalogue_sources
 from modules.pack_engine import (
+    _copy_remaining_xml_resources,
     _filter_catalogue_vehicle_refs,
     _install_filtered_vehicle_catalogues,
 )
@@ -69,6 +70,39 @@ class ExtractedCatalogueSourceTests(unittest.TestCase):
             )
             self.assertFalse(
                 (catalogue_root / "scripts/item_defs/vehicles/ussr/list.xml").exists()
+            )
+
+
+class ExtractedCataloguePackagingTests(unittest.TestCase):
+    def test_source_catalogues_are_not_installed_as_game_resources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output = root / "Output"
+            extracted_catalogue = (
+                output / "Extracted" / "_catalogues" / "scripts"
+                / "item_defs" / "customization" / "styles" / "list.xml"
+            )
+            extracted_catalogue.parent.mkdir(parents=True)
+            extracted_catalogue.write_text(
+                "<root><itemGroup><style><id>31653</id></style></itemGroup></root>",
+                encoding="utf-8",
+            )
+            converted_resource = (
+                output / "scripts" / "client" / "gui" / "resource.xml"
+            )
+            converted_resource.parent.mkdir(parents=True)
+            converted_resource.write_text("<root/>", encoding="utf-8")
+
+            destination = root / "res_mods" / "0.9.22.0.1"
+            stats = _copy_remaining_xml_resources(output, destination)
+
+            self.assertEqual(sum(stats), 1)
+            self.assertFalse(
+                (destination / "Extracted" / "_catalogues" / "scripts"
+                 / "item_defs" / "customization" / "styles" / "list.xml").exists()
+            )
+            self.assertTrue(
+                (destination / "scripts" / "client" / "gui" / "resource.xml").is_file()
             )
 
 
